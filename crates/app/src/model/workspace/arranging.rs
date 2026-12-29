@@ -131,7 +131,8 @@ impl Workspace {
         let open = Open { chat, shells, extension: state.panel.side_visible() };
         let mut asks = Asks::default();
         for node in tree.walk() {
-            let asked = open.ask_of(node).or_else(|| state.change_of(node).ask(node));
+            let changed = state.change_of(node).ask(node);
+            let asked = if changed == Some(Ask::Closed) { changed } else { open.ask_of(node).or(changed) };
             let content = || matches!(node.size, Length::Content { .. }).then_some(Ask::Content(0.0));
             if let Some(ask) = asked.or_else(content) {
                 asks.ask(node.id.clone(), ask);

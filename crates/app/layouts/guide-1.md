@@ -73,7 +73,8 @@ left edge to resize them. In a narrow window they fold away.
 - `empty` leaves space. No particular block is required. Set `hidden` to
   true to hide a node. Give nodes you change a unique `id` of 1–64 lowercase
   ASCII letters, digits, underscores or hyphens. Otherwise Yori uses the
-  type and numbers repeats. Window changes follow ids until you edit the
+  type and numbers repeats. Jump anywhere offers **Hide block** or **Show
+  block** for each id. Window changes follow ids until you edit the
   same field in the file.
 
 ## Size and place

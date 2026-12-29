@@ -26,6 +26,18 @@ impl Workspace {
             | Command::EditLanguageFile
             | Command::AddQuickActionIcon => Err(refusals::needs_window().into()),
             Command::RunQuickAction => self.run_quick_action_id(args).map(|_| ()).map_err(Said::AsSent),
+            Command::HideBlock | Command::ShowBlock => self.block_visibility(command, args),
+            Command::SwitchLayout | Command::ResetLayout | Command::SaveLayoutAs | Command::DuplicateLayout => {
+                self.layout_command(command, args)
+            }
+            Command::NewTab => self.new_tab_in_session(Run::Shell),
+            Command::NewSession => self.new_session(Run::Shell),
+            other => self.window_nav_command(other, args),
+        }
+    }
+
+    fn layout_command(&mut self, command: Command, args: &[String]) -> Result<(), Said> {
+        match command {
             Command::SwitchLayout => match args {
                 [name] => self.switch_layout(name),
                 _ => Err(refusals::usage(Theirs::code("layout.switch <name>")).into()),
@@ -36,10 +48,22 @@ impl Workspace {
             }
             Command::SaveLayoutAs => self.copy_layout_command(Copying::AsShown, args),
             Command::DuplicateLayout => self.copy_layout_command(Copying::AsWritten, args),
-            Command::NewTab => self.new_tab_in_session(Run::Shell),
-            Command::NewSession => self.new_session(Run::Shell),
-            other => self.window_nav_command(other, args),
+            _ => unreachable!("only layout commands"),
         }
+    }
+
+    fn block_visibility(&mut self, command: Command, args: &[String]) -> Result<(), Said> {
+        let [id] = args else {
+            return Err(refusals::usage(Theirs::code(format!("{} <id>", command.id()))).into());
+        };
+        let tree = self.tree();
+        let node = tree
+            .walk()
+            .find(|node| node.id.as_str() == id)
+            .ok_or_else(|| crate::language::messages::layouts::no_node(Theirs::typed(id)))?;
+        self.win_mut().change(node, |change| change.hidden = Some(command == Command::HideBlock));
+        self.layout_changed = true;
+        Ok(())
     }
 
     fn open_view_or_browser(&mut self, command: Command) -> Result<(), Said> {

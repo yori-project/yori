@@ -166,6 +166,8 @@ commands! {
         AgentsView => "agents.view", agents_view, Window;
         SwitchTheme => "theme.switch", switch_theme, Window;
         SwitchLayout => "layout.switch", switch_layout, Window;
+        HideBlock => "block.hide", hide_block, Window;
+        ShowBlock => "block.show", show_block, Window;
         ResetLayout => "layout.reset", reset_layout, Window;
         SaveLayoutAs => "layout.save-as", save_layout_as, Window;
         DuplicateLayout => "layout.duplicate", duplicate_layout, Window;

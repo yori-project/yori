@@ -96,7 +96,7 @@ A new window takes the layout, and its changes, of the one it was opened from
 (`WindowState::opened_from`).
 
 **Dragging** an edge changes `size` in the window's changes, live. Hiding is
-`block.hide <id>`, and `block.show <id>` brings one back; Jump anywhere lists both.
+`block.hide <id>`, and `block.show <id>` brings one back; Jump anywhere lists the applicable action for each id, including groups and floats.
 
 **"Save as layout"** (`layout.save-as [name]`) writes what the window shows, the
 person's changes in it, as `layouts/<name>/`, and the window shows that.
@@ -267,7 +267,6 @@ layout is saved with the window.
 
 **Left of c:**
 
-- `block.hide` and `block.show`.
 - The winit patch that gives Yori the reset key before an input method. Until
   then an input method that takes the key keeps it.
 - The exceptions in [what has no place](layout-no-place.md).

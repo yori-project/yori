@@ -45,6 +45,8 @@ impl Command {
                 | Command::TabToWindow
                 | Command::SwitchTheme
                 | Command::SwitchLayout
+                | Command::HideBlock
+                | Command::ShowBlock
                 | Command::StarMachine
                 | Command::CollapseMachine
                 | Command::RemoveMachine

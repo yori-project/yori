@@ -159,6 +159,10 @@ pub enum Command {
     /// Show another layout in this window: needs its name; Jump anywhere
     /// lists one for each.
     SwitchLayout,
+    /// Hide the node with this id in this window.
+    HideBlock,
+    /// Show a hidden node by id.
+    ShowBlock,
     /// Show Yori's own layout in this window, all of its blocks shown.
     ResetLayout,
     /// Make the layout this window shows, as it is there, one of the person's

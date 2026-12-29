@@ -336,3 +336,13 @@ fn picking_a_layout_that_hides_presence_says_so_once_even_across_launches() {
     pick(&mut w, "lists", &[("lists", LISTS)]);
     assert!(w.win().layout_notice.as_ref().unwrap().in_english().contains("driving"));
 }
+
+#[test]
+fn yoris_hidden_blocks_survive_a_launch_until_reset() {
+    let mut w = window();
+    w.run(Command::HideBlock, &["sidebar".into()]).unwrap();
+    let mut w = launched_again(&w);
+    assert!(!shown(&w).contains(&"sidebar".into()));
+    w.reset_layout();
+    assert!(shown(&w).contains(&"sidebar".into()));
+}

@@ -159,7 +159,9 @@ impl Workspace {
             // An only window has none because it was given none yet, not to be
             // left so once there is another.
             let without_tabs = windows.len() > 1 && !saved.holds_tabs(s);
-            self.windows.insert(*id, WindowState { without_tabs, ..state_as_saved(&base, s) });
+            let mut state = state_as_saved(&base, s);
+            state.restore_blocks(&self.layouts.yoris_layout);
+            self.windows.insert(*id, WindowState { without_tabs, ..state });
             self.await_tabs(*id, s);
             self.layout.touch(*id);
         }

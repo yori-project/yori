@@ -136,16 +136,20 @@ impl WindowState {
         self.layout.asked = None;
         self.layout.told = None;
         self.tree = tree.map(Arc::new);
-        let now = self.layout.showing().to_string();
-        if now != before.layout {
-            let others = &mut self.layout.others;
-            let back = others.iter().position(|other| other.layout == now).map(|at| others.remove(at));
-            let SetAside { changes, scrolls, .. } = back.unwrap_or_default();
-            let layout = self.layout.shown.as_deref().unwrap_or(yoris);
-            self.blocks = BlockState::of(layout.still(&changes), scrolls);
+        if self.layout.showing() != before.layout {
+            self.restore_blocks(yoris);
             self.layout.set_aside(before);
             self.close_layout_menus();
         }
+    }
+
+    /// At launch Yori's own blocks show before any file has been read.
+    pub(super) fn restore_blocks(&mut self, yoris: &Layout) {
+        let now = self.layout.showing();
+        let back = self.layout.others.iter().position(|other| other.layout == now);
+        let SetAside { changes, scrolls, .. } = back.map(|at| self.layout.others.remove(at)).unwrap_or_default();
+        let layout = self.layout.shown.as_deref().unwrap_or(yoris);
+        self.blocks = BlockState::of(layout.still(&changes), scrolls);
     }
 
     /// Its blocks as they are set aside for another layout's.

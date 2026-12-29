@@ -40,6 +40,10 @@ pub enum Target {
     Theme(String),
     /// Show this layout in the window (`layout.switch`).
     Layout(String),
+    /// Hide a node that is allowed to show.
+    HideBlock(String),
+    /// Bring back a hidden node.
+    ShowBlock(String),
     /// Copy the layout shown, under what is typed (`layout.save-as`,
     /// `layout.duplicate`).
     NameLayout(Copying),
@@ -114,6 +118,8 @@ impl Target {
             Target::Command(_)
             | Target::Theme(_)
             | Target::Layout(_)
+            | Target::HideBlock(_)
+            | Target::ShowBlock(_)
             | Target::NameLayout(_)
             | Target::SshAddress(_)
             | Target::HandOver(_)
@@ -130,6 +136,8 @@ impl Target {
         match self {
             Target::Theme(_) => "theme",
             Target::Layout(_) => "layout",
+            Target::HideBlock(_) => "block.hide",
+            Target::ShowBlock(_) => "block.show",
             Target::NameLayout(_) => "name-layout",
             Target::SshAddress(_) => "ssh",
             Target::HandOver(_) => "hand-over",
@@ -155,6 +163,8 @@ impl Target {
             | Target::Machine(id)
             | Target::Theme(id)
             | Target::Layout(id)
+            | Target::HideBlock(id)
+            | Target::ShowBlock(id)
             | Target::SshAddress(id)
             | Target::HandOver(id)
             | Target::ToWindow(id)
@@ -173,6 +183,8 @@ impl Target {
             Target::Session { machine, session } => {
                 Some((Command::OpenSession, vec![session.clone(), machine.clone()]))
             }
+            Target::HideBlock(id) => Some((Command::HideBlock, vec![id.clone()])),
+            Target::ShowBlock(id) => Some((Command::ShowBlock, vec![id.clone()])),
             Target::Layout(name) => Some((Command::SwitchLayout, vec![name.clone()])),
             Target::SshAddress(machine) => Some((Command::SetSsh, vec![machine.clone()])),
             Target::HandOver(who) => Some((Command::HandOver, vec![who.clone()])),

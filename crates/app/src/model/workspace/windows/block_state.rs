@@ -160,7 +160,7 @@ impl WindowState {
             return Change {
                 folded: Some(!self.sidebar_visible),
                 len: Some(self.sidebar_width),
-                hidden: None,
+                hidden: self.blocks.changes.get(&(node.id.clone(), None)).and_then(|c| c.hidden),
                 held: self.sidebar_asked_open,
             };
         }
@@ -189,6 +189,9 @@ impl WindowState {
             self.sidebar_visible = made.folded != Some(true);
             self.sidebar_width = made.len.unwrap_or(SIDEBAR_DEFAULT);
             self.sidebar_asked_open = made.held;
+            if made.hidden.is_some() {
+                self.blocks.changes.entry((node.id.clone(), None)).or_default().hidden = made.hidden;
+            }
             return;
         }
         let narrowed = node.narrowed_below(self.window.0).map(f32::to_bits);

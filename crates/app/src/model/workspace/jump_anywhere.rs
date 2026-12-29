@@ -39,6 +39,7 @@ impl Workspace {
         items.extend(self.command_items());
         items.extend(self.theme_items());
         items.extend(self.layout_items());
+        items.extend(self.block_items());
         items
     }
 
@@ -274,6 +275,24 @@ impl Workspace {
             runs: None,
         };
         self.layout_names().map(item).collect()
+    }
+
+    /// Each node offers the action that would change its visibility,
+    /// including those under a hidden parent.
+    fn block_items(&self) -> Vec<Item> {
+        self.tree()
+            .walk()
+            .map(|node| {
+                let id = node.id.as_str();
+                let name = Theirs::name(id);
+                let (target, title) = if self.win().change_of(node).is_hidden(node) {
+                    (Target::ShowBlock(id.into()), layouts::show_named(name))
+                } else {
+                    (Target::HideBlock(id.into()), layouts::hide_named(name))
+                };
+                Item { target, title: title.into(), detail: Some(layouts::layout().into()), key: None, runs: None }
+            })
+            .collect()
     }
 
     /// The list changed under an open Jump anywhere: search it again.
