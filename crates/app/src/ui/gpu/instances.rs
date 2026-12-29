@@ -25,7 +25,6 @@ impl Gpu {
         let mut draws = Vec::new();
         self.begin_paint(scene, view);
         let px = |v: f32, o: f32| (v - o) * scale;
-        // Where what follows may draw (`Item::Clip`).
         let mut area = NO_CLIP;
         for item in &scene.items {
             match item {
@@ -33,19 +32,7 @@ impl Gpu {
                 Item::Clip(c) => area = view.clip(*c),
                 Item::Rect { rect, fill, border, border_width, radius } => {
                     let r = snap(Rect::new(px(rect.x, offset.0), px(rect.y, offset.1), rect.w * scale, rect.h * scale));
-                    out.push(Instance {
-                        rect: [r.x, r.y, r.w, r.h],
-                        fill: fill.to_f32(),
-                        border: border.to_f32(),
-                        extra: [0.0; 4],
-                        params: [
-                            radius * scale,
-                            (border_width * scale).max(if *border_width > 0.0 { 1.0 } else { 0.0 }),
-                            0.0,
-                            0.0,
-                        ],
-                        clip: area,
-                    });
+                    out.push(rectangle(r, *fill, (*border, *border_width * scale), radius * scale, area));
                 }
                 Item::Line { from, to, width, colour } => {
                     let (a, b) =
@@ -236,6 +223,18 @@ impl View {
         let scale = self.scale;
         let r = snap(Rect::new((c.x - x) * scale, (c.y - y) * scale, c.w * scale, c.h * scale));
         [r.x, r.y, r.x + r.w, r.y + r.h]
+    }
+}
+
+fn rectangle(r: Rect, fill: Rgba, (border, width): (Rgba, f32), radius: f32, clip: [f32; 4]) -> Instance {
+    let width = if width > 0.0 { width.max(1.) } else { 0. };
+    Instance {
+        rect: [r.x, r.y, r.w, r.h],
+        fill: fill.to_f32(),
+        border: border.to_f32(),
+        extra: [0.; 4],
+        params: [radius, width, 0., 0.],
+        clip,
     }
 }
 

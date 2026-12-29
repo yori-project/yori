@@ -81,7 +81,7 @@ places answers for the place that sets its size (layout-views.md).
 |---|---|---|---|
 | The look as written | The tree the config thread made | The layout's 4 MiB and 1,000 nodes | With the layout |
 | Each node's theme and fonts, worked out | The window, by node | One for each node that changes something | When the layout or the theme changes |
-| The bytes of its files | The asset thread, while decoding | 32 MiB for one | Once decoded; fonts keep theirs |
+| The bytes of its files | The asset thread, while decoding | 64 MiB for a picture | Once decoded; fonts keep theirs |
 | Images on the GPU | The app, shared by its windows | 256 MiB for the layouts in use | When no window uses the layout |
 | Fonts | `Fonts` | 16 files and 64 MiB a layout | The same; their glyphs leave the atlas |
 | Which layouts have had their line about reading | `window-state.json`, by name | One name each | Never |
@@ -96,8 +96,10 @@ the file 40 ms after it settles, and the window takes it in one turn.
 1. The text is read and checked; the files it names are listed.
 2. The window takes the tree at once. **Its look, the theme and its pictures,
    changes in one go**, once the pictures it needs are read: until then the last
-   one stays, so that nothing flashes. After 1 second it changes without those
-   still missing, and each comes in as it lands. At launch there is no last one.
+   one stays, so that nothing flashes. Each selection gets its own second.
+   Then the window applies what is ready. While rereading a picture at the
+   same path in the same directory, it keeps that picture until the read
+   completes or fails. Other missing pictures come in as they land.
 3. The asset thread reads and decodes the files, fonts first, one at a time.
    Only the pictures of the light or dark in force are read.
 4. **[P3] Fonts land together**, not one by one, so the terminals are resized
@@ -226,7 +228,7 @@ are measured before the first and after the last.
 | A file is replaced by a link | It isn't followed; a notice | 3, 4 |
 | The GPU has no room for a picture, or refuses it | It is made inside wgpu's scopes for "out of memory" and "validation", since an error outside one ends the app. The layer is left out with a notice | 4 |
 | A layout paints the window thousands of times over | A budget for each frame (layout-look-drawing.md) | 4 |
-| The images together pass 256 MiB | Later ones, in the file's order, are made smaller by halves until they fit | 4 |
+| The images together pass 256 MiB | Each distinct picture gets an equal allowance, with room for a complete swap (layout-look-files.md) | 4 |
 | Two windows with two layouts | Each has its own look; what they share by path and bytes is held once | 6 |
 | A layout from a later Yori | Fields it doesn't know are named and left out; an older Yori does the same with `look` | |
 | A shared terminal, watched by others | They see the cells. A look is never sent | |

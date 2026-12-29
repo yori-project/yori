@@ -24,6 +24,36 @@ pub(super) struct Surface {
     pub(super) config: wgpu::SurfaceConfiguration,
 }
 
+#[cfg(feature = "harness")]
+#[derive(Default, serde::Serialize)]
+pub(super) struct PictureFrames {
+    pub recover_on_upload: bool,
+    visible: u64,
+    missing: u64,
+    pending: u64,
+}
+
+#[cfg(feature = "harness")]
+impl PictureFrames {
+    fn presented(&mut self, scene: &super::scene::Scene, dressing: &super::dressed::Dressing) {
+        use super::scene::Item;
+        if scene
+            .items
+            .iter()
+            .any(|item| matches!(item,Item::Paint(p) if p.texture.as_ref().is_some_and(|t|t.upgrade().is_some())))
+            && !dressing.paint_failed
+        {
+            if dressing.waiting() {
+                self.pending += 1;
+            } else {
+                self.visible += 1;
+            }
+        } else if self.visible > 0 && dressing.selected() {
+            self.missing += 1;
+        }
+    }
+}
+
 impl Surface {
     /// `surface`, of `window`, set to be drawn in by `gpu`.
     pub(super) fn configured(
@@ -141,7 +171,16 @@ impl App {
         let (Some(s), Some(gpu)) = (ui.surface.as_mut(), &mut self.gpu) else {
             return;
         };
-        let texture = match s.surface.get_current_texture() {
+        #[cfg(feature = "harness")]
+        let acquired = if ui.picture_frames.recover_on_upload && self.assets.uploading() {
+            ui.picture_frames.recover_on_upload = false;
+            wgpu::CurrentSurfaceTexture::Outdated
+        } else {
+            s.surface.get_current_texture()
+        };
+        #[cfg(not(feature = "harness"))]
+        let acquired = s.surface.get_current_texture();
+        let texture = match acquired {
             wgpu::CurrentSurfaceTexture::Success(t) | wgpu::CurrentSurfaceTexture::Suboptimal(t) => t,
             wgpu::CurrentSurfaceTexture::Outdated | wgpu::CurrentSurfaceTexture::Lost => {
                 s.surface.configure(&gpu.device, &s.config);
@@ -165,7 +204,20 @@ impl App {
         self.provisional |= self.fonts.deferred() != deferred;
         s.window.pre_present_notify();
         gpu.queue.present(texture);
-        let failed = gpu.paint_failed();
+        if gpu.paint_failed() {
+            ui.dressing.paint_failed = true;
+            self.list_problems();
+        }
+        self.keep_presented(scene);
+        self.frame_presented(started);
+    }
+
+    fn keep_presented(&mut self, scene: super::scene::Scene) {
+        let ui = self.ui_mut();
+        #[cfg(feature = "harness")]
+        ui.picture_frames.presented(&scene, &ui.dressing);
+        let scale = ui.scale;
+        let Some(s) = &ui.surface else { return };
         if let Some(cursor) = scene.cursor.filter(|c| ui.ime_area != Some(*c)) {
             ui.ime_area = Some(cursor);
             let k = scale;
@@ -174,12 +226,7 @@ impl App {
                 winit::dpi::PhysicalSize::new(cursor.w as f64 * k, cursor.h as f64 * k),
             );
         }
-        self.ui_mut().scene = scene;
-        if failed {
-            self.ui_mut().dressing.paint_failed = true;
-            self.list_problems();
-        }
-        self.frame_presented(started);
+        ui.scene = scene;
     }
 
     fn frame_presented(&mut self, started: Instant) {

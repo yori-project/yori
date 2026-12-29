@@ -173,12 +173,7 @@ fn layout_picture() {
     });
     sky_under_cell(&app, "#8FCDE6");
     app.keep_task_shot("look", "light");
-    std::fs::write(images.join("day.svg"), landscape("#F0C090", "#D87777")).unwrap();
-    wait_until(WAIT, "the nested picture saved", || {
-        let sky = pixel(&pixels(&app.shot("saved").unwrap()), 1., 1., 1.);
-        assert!([rgb("#8FCDE6"), rgb("#F0C090")].contains(&sky), "{sky:?}");
-        (sky == rgb("#F0C090")).then_some(()).ok_or(sky)
-    });
+    reload_picture(&app, &images);
     app.type_text("printf '\\033]11;#123456\\007'\n");
     let s =
         app.until("program colour", |s| focused(s).is_some_and(|p| p["drawn"]["colors"]["background"] == "#123456"));
@@ -198,4 +193,23 @@ fn layout_picture() {
     assert!(seen.iter().zip(expected).all(|(a, b)| a.abs_diff(b) <= 2), "{seen:?} vs {expected:?}");
     app.run("layout.reset");
     app.until("the person's theme", |s| s["theme"]["ui"]["pane"] != "#FFF6E8");
+}
+
+fn reload_picture(app: &Smoke, images: &std::path::Path) {
+    let before = app.until("a picture presented", |s| s["window"]["pictures"]["visible"].as_u64().unwrap() > 0);
+    let counts = &before["window"]["pictures"];
+    app.input(json!([{"type":"window","action":"recover-on-upload"}]));
+    std::fs::write(images.join("day.svg"), landscape("#F0C090", "#D87777")).unwrap();
+    app.until("reading the saved picture", |s| s["window"]["pictures"]["waiting"] == true);
+    app.input(json!([{"type":"window","action":"resize","width":1180,"height":780}]));
+    let after = app.until("the recovered surface presents the replacement", |s| {
+        let frames = &s["window"]["pictures"];
+        frames["recover_on_upload"] == false
+            && frames["waiting"] == false
+            && frames["visible"].as_u64() > counts["visible"].as_u64()
+    });
+    let frames = &after["window"]["pictures"];
+    assert!(frames["pending"].as_u64() > counts["pending"].as_u64(), "{frames}");
+    assert_eq!(frames["missing"], counts["missing"], "{counts} -> {frames}");
+    sky_under_cell(app, "#F0C090");
 }

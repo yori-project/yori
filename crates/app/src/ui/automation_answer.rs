@@ -151,6 +151,11 @@ impl App {
         });
         s["cell"] = json!({"width": self.cell.0, "height": self.cell.1});
         let now = Instant::now();
+        #[cfg(feature = "harness")]
+        {
+            s["window"]["pictures"] = json!(self.ui().picture_frames);
+            s["window"]["pictures"]["waiting"] = json!(self.ui().dressing.waiting());
+        }
         s["window"]["cursor_blink"] = json!({"blinking": self.blink_wanted(now), "on": self.blink_on(now)});
         s["adapter"] = json!(self.gpu.as_ref().map(|g| g.adapter_name()));
         s["problems"] =

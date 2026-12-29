@@ -32,6 +32,7 @@ pub(super) struct Key {
 #[derive(Default)]
 pub(super) struct Assets {
     pub revision: u64,
+    pub hidden_frame: Option<Instant>,
     side: u32,
     thread: Option<mpsc::Sender<Job>>,
     active: Option<Active>,

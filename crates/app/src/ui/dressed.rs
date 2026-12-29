@@ -23,6 +23,7 @@ const CHANGE_WITHIN: Duration = Duration::from_secs(1);
 pub(super) struct Dressing {
     selected: Option<(Arc<Layout>, u64)>,
     pub shown: Option<Dressed>,
+    shown_folder: Option<crate::model::layouts::Folder>,
     next: Option<Dressed>,
     until: Option<Instant>,
     sources: Vec<Key>,
@@ -101,10 +102,21 @@ impl Dressing {
     }
 
     fn swap(&mut self, now: Instant) -> bool {
-        if self.next.is_none() || self.until.is_some_and(|due| now < due) {
+        if self.until.is_some_and(|due| now < due) {
             return false;
         }
-        self.shown = self.next.take();
+        let Some(mut next) = self.next.take() else { return false };
+        // An edit can take longer than the swap deadline. Keep the
+        // previous pixels only for the very same file still being read.
+        for key in &self.waiting {
+            if self.shown_folder.as_ref() == Some(&key.folder)
+                && let Some(previous) = self.shown.as_ref().and_then(|d| d.pictures.get(&key.path))
+            {
+                next.pictures.insert(key.path.clone(), previous.clone());
+            }
+        }
+        self.shown_folder = self.sources.first().map(|k| k.folder.clone());
+        self.shown = Some(next);
         self.until = None;
         true
     }
@@ -112,13 +124,17 @@ impl Dressing {
     fn received(&mut self, key: &Key, result: &Answer, now: Instant) -> bool {
         let Some(index) = self.waiting.iter().position(|k| k == key) else { return false };
         self.waiting.remove(index);
+        let target = self.next.as_mut().or(self.shown.as_mut());
         match result {
             Ok(texture) => {
-                if let Some(d) = self.next.as_mut().or(self.shown.as_mut()) {
+                if let Some(d) = target {
                     d.pictures.insert(key.path.clone(), texture.clone());
                 }
             }
             Err(reason) => {
+                if let Some(d) = target {
+                    d.pictures.remove(&key.path);
+                }
                 let failure = reason.said(&key.path);
                 if !self.problems.contains(&failure) {
                     self.problems.push(failure);
@@ -241,14 +257,7 @@ impl App {
         for ui in self.wins.values_mut() {
             changed |= ui.dressing.swap(now);
         }
-        let hidden = self.wins.values().all(|ui| ui.occluded);
-        changed |= self.picture_step(now, if hidden { Turn::Frame } else { Turn::Events });
-        self.request_next_picture(now);
-        if self.assets.uploading()
-            && let Some((&window, _)) = self.wins.iter().find(|(_, ui)| !ui.occluded)
-        {
-            self.redraw_in(window);
-        }
+        changed |= self.advance_pictures(now);
         for ui in self.wins.values_mut().filter(|ui| !ui.dressing.waiting()) {
             shots.append(&mut ui.dressing.shots)
         }
@@ -260,8 +269,28 @@ impl App {
         for shot in shots {
             self.automation(shot);
         }
-        let hidden_frame = (hidden && self.assets.uploading()).then_some(now + self.refresh);
+        let hidden_frame = self.assets.hidden_frame;
         self.wins.values().filter_map(|ui| ui.dressing.until).chain(self.assets.due()).chain(hidden_frame).min()
+    }
+
+    fn advance_pictures(&mut self, now: Instant) -> bool {
+        let hidden = self.wins.values().all(|ui| ui.occluded);
+        // With no visible surface, pace the same upload budget for
+        // deferred shots. Unrelated wakes do not start another frame.
+        let due = hidden && self.assets.hidden_frame.is_none_or(|at| at <= now);
+        let changed = self.picture_step(now, if due { Turn::Frame } else { Turn::Events });
+        self.request_next_picture(now);
+        if self.assets.uploading()
+            && let Some((&window, _)) = self.wins.iter().find(|(_, ui)| !ui.occluded)
+        {
+            self.redraw_in(window);
+        }
+        if !hidden || !self.assets.uploading() {
+            self.assets.hidden_frame = None;
+        } else if due {
+            self.assets.hidden_frame = Some(now + self.refresh);
+        }
+        changed
     }
 
     fn plan_pictures(&mut self) {

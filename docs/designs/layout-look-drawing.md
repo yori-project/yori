@@ -56,6 +56,12 @@ the area they cover. One that would pass it is left out, with the rest, and a
 notice says so. Nobody sees 64 layers through each other; a real layout uses
 about three.
 
+A frame writes the gradients and pictures into one reusable uniform buffer
+per target format. Each draw uses an aligned offset and shares the binding
+for its texture and sampler. The app releases those bindings after building
+the frame, so that they cannot keep old pictures alive. If allocation fails,
+the ordinary scene still draws and the layout reports a notice.
+
 ## The order
 
 From the back:
@@ -185,6 +191,11 @@ the same cells in its own font, cropped or with room left.
 ## For tests
 
 `shot` makes every pixel solid today. For a see-through window it keeps the
-opacity, so that a test can read it. A shot waits until the asset thread has
-nothing left, so that it can't show a half-read look; an animation in a shot
-shows its first frame.
+opacity, so that a test can read it. A shot measures its chosen window and waits for that window's
+pictures. Changing focus never retargets a waiting shot. Closing the window
+ends the request with an error. An animation in a shot shows its first frame.
+
+The recorded comparison checks the clear colour separately for the original
+recordings. Resetting a picture layout must restore the clear colour, items,
+hit targets and rendered pixels. The smoke check also counts frames presented
+while a replacement loads, including during resize and surface recovery.

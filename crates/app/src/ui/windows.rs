@@ -23,6 +23,8 @@ use crate::model::layout::WindowId as Win;
 /// [`App::wins`]: what draws in it, and what the pointer and keyboard do in
 /// it.
 pub(super) struct WinUi {
+    #[cfg(feature = "harness")]
+    pub(super) picture_frames: super::surface::PictureFrames,
     pub(super) dressing: super::dressed::Dressing,
     pub(super) surface: Option<Surface>,
     pub(super) scene: Scene,
@@ -94,6 +96,8 @@ impl Default for WinUi {
         WinUi {
             surface: None,
             scene: Scene::default(),
+            #[cfg(feature = "harness")]
+            picture_frames: Default::default(),
             dressing: Default::default(),
             scale: 1.0,
             pointer: (-1.0, -1.0),
