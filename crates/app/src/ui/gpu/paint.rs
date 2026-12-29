@@ -2,9 +2,10 @@
 //! Stops are uniform across a layer. The colour of each pixel is chosen
 //! at device resolution, even at a hard edge.
 use super::{Gpu, blur::Blur};
+use crate::model::layout::WindowId;
 use crate::model::look::{Fit, Paint, Picture, Shape};
 use crate::ui::scene::{Ink, Item, Painted};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 mod uniforms;
 use uniforms::Uniforms;
 
@@ -15,6 +16,7 @@ pub(super) enum Draw {
 }
 
 pub(super) struct View {
+    pub window: Option<WindowId>,
     pub scale: f32,
     pub offset: (f32, f32),
     pub viewport: [f32; 4],
@@ -23,6 +25,7 @@ pub(super) struct View {
 
 #[derive(Default)]
 pub(super) struct Pipelines {
+    painting: HashSet<Option<WindowId>>,
     formats: HashMap<wgpu::TextureFormat, Pipeline>,
     failed: bool,
     warned: bool,
@@ -56,8 +59,12 @@ impl Pipelines {
 }
 
 impl Gpu {
-    pub(in crate::ui) fn drop_blur(&mut self) {
-        self.paint.blur.clear();
+    pub(in crate::ui) fn forget_window(&mut self, window: Option<WindowId>) {
+        self.paint.blur.retain(|_, blur| blur.forget(window));
+        self.paint.painting.remove(&window);
+        if self.paint.painting.is_empty() {
+            self.paint.formats.clear();
+        }
     }
 
     pub(in crate::ui) fn slow_blur(&mut self) -> bool {
@@ -73,23 +80,24 @@ impl Gpu {
         (self.paint.formats.len(), self.paint.blur.len())
     }
 
-    pub(in crate::ui) fn drop_paint(&mut self) {
-        self.paint.formats.clear();
-    }
-
     pub(in crate::ui) fn paint_failed(&self) -> bool {
         self.paint.failed
     }
 
     pub(super) fn begin_paint(&mut self, scene: &crate::ui::scene::Scene, view: &View) {
         self.paint.failed = false;
-        if scene.painted == 0. {
+        let count =
+            if scene.painted > 0. { scene.items.iter().filter(|i| matches!(i, Item::Paint(_))).count() } else { 0 };
+        let snapshots = scene.snapshots();
+        if !snapshots && count == 0 {
+            self.forget_window(view.window);
             return;
         }
-        let count = scene.items.iter().filter(|i| matches!(i, crate::ui::scene::Item::Paint(_))).count();
-        if scene.items.iter().any(|i| matches!(i, Item::Snapshot(_)))
-            && self.paint.prepare_blur(&self.device, view).is_err()
-        {
+        if !snapshots {
+            self.paint.blur.retain(|_, blur| blur.forget(view.window));
+        }
+        self.paint.painting.insert(view.window);
+        if snapshots && self.paint.prepare_blur(&self.device, view).is_err() {
             self.paint.failed = true;
             return;
         }
@@ -302,4 +310,32 @@ fn centered_at_one_keeps_the_original_size() {
         opacity: 1.,
     };
     assert_eq!(placement(&picture, [8192., 4096.], [1000., 600.]), [-3596., -1748., 8192., 4096.]);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    #[ignore = "requires a graphics adapter"]
+    fn alternating_windows_reuse_their_targets() {
+        let mut gpu = Gpu::new(wgpu::Instance::default(), None).unwrap();
+        let mut fonts = crate::ui::text::Fonts::bundled();
+        let mut frames = std::collections::HashSet::new();
+        for window in [1, 2, 1, 2] {
+            let scene = crate::ui::scene::Scene {
+                window_id: Some(crate::model::layout::WindowId(window)),
+                painted: 1.,
+                size: (window as f32 * 100., 100.),
+                items: vec![Item::Snapshot([4., 0.])],
+                ..Default::default()
+            };
+            gpu.shot(&scene, &mut fonts, 1., None).finish().unwrap();
+            frames.insert(gpu.paint.blur[&wgpu::TextureFormat::Rgba8Unorm].frame().clone());
+        }
+        assert_eq!(frames.len(), 2);
+        gpu.forget_window(Some(WindowId(1)));
+        assert_eq!(gpu.layout_pipelines().1, 1);
+        gpu.forget_window(Some(WindowId(2)));
+        assert_eq!(gpu.layout_pipelines(), (0, 0));
+    }
 }

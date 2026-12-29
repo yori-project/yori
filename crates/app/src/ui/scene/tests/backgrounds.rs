@@ -90,3 +90,57 @@ fn the_sidebar_clips_rows_and_never_repaints_the_desk_on_a_picture() {
     assert_eq!(strips(&picture), 0);
     assert!(picture.items.iter().any(|i| matches!(i,Item::Clip(Some(r)) if r.x<260.&&r.w<=260.)));
 }
+
+#[test]
+fn tiny_layers_spend_device_pixels_and_commands() {
+    let mut d = dressed();
+    d.backgrounds.panes = Some(vec![gradient(); 64]);
+    with_look(Some(&d), |look, _| {
+        for (side, count) in [(1., 2), (800., 65)] {
+            let mut scene = Scene { size: (side, side), ..Default::default() };
+            for _ in 0..count {
+                scene.pane_card(look, Rect::new(0.49, 0., 0.02, 1.), false);
+            }
+            assert!(scene.over_budget, "{side}");
+            assert_eq!(scene.items.iter().filter(|i| matches!(i, Item::Paint(_))).count(), (count - 1) * 64);
+        }
+    });
+}
+
+#[test]
+fn empty_geometry_spends_nothing() {
+    let mut d = dressed();
+    d.backgrounds.panes = Some(vec![gradient()]);
+    d.backgrounds.pane_edges.blur = Some(8.);
+    with_look(Some(&d), |look, _| {
+        let mut scene = Scene { size: (40., 40.), ..Default::default() };
+        scene.pane_card(look, Rect::new(0., 0., 0., 10.), false);
+        assert!(scene.items.is_empty());
+    });
+}
+
+#[test]
+fn all_pipelines_limit_corners_to_half_the_short_side() {
+    use crate::model::look::boxes::{Border, Shadow};
+    let mut d = dressed();
+    let color = Rgba::rgb(1, 2, 3);
+    d.backgrounds.panes = Some(vec![Arc::new(Paint::Color(color)), gradient()]);
+    let edges = &mut d.backgrounds.pane_edges;
+    edges.border = Some(Border { width: 1., color });
+    edges.shadow = Some(vec![Shadow { offset: [0.; 2], blur: 4., spread: 0., color }]);
+    for r in [10000., 4.] {
+        d.backgrounds.pane_edges.corners = Some([Some(10000.), Some(r), Some(10000.), Some(10000.)]);
+        with_look(Some(&d), |look, _| {
+            let mut scene = Scene { size: (100., 80.), ..Default::default() };
+            scene.pane_card(look, Rect::new(0., 0., 100., 80.), false);
+            assert_eq!(scene.items.len(), 4);
+            for item in &scene.items {
+                match item {
+                    Item::Paint(p) => assert_eq!(p.corners, [40., r.min(40.), 40., 40.]),
+                    Item::Rect { radius, .. } => assert_eq!(*radius, 40.),
+                    _ => panic!(),
+                }
+            }
+        });
+    }
+}

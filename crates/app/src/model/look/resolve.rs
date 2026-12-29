@@ -40,12 +40,6 @@ impl Backgrounds {
         self.focused_edges = Edges::from_nearest(focused.chain(plain), theme);
         self.program = path.find_map(|l| l.program).unwrap_or(1.);
     }
-    pub fn edges(&self) -> [&Edges<Rgba>; 3] {
-        [&self.edges, &self.pane_edges, &self.focused_edges]
-    }
-    pub fn needs_paint(&self) -> bool {
-        self.edges().iter().any(|e| e.needs_paint()) || self.layers().any(|p| !matches!(p, Paint::Color(_)))
-    }
     pub fn layers(&self) -> impl Iterator<Item = &Paint<Rgba>> {
         self.root.iter().chain(&self.panes).chain(&self.focused).flatten().map(Arc::as_ref)
     }

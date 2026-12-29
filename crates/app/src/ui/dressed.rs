@@ -1,31 +1,23 @@
-//! Keep the last complete look until the next pictures have arrived. A
-//! deadline also lets a window show the rest while a slow picture loads.
+//! Geometry and drawing use the same theme immediately. Only picture pixels
+//! can outlive the layout that requested them.
 use super::{
     App,
     look_assets::{Answer, Key, Texture},
 };
 use crate::language::Said;
 use crate::model::{layouts::Layout, look::resolve::Backgrounds, theme::Theme};
-use std::{
-    collections::HashMap,
-    sync::Arc,
-    time::{Duration, Instant},
-};
+use std::{collections::HashMap, sync::Arc, time::Instant};
 
 enum Turn {
     Events,
     Frame,
 }
 
-const CHANGE_WITHIN: Duration = Duration::from_secs(1);
-
 #[derive(Default)]
 pub(super) struct Dressing {
     selected: Option<(Arc<Layout>, u64)>,
     pub shown: Option<Dressed>,
     shown_folder: Option<crate::model::layouts::Folder>,
-    next: Option<Dressed>,
-    until: Option<Instant>,
     sources: Vec<Key>,
     waiting: Vec<Key>,
     shots: Vec<crate::automation::Request>,
@@ -100,19 +92,8 @@ impl Dressing {
         true
     }
 
-    fn change(&mut self, dressed: Dressed, now: Instant) {
-        self.until = self.waiting().then_some(now + CHANGE_WITHIN);
-        self.next = Some(dressed);
-        self.swap(now);
-    }
-
-    fn swap(&mut self, now: Instant) -> bool {
-        if self.until.is_some_and(|due| now < due) {
-            return false;
-        }
-        let Some(mut next) = self.next.take() else { return false };
-        // An edit can take longer than the swap deadline. Keep the
-        // previous pixels only for the very same file still being read.
+    fn change(&mut self, mut next: Dressed) {
+        // A new layout can use the same name for unrelated pixels.
         for key in &self.waiting {
             if self.shown_folder.as_ref() == Some(&key.folder)
                 && let Some(previous) = self.shown.as_ref().and_then(|d| d.pictures.get(&key.source))
@@ -122,14 +103,12 @@ impl Dressing {
         }
         self.shown_folder = self.sources.first().map(|k| k.folder.clone());
         self.shown = Some(next);
-        self.until = None;
-        true
     }
 
-    fn received(&mut self, key: &Key, result: &Answer, now: Instant) -> bool {
+    fn received(&mut self, key: &Key, result: &Answer) -> bool {
         let Some(index) = self.waiting.iter().position(|k| k == key) else { return false };
         self.waiting.remove(index);
-        let target = self.next.as_mut().or(self.shown.as_mut());
+        let target = self.shown.as_mut();
         match result {
             Ok(texture) => {
                 if let Some(d) = target {
@@ -146,10 +125,7 @@ impl Dressing {
                 }
             }
         }
-        if !self.waiting() {
-            self.until = None;
-        }
-        self.swap(now) || self.next.is_none()
+        true
     }
 }
 
@@ -193,41 +169,30 @@ impl Dressing {
         let nodes = layout.resolve_looks(&person, |choice| self.theme(Some(choice), &person, system_dark, user_themes));
         let root = &nodes[layout.root_id()];
         let (theme, backgrounds) = (root.theme.clone(), root.backgrounds.clone());
-        self.waiting =
-            super::look_assets::requested(folder, revision, nodes.values().flat_map(|n| n.backgrounds.layers()));
-        self.sources.clone_from(&self.waiting);
-        // A translucent personal dialog would expose the layout behind access controls.
         person.ui.dialog.a = 255;
-        self.change(
-            Dressed {
-                sizes: super::chrome::node_sizes(&nodes),
-                root_id: Some(layout.root_id().clone()),
-                nodes,
-                person,
-                theme,
-                backgrounds,
-                pictures: HashMap::new(),
-            },
-            Instant::now(),
-        );
+        let dressed = Dressed {
+            sizes: super::chrome::node_sizes(&nodes),
+            root_id: Some(layout.root_id().clone()),
+            nodes,
+            person,
+            theme,
+            backgrounds,
+            pictures: HashMap::new(),
+        };
+        self.waiting = super::look_assets::requested(folder, revision, dressed.boxes().flat_map(Backgrounds::layers));
+        self.sources.clone_from(&self.waiting);
+        self.change(dressed);
     }
 }
 
 impl Dressing {
     // A delayed picture swap must not resize terminals a second time.
     pub(super) fn dimensions(&self) -> Option<&Arc<crate::model::blocks::NodeSizes>> {
-        self.next.as_ref().or(self.shown.as_ref()).map(|d| &d.sizes)
+        self.shown.as_ref().map(|d| &d.sizes)
     }
 
     fn replan(&mut self) {
         self.waiting.clone_from(&self.sources);
-        if let Some(next) = &mut self.next {
-            next.pictures.clear();
-        }
-    }
-
-    fn needs_paint(&self) -> bool {
-        self.shown.iter().chain(&self.next).any(|d| d.boxes().any(|b| b.needs_paint()))
     }
 
     fn theme(
@@ -261,11 +226,7 @@ impl App {
     pub(super) fn pictures_turn(&mut self, now: Instant) -> Option<Instant> {
         self.plan_pictures();
         let mut shots = Vec::new();
-        let mut changed = false;
-        for ui in self.wins.values_mut() {
-            changed |= ui.dressing.swap(now);
-        }
-        changed |= self.advance_pictures(now);
+        let changed = self.advance_pictures(now);
         for ui in self.wins.values_mut().filter(|ui| !ui.dressing.waiting()) {
             shots.append(&mut ui.dressing.shots)
         }
@@ -278,7 +239,7 @@ impl App {
             self.automation(shot);
         }
         let hidden_frame = self.assets.hidden_frame;
-        self.wins.values().filter_map(|ui| ui.dressing.until).chain(self.assets.due()).chain(hidden_frame).min()
+        self.assets.due().into_iter().chain(hidden_frame).min()
     }
 
     fn advance_pictures(&mut self, now: Instant) -> bool {
@@ -327,23 +288,12 @@ impl App {
         let Some((key, result)) = self.assets.received(now, wanted, gpu) else { return false };
         let mut changed = false;
         for ui in self.wins.values_mut() {
-            changed |= ui.dressing.received(&key, &result, now);
+            changed |= ui.dressing.received(&key, &result);
         }
         changed
     }
 
     fn request_next_picture(&mut self, now: Instant) {
-        let Some(gpu) = &mut self.gpu else { return };
-        if let Some((&id, _)) = self.wins.iter().find(|(_, ui)| ui.dressing.needs_blur()) {
-            if gpu.slow_blur() {
-                self.workspace.say_in(id, crate::language::messages::layouts::blur_slow());
-            }
-        } else {
-            gpu.drop_blur();
-        }
-        if !self.wins.values().any(|ui| ui.dressing.needs_paint()) {
-            gpu.drop_paint();
-        }
         if self.assets.due().is_some() {
             return;
         }

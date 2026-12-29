@@ -1,6 +1,7 @@
 //! Only a frame with glass needs a sampleable copy of the window. Keep
 //! half-size results: the box shader samples them back at full resolution.
 use super::paint::View;
+use crate::model::layout::{MAX_WINDOWS, WindowId};
 use wgpu::{Device, TextureFormat, TextureView};
 
 const STEPS: usize = 5;
@@ -9,10 +10,11 @@ const PRECISION: f32 = 256.;
 pub(super) struct Blur {
     pipeline: wgpu::RenderPipeline,
     sampler: wgpu::Sampler,
-    targets: Targets,
+    targets: Vec<Targets>,
 }
 
 struct Targets {
+    window: Option<WindowId>,
     size: [u32; 2],
     frame: Target,
     pyramid: Vec<Target>,
@@ -57,21 +59,33 @@ impl Blur {
             ..Default::default()
         });
         let targets = Targets::new(device, view, &pipeline, &sampler);
-        Self { pipeline, sampler, targets }
+        Self { pipeline, sampler, targets: vec![targets] }
     }
 
     pub fn resize(&mut self, device: &Device, view: &View) -> Result<(), ()> {
-        if self.targets.size != dimensions(view) {
-            self.targets = super::checked(device, || Targets::new(device, view, &self.pipeline, &self.sampler))?;
+        // The first set belongs to the current pass. One set per live window
+        // keeps alternating redraws independent without caching resize history.
+        if let Some(i) = self.targets.iter().position(|t| t.window == view.window && t.size == dimensions(view)) {
+            self.targets.swap(0, i);
+            return Ok(());
         }
+        let targets = super::checked(device, || Targets::new(device, view, &self.pipeline, &self.sampler))?;
+        self.forget(view.window);
+        self.targets.insert(0, targets);
+        self.targets.truncate(MAX_WINDOWS);
         Ok(())
     }
 
+    pub fn forget(&mut self, window: Option<WindowId>) -> bool {
+        self.targets.retain(|t| t.window != window);
+        !self.targets.is_empty()
+    }
+
     pub fn frame(&self) -> &TextureView {
-        &self.targets.frame.view
+        &self.targets[0].frame.view
     }
     pub fn output(&self, slot: usize) -> &TextureView {
-        &self.targets.outputs[slot].view
+        &self.targets[0].outputs[slot].view
     }
 
     pub fn snapshot(&self, encoder: &mut wgpu::CommandEncoder, radii: [f32; 2]) {
@@ -81,8 +95,8 @@ impl Blur {
             }
             let depth = ((radius / 2.).log2().ceil() as usize).clamp(1, STEPS);
             let step = (radius / (1 << depth) as f32 * PRECISION).round().max(1.) as u32;
-            let levels = &self.targets.pyramid[..if depth == 1 { 0 } else { depth }];
-            let mut from = &self.targets.frame;
+            let levels = &self.targets[0].pyramid[..if depth == 1 { 0 } else { depth }];
+            let mut from = &self.targets[0].frame;
             for level in levels {
                 self.filter(encoder, from, &level.view, step);
                 from = level;
@@ -97,7 +111,7 @@ impl Blur {
     }
 
     pub fn copy(&self, encoder: &mut wgpu::CommandEncoder, dst: &TextureView) {
-        self.filter(encoder, &self.targets.frame, dst, 0);
+        self.filter(encoder, &self.targets[0].frame, dst, 0);
     }
 
     fn filter(&self, encoder: &mut wgpu::CommandEncoder, source: &Target, dst: &TextureView, step: u32) {
@@ -117,7 +131,13 @@ impl Targets {
         let size = dimensions(view);
         let layout = pipeline.get_bind_group_layout(0);
         let at = |level: u32| Target::new(device, view.format, size.map(|x| x.div_ceil(1 << level)), &layout, sampler);
-        Self { size, frame: at(0), pyramid: (1..=STEPS as u32).map(at).collect(), outputs: [at(1), at(1)] }
+        Self {
+            window: view.window,
+            size,
+            frame: at(0),
+            pyramid: (1..=STEPS as u32).map(at).collect(),
+            outputs: [at(1), at(1)],
+        }
     }
 }
 

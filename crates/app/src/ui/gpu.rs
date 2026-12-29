@@ -267,7 +267,7 @@ impl Gpu {
         offset: (f32, f32),
     ) {
         let viewport = [size.0 as f32, size.1 as f32, 0.0, 0.0];
-        let view = paint::View { scale, offset, viewport, format };
+        let view = paint::View { window: scene.window_id, scale, offset, viewport, format };
         let (instances, draws) =
             build_frame(self, |g| &mut g.atlas.packer, Instant::now(), |g| g.instances(scene, fonts, &view));
         self.queue.write_buffer(&self.globals, 0, bytemuck::cast_slice(&viewport));

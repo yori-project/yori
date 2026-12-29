@@ -39,12 +39,24 @@ pub(in crate::ui) struct Frame<'a> {
 
 /// Build the frame for `w`.
 pub fn build(w: &Workspace, look: &Look, fonts: &mut Fonts) -> Scene {
+    build_at_scale(w, look, fonts, 1.)
+}
+
+pub(in crate::ui) fn build_at_scale(w: &Workspace, look: &Look, fonts: &mut Fonts, device_scale: f32) -> Scene {
     let ui = &look.theme.ui;
     let clear = look.theme.chrome.as_ref().map_or(ui.window, |c| c.desk);
     let (rows, placement) = (ListRows::of(w), w.placement());
     let places = Arc::new(rows.places());
     let keyboard = placement.keyboard();
-    let mut s = Scene { size: w.win().window, clear, places: places.clone(), keyboard, ..Scene::default() };
+    let mut s = Scene {
+        window_id: Some(w.layout.current()),
+        device_scale,
+        size: w.win().window,
+        clear,
+        places: places.clone(),
+        keyboard,
+        ..Scene::default()
+    };
     let g = match w.win().geometry {
         Some(g) => g,
         None => geometry(w, look.theme, look.cell),

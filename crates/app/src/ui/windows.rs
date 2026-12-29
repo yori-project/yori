@@ -268,6 +268,9 @@ impl App {
         for w in gone {
             let Some(ui) = self.wins.remove(&w) else { continue };
             ui.dressing.window_closed(w);
+            if let Some(gpu) = &mut self.gpu {
+                gpu.forget_window(Some(w));
+            }
             if let Some(s) = &ui.surface {
                 self.winit_ids.remove(&s.window.id());
             }

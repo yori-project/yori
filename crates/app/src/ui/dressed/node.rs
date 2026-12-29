@@ -23,7 +23,7 @@ impl Dressed {
     }
 
     pub(super) fn boxes(&self) -> impl Iterator<Item = &Backgrounds> {
-        std::iter::once(&self.backgrounds).chain(self.nodes.values().map(|n| &n.backgrounds))
+        self.nodes.values().map(|n| &n.backgrounds)
     }
 }
 
@@ -42,14 +42,5 @@ impl Look<'_> {
             });
         }
         look
-    }
-}
-
-impl super::Dressing {
-    pub(super) fn needs_blur(&self) -> bool {
-        self.shown
-            .iter()
-            .chain(&self.next)
-            .any(|d| d.boxes().any(|b| b.edges().iter().any(|e| e.blur.unwrap_or_default() > 0.)))
     }
 }

@@ -77,7 +77,10 @@ impl App {
             find: self.find_field(ui),
             link: ui.link.as_ref(),
         };
-        let scene = scene::build(&self.workspace, &look, &mut self.fonts);
+        let scene = scene::build_at_scale(&self.workspace, &look, &mut self.fonts, ui.scale as f32);
+        if scene.snapshots() && self.gpu.as_mut().is_some_and(super::gpu::Gpu::slow_blur) {
+            self.workspace.say_in(self.ui_current, crate::language::messages::layouts::blur_slow());
+        }
         if scene.over_budget != self.ui().dressing.over_budget {
             self.ui_mut().dressing.over_budget = scene.over_budget;
             self.list_problems();

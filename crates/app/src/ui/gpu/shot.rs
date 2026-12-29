@@ -11,12 +11,22 @@ impl Gpu {
     /// of it (one pane). The drawing is submitted here; reading it back and
     /// making the PNG ([`Shot::finish`]) can happen on another thread.
     pub fn shot(&mut self, scene: &Scene, fonts: &mut Fonts, scale: f32, region: Option<Rect>) -> Shot {
-        let area = region.unwrap_or(Rect::new(0.0, 0.0, scene.size.0, scene.size.1));
-        let (w, h) = (((area.w * scale).round() as u32).max(1), ((area.h * scale).round() as u32).max(1));
+        let window = Rect::new(0., 0., scene.size.0, scene.size.1);
+        let area = region.unwrap_or(window);
+        // A backdrop samples pixels outside the requested region.
+        let target = if scene.snapshots() { window } else { area };
+        let pixels = |n: f32| ((n * scale).round() as u32).max(1);
+        let (width, height) = (pixels(target.w), pixels(target.h));
+        let (w, h) = (pixels(area.w).min(width), pixels(area.h).min(height));
+        let origin = wgpu::Origin3d {
+            x: (((area.x - target.x) * scale).round() as u32).min(width - w),
+            y: (((area.y - target.y) * scale).round() as u32).min(height - h),
+            z: 0,
+        };
         let format = wgpu::TextureFormat::Rgba8Unorm;
         let texture = self.device.create_texture(&wgpu::TextureDescriptor {
             label: Some("shot"),
-            size: wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 },
+            size: wgpu::Extent3d { width, height, depth_or_array_layers: 1 },
             mip_level_count: 1,
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
@@ -25,7 +35,7 @@ impl Gpu {
             view_formats: &[],
         });
         let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
-        self.draw(scene, fonts, &view, format, (w, h), scale, (area.x, area.y));
+        self.draw(scene, fonts, &view, format, (width, height), scale, (target.x, target.y));
         let row = (w * 4).div_ceil(256) * 256;
         let buffer = self.device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("shot"),
@@ -35,12 +45,7 @@ impl Gpu {
         });
         let mut encoder = self.device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("shot") });
         encoder.copy_texture_to_buffer(
-            wgpu::TexelCopyTextureInfo {
-                texture: &texture,
-                mip_level: 0,
-                origin: wgpu::Origin3d::ZERO,
-                aspect: wgpu::TextureAspect::All,
-            },
+            wgpu::TexelCopyTextureInfo { texture: &texture, mip_level: 0, origin, aspect: wgpu::TextureAspect::All },
             wgpu::TexelCopyBufferInfo {
                 buffer: &buffer,
                 layout: wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(row), rows_per_image: Some(h) },

@@ -12,6 +12,7 @@ use crate::model::{
 use crate::ui::look_assets::Texture;
 use std::sync::{Arc, Weak};
 
+const MAX_COMMANDS: usize = 4096;
 const MAX_AREAS: f64 = 64.0;
 // A down and up pyramid costs less than two full frames. Allow one
 // more for the final copy to the window.
@@ -104,9 +105,13 @@ impl Scene {
     }
 
     fn decorate(&mut self, look: &Look, rect: Rect, base: Base, style: Style) {
+        if rect.w <= 0. || rect.h <= 0. {
+            return;
+        }
         let empty = Edges::default();
         let edges = style.edges.unwrap_or(&empty);
-        let corners = edges.corners.unwrap_or_default().map(|r| r.unwrap_or(base.radius));
+        let limit = rect.w.min(rect.h) * 0.5;
+        let corners = edges.corners.unwrap_or_default().map(|r| r.unwrap_or(base.radius).min(limit));
         let shape = Shape { rect, corners };
         if style.group.is_some() || look.dressed.is_some_and(|d| !d.root) {
             self.backdrop(shape, edges, style.group);
@@ -122,7 +127,7 @@ impl Scene {
         if let Some(custom) = edges.border
             && custom.width > 0.
         {
-            self.effect(shape, Ink::Border(custom), area(rect));
+            self.effect(shape, Ink::Border(custom), self.area(rect));
         }
     }
 
@@ -137,10 +142,10 @@ impl Scene {
             return;
         }
         if let Some(c) = fill {
-            self.effect(shape, Ink::Layer(Arc::new(Paint::Color(c))), area(rect));
+            self.effect(shape, Ink::Layer(Arc::new(Paint::Color(c))), self.area(rect));
         }
         if let Some(b) = border {
-            self.effect(shape, Ink::Border(b), area(rect));
+            self.effect(shape, Ink::Border(b), self.area(rect));
         }
     }
 
@@ -148,11 +153,17 @@ impl Scene {
         let rect = shape.rect;
         let frost = edges.blur.filter(|r| *r > 0.).and_then(|r| self.snapshot(r, group));
         for shadow in edges.shadow.iter().flatten() {
-            let extra = 2. * (shadow.blur + shadow.spread).max(0.);
-            self.effect(shape, Ink::Shadow(*shadow), area(Rect { w: rect.w + extra, h: rect.h + extra, ..rect }));
+            let extra = (shadow.blur + shadow.spread).max(0.);
+            let bounds = Rect::new(
+                rect.x + shadow.offset[0] - extra,
+                rect.y + shadow.offset[1] - extra,
+                rect.w + 2. * extra,
+                rect.h + 2. * extra,
+            );
+            self.effect(shape, Ink::Shadow(*shadow), self.area(bounds));
         }
         if let Some(slot) = frost {
-            self.effect(shape, Ink::Frost(slot), area(rect));
+            self.effect(shape, Ink::Frost(slot), self.area(rect));
         }
     }
 
@@ -168,7 +179,7 @@ impl Scene {
             return Some(slot);
         }
         let slot = radii.iter().position(|r| *r == 0.)?;
-        if !self.room(FROST_AREAS * f64::from(self.size.0) * f64::from(self.size.1)) {
+        if !self.room(FROST_AREAS * self.frame_area()) {
             return None;
         }
         radii[slot] = radius;
@@ -200,7 +211,7 @@ impl Scene {
             }
             _ => None,
         };
-        if !self.room(area(rect)) {
+        if !self.room(self.area(rect)) {
             return;
         }
         if let Paint::Color(c) = **layer
@@ -214,13 +225,31 @@ impl Scene {
 
     fn room(&mut self, cost: f64) -> bool {
         self.painted += cost;
-        self.over_budget = self.painted > MAX_AREAS * f64::from(self.size.0) * f64::from(self.size.1);
+        self.paint_commands += 1;
+        self.over_budget = self.paint_commands > MAX_COMMANDS || self.painted > MAX_AREAS * self.frame_area();
         !self.over_budget
     }
-}
 
-fn area(rect: Rect) -> f64 {
-    f64::from(rect.w.max(0.)) * f64::from(rect.h.max(0.))
+    fn frame_area(&self) -> f64 {
+        let pixels = |length: f32| f64::from((length * self.scale()).round().max(1.));
+        pixels(self.size.0) * pixels(self.size.1)
+    }
+
+    fn area(&self, rect: Rect) -> f64 {
+        let span = |origin: f32, length: f32| {
+            let start = origin * self.scale();
+            f64::from((start + length * self.scale()).ceil() - start.floor())
+        };
+        span(rect.x, rect.w) * span(rect.y, rect.h)
+    }
+
+    fn scale(&self) -> f32 {
+        if self.device_scale > 0. { self.device_scale } else { 1. }
+    }
+
+    pub(in crate::ui) fn snapshots(&self) -> bool {
+        self.painted > 0. && self.items.iter().any(|i| matches!(i, Item::Snapshot(_)))
+    }
 }
 
 impl<'a> Style<'a> {

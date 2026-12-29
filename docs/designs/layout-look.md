@@ -94,12 +94,9 @@ The look goes the way the tree does (layout-files.md): the config thread reads
 the file 40 ms after it settles, and the window takes it in one turn.
 
 1. The text is read and checked; the files it names are listed.
-2. The window takes the tree at once. **Its look, the theme and its pictures,
-   changes in one go**, once the pictures it needs are read: until then the last
-   one stays, so that nothing flashes. Each selection gets its own second.
-   Then the window applies what is ready. While rereading a picture at the
-   same path in the same directory, it keeps that picture until the read
-   completes or fails. Other missing pictures come in as they land.
+2. The window takes the tree, theme and measurements together. A picture
+   still loading keeps its previous pixels for the same file, folder and
+   blur only. Pictures arriving or failing never change the measurements.
 3. The asset thread reads and decodes the files, fonts first, one at a time.
    Only the pictures of the light or dark in force are read.
 4. **[P3] Fonts land together**, not one by one, so the terminals are resized

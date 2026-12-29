@@ -52,7 +52,8 @@ Clips stay as they are, one rectangle that doesn't nest.
 64,000 times would hang the GPU, or have Windows restart it, before the reset
 key could help. So **a frame paints at most 64 times the window's area** beyond
 what Yori draws itself. Layers are counted as they are met, from the back, by
-the area they cover. One that would pass it is left out, with the rest, and a
+the device pixels they touch. A second limit of 4,096 commands bounds the
+number of draws and aligned uniforms even for tiny layers. One that would pass either limit is left out, with the rest, and a
 notice says so. Nobody sees 64 layers through each other; a real layout uses
 about three.
 

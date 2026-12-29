@@ -149,8 +149,6 @@ fn picture_reset_restores_clear_items_hits_and_pixels() {
     assert!(!gpu.paint_failed());
     assert_eq!(dressed.items.iter().filter(|item| matches!(item, Item::Snapshot(_))).count(), 2);
     assert_eq!(gpu.layout_pipelines(), (1, 1));
-    gpu.drop_blur();
-    gpu.drop_paint();
     w.reset_layout();
     let reset = drawer.frame(&mut w, Pointed::default());
     assert_eq!(written(&plain), written(&reset));
@@ -209,6 +207,10 @@ fn frost_blurs_only_the_backdrop_inside_the_box() {
         assert!(at(198, 15) < 2 && at(202, 15) > 253);
         assert!(at(198, 150) > 30 && at(202, 150) < 225, "{} {}", at(198, 150), at(202, 150));
         assert!(at(70, 150) < 2 && at(330, 150) > 253);
+        let region = Rect::new(200., 80., 100., 80.);
+        let part = gpu.shot(&scene, &mut drawer.fonts, scale as f32, Some(region)).finish().unwrap().0;
+        let cropped = image::imageops::crop_imm(&image, 200 * scale, 80 * scale, 100 * scale, 80 * scale).to_image();
+        assert!(image::load_from_memory(&part).unwrap().into_rgb8() == cropped);
     }
 }
 
@@ -312,4 +314,43 @@ fn glass_over_a_picture_in_both_lights() {
         }
     }
     remove(&key);
+}
+
+#[test]
+fn root_and_hidden_blur_do_not_request_a_backdrop() {
+    let mut w = fixture::window();
+    let mut drawer = Drawer::new(crate::model::theme::Theme::dark(), &mut w);
+    select(
+        &mut w,
+        r#"{"format":1,"root":{"type":"row","look":{"blur-behind":4},"children":[{"type":"panes"},{"type":"empty","hidden":true,"look":{"blur-behind":4}}]}}"#,
+    );
+    let scene = drawer.frame(&mut w, Pointed::default());
+    assert!(drawer.dressing.selected());
+    assert!(!scene.snapshots());
+}
+
+#[test]
+#[ignore = "requires a graphics adapter"]
+fn a_delayed_picture_changes_neither_the_bar_nor_terminal_sizes_on_arrival() {
+    use crate::model::workspace::Effect;
+    use crate::ui::look_assets::tests::{picture, remove};
+    let gpu = crate::ui::gpu::Gpu::new(wgpu::Instance::default(), None).unwrap();
+    let mut w = fixture::window();
+    let mut drawer = Drawer::new(crate::model::theme::Theme::dark(), &mut w);
+    drawer.frame(&mut w, Pointed::default());
+    w.take_effects();
+    let key = picture("delayed");
+    select(&mut w,&r#"{"format":1,"root":{"type":"panes","look":{"sizes":{"pane.bar_height":86},"background":{"image":"sky.png"}}}}"#.replace("sky.png",&key.source.path));
+    let before = drawer.frame(&mut w, Pointed::default());
+    assert!(drawer.dressing.waiting());
+    let bars = |scene: &Scene| {
+        scene.hits.iter().filter_map(|h| matches!(h.target, Target::PaneBar(_)).then_some(h.rect.h)).collect::<Vec<_>>()
+    };
+    assert_eq!(bars(&before), [86., 86.]);
+    assert_eq!(w.take_effects().iter().filter(|e| matches!(e, Effect::Resize { .. })).count(), 2);
+    drawer.dressing.load_pictures(&gpu);
+    remove(&key);
+    let ready = drawer.frame(&mut w, Pointed::default());
+    assert_eq!(bars(&ready), bars(&before));
+    assert!(!w.take_effects().iter().any(|e| matches!(e, Effect::Resize { .. })));
 }
