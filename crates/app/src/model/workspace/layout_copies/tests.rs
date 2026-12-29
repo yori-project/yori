@@ -274,3 +274,31 @@ fn a_covered_account_cannot_report_a_failed_save() {
     w.on_layout_copied(id, Err(says::verification_failed().into()));
     assert_eq!(w.win().layout_notice, Some(says::verification_failed().into()));
 }
+
+#[test]
+fn saving_and_duplicating_preserve_the_exact_root_look() {
+    let look = r##""look": { "theme":"system", "background": [ {"image":"images/sky.png"}, "none" ],
+        "each-pane": { "background":{"color":"#102030","opacity":0.500}, "program-background":0.6 } }"##;
+    let text = WORK.replace(r#""type": "row""#, &format!(r#""type": "row", {look}"#));
+    for (command, expected) in
+        [(Command::SaveLayoutAs, text.replace("300", "350")), (Command::DuplicateLayout, text.clone())]
+    {
+        let mut w = window();
+        super::super::layouts::tests::show(&mut w, &text);
+        w.size_node(&"list".into(), 350.0);
+        w.run(command, &["new".into()]).unwrap();
+        assert_eq!(&*written(&mut w, &[]).text, expected);
+        let saved = w.win().layout.shown().unwrap().look.clone();
+        assert!(saved.is_some());
+        for name in ["focus", "agents", "yori"] {
+            w.switch_layout(name).unwrap();
+            assert!(w.win().layout.shown().is_none_or(|l| l.look.is_none()));
+        }
+        w.switch_layout("new").unwrap();
+        hear(&mut w, &[("new", &expected)]);
+        assert_eq!(w.win().layout.shown().unwrap().look, saved);
+        w.reset_layout();
+        assert_eq!(w.win().layout.showing(), "yori");
+        assert!(w.win().layout.shown().is_none());
+    }
+}

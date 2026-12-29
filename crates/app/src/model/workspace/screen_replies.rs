@@ -10,15 +10,26 @@ impl Workspace {
     pub fn set_screen_setup(&mut self, setup: ScreenSetup) {
         if self.win().screen_setup != setup {
             self.win_mut().screen_setup = setup;
-            self.sync_screens(self.layout.current());
+            self.sync_screens();
         }
     }
 
     /// A moved pane may have changed scheme without changing its size.
-    pub(super) fn sync_screens(&mut self, window: crate::model::layout::WindowId) {
-        let ids: Vec<_> = self.layout.tabs_in(window).iter().flat_map(|t| t.root.panes()).collect();
+    pub(super) fn sync_screens(&mut self) {
+        let views: Vec<_> = self
+            .windows()
+            .flat_map(|(window, state)| {
+                let tabs = self.layout.tabs_in(window).into_iter().flat_map(|tab| tab.root.panes());
+                let blocks = state.block_panes.given().map(|(_, pane, _)| pane);
+                tabs.chain(blocks).map(move |pane| (window, pane))
+            })
+            .collect();
         let scheme = |s: &ScreenSetup| s.answers.as_ref().map(|a| a.scheme);
-        for id in ids {
+        for &(window, id) in &views {
+            // Several views share one screen. Its last used view owns the setup.
+            if !self.panes.sizes(id, views.iter().map(|(_, pane)| *pane)) {
+                continue;
+            }
             let Some(pane) = self.panes.get_mut(&id) else { continue };
             let setup = &self.windows[&window].screen_setup;
             let changed = scheme(&pane.setup) != scheme(setup);

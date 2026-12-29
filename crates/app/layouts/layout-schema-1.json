@@ -177,6 +177,1365 @@
         }
       ]
     },
+    "literal": {
+      "anyOf": [
+        {
+          "type": "string",
+          "pattern": "^#[0-9A-Fa-f]{6}([0-9A-Fa-f]{2})?$"
+        },
+        {
+          "const": "none"
+        },
+        {
+          "enum": [
+            "chrome.desk",
+            "ui.window",
+            "ui.text",
+            "ui.secondary",
+            "ui.muted",
+            "ui.label",
+            "ui.pane",
+            "ui.border",
+            "ui.focus",
+            "ui.pane_bar_border",
+            "ui.pane_bar_text",
+            "ui.pane_bar_title",
+            "ui.pane_bar_action",
+            "ui.selected",
+            "ui.current",
+            "ui.current_text",
+            "ui.current_label",
+            "ui.button_border",
+            "ui.tab_divider",
+            "ui.accent",
+            "ui.text_on_accent",
+            "ui.running",
+            "ui.exited",
+            "ui.unreachable",
+            "ui.needs_you",
+            "ui.needs_you_text",
+            "ui.bar_running",
+            "ui.bar_working",
+            "ui.bar_needs_you",
+            "ui.bar_finished",
+            "ui.bar_driver",
+            "ui.bar_added",
+            "ui.bar_removed",
+            "ui.dialog",
+            "ui.dialog_border",
+            "ui.field",
+            "ui.divider",
+            "ui.diff_added",
+            "ui.diff_added_text",
+            "ui.diff_added_word",
+            "ui.diff_added_number",
+            "ui.diff_removed",
+            "ui.diff_removed_text",
+            "ui.diff_removed_word",
+            "ui.diff_removed_number",
+            "ui.diff_number",
+            "ui.diff_hunk",
+            "ui.diff_count_added",
+            "ui.diff_count_removed",
+            "ui.diff_new",
+            "ui.blue",
+            "ui.purple",
+            "ui.warning",
+            "ui.bubble",
+            "ui.bubble_yours",
+            "chrome.sidebar.window",
+            "chrome.sidebar.text",
+            "chrome.sidebar.secondary",
+            "chrome.sidebar.muted",
+            "chrome.sidebar.label",
+            "chrome.sidebar.pane",
+            "chrome.sidebar.border",
+            "chrome.sidebar.focus",
+            "chrome.sidebar.pane_bar_border",
+            "chrome.sidebar.pane_bar_text",
+            "chrome.sidebar.pane_bar_title",
+            "chrome.sidebar.pane_bar_action",
+            "chrome.sidebar.selected",
+            "chrome.sidebar.current",
+            "chrome.sidebar.current_text",
+            "chrome.sidebar.current_label",
+            "chrome.sidebar.button_border",
+            "chrome.sidebar.tab_divider",
+            "chrome.sidebar.accent",
+            "chrome.sidebar.text_on_accent",
+            "chrome.sidebar.running",
+            "chrome.sidebar.exited",
+            "chrome.sidebar.unreachable",
+            "chrome.sidebar.needs_you",
+            "chrome.sidebar.needs_you_text",
+            "chrome.sidebar.bar_running",
+            "chrome.sidebar.bar_working",
+            "chrome.sidebar.bar_needs_you",
+            "chrome.sidebar.bar_finished",
+            "chrome.sidebar.bar_driver",
+            "chrome.sidebar.bar_added",
+            "chrome.sidebar.bar_removed",
+            "chrome.sidebar.dialog",
+            "chrome.sidebar.dialog_border",
+            "chrome.sidebar.field",
+            "chrome.sidebar.divider",
+            "chrome.sidebar.diff_added",
+            "chrome.sidebar.diff_added_text",
+            "chrome.sidebar.diff_added_word",
+            "chrome.sidebar.diff_added_number",
+            "chrome.sidebar.diff_removed",
+            "chrome.sidebar.diff_removed_text",
+            "chrome.sidebar.diff_removed_word",
+            "chrome.sidebar.diff_removed_number",
+            "chrome.sidebar.diff_number",
+            "chrome.sidebar.diff_hunk",
+            "chrome.sidebar.diff_count_added",
+            "chrome.sidebar.diff_count_removed",
+            "chrome.sidebar.diff_new",
+            "chrome.sidebar.blue",
+            "chrome.sidebar.purple",
+            "chrome.sidebar.warning",
+            "chrome.sidebar.bubble",
+            "chrome.sidebar.bubble_yours",
+            "chrome.strip.window",
+            "chrome.strip.text",
+            "chrome.strip.secondary",
+            "chrome.strip.muted",
+            "chrome.strip.label",
+            "chrome.strip.pane",
+            "chrome.strip.border",
+            "chrome.strip.focus",
+            "chrome.strip.pane_bar_border",
+            "chrome.strip.pane_bar_text",
+            "chrome.strip.pane_bar_title",
+            "chrome.strip.pane_bar_action",
+            "chrome.strip.selected",
+            "chrome.strip.current",
+            "chrome.strip.current_text",
+            "chrome.strip.current_label",
+            "chrome.strip.button_border",
+            "chrome.strip.tab_divider",
+            "chrome.strip.accent",
+            "chrome.strip.text_on_accent",
+            "chrome.strip.running",
+            "chrome.strip.exited",
+            "chrome.strip.unreachable",
+            "chrome.strip.needs_you",
+            "chrome.strip.needs_you_text",
+            "chrome.strip.bar_running",
+            "chrome.strip.bar_working",
+            "chrome.strip.bar_needs_you",
+            "chrome.strip.bar_finished",
+            "chrome.strip.bar_driver",
+            "chrome.strip.bar_added",
+            "chrome.strip.bar_removed",
+            "chrome.strip.dialog",
+            "chrome.strip.dialog_border",
+            "chrome.strip.field",
+            "chrome.strip.divider",
+            "chrome.strip.diff_added",
+            "chrome.strip.diff_added_text",
+            "chrome.strip.diff_added_word",
+            "chrome.strip.diff_added_number",
+            "chrome.strip.diff_removed",
+            "chrome.strip.diff_removed_text",
+            "chrome.strip.diff_removed_word",
+            "chrome.strip.diff_removed_number",
+            "chrome.strip.diff_number",
+            "chrome.strip.diff_hunk",
+            "chrome.strip.diff_count_added",
+            "chrome.strip.diff_count_removed",
+            "chrome.strip.diff_new",
+            "chrome.strip.blue",
+            "chrome.strip.purple",
+            "chrome.strip.warning",
+            "chrome.strip.bubble",
+            "chrome.strip.bubble_yours",
+            "syntax.keyword",
+            "syntax.string",
+            "syntax.comment",
+            "syntax.number",
+            "syntax.function",
+            "syntax.type",
+            "syntax.constant",
+            "syntax.property",
+            "syntax.tag",
+            "syntax.attribute",
+            "syntax.operator",
+            "syntax.punctuation",
+            "syntax.escape",
+            "look.background",
+            "look.cursor",
+            "look.cursor_text",
+            "look.foreground",
+            "look.selection"
+          ]
+        }
+      ]
+    },
+    "colour": {
+      "anyOf": [
+        {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/literal"
+            },
+            {
+              "type": "object",
+              "properties": {
+                "color": {
+                  "$ref": "#/definitions/literal"
+                },
+                "opacity": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1
+                }
+              },
+              "required": [
+                "color"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "light": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/literal"
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "color": {
+                      "$ref": "#/definitions/literal"
+                    },
+                    "opacity": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1
+                    }
+                  },
+                  "required": [
+                    "color"
+                  ],
+                  "additionalProperties": false
+                }
+              ]
+            },
+            "dark": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/literal"
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "color": {
+                      "$ref": "#/definitions/literal"
+                    },
+                    "opacity": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1
+                    }
+                  },
+                  "required": [
+                    "color"
+                  ],
+                  "additionalProperties": false
+                }
+              ]
+            }
+          },
+          "required": [],
+          "additionalProperties": false,
+          "minProperties": 1
+        }
+      ]
+    },
+    "layer": {
+      "anyOf": [
+        {
+          "$ref": "#/definitions/literal"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "color": {
+              "$ref": "#/definitions/colour"
+            },
+            "opacity": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            }
+          },
+          "required": [
+            "color"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "image": {
+              "type": "string",
+              "pattern": "^(?![.~])(?!([Cc][Oo][Nn](([Ii][Nn]|[Oo][Uu][Tt])\\$)?|[Pp][Rr][Nn]|[Aa][Uu][Xx]|[Nn][Uu][Ll]|([Cc][Oo][Mm]|[Ll][Pp][Tt])[0-9¹²³])\\s*([./]|$))(?![^/\\\\:<>\"|?*\\u0000-\\u001f\\u007f-\\u009f\\u061c\\u200b-\\u200f\\u2028-\\u202e\\u2060-\\u2069\\ufeff]*[. ](?:/|$))[^/\\\\:<>\"|?*\\u0000-\\u001f\\u007f-\\u009f\\u061c\\u200b-\\u200f\\u2028-\\u202e\\u2060-\\u2069\\ufeff]{1,64}(?:/(?![.~])(?!([Cc][Oo][Nn](([Ii][Nn]|[Oo][Uu][Tt])\\$)?|[Pp][Rr][Nn]|[Aa][Uu][Xx]|[Nn][Uu][Ll]|([Cc][Oo][Mm]|[Ll][Pp][Tt])[0-9¹²³])\\s*([./]|$))(?![^/\\\\:<>\"|?*\\u0000-\\u001f\\u007f-\\u009f\\u061c\\u200b-\\u200f\\u2028-\\u202e\\u2060-\\u2069\\ufeff]*[. ](?:/|$))[^/\\\\:<>\"|?*\\u0000-\\u001f\\u007f-\\u009f\\u061c\\u200b-\\u200f\\u2028-\\u202e\\u2060-\\u2069\\ufeff]{1,64}){0,3}$"
+            },
+            "fit": {
+              "enum": [
+                "cover",
+                "contain",
+                "stretch",
+                "center",
+                "tile"
+              ]
+            },
+            "at": {
+              "enum": [
+                "top-left",
+                "top",
+                "top-right",
+                "left",
+                "center",
+                "right",
+                "bottom-left",
+                "bottom",
+                "bottom-right"
+              ]
+            },
+            "scale": {
+              "type": "number",
+              "minimum": 0.01,
+              "maximum": 100
+            },
+            "opacity": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            }
+          },
+          "required": [
+            "image"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "gradient": {
+              "const": "linear"
+            },
+            "stops": {
+              "type": "array",
+              "minItems": 2,
+              "maxItems": 64,
+              "items": {
+                "type": "object",
+                "properties": {
+                  "at": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1
+                  },
+                  "color": {
+                    "$ref": "#/definitions/colour"
+                  }
+                },
+                "required": [
+                  "color"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "opacity": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "angle": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "gradient",
+            "stops"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "gradient": {
+              "const": "radial"
+            },
+            "stops": {
+              "type": "array",
+              "minItems": 2,
+              "maxItems": 64,
+              "items": {
+                "type": "object",
+                "properties": {
+                  "at": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1
+                  },
+                  "color": {
+                    "$ref": "#/definitions/colour"
+                  }
+                },
+                "required": [
+                  "color"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "opacity": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "from": {
+              "type": "array",
+              "minItems": 2,
+              "maxItems": 2,
+              "items": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              }
+            },
+            "radius": {
+              "type": "number",
+              "minimum": 1.1754943508222875e-38,
+              "maximum": 3.4028234663852886e+38
+            }
+          },
+          "required": [
+            "gradient",
+            "stops"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "background": {
+      "anyOf": [
+        {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/layer"
+            },
+            {
+              "type": "array",
+              "maxItems": 64,
+              "items": {
+                "anyOf": [
+                  {
+                    "$ref": "#/definitions/layer"
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "light": {
+                        "$ref": "#/definitions/layer"
+                      },
+                      "dark": {
+                        "$ref": "#/definitions/layer"
+                      }
+                    },
+                    "required": [],
+                    "additionalProperties": false,
+                    "minProperties": 1
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "light": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/layer"
+                },
+                {
+                  "type": "array",
+                  "maxItems": 64,
+                  "items": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/definitions/layer"
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "light": {
+                            "$ref": "#/definitions/layer"
+                          },
+                          "dark": {
+                            "$ref": "#/definitions/layer"
+                          }
+                        },
+                        "required": [],
+                        "additionalProperties": false,
+                        "minProperties": 1
+                      }
+                    ]
+                  }
+                }
+              ]
+            },
+            "dark": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/layer"
+                },
+                {
+                  "type": "array",
+                  "maxItems": 64,
+                  "items": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/definitions/layer"
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "light": {
+                            "$ref": "#/definitions/layer"
+                          },
+                          "dark": {
+                            "$ref": "#/definitions/layer"
+                          }
+                        },
+                        "required": [],
+                        "additionalProperties": false,
+                        "minProperties": 1
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          },
+          "required": [],
+          "additionalProperties": false,
+          "minProperties": 1
+        }
+      ]
+    },
+    "look": {
+      "type": "object",
+      "properties": {
+        "theme": {
+          "anyOf": [
+            {
+              "type": "string",
+              "maxLength": 64,
+              "pattern": "^[^./\\\\\\u0000][^/\\\\\\u0000]*$"
+            },
+            {
+              "type": "object",
+              "properties": {
+                "light": {
+                  "type": "string",
+                  "maxLength": 64,
+                  "pattern": "^[^./\\\\\\u0000][^/\\\\\\u0000]*$"
+                },
+                "dark": {
+                  "type": "string",
+                  "maxLength": 64,
+                  "pattern": "^[^./\\\\\\u0000][^/\\\\\\u0000]*$"
+                }
+              },
+              "required": [],
+              "additionalProperties": false,
+              "minProperties": 1
+            }
+          ]
+        },
+        "colors": {
+          "type": "object",
+          "properties": {
+            "chrome.desk": {
+              "$ref": "#/definitions/colour"
+            },
+            "ui.window": {
+              "$ref": "#/definitions/colour"
+            },
+            "ui.text": {
+              "$ref": "#/definitions/colour"
+            },
+            "ui.secondary": {
+              "$ref": "#/definitions/colour"
+            },
+            "ui.muted": {
+              "$ref": "#/definitions/colour"
+            },
+            "ui.label": {
+              "$ref": "#/definitions/colour"
+            },
+            "ui.pane": {
+              "$ref": "#/definitions/colour"
+            },
+            "ui.border": {
+              "$ref": "#/definitions/colour"
+            },
+            "ui.focus": {
+              "$ref": "#/definitions/colour"
+            },
+            "ui.pane_bar_border": {
+              "$ref": "#/definitions/colour"
+            },
+            "ui.pane_bar_text": {
+              "$ref": "#/definitions/colour"
+            },
+            "ui.pane_bar_title": {
+              "$ref": "#/definitions/colour"
+            },
+            "ui.pane_bar_action": {
+              "$ref": "#/definitions/colour"
+            },
+            "ui.selected": {
+              "$ref": "#/definitions/colour"
+            },
+            "ui.current": {
+              "$ref": "#/definitions/colour"
+            },
+            "ui.current_text": {
+              "$ref": "#/definitions/colour"
+            },
+            "ui.current_label": {
+              "$ref": "#/definitions/colour"
+            },
+            "ui.button_border": {
+              "$ref": "#/definitions/colour"
+            },
+            "ui.tab_divider": {
+              "$ref": "#/definitions/colour"
+            },
+            "ui.accent": {
+              "$ref": "#/definitions/colour"
+            },
+            "ui.text_on_accent": {
+              "$ref": "#/definitions/colour"
+            },
+            "ui.running": {
+              "$ref": "#/definitions/colour"
+            },
+            "ui.exited": {
+              "$ref": "#/definitions/colour"
+            },
+            "ui.unreachable": {
+              "$ref": "#/definitions/colour"
+            },
+            "ui.needs_you": {
+              "$ref": "#/definitions/colour"
+            },
+            "ui.needs_you_text": {
+              "$ref": "#/definitions/colour"
+            },
+            "ui.bar_running": {
+              "$ref": "#/definitions/colour"
+            },
+            "ui.bar_working": {
+              "$ref": "#/definitions/colour"
+            },
+            "ui.bar_needs_you": {
+              "$ref": "#/definitions/colour"
+            },
+            "ui.bar_finished": {
+              "$ref": "#/definitions/colour"
+            },
+            "ui.bar_driver": {
+              "$ref": "#/definitions/colour"
+            },
+            "ui.bar_added": {
+              "$ref": "#/definitions/colour"
+            },
+            "ui.bar_removed": {
+              "$ref": "#/definitions/colour"
+            },
+            "ui.dialog": {
+              "$ref": "#/definitions/colour"
+            },
+            "ui.dialog_border": {
+              "$ref": "#/definitions/colour"
+            },
+            "ui.field": {
+              "$ref": "#/definitions/colour"
+            },
+            "ui.divider": {
+              "$ref": "#/definitions/colour"
+            },
+            "ui.diff_added": {
+              "$ref": "#/definitions/colour"
+            },
+            "ui.diff_added_text": {
+              "$ref": "#/definitions/colour"
+            },
+            "ui.diff_added_word": {
+              "$ref": "#/definitions/colour"
+            },
+            "ui.diff_added_number": {
+              "$ref": "#/definitions/colour"
+            },
+            "ui.diff_removed": {
+              "$ref": "#/definitions/colour"
+            },
+            "ui.diff_removed_text": {
+              "$ref": "#/definitions/colour"
+            },
+            "ui.diff_removed_word": {
+              "$ref": "#/definitions/colour"
+            },
+            "ui.diff_removed_number": {
+              "$ref": "#/definitions/colour"
+            },
+            "ui.diff_number": {
+              "$ref": "#/definitions/colour"
+            },
+            "ui.diff_hunk": {
+              "$ref": "#/definitions/colour"
+            },
+            "ui.diff_count_added": {
+              "$ref": "#/definitions/colour"
+            },
+            "ui.diff_count_removed": {
+              "$ref": "#/definitions/colour"
+            },
+            "ui.diff_new": {
+              "$ref": "#/definitions/colour"
+            },
+            "ui.blue": {
+              "$ref": "#/definitions/colour"
+            },
+            "ui.purple": {
+              "$ref": "#/definitions/colour"
+            },
+            "ui.warning": {
+              "$ref": "#/definitions/colour"
+            },
+            "ui.bubble": {
+              "$ref": "#/definitions/colour"
+            },
+            "ui.bubble_yours": {
+              "$ref": "#/definitions/colour"
+            },
+            "chrome.sidebar.window": {
+              "$ref": "#/definitions/colour"
+            },
+            "chrome.sidebar.text": {
+              "$ref": "#/definitions/colour"
+            },
+            "chrome.sidebar.secondary": {
+              "$ref": "#/definitions/colour"
+            },
+            "chrome.sidebar.muted": {
+              "$ref": "#/definitions/colour"
+            },
+            "chrome.sidebar.label": {
+              "$ref": "#/definitions/colour"
+            },
+            "chrome.sidebar.pane": {
+              "$ref": "#/definitions/colour"
+            },
+            "chrome.sidebar.border": {
+              "$ref": "#/definitions/colour"
+            },
+            "chrome.sidebar.focus": {
+              "$ref": "#/definitions/colour"
+            },
+            "chrome.sidebar.pane_bar_border": {
+              "$ref": "#/definitions/colour"
+            },
+            "chrome.sidebar.pane_bar_text": {
+              "$ref": "#/definitions/colour"
+            },
+            "chrome.sidebar.pane_bar_title": {
+              "$ref": "#/definitions/colour"
+            },
+            "chrome.sidebar.pane_bar_action": {
+              "$ref": "#/definitions/colour"
+            },
+            "chrome.sidebar.selected": {
+              "$ref": "#/definitions/colour"
+            },
+            "chrome.sidebar.current": {
+              "$ref": "#/definitions/colour"
+            },
+            "chrome.sidebar.current_text": {
+              "$ref": "#/definitions/colour"
+            },
+            "chrome.sidebar.current_label": {
+              "$ref": "#/definitions/colour"
+            },
+            "chrome.sidebar.button_border": {
+              "$ref": "#/definitions/colour"
+            },
+            "chrome.sidebar.tab_divider": {
+              "$ref": "#/definitions/colour"
+            },
+            "chrome.sidebar.accent": {
+              "$ref": "#/definitions/colour"
+            },
+            "chrome.sidebar.text_on_accent": {
+              "$ref": "#/definitions/colour"
+            },
+            "chrome.sidebar.running": {
+              "$ref": "#/definitions/colour"
+            },
+            "chrome.sidebar.exited": {
+              "$ref": "#/definitions/colour"
+            },
+            "chrome.sidebar.unreachable": {
+              "$ref": "#/definitions/colour"
+            },
+            "chrome.sidebar.needs_you": {
+              "$ref": "#/definitions/colour"
+            },
+            "chrome.sidebar.needs_you_text": {
+              "$ref": "#/definitions/colour"
+            },
+            "chrome.sidebar.bar_running": {
+              "$ref": "#/definitions/colour"
+            },
+            "chrome.sidebar.bar_working": {
+              "$ref": "#/definitions/colour"
+            },
+            "chrome.sidebar.bar_needs_you": {
+              "$ref": "#/definitions/colour"
+            },
+            "chrome.sidebar.bar_finished": {
+              "$ref": "#/definitions/colour"
+            },
+            "chrome.sidebar.bar_driver": {
+              "$ref": "#/definitions/colour"
+            },
+            "chrome.sidebar.bar_added": {
+              "$ref": "#/definitions/colour"
+            },
+            "chrome.sidebar.bar_removed": {
+              "$ref": "#/definitions/colour"
+            },
+            "chrome.sidebar.dialog": {
+              "$ref": "#/definitions/colour"
+            },
+            "chrome.sidebar.dialog_border": {
+              "$ref": "#/definitions/colour"
+            },
+            "chrome.sidebar.field": {
+              "$ref": "#/definitions/colour"
+            },
+            "chrome.sidebar.divider": {
+              "$ref": "#/definitions/colour"
+            },
+            "chrome.sidebar.diff_added": {
+              "$ref": "#/definitions/colour"
+            },
+            "chrome.sidebar.diff_added_text": {
+              "$ref": "#/definitions/colour"
+            },
+            "chrome.sidebar.diff_added_word": {
+              "$ref": "#/definitions/colour"
+            },
+            "chrome.sidebar.diff_added_number": {
+              "$ref": "#/definitions/colour"
+            },
+            "chrome.sidebar.diff_removed": {
+              "$ref": "#/definitions/colour"
+            },
+            "chrome.sidebar.diff_removed_text": {
+              "$ref": "#/definitions/colour"
+            },
+            "chrome.sidebar.diff_removed_word": {
+              "$ref": "#/definitions/colour"
+            },
+            "chrome.sidebar.diff_removed_number": {
+              "$ref": "#/definitions/colour"
+            },
+            "chrome.sidebar.diff_number": {
+              "$ref": "#/definitions/colour"
+            },
+            "chrome.sidebar.diff_hunk": {
+              "$ref": "#/definitions/colour"
+            },
+            "chrome.sidebar.diff_count_added": {
+              "$ref": "#/definitions/colour"
+            },
+            "chrome.sidebar.diff_count_removed": {
+              "$ref": "#/definitions/colour"
+            },
+            "chrome.sidebar.diff_new": {
+              "$ref": "#/definitions/colour"
+            },
+            "chrome.sidebar.blue": {
+              "$ref": "#/definitions/colour"
+            },
+            "chrome.sidebar.purple": {
+              "$ref": "#/definitions/colour"
+            },
+            "chrome.sidebar.warning": {
+              "$ref": "#/definitions/colour"
+            },
+            "chrome.sidebar.bubble": {
+              "$ref": "#/definitions/colour"
+            },
+            "chrome.sidebar.bubble_yours": {
+              "$ref": "#/definitions/colour"
+            },
+            "chrome.strip.window": {
+              "$ref": "#/definitions/colour"
+            },
+            "chrome.strip.text": {
+              "$ref": "#/definitions/colour"
+            },
+            "chrome.strip.secondary": {
+              "$ref": "#/definitions/colour"
+            },
+            "chrome.strip.muted": {
+              "$ref": "#/definitions/colour"
+            },
+            "chrome.strip.label": {
+              "$ref": "#/definitions/colour"
+            },
+            "chrome.strip.pane": {
+              "$ref": "#/definitions/colour"
+            },
+            "chrome.strip.border": {
+              "$ref": "#/definitions/colour"
+            },
+            "chrome.strip.focus": {
+              "$ref": "#/definitions/colour"
+            },
+            "chrome.strip.pane_bar_border": {
+              "$ref": "#/definitions/colour"
+            },
+            "chrome.strip.pane_bar_text": {
+              "$ref": "#/definitions/colour"
+            },
+            "chrome.strip.pane_bar_title": {
+              "$ref": "#/definitions/colour"
+            },
+            "chrome.strip.pane_bar_action": {
+              "$ref": "#/definitions/colour"
+            },
+            "chrome.strip.selected": {
+              "$ref": "#/definitions/colour"
+            },
+            "chrome.strip.current": {
+              "$ref": "#/definitions/colour"
+            },
+            "chrome.strip.current_text": {
+              "$ref": "#/definitions/colour"
+            },
+            "chrome.strip.current_label": {
+              "$ref": "#/definitions/colour"
+            },
+            "chrome.strip.button_border": {
+              "$ref": "#/definitions/colour"
+            },
+            "chrome.strip.tab_divider": {
+              "$ref": "#/definitions/colour"
+            },
+            "chrome.strip.accent": {
+              "$ref": "#/definitions/colour"
+            },
+            "chrome.strip.text_on_accent": {
+              "$ref": "#/definitions/colour"
+            },
+            "chrome.strip.running": {
+              "$ref": "#/definitions/colour"
+            },
+            "chrome.strip.exited": {
+              "$ref": "#/definitions/colour"
+            },
+            "chrome.strip.unreachable": {
+              "$ref": "#/definitions/colour"
+            },
+            "chrome.strip.needs_you": {
+              "$ref": "#/definitions/colour"
+            },
+            "chrome.strip.needs_you_text": {
+              "$ref": "#/definitions/colour"
+            },
+            "chrome.strip.bar_running": {
+              "$ref": "#/definitions/colour"
+            },
+            "chrome.strip.bar_working": {
+              "$ref": "#/definitions/colour"
+            },
+            "chrome.strip.bar_needs_you": {
+              "$ref": "#/definitions/colour"
+            },
+            "chrome.strip.bar_finished": {
+              "$ref": "#/definitions/colour"
+            },
+            "chrome.strip.bar_driver": {
+              "$ref": "#/definitions/colour"
+            },
+            "chrome.strip.bar_added": {
+              "$ref": "#/definitions/colour"
+            },
+            "chrome.strip.bar_removed": {
+              "$ref": "#/definitions/colour"
+            },
+            "chrome.strip.dialog": {
+              "$ref": "#/definitions/colour"
+            },
+            "chrome.strip.dialog_border": {
+              "$ref": "#/definitions/colour"
+            },
+            "chrome.strip.field": {
+              "$ref": "#/definitions/colour"
+            },
+            "chrome.strip.divider": {
+              "$ref": "#/definitions/colour"
+            },
+            "chrome.strip.diff_added": {
+              "$ref": "#/definitions/colour"
+            },
+            "chrome.strip.diff_added_text": {
+              "$ref": "#/definitions/colour"
+            },
+            "chrome.strip.diff_added_word": {
+              "$ref": "#/definitions/colour"
+            },
+            "chrome.strip.diff_added_number": {
+              "$ref": "#/definitions/colour"
+            },
+            "chrome.strip.diff_removed": {
+              "$ref": "#/definitions/colour"
+            },
+            "chrome.strip.diff_removed_text": {
+              "$ref": "#/definitions/colour"
+            },
+            "chrome.strip.diff_removed_word": {
+              "$ref": "#/definitions/colour"
+            },
+            "chrome.strip.diff_removed_number": {
+              "$ref": "#/definitions/colour"
+            },
+            "chrome.strip.diff_number": {
+              "$ref": "#/definitions/colour"
+            },
+            "chrome.strip.diff_hunk": {
+              "$ref": "#/definitions/colour"
+            },
+            "chrome.strip.diff_count_added": {
+              "$ref": "#/definitions/colour"
+            },
+            "chrome.strip.diff_count_removed": {
+              "$ref": "#/definitions/colour"
+            },
+            "chrome.strip.diff_new": {
+              "$ref": "#/definitions/colour"
+            },
+            "chrome.strip.blue": {
+              "$ref": "#/definitions/colour"
+            },
+            "chrome.strip.purple": {
+              "$ref": "#/definitions/colour"
+            },
+            "chrome.strip.warning": {
+              "$ref": "#/definitions/colour"
+            },
+            "chrome.strip.bubble": {
+              "$ref": "#/definitions/colour"
+            },
+            "chrome.strip.bubble_yours": {
+              "$ref": "#/definitions/colour"
+            },
+            "syntax.keyword": {
+              "$ref": "#/definitions/colour"
+            },
+            "syntax.string": {
+              "$ref": "#/definitions/colour"
+            },
+            "syntax.comment": {
+              "$ref": "#/definitions/colour"
+            },
+            "syntax.number": {
+              "$ref": "#/definitions/colour"
+            },
+            "syntax.function": {
+              "$ref": "#/definitions/colour"
+            },
+            "syntax.type": {
+              "$ref": "#/definitions/colour"
+            },
+            "syntax.constant": {
+              "$ref": "#/definitions/colour"
+            },
+            "syntax.property": {
+              "$ref": "#/definitions/colour"
+            },
+            "syntax.tag": {
+              "$ref": "#/definitions/colour"
+            },
+            "syntax.attribute": {
+              "$ref": "#/definitions/colour"
+            },
+            "syntax.operator": {
+              "$ref": "#/definitions/colour"
+            },
+            "syntax.punctuation": {
+              "$ref": "#/definitions/colour"
+            },
+            "syntax.escape": {
+              "$ref": "#/definitions/colour"
+            },
+            "look.background": {
+              "$ref": "#/definitions/colour"
+            },
+            "look.cursor": {
+              "$ref": "#/definitions/colour"
+            },
+            "look.cursor_text": {
+              "$ref": "#/definitions/colour"
+            },
+            "look.foreground": {
+              "$ref": "#/definitions/colour"
+            },
+            "look.selection": {
+              "$ref": "#/definitions/colour"
+            },
+            "members.colours": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "minItems": 8,
+                  "maxItems": 8,
+                  "items": {
+                    "$ref": "#/definitions/colour"
+                  }
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "light": {
+                      "type": "array",
+                      "minItems": 8,
+                      "maxItems": 8,
+                      "items": {
+                        "$ref": "#/definitions/colour"
+                      }
+                    },
+                    "dark": {
+                      "type": "array",
+                      "minItems": 8,
+                      "maxItems": 8,
+                      "items": {
+                        "$ref": "#/definitions/colour"
+                      }
+                    }
+                  },
+                  "required": [],
+                  "additionalProperties": false,
+                  "minProperties": 1
+                }
+              ]
+            },
+            "members.dulled": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "minItems": 8,
+                  "maxItems": 8,
+                  "items": {
+                    "$ref": "#/definitions/colour"
+                  }
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "light": {
+                      "type": "array",
+                      "minItems": 8,
+                      "maxItems": 8,
+                      "items": {
+                        "$ref": "#/definitions/colour"
+                      }
+                    },
+                    "dark": {
+                      "type": "array",
+                      "minItems": 8,
+                      "maxItems": 8,
+                      "items": {
+                        "$ref": "#/definitions/colour"
+                      }
+                    }
+                  },
+                  "required": [],
+                  "additionalProperties": false,
+                  "minProperties": 1
+                }
+              ]
+            },
+            "members.text": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "minItems": 8,
+                  "maxItems": 8,
+                  "items": {
+                    "$ref": "#/definitions/colour"
+                  }
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "light": {
+                      "type": "array",
+                      "minItems": 8,
+                      "maxItems": 8,
+                      "items": {
+                        "$ref": "#/definitions/colour"
+                      }
+                    },
+                    "dark": {
+                      "type": "array",
+                      "minItems": 8,
+                      "maxItems": 8,
+                      "items": {
+                        "$ref": "#/definitions/colour"
+                      }
+                    }
+                  },
+                  "required": [],
+                  "additionalProperties": false,
+                  "minProperties": 1
+                }
+              ]
+            },
+            "look.palette": {
+              "anyOf": [
+                {
+                  "anyOf": [
+                    {
+                      "type": "array",
+                      "minItems": 16,
+                      "maxItems": 16,
+                      "items": {
+                        "$ref": "#/definitions/colour"
+                      }
+                    },
+                    {
+                      "type": "array",
+                      "minItems": 256,
+                      "maxItems": 256,
+                      "items": {
+                        "$ref": "#/definitions/colour"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "light": {
+                      "anyOf": [
+                        {
+                          "type": "array",
+                          "minItems": 16,
+                          "maxItems": 16,
+                          "items": {
+                            "$ref": "#/definitions/colour"
+                          }
+                        },
+                        {
+                          "type": "array",
+                          "minItems": 256,
+                          "maxItems": 256,
+                          "items": {
+                            "$ref": "#/definitions/colour"
+                          }
+                        }
+                      ]
+                    },
+                    "dark": {
+                      "anyOf": [
+                        {
+                          "type": "array",
+                          "minItems": 16,
+                          "maxItems": 16,
+                          "items": {
+                            "$ref": "#/definitions/colour"
+                          }
+                        },
+                        {
+                          "type": "array",
+                          "minItems": 256,
+                          "maxItems": 256,
+                          "items": {
+                            "$ref": "#/definitions/colour"
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  "required": [],
+                  "additionalProperties": false,
+                  "minProperties": 1
+                }
+              ]
+            }
+          },
+          "required": [],
+          "additionalProperties": false
+        },
+        "background": {
+          "$ref": "#/definitions/background"
+        },
+        "each-pane": {
+          "type": "object",
+          "properties": {
+            "background": {
+              "$ref": "#/definitions/background"
+            },
+            "program-background": {
+              "anyOf": [
+                {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "light": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1
+                    },
+                    "dark": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1
+                    }
+                  },
+                  "required": [],
+                  "additionalProperties": false,
+                  "minProperties": 1
+                }
+              ]
+            }
+          },
+          "required": [],
+          "additionalProperties": false
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    },
     "root": {
       "type": "object",
       "required": [
@@ -304,6 +1663,14 @@
             "window"
           ],
           "description": "Every agent, or those of this window's tabs."
+        },
+        "look": {
+          "description": "Theme, colours and backgrounds for this window and its panes.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/look"
+            }
+          ]
         }
       },
       "allOf": [

@@ -109,8 +109,8 @@ impl<'t> Reading<'_, 't> {
             Scheme::Light => light,
         })
     }
-    fn number(&self, v: Value, range: std::ops::RangeInclusive<f32>) -> Read<f32> {
-        v.number().map(|n| n as f32).filter(|n| range.contains(n)).ok_or_else(|| {
+    fn number(&self, v: Value, range: std::ops::RangeInclusive<f64>) -> Read<f32> {
+        v.number().filter(|n| range.contains(n)).map(|n| n as f32).ok_or_else(|| {
             self.invalid(v, says::takes_range(Theirs::number(range.start()), Theirs::number(range.end())))
         })
     }

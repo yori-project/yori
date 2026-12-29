@@ -5,7 +5,10 @@ name is the name you pick in Jump anywhere. Or use **Duplicate layout** to
 start from the current file. **Save as layout** includes your changes in the
 window. A layout belongs to one window and runs nothing.
 
-Try this for just the current tab's splits. Tab keys still work.
+Layout names ignore letter case. Try the built-in **Focus** layout for just
+the current tab's splits, **Agents** for the agent list and the last agent
+you picked, or **Yori** for the usual window. Here is Focus with a schema
+for your editor. Tab keys still work.
 
 ```json
 {
@@ -61,15 +64,27 @@ left edge to resize them. In a narrow window they fold away.
   `"logo"` and `"collapse"` once each, in either order.
 - A `stack` shows one child at a time. Set `first` to a child's id and
   `switcher` to `"top"`, `"bottom"` or `"none"`. Every group needs a child.
+  Give repeated blocks distinct ids so you can tell them apart in the
+  switcher. The window remembers the child you picked.
 - `machines` lists machines and their rows. Set `folders` to false to leave
   out folder trees. `files` puts folder trees on their own. For `agents`,
   `lists` is `"window"` for this window's agents or `"all"` for every agent.
   The default is all without panes and window otherwise. `account` gives
   access to settings, adding machines and the footer.
-- Use each of these at most once in this version. `tabs` shows the strip,
-  `panes` the selected tab, `chat` the conversation, `shells` helper shells
-  and `extension` the open extension. The last three take room only when open.
-  Without panes you can't open a file, Settings or a new terminal here.
+- `panes` shows a tab's splits. Several can show the same tab or different
+  ones. Click in a group before picking or opening a tab there. The strip
+  follows the group you used last. The window remembers each group's tab.
+- `terminal` with `"shows": "picked"` (the default) shows the last agent you
+  picked in this window. Use at most one. With `panes` too, picking an agent
+  leaves tabs alone. With only the picked block, other terminals open there
+  too. Use `"shows": "chosen"` on as many blocks as you like. Use **Choose a
+  terminal** to set each one. These choices stay on this device.
+- A terminal shown several times shares its screen and scrollback. The
+  place last used sets its size. Other views may crop it or have spare room.
+- Use each of these at most once. `tabs` shows the strip, `chat` the
+  conversation, `shells` helper shells and `extension` the open extension.
+  The last three take room only when open. Files, Settings and new tabs
+  need `panes`.
 - `empty` leaves space. No particular block is required. Set `hidden` to
   true to hide a node. Give nodes you change a unique `id` of 1–64 lowercase
   ASCII letters, digits, underscores or hyphens. Otherwise Yori uses the
@@ -117,10 +132,74 @@ left edge to resize them. In a narrow window they fold away.
 }
 ```
 
+## Give a window its own look
+
+Put `look` on the root only. Here two groups of panes and a chosen terminal
+let the same gradient show through.
+
+```json
+{
+  "format": 1,
+  "root": {
+    "type": "row",
+    "children": [
+      { "type": "panes", "id": "work" },
+      { "type": "panes", "id": "notes" },
+      { "type": "terminal", "shows": "chosen", "id": "build" }
+    ],
+    "look": {
+      "theme": "system",
+      "colors": { "ui.pane": { "dark": "#142038", "light": "#FFFDF7" } },
+      "background": {
+        "gradient": "linear", "angle": 90,
+        "stops": [{ "color": "ui.accent" }, { "color": "ui.pane" }]
+      },
+      "each-pane": {
+        "background": { "color": "ui.pane", "opacity": 0.7 },
+        "program-background": 0.5
+      }
+    }
+  }
+}
+```
+
+- `theme` takes `"dark"`, `"light"`, `"system"` (follows the system) or a
+  theme name of up to 64 bytes. Leave it out to use your usual theme.
+  Access decisions always use your own look.
+- `colors` changes theme colours by name. Use a colour like `"#204060"`,
+  `"#20406080"` (alpha last), `"none"` (clear), a theme key such as
+  `"look.foreground"` or `"ui.text"`, or a colour with `opacity` as above.
+  References use the final colours and must have no cycles. The schema lists
+  the keys. `look.palette` takes 16 or 256 colours. `members.colours`,
+  `members.dulled` and `members.text` each take eight.
+- `background` takes one layer or an array of up to 64, bottom first.
+  Use a colour, a gradient or an image. Each can have `opacity` from 0
+  (clear) to 1 (full, the default). Under `each-pane` this sets the
+  background of every pane. `program-background` sets how strongly a
+  program's own background covers it, from 0 to 1 (default 1).
+- A `"linear"` gradient's `angle` is in degrees, from up (0) to right (90).
+  For `"radial"`, use `"from": [0.5, 0.5]` and `"radius": 1` for the
+  defaults, the centre and the distance to the farthest corner. Coordinates
+  are shares from 0 to 1. Use a positive radius. Both take 2–64 `stops`,
+  each with a `color` and optional `at` from 0 to 1 in increasing order.
+  Equal positions make a hard edge. Missing positions spread evenly.
+- For a picture, try `{"image":"images/hills.png","fit":"cover"}`.
+  `fit` takes `"cover"` (default), `"contain"`, `"stretch"`, `"center"` or
+  `"tile"`. Use `at` as for floats and `scale` from 0.01 to 100 (default 1)
+  for centred or tiled pictures. Use up to 64 local pictures in the layout
+  folder. Use plain names of up to 64 characters, at most four parts
+  separated by `/`, with no links, hidden names or device names.
+  **Save as layout** and **Duplicate layout** keep the picture references.
+  Copy the pictures to the same paths in the new folder yourself.
+- A theme, a colour assignment, a layer, a whole background or
+  `program-background` can vary by scheme as shown for `ui.pane`.
+  Either side can be left out. The theme choice follows your personal
+  scheme, then the chosen theme's scheme selects the other values.
+
+## Check the file
+
 Use UTF-8 JSON up to 4 MiB, 1,000 nodes and 32 levels including floats.
-The reader checks ids, bounds and sibling relationships beyond what the
+The reader checks ids, byte limits, colour references, stop order,
+picture paths, bounds and sibling relationships beyond what the
 schema checks. Unknown fields and blocks give notices. Keep at least one
 known block.
-
-**Still to come** are a separate `terminal` block, multiple views of panes,
-custom looks, rearranging pieces within bars and editing layouts in Settings.

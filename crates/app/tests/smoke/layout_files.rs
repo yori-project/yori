@@ -269,3 +269,54 @@ fn reload_picture(app: &Smoke, images: &std::path::Path) {
     assert_eq!(frames["missing"], counts["missing"], "{counts} -> {frames}");
     sky_under_cell(app, "#F0C090");
 }
+
+#[test]
+#[ignore = "needs a display server: just app-smoke"]
+fn layout_views_look() {
+    let app =
+        Smoke::with_settings("layout-views", Some("theme = \"dark\"\ncursor_blink = false\n"), (1200., 800.), &[]);
+    let ready = app.until_ready();
+    let terminal = focused(&ready).unwrap()["terminal"].clone();
+    let folder = app.config.join("layouts/views");
+    std::fs::create_dir_all(&folder).unwrap();
+    let layout = json!({"format":1,"root":{"type":"row","children":[
+        {"type":"panes","id":"left"},{"type":"panes","id":"right"},
+        {"type":"terminal","shows":"chosen","id":"pin"}
+    ],"look":{"theme":"light","background":"#204060","each-pane":{
+        "background":{"color":"#80A0C0","opacity":0.5},"program-background":0.5
+    }}}});
+    std::fs::write(folder.join("layout.json"), layout.to_string()).unwrap();
+    app.until("layout found", |s| s["window"]["layout"]["names"].to_string().contains("views"));
+    assert_eq!(app.try_run("layout.switch", &["views"])["ok"], true);
+    app.until("three places", |s| width_of(s, "pin").is_some());
+    app.run("block.choose-terminal");
+    app.key("enter");
+    let state = app.until("the same terminal chosen", |s| {
+        focused(s).is_some_and(|p| p["tab"].is_null() && p["terminal"] == terminal)
+    });
+    check_backgrounds(&app, &state, "pane", "#507090");
+    app.type_text("printf '\\033]11;#103050\\007'\n");
+    let state = app
+        .until("program background", |s| focused(s).is_some_and(|p| p["drawn"]["colors"]["background"] == "#103050"));
+    check_backgrounds(&app, &state, "program", "#305070");
+    for name in ["focus", "agents", "yori"] {
+        assert_eq!(app.try_run("layout.switch", &[name])["ok"], true);
+        app.until("the personal theme", |s| shows_layout(s, name) && s["theme"]["scheme"] == "dark");
+    }
+    assert_eq!(app.try_run("layout.switch", &["views"])["ok"], true);
+    let state = app.until("the layout theme", |s| shows_layout(s, "views") && s["theme"]["scheme"] == "light");
+    check_backgrounds(&app, &state, "restored", "#305070");
+    app.run("layout.reset");
+    app.until("the default layout and theme", |s| {
+        shows_layout(s, "yori") && block(s, "sidebar").is_some() && s["theme"]["scheme"] == "dark"
+    });
+}
+
+fn check_backgrounds(app: &Smoke, state: &Value, shot: &str, colour: &str) {
+    let shot = pixels(&app.shot(shot).unwrap());
+    for id in ["left", "right", "pin"] {
+        let (x, y, w, h) = rect(&block(state, id).unwrap()["content"]);
+        let seen = pixel(&shot, 1.0, x + w / 2., y + h / 2.);
+        assert!(seen.iter().zip(rgb(colour)).all(|(a, b)| a.abs_diff(b) <= 2), "{id}: {seen:?} vs {colour}");
+    }
+}

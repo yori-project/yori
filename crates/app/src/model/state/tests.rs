@@ -114,6 +114,7 @@ fn state_says_every_key_it_always_has() {
             "id",
             "tab",
             "terminal",
+            "attachments",
             "session",
             "machine",
             "focused",

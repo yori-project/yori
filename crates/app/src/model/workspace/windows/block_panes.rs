@@ -63,7 +63,7 @@ impl BlockPanes {
     }
 
     /// What each was given: what it shows, its pane and that one's session.
-    pub(super) fn given(&self) -> impl Iterator<Item = (&Shows, PaneId, &Place)> {
+    pub(in super::super) fn given(&self) -> impl Iterator<Item = (&Shows, PaneId, &Place)> {
         self.0.iter().map(|given| (&given.shows, given.pane, &given.place))
     }
 

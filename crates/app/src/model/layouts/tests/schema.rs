@@ -2,6 +2,7 @@
 //! the app's sources: made here by the reader's own limits and words, and
 //! compared with the reader.
 
+mod look;
 mod made;
 
 use super::super::read::{BLOCKS, KNOWN};
@@ -148,7 +149,7 @@ fn the_schema_and_the_reader_take_the_same_of_every_field_wherever_it_is() {
     values.dedup();
     for site in Site::ALL {
         for kind in &kinds {
-            for field in KNOWN.iter().filter(|field| **field != "type") {
+            for field in KNOWN.iter().chain([&"look"]).filter(|field| **field != "type") {
                 for value in &values {
                     let file = with_field(site, kind, field, value);
                     let read = reads(&file.to_string());
@@ -193,5 +194,51 @@ fn numeric_bounds_are_checked_before_rounding() {
         let file = with_field(Site::Column, "agents", "size", &size);
         assert!(reads(&file.to_string()).is_err(), "{file}");
         assert!(!validator.is_valid(&file), "{file}");
+    }
+}
+
+#[test]
+fn shipped_layouts_and_root_looks_agree_with_the_reader() {
+    let validator = validator();
+    for (_, text) in super::super::SHIPPED {
+        reads(text).unwrap();
+        assert!(validator.is_valid(&serde_json::from_str(text).unwrap()));
+    }
+    let root =
+        json!({"type":"row","children":[{"type":"panes"},{"type":"panes"},{"type":"terminal","shows":"chosen"}]});
+    let check = |look: Value, expected| {
+        let mut file = json!({"format":1,"root":root});
+        file["root"]["look"] = look;
+        assert_eq!(reads(&file.to_string()).is_ok(), expected, "{file}");
+        assert_eq!(validator.is_valid(&file), expected, "{file}");
+    };
+    check(
+        json!({"theme":"system","colors":{"ui.pane":"#111111","look.cursor":"ui.text"},
+        "background":{"dark":[{"image":"sky/day.svg","fit":"center","scale":0.01}],"light":"none"},
+        "each-pane":{"background":{"color":"ui.pane","opacity":0.5},"program-background":{"light":0.6}}}),
+        true,
+    );
+    check(
+        json!({"background":{"gradient":"radial","from":[0.5,0.3],"radius":2,
+        "stops":[{"color":"#12345678","at":0},{"color":{"light":"ui.accent","dark":"none"}}]}}),
+        true,
+    );
+    for look in [
+        json!({"theme":"../other"}),
+        json!({"colors":{"look.palette":[]}}),
+        json!({"colors":{"ui.unknown":"none"}}),
+        json!({"background":{"light":{"image":"../sky.png"}}}),
+        json!({"background":{"image":"one","color":"none"}}),
+        json!({"background":{"gradient":"linear","stops":[{"color":"none"}]}}),
+        json!({"background":{"image":"one","scale":0}}),
+        json!({"background":{"image":"sky/Com2.png"}}),
+        json!({"each-pane":{"program-background":1.00000001}}),
+        json!({"background":"#12345"}),
+        json!({"background":vec!["none";65]}),
+        json!({"each-pane":{"program-background":1.1}}),
+        json!({"each-pane":{"theme":"light"}}),
+        json!({"background":{"gradient":"conic"}}),
+    ] {
+        check(look, false);
     }
 }

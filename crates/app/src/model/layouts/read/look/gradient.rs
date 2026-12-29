@@ -47,7 +47,9 @@ impl<'t> Reading<'_, 't> {
                 from[i] = self.number(n, 0.0..=1.0)?
             }
         }
-        let radius = fields.take("radius").map_or(Ok(1.0), |v| self.number(v, f32::MIN_POSITIVE..=f32::MAX))?;
+        let radius = fields
+            .take("radius")
+            .map_or(Ok(1.0), |v| self.number(v, f64::from(f32::MIN_POSITIVE)..=f64::from(f32::MAX)))?;
         Ok(Shape::Radial { from, radius })
     }
 }

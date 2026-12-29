@@ -44,7 +44,7 @@ Each part's design has its own. Those of the whole:
 | A layout as last read, with its text's places | memory, for each name in use | the config thread | when no window uses it |
 | The layout a window shows, and the last tree that worked | the window's state | applying | with the window |
 | A window's layout name | its `layout` in `window-state.json`; none for `yori` | the saver | with the window |
-| Its changes: layout, node, field, `narrow` entry, value, and the file's value then | the same, `layout_changes` | drags, hiding, folding, a stack's turn | when the file's value differs, the node has gone from the file, or once saved to it |
+| Its changes: layout, node, field, `narrow` entry, value, and the file's value then | the same, `layout_changes` | drags, hiding, folding | when the file's value differs, the node has gone from the file, or once saved to it |
 | Which layouts have had their one notice (question 8) | the same file, by name | the notice | never |
 
 At most 1,000 changes are kept for a window, those of the layout it showed
@@ -268,28 +268,37 @@ has answered before the app acts, and there is no message back.
 
 ## What is built
 
-Parts a, b and c read a person's layouts as they are saved. A window can
+Parts a through d read a person's layouts as they are saved. A window can
 switch with `layout.switch` or Jump anywhere, hide and show blocks by id,
 save or duplicate its layout, and reset with the key or `layout.reset`.
 A wrong file keeps the last tree that worked and shows the card. The
 person's changes stay with the window. The guide and schema live beside
 the layout folders.
 
-S-242 covers the missing block card. The smoke check `layout_files` also
+Windows remember stack turns (`stack_turns`), group tabs (`block_tabs`)
+and terminal choices (`block_terminals`) as described
+in [layout-views.md](layout-views.md). Saving and duplicating preserve the
+root look, including relative picture names. The new layout folder needs
+its own pictures. Only the layout file is written.
+
+S-242 covers picking agents without changing tabs and the missing block
+card. The smoke check `layout_files` also
 checks the clipboard and the terminal count. S-243 answers a join request
 with only panes showing. The pane bar still says who drives. S-244 tries
 the reset key in a dialog, a browser tab and Jump anywhere with every
 block hidden. S-245 checks two windows across a relaunch and a file edit.
 S-246 switches ten times while a shell prints continuously. Both people
 check consecutive lines and unchanged attachment counts. The driver also
-checks pane and terminal identity and the resize count.
+checks pane and terminal identity and the resize count. A second sequence
+switches between Focus and Agents, then checks the earlier scrollback.
+S-249 checks one shared size. The X11 check `layout_views_look` samples
+both kinds of view before and after a program changes its background.
 
 **Still open**
 
 - An input method that takes the key keeps it until the winit change above.
   Injected keys cannot prove the composing cases.
 - The exceptions in [what has no place](layout-no-place.md).
-- A window without tabs and the rest of S-242 need part d.
 
 **Settled:** a drag under way isn't ended by a switch; a layout's notices join
 the problems the footer counts.

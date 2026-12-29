@@ -46,6 +46,7 @@ impl Site {
 
 pub(super) fn schema() -> Value {
     let mut defs = lengths();
+    super::look::add_to(&mut defs);
     for site in Site::ALL {
         defs.insert(site.name().into(), node(site));
     }
@@ -119,6 +120,9 @@ fn shared(name: &str, description: &str) -> Value {
 fn node(site: Site) -> Value {
     let mut fields = everywhere(site);
     fields.extend(by_type());
+    if site == Site::Window {
+        fields.insert("look".into(), shared("look", "Theme, colours and backgrounds for this window and its panes."));
+    }
     let mut required = vec!["type"];
     if site.is_along() {
         fields.extend(along(site));
