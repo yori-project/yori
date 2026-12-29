@@ -117,13 +117,13 @@ impl Target {
             Target::Machine(_) => "machine",
             Target::Pin { .. } => "pin",
             Target::Terminal { .. } => "terminal",
+            Target::Theme(_) => "theme",
+            Target::Layout(_) => "layout",
+            Target::NameLayout(_) => "name-layout",
+            Target::StackNode(_) => "stack",
             Target::Command(_)
-            | Target::Theme(_)
-            | Target::StackNode(_)
-            | Target::Layout(_)
             | Target::HideBlock(_)
             | Target::ShowBlock(_)
-            | Target::NameLayout(_)
             | Target::SshAddress(_)
             | Target::HandOver(_)
             | Target::ToWindow(_)
@@ -137,12 +137,8 @@ impl Target {
     /// The kind of one that does something rather than goes somewhere.
     fn action_kind(&self) -> &'static str {
         match self {
-            Target::Theme(_) => "theme",
-            Target::Layout(_) => "layout",
             Target::HideBlock(_) => "block.hide",
             Target::ShowBlock(_) => "block.show",
-            Target::NameLayout(_) => "name-layout",
-            Target::StackNode(_) => "stack",
             Target::SshAddress(_) => "ssh",
             Target::HandOver(_) => "hand-over",
             Target::ToWindow(_) => "to-window",
@@ -188,15 +184,21 @@ impl Target {
             Target::Session { machine, session } => {
                 Some((Command::OpenSession, vec![session.clone(), machine.clone()]))
             }
-            Target::HideBlock(id) => Some((Command::HideBlock, vec![id.clone()])),
-            Target::ShowBlock(id) => Some((Command::ShowBlock, vec![id.clone()])),
-            Target::StackNode(name) => Some((Command::TurnStack, vec![name.clone()])),
-            Target::Layout(name) => Some((Command::SwitchLayout, vec![name.clone()])),
-            Target::SshAddress(machine) => Some((Command::SetSsh, vec![machine.clone()])),
-            Target::HandOver(who) => Some((Command::HandOver, vec![who.clone()])),
-            Target::ToWindow(window) => Some((Command::TabToWindow, vec![window.clone()])),
             Target::Forward(f) => Some(f.command()),
-            Target::Extension(repository) => Some((Command::Extensions, vec![repository.clone()])),
+            _ => self.single_argument().map(|(command, argument)| (command, vec![argument.to_owned()])),
+        }
+    }
+
+    fn single_argument(&self) -> Option<(Command, &str)> {
+        match self {
+            Target::HideBlock(id) => Some((Command::HideBlock, id)),
+            Target::ShowBlock(id) => Some((Command::ShowBlock, id)),
+            Target::StackNode(name) => Some((Command::TurnStack, name)),
+            Target::Layout(name) => Some((Command::SwitchLayout, name)),
+            Target::SshAddress(machine) => Some((Command::SetSsh, machine)),
+            Target::HandOver(who) => Some((Command::HandOver, who)),
+            Target::ToWindow(window) => Some((Command::TabToWindow, window)),
+            Target::Extension(repository) => Some((Command::Extensions, repository)),
             _ => None,
         }
     }

@@ -1,6 +1,7 @@
 //! Reading a layout's text into what it says, or the first mistake in it.
 
 mod along;
+mod draws;
 mod look;
 mod node_fields;
 
@@ -206,14 +207,14 @@ impl<'t> Reader<'t> {
     fn node(&mut self, value: Value<'t>, site: &Site) -> Read<Option<Written>> {
         let mut node = self.node_fields(value, site)?;
         let Some(holds) = self.holds(&mut node, site)? else { return Ok(None) };
+        self.written(node, site, holds)
+    }
+
+    /// The writer indexes each node after its children and floats.
+    fn written(&mut self, mut node: NodeFields<'t>, site: &Site, holds: WrittenHolds) -> Read<Option<Written>> {
+        let value = node.whole;
         let along = self.along(&mut node, site.within)?;
-        let draws = draws(&mut node, &holds)?;
-        // The agent picked shows in one place.
-        let shows_picked = matches!(holds, WrittenHolds::Block(Block::Terminal)) && !draws.shows_chosen;
-        if shows_picked && !self.shown.insert(Block::Terminal) {
-            self.notice(value, NoticeOf::Later(Block::Terminal.as_str()));
-            return Ok(None);
-        }
+        let Some(draws) = self.draws(&mut node, &holds)? else { return Ok(None) };
         let written = Written {
             id: node.own_id().into(),
             padding: self.padding(&mut node, site.within)?,
@@ -366,28 +367,4 @@ fn from(place: &mut NodeFields) -> Read<(f32, f32)> {
 fn named_in(node: Value) -> Option<String> {
     let (_, id) = node.fields()?.into_iter().find(|(name, _)| name == "id")?;
     fields::id(id)
-}
-
-/// What `node`, which `holds` that, says of what it draws.
-fn draws(node: &mut NodeFields, holds: &WrittenHolds) -> Read<WrittenDraws> {
-    let mut draws = WrittenDraws::default();
-    match holds {
-        WrittenHolds::Row(_) | WrittenHolds::Column(_) => {
-            draws.card = node.read("card", says::takes_switch, Value::switch)?;
-            if matches!(holds, WrittenHolds::Column(_)) {
-                draws.head = node.read("head", says::takes_head, fields::head)?.unwrap_or_default();
-            }
-        }
-        WrittenHolds::Block(Block::Machines) => {
-            draws.without_folders = node.read("folders", says::takes_switch, Value::switch)? == Some(false);
-        }
-        WrittenHolds::Block(Block::Agents) => {
-            draws.every_agent = node.read("lists", one_of(fields::LISTS), fields::every_agent)?;
-        }
-        WrittenHolds::Block(Block::Terminal) => {
-            draws.shows_chosen = node.read("shows", one_of(fields::SHOWS), fields::shows_chosen)?.unwrap_or(false);
-        }
-        WrittenHolds::Block(_) | WrittenHolds::Stack { .. } => {}
-    }
-    Ok(draws)
 }
