@@ -139,7 +139,6 @@ impl App {
 
         self.workspace.refresh_jump();
         self.measure();
-        self.setup_screens();
         self.rebuild();
         self.redraw_all();
     }
@@ -165,27 +164,23 @@ impl App {
         self.ui().dressing.shown.as_ref().map_or(&self.theme, |d| &d.theme)
     }
 
-    pub(super) fn setup_screens(&mut self) {
-        let custom = self
-            .wins
-            .iter()
-            .filter_map(|(&id, ui)| {
-                let dressed = ui.dressing.shown.as_ref()?;
-                Some((id, self.screen_setup(&dressed.theme)))
-            })
-            .collect();
-        for ui in self.wins.values() {
-            if let Some(surface) = &ui.surface {
-                let theme = ui.dressing.shown.as_ref().map_or(&self.theme, |d| &d.theme);
-                platform::set_window_theme(&surface.window, theme.scheme() == Scheme::Dark);
-            }
+    /// Refresh only windows whose answers or colours actually changed.
+    pub(super) fn setup_screen(&mut self) {
+        let window = self.workspace.layout.current();
+        let Some(ui) = self.wins.get(&window) else { return };
+        let theme = ui.dressing.shown.as_ref().map_or(&self.theme, |d| &d.theme);
+        let setup = self.screen_setup(theme, ui.scale);
+        if self.workspace.win().screen_setup == setup {
+            return;
         }
-        self.workspace.setup_by_window(self.screen_setup(&self.theme), &custom);
+        if let Some(surface) = &ui.surface {
+            platform::set_window_theme(&surface.window, theme.scheme() == Scheme::Dark);
+        }
+        self.workspace.set_screen_setup(setup);
     }
 
-    /// How every pane's screen is set up now.
-    fn screen_setup(&self, theme: &Theme) -> ScreenSetup {
-        let px = |v: f32| (f64::from(v) * self.ui().scale).round().max(1.0) as u32;
+    fn screen_setup(&self, theme: &Theme, scale: f64) -> ScreenSetup {
+        let px = |v: f32| (f64::from(v) * scale).round().max(1.0) as u32;
         ScreenSetup {
             colors: theme.look.default_colors(),
             cursor: Some((self.settings.cursor_style, self.settings.cursor_blink)),
@@ -205,7 +200,14 @@ impl App {
     pub(super) fn system_appearance(&mut self, dark: Option<bool>) {
         if self.system_dark != dark {
             self.system_dark = dark;
-            if self.settings.theme == ThemeChoice::System {
+            let follows_system = self.workspace.windows().any(|(_, view)| {
+                view.layout
+                    .shown
+                    .as_ref()
+                    .and_then(|l| l.look.as_ref())
+                    .is_some_and(|look| look.in_scheme(self.theme.scheme()).theme == Some(ThemeChoice::System))
+            });
+            if self.settings.theme == ThemeChoice::System || follows_system {
                 self.apply_theme();
             }
         }

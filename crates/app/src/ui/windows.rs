@@ -263,6 +263,7 @@ impl App {
         let gone: Vec<Win> = self.wins.keys().copied().filter(|w| !open.contains(w)).collect();
         for w in gone {
             let Some(ui) = self.wins.remove(&w) else { continue };
+            ui.dressing.window_closed(w);
             if let Some(s) = &ui.surface {
                 self.winit_ids.remove(&s.window.id());
             }

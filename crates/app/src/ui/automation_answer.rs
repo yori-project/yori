@@ -60,7 +60,7 @@ impl App {
         }
     }
 
-    pub(super) fn automation(&mut self, request: Request) {
+    pub(super) fn automation(&mut self, mut request: Request) {
         // In the window it names, else the focused one, else the one acted
         // in last.
         if let Err(why) = self.automation_window(&request.body["window"]) {
@@ -68,13 +68,16 @@ impl App {
             return;
         }
         if request.body["cmd"] == "shot" {
-            if self.ui().dressing.waiting() {
-                self.ui_mut().dressing.shots.push(request);
-                return;
-            }
+            self.measure();
             // On a narrow window the panel can cover a pane crop too.
             if self.workspace.win().panel.visible && !crate::panel::fixture() {
                 let _ = request.reply.send(automation::error("Hide the extension before taking a shot"));
+                return;
+            }
+            if self.ui().dressing.waiting() {
+                // A deferred request must survive focus changes, never a change of window.
+                request.body["window"] = json!(self.ui_current.to_string());
+                self.ui_mut().dressing.shots.push(request);
                 return;
             }
             // Answered from a thread of its own once the PNG is written.
@@ -243,7 +246,6 @@ impl App {
     /// Draw a shot on the window's thread, then read it back, encode it
     /// and write it on a thread of its own, which sends the reply.
     fn shot(&mut self, body: &Value, reply: std::sync::mpsc::Sender<Value>) {
-        self.measure();
         // The terminals as they are now, drawn as the window draws them.
         self.prepare();
         let deferred = self.fonts.deferred();

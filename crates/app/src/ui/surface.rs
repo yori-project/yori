@@ -115,8 +115,6 @@ impl App {
             self.tell_option_as_alt();
             self.measure_refresh();
             self.system_appearance(dark);
-            // The cell in device pixels, for programs that ask.
-            self.setup_screens();
         } else if let Some(s) = &self.ui().surface {
             platform::set_option_as_alt(&s.window, self.settings.option_as_alt);
         }

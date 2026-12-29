@@ -70,8 +70,9 @@ be given for each.
 
 **What programs are told.** A program that asks for its colours, or whether the
 screen is dark, is answered from the colours its own pane is drawn with, after
-the layout's changes. Today every pane has one answer (`set_screen_setup`,
-`ui/settings_apply.rs`); it becomes one for each terminal. One shown in two
+the layout's changes. Each window keeps its own colour and cell-pixel answers
+at its own scale. A pane inherits them on creation and on moving. A layout
+choosing `system` follows OS appearance even with a fixed personal theme. One shown in two
 places answers for the place that sets its size (layout-views.md).
 
 ## State

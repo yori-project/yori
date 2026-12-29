@@ -56,6 +56,12 @@ impl super::scene::Look<'_> {
 }
 
 impl Dressing {
+    pub fn window_closed(self, window: crate::model::layout::WindowId) {
+        for shot in self.shots {
+            let _ = shot.reply.send(crate::automation::error(&format!("there's no window `{window}`")));
+        }
+    }
+
     pub fn selected(&self) -> bool {
         self.selected.is_some()
     }
@@ -75,7 +81,7 @@ impl Dressing {
     }
 
     fn change(&mut self, dressed: Dressed, now: Instant) {
-        self.until = self.waiting().then_some(self.until.unwrap_or(now + CHANGE_WITHIN));
+        self.until = self.waiting().then_some(now + CHANGE_WITHIN);
         self.next = Some(dressed);
         self.swap(now);
     }

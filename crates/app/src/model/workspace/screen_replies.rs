@@ -6,32 +6,27 @@ use super::super::pane::ScreenSetup;
 use super::Workspace;
 
 impl Workspace {
-    /// Set up every pane's screen with `setup`, now and for panes made
-    /// later. When the colour scheme changes, each program that asked
-    /// (mode 2031) is told, while its pane drives.
+    /// The current window's defaults, including panes it opens later.
     pub fn set_screen_setup(&mut self, setup: ScreenSetup) {
-        self.setup_by_window(setup, &Default::default());
+        if self.win().screen_setup != setup {
+            self.win_mut().screen_setup = setup;
+            self.sync_screens(self.layout.current());
+        }
     }
 
-    pub(crate) fn setup_by_window(
-        &mut self,
-        setup: ScreenSetup,
-        custom: &std::collections::HashMap<crate::model::layout::WindowId, ScreenSetup>,
-    ) {
+    /// A moved pane may have changed scheme without changing its size.
+    pub(super) fn sync_screens(&mut self, window: crate::model::layout::WindowId) {
+        let ids: Vec<_> = self.layout.tabs_in(window).iter().flat_map(|t| t.root.panes()).collect();
         let scheme = |s: &ScreenSetup| s.answers.as_ref().map(|a| a.scheme);
-
-        let ids: Vec<PaneId> = self.panes.keys().copied().collect();
         for id in ids {
             let Some(pane) = self.panes.get_mut(&id) else { continue };
-            let current = self.layout.window_of_pane(id).and_then(|window| custom.get(&window)).unwrap_or(&setup);
-            let changed = scheme(&pane.setup) != scheme(current);
-            pane.set_setup(current);
-            let report = if changed { pane.screen.color_scheme_report() } else { None };
-            if let Some(report) = report {
+            let setup = &self.windows[&window].screen_setup;
+            let changed = scheme(&pane.setup) != scheme(setup);
+            pane.set_setup(setup);
+            if changed && let Some(report) = pane.screen.color_scheme_report() {
                 self.report_to(id, report);
             }
         }
-        self.setup = setup;
     }
 
     /// Send what `pane`'s program's queries got from its screen:

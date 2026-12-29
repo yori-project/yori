@@ -226,6 +226,7 @@ impl App {
         for w in self.workspace.layout.windows().to_vec() {
             self.workspace.enter(w);
             self.dress_window(w);
+            self.setup_screen();
             self.workspace.measure_lists();
             let theme = self.wins.get(&w).and_then(|ui| ui.dressing.shown.as_ref()).map_or(&self.theme, |d| &d.theme);
             if self.workspace.win().layout.shown.is_some() {
@@ -236,7 +237,6 @@ impl App {
         }
         self.workspace.enter(here);
         if dressed || self.wins.values().any(|ui| ui.dressing.selected()) {
-            self.setup_screens();
             self.list_problems();
         }
     }

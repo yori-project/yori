@@ -140,13 +140,14 @@ fn sky_under_cell(app: &Smoke, sky: &str) {
 fn layout_picture() {
     let app = Smoke::with_settings("picture", Some("theme = \"dark\"\ncursor_blink = false\n"), (1200., 800.), &[]);
     app.until_ready();
+    app.input(json!([{"type":"appearance","dark":true}]));
     let folder = app.config.join("layouts/hills");
     let images = folder.join("images");
     std::fs::create_dir_all(&images).unwrap();
     std::fs::write(images.join("day.svg"), landscape("#8FCDE6", "#74BBA9")).unwrap();
     std::fs::write(images.join("night.svg"), landscape("#342959", "#705490")).unwrap();
     let layout = json!({"format":1,"root":{"type":"panes","padding":20,"look":{
-    "theme":{"dark":"dark","light":"light"},
+    "theme":"system",
     "colors":{"look.background":{"dark":"#101620","light":"#FFFDF7"},"ui.pane":{"dark":"#201735","light":"#FFF6E6"}},
     "background":[{"gradient":"linear","angle":90,"stops":[{"color":"ui.accent"},{"color":"none"}]},
     {"dark":{"image":"images/night.svg"},"light":{"image":"images/day.svg"}},
@@ -163,8 +164,10 @@ fn layout_picture() {
     });
     sky_under_cell(&app, "#342959");
     app.keep_task_shot("look", "dark");
-    assert_eq!(app.try_run("theme.switch", &["light"])["ok"], true);
-    app.until("light theme", |s| s["theme"]["scheme"] == "light");
+    app.input(json!([{"type":"appearance","dark":false}]));
+    app.until("system layout over fixed personal dark", |s| {
+        s["theme"]["scheme"] == "light" && s["theme"]["choice"] == "dark"
+    });
     app.until("the terminal changes colour", |s| {
         focused(s).is_some_and(|p| p["drawn"]["colors"]["background"] == "#FFFDF7")
     });

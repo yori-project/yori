@@ -23,6 +23,8 @@ use std::sync::Arc;
 
 /// What a window has of its own, in [`Workspace::windows`].
 pub struct WindowState {
+    /// Colour and cell-pixel answers at this window's scale.
+    pub(crate) screen_setup: crate::model::pane::ScreenSetup,
     /// The window's logical size.
     pub window: (f32, f32),
     /// How its blocks were last arranged, while nothing it goes by changes.
@@ -151,6 +153,7 @@ impl WindowState {
             sidebar_fields: 0.0,
             sidebar_anchor: None,
             strip_scroll: 0.0,
+            screen_setup: Default::default(),
             geometry: None,
             sized_in: None,
             zoomed: None,
@@ -203,6 +206,7 @@ impl WindowState {
             sidebar_fields: 0.0,
             sidebar_anchor: None,
             strip_scroll: 0.0,
+            screen_setup: from.screen_setup.clone(),
             geometry: from.geometry,
             sized_in: None,
             zoomed: None,
