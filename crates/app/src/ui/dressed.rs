@@ -27,12 +27,25 @@ pub(super) struct Dressing {
 }
 
 pub(super) struct Dressed {
+    pub person: Theme,
     pub theme: Theme,
     pub backgrounds: Backgrounds,
     pub pictures: HashMap<String, Arc<Texture>>,
 }
 
+impl super::scene::Look<'_> {
+    /// A layout must never control how access is granted or mistakes reported.
+    pub(super) fn person_look(&self) -> super::scene::Look<'_> {
+        let mut look = self.for_region(self.dressed.map_or(self.theme, |d| &d.person));
+        look.dressed = None;
+        look
+    }
+}
+
 impl Dressing {
+    pub fn selected(&self) -> bool {
+        self.selected.is_some()
+    }
     pub fn waiting(&self) -> bool {
         !self.waiting.is_empty()
     }
@@ -97,24 +110,54 @@ impl App {
             }
             return;
         };
+        let Some(name) = self.workspace.layout_folder(picked.showing()) else { return };
         let state = &mut self.wins.entry(window).or_default().dressing;
         if !state.select(layout, revision) {
             return;
         }
         let Some(variants) = &layout.look else { return };
-        let mut theme = self.theme.clone();
+        let person = self.theme.clone();
+        let choice = variants.in_scheme(person.scheme()).theme.as_ref();
+        let mut theme = state.theme(choice, &person, self.system_dark, &self.user_themes);
         let look = variants.in_scheme(theme.scheme());
         let backgrounds = look.resolve(&mut theme);
-        let Some(name) = self.workspace.layout_folder(picked.showing()) else { return };
         let folder = self.paths.config.join("layouts").join(name);
         for path in look.images() {
             if !state.waiting.iter().any(|k| k.path == path) {
                 state.waiting.push(Key { folder: folder.clone(), path: path.into(), revision });
             }
         }
-        state.change(Dressed { theme, backgrounds, pictures: HashMap::new() }, Instant::now());
+        state.change(Dressed { person, theme, backgrounds, pictures: HashMap::new() }, Instant::now());
     }
+}
 
+impl Dressing {
+    fn theme(
+        &mut self,
+        choice: Option<&crate::model::theme_choice::ThemeChoice>,
+        person: &Theme,
+        system_dark: Option<bool>,
+        themes: &[crate::config::UserTheme],
+    ) -> Theme {
+        match choice {
+            None => person.clone(),
+            Some(crate::model::theme_choice::ThemeChoice::Named(name)) if !themes.iter().any(|t| t.id == *name) => {
+                self.problems.push(
+                    crate::language::messages::layouts::layout_theme_missing(crate::language::Theirs::code(name))
+                        .into(),
+                );
+                person.clone()
+            }
+            Some(choice) => {
+                let (theme, problems) = super::chosen_theme::resolve(choice, system_dark, themes);
+                self.problems.extend(problems);
+                theme
+            }
+        }
+    }
+}
+
+impl App {
     pub(super) fn pictures_turn(&mut self, now: Instant) -> Option<Instant> {
         let mut changed = false;
         let mut shots = Vec::new();

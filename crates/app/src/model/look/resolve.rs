@@ -12,6 +12,7 @@ pub(crate) struct Backgrounds {
 
 impl Look {
     pub fn resolve(&self, theme: &mut Theme) -> Backgrounds {
+        self.colors.apply(theme);
         let mut layers = |list: &Vec<Paint>| list.iter().map(|p| Arc::new(resolve(p, theme))).collect();
         Backgrounds {
             root: self.background.as_ref().map(&mut layers),

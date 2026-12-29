@@ -9,6 +9,15 @@ use crate::model::highlight::Role;
 use crate::model::presence::COLOURS;
 
 impl Theme {
+    /// A validated dotted name, through the same tables as a theme file.
+    pub(crate) fn set_layout_colour(&mut self, name: &str, mut value: toml::Value) {
+        let (table, keys) = name.split_once('.').expect("a qualified colour");
+        for key in keys.rsplit('.') {
+            value = toml::Value::Table(toml::Table::from_iter([(key.to_string(), value)]));
+        }
+        let problems = self.set(table, &value, "");
+        debug_assert!(problems.is_empty(), "{name}: {problems:?}");
+    }
     /// Apply what `text` sets; refuse what can't apply, keeping the rest.
     pub fn apply(&mut self, text: &str) -> Vec<Problem> {
         let table: toml::Table = match text.parse() {
@@ -17,7 +26,7 @@ impl Theme {
         };
         let mut problems = Vec::new();
         for (key, value) in &table {
-            problems.extend(self.apply_key(key, value, text));
+            problems.extend(self.set(key, value, text));
         }
         problems.sort_by_key(|p| p.line);
         problems
@@ -25,7 +34,7 @@ impl Theme {
 
     /// One top-level key of a theme file: its name, or one of its tables;
     /// anything else is the rest of the theme's ([`Theme::apply_rest`]).
-    fn apply_key(&mut self, key: &str, value: &toml::Value, text: &str) -> Vec<Problem> {
+    fn set(&mut self, key: &str, value: &toml::Value, text: &str) -> Vec<Problem> {
         match (key, value) {
             ("name", toml::Value::String(name)) => {
                 self.name = name.clone();

@@ -1,4 +1,5 @@
 //! A colour can name the theme's final value, with a share of its opacity.
+pub(crate) mod assign;
 use crate::model::highlight::Role;
 use crate::model::theme::{Rgba, Theme};
 

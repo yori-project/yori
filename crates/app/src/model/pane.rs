@@ -64,7 +64,7 @@ pub struct Pane {
     /// What the pane last drew of it.
     pub frame: Frame,
     /// How its screens are set up.
-    setup: ScreenSetup,
+    pub(super) setup: ScreenSetup,
     /// Where it is.
     pub status: Status,
     /// Who drives its terminal, whether this pane leads it (D26), who

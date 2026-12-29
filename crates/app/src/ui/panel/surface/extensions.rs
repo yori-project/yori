@@ -47,6 +47,9 @@ fn content(c: &mut Canvas, p: &Panel, area: Rect, view: Rect) -> f32 {
     } else if let Some(intent) = b.confirm {
         confirm(c, p, row, intent)
     } else if p.setting_up() {
+        let look = c.look.person_look();
+        let c = &mut Canvas { s: c.s, look: &look, fonts: c.fonts };
+        c.s.rect(view, c.ui().pane, 0.0);
         return review::draw(c, p, area, view);
     } else if let Some(entry) = b.selected() {
         let Some(category) = b.report else { return details::draw(c, p, area, view, entry) };

@@ -10,12 +10,22 @@ impl Workspace {
     /// later. When the colour scheme changes, each program that asked
     /// (mode 2031) is told, while its pane drives.
     pub fn set_screen_setup(&mut self, setup: ScreenSetup) {
+        self.setup_by_window(setup, &Default::default());
+    }
+
+    pub(crate) fn setup_by_window(
+        &mut self,
+        setup: ScreenSetup,
+        custom: &std::collections::HashMap<crate::model::layout::WindowId, ScreenSetup>,
+    ) {
         let scheme = |s: &ScreenSetup| s.answers.as_ref().map(|a| a.scheme);
-        let changed = scheme(&self.setup) != scheme(&setup);
+
         let ids: Vec<PaneId> = self.panes.keys().copied().collect();
         for id in ids {
             let Some(pane) = self.panes.get_mut(&id) else { continue };
-            pane.set_setup(&setup);
+            let current = self.layout.window_of_pane(id).and_then(|window| custom.get(&window)).unwrap_or(&setup);
+            let changed = scheme(&pane.setup) != scheme(current);
+            pane.set_setup(current);
             let report = if changed { pane.screen.color_scheme_report() } else { None };
             if let Some(report) = report {
                 self.report_to(id, report);

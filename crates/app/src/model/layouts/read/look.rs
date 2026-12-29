@@ -1,4 +1,5 @@
 //! Fields of a root look. A later word costs only the field that uses it.
+mod colors;
 mod gradient;
 use super::{NodeFields, NoticeOf, Read, Reader, Theirs, Value, Wrong, fields, says};
 use crate::language::Message;
@@ -32,7 +33,12 @@ struct Reading<'a, 't> {
 impl<'t> Reading<'_, 't> {
     fn look(&mut self, value: Value<'t>) -> Read<Look> {
         let mut root = self.open(value)?;
-        let mut look = Look { background: self.background(&mut root)?, ..Look::default() };
+        let mut look = Look {
+            theme: self.choice(&mut root)?,
+            colors: self.changes(&mut root)?,
+            background: self.background(&mut root)?,
+            ..Look::default()
+        };
         if let Some(v) = root.take("each-pane") {
             let mut pane = self.open(v)?;
             look.panes = self.background(&mut pane)?;

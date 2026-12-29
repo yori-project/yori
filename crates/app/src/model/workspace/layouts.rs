@@ -45,6 +45,8 @@ pub struct Picked {
     pub(crate) shown: Option<Arc<Layout>>,
     /// One asked for, whose file is being read.
     asked: Option<String>,
+    /// The numbers used to lower the last good file for this window.
+    measured: Option<LookNumbers>,
     /// What the person was last told is wrong with the pick's file.
     told: Option<Mistake>,
     /// The person's changes to the blocks of the layouts it showed before.
@@ -53,7 +55,7 @@ pub struct Picked {
 
 impl Default for Picked {
     fn default() -> Picked {
-        Picked { name: YORI.into(), shown: None, asked: None, told: None, others: HashMap::new() }
+        Picked { name: YORI.into(), shown: None, measured: None, asked: None, told: None, others: HashMap::new() }
     }
 }
 
@@ -87,6 +89,7 @@ impl WindowState {
         let (layout, tree) = shown.unzip();
         self.layout.name = name.into();
         self.layout.shown = layout;
+        self.layout.measured = None;
         self.layout.asked = None;
         self.layout.told = None;
         self.tree = tree.map(Arc::new);
@@ -125,6 +128,7 @@ impl Workspace {
         for window in self.windows.values_mut() {
             if let Some(layout) = &window.layout.shown {
                 window.tree = Some(layout.tree(&look).into());
+                window.layout.measured = Some(look);
             }
         }
     }
@@ -259,12 +263,22 @@ impl Workspace {
     }
 }
 
-#[cfg(test)]
-pub(super) mod tests;
-
 impl Workspace {
+    pub(crate) fn measure_layout(&mut self, numbers: LookNumbers) {
+        let view = self.win_mut();
+        if view.layout.measured != Some(numbers)
+            && let Some(layout) = &view.layout.shown
+        {
+            view.tree = Some(layout.tree(&numbers).into());
+            view.layout.measured = Some(numbers);
+        }
+    }
+
     /// The actual folder spelling, even where the saved pick differs in case.
     pub(crate) fn layout_folder<'a>(&'a self, name: &'a str) -> Option<&'a str> {
         self.layouts.found.named(name)
     }
 }
+
+#[cfg(test)]
+pub(super) mod tests;

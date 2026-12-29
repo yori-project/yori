@@ -48,8 +48,8 @@ impl App {
                 .as_ref()
                 .and_then(|t| self.ui().scene.hits.iter().find(|h| &h.target == t))
                 .map(|h| h.label.text().to_string()),
-            members: self.theme.members,
-            accent: self.theme.ui.accent,
+            members: self.window_theme().members,
+            accent: self.window_theme().ui.accent,
             notifier: self.notifier.shows_with(),
             sound_player: self.sound.plays_with(),
             hover_link: self.ui().link.clone(),
@@ -163,7 +163,7 @@ impl App {
         s["settings"]["editing"] = json!(self.font_field);
         s["settings"]["themes"] =
             self.workspace.themes.iter().map(|(id, name)| json!({"id": id, "name": name})).collect();
-        let mut theme = self.theme.to_json();
+        let mut theme = self.window_theme().to_json();
         theme["choice"] = json!(self.settings.theme.id());
         theme["system"] = json!(self.system_dark.map(|d| if d { "dark" } else { "light" }));
         s["theme"] = theme;

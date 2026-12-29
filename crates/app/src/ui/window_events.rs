@@ -373,7 +373,7 @@ impl App {
     fn scale_factor_changed(&mut self, scale_factor: f64) {
         self.ui_mut().scale = scale_factor;
         self.workspace.browsers.scale = scale_factor as f32;
-        self.workspace.set_screen_setup(self.screen_setup());
+        self.setup_screens();
         self.redraw();
     }
 }

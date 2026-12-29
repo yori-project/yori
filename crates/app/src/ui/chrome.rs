@@ -91,7 +91,7 @@ impl super::App {
     /// Seat the shown window's buttons ([`seat_buttons`]) before its
     /// layout is worked out, which keeps clear of them.
     pub(super) fn keep_window_buttons_seated(&mut self) {
-        let moved = self.ui().surface.as_ref().and_then(|s| seat_buttons(&self.theme, &s.window));
+        let moved = self.ui().surface.as_ref().and_then(|s| seat_buttons(self.window_theme(), &s.window));
         if let Some(buttons) = moved {
             self.workspace.win_mut().window_buttons = buttons;
         }

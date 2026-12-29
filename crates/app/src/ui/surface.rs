@@ -64,7 +64,7 @@ impl App {
         }
         let window = Arc::new(event_loop.create_window(attributes).map_err(|e| format!("opening the window: {e}"))?);
         platform::window_created(&window);
-        platform::set_window_theme(&window, self.theme.scheme() == crate::model::theme::Scheme::Dark);
+        platform::set_window_theme(&window, self.window_theme().scheme() == crate::model::theme::Scheme::Dark);
         Ok(window)
     }
 
@@ -116,7 +116,7 @@ impl App {
             self.measure_refresh();
             self.system_appearance(dark);
             // The cell in device pixels, for programs that ask.
-            self.workspace.set_screen_setup(self.screen_setup());
+            self.setup_screens();
         } else if let Some(s) = &self.ui().surface {
             platform::set_option_as_alt(&s.window, self.settings.option_as_alt);
         }

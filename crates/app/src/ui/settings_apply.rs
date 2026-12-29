@@ -132,17 +132,14 @@ impl App {
     fn apply_theme(&mut self) {
         self.assets.revision += 1;
         let (theme, problems) = chosen_theme::resolve(&self.settings.theme, self.system_dark, &self.user_themes);
-        let dark = theme.scheme() == Scheme::Dark;
         self.theme = theme;
-        for window in self.os_windows() {
-            platform::set_window_theme(window, dark);
-        }
         self.theme_problems = problems;
         self.workspace.use_look(super::chrome::look_numbers(&self.theme));
         self.list_problems();
-        self.workspace.set_screen_setup(self.screen_setup());
+
         self.workspace.refresh_jump();
         self.measure();
+        self.setup_screens();
         self.rebuild();
         self.redraw_all();
     }
@@ -164,15 +161,37 @@ impl App {
         self.workspace.problems = all;
     }
 
+    pub(super) fn window_theme(&self) -> &Theme {
+        self.ui().dressing.shown.as_ref().map_or(&self.theme, |d| &d.theme)
+    }
+
+    pub(super) fn setup_screens(&mut self) {
+        let custom = self
+            .wins
+            .iter()
+            .filter_map(|(&id, ui)| {
+                let dressed = ui.dressing.shown.as_ref()?;
+                Some((id, self.screen_setup(&dressed.theme)))
+            })
+            .collect();
+        for ui in self.wins.values() {
+            if let Some(surface) = &ui.surface {
+                let theme = ui.dressing.shown.as_ref().map_or(&self.theme, |d| &d.theme);
+                platform::set_window_theme(&surface.window, theme.scheme() == Scheme::Dark);
+            }
+        }
+        self.workspace.setup_by_window(self.screen_setup(&self.theme), &custom);
+    }
+
     /// How every pane's screen is set up now.
-    pub(super) fn screen_setup(&self) -> ScreenSetup {
+    fn screen_setup(&self, theme: &Theme) -> ScreenSetup {
         let px = |v: f32| (f64::from(v) * self.ui().scale).round().max(1.0) as u32;
         ScreenSetup {
-            colors: self.theme.look.default_colors(),
+            colors: theme.look.default_colors(),
             cursor: Some((self.settings.cursor_style, self.settings.cursor_blink)),
             clipboard_writes: self.settings.clipboard_writes,
             answers: Some(yori_vt::Answers {
-                scheme: match self.theme.scheme() {
+                scheme: match theme.scheme() {
                     Scheme::Dark => yori_vt::ColorScheme::Dark,
                     Scheme::Light => yori_vt::ColorScheme::Light,
                 },

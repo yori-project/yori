@@ -27,6 +27,8 @@ impl<T> ByScheme<T> {
 
 #[derive(Clone, Debug, PartialEq, Default)]
 pub(crate) struct Look {
+    pub theme: Option<crate::model::theme_choice::ThemeChoice>,
+    pub colors: colours::assign::Changes,
     pub background: Option<Vec<Paint>>,
     pub panes: Option<Vec<Paint>>,
     pub program: Option<f32>,

@@ -45,3 +45,98 @@ fn s251_layers_stops_and_files_have_independent_limits() {
         }
     }
 }
+
+#[test]
+fn the_root_theme_and_its_colours_are_checked_in_both_lights() {
+    let good = r##"{"theme":{"light":"light","dark":"dark"},"colors":{"ui.accent":"#ffbb00","look.cursor":"ui.accent","chrome.sidebar.current":{"color":"ui.current","opacity":0.5}}}"##;
+    assert!(layout(good).unwrap().notices.is_empty());
+    for bad in [
+        r#"{"theme":3}"#,
+        r#"{"colors":{"look.palette":[]}}"#,
+        r#"{"colors":{"ui.text":"ui.accent","ui.accent":{"light":"ui.text"}}}"#,
+    ] {
+        assert!(layout(bad).is_err(), "{bad}");
+    }
+}
+
+use crate::model::theme::{Rgba, Scheme, Theme};
+
+fn changed(colors: &str, mut theme: Theme) -> Theme {
+    let file = layout(&format!(r#"{{"colors":{{{colors}}}}}"#)).unwrap();
+    assert_eq!(file.notices, []);
+    file.look.unwrap().in_scheme(theme.scheme()).resolve(&mut theme);
+    theme
+}
+
+#[test]
+fn names_follow_final_values_and_self_gets_the_incoming_value() {
+    for order in [
+        r##""ui.text":"ui.accent","ui.accent":{"dark":"#121212","light":"#343434"}"##,
+        r##""ui.accent":{"dark":"#121212","light":"#343434"},"ui.text":"ui.accent""##,
+    ] {
+        for before in [Theme::dark(), Theme::light()] {
+            let v = match before.scheme() {
+                Scheme::Dark => 18,
+                Scheme::Light => 52,
+            };
+            let after = changed(order, before);
+            assert_eq!(after.ui.text, Rgba::rgb(v, v, v));
+        }
+    }
+    let before = Theme::dark();
+    let after = changed(r#""ui.text":{"color":"ui.text","opacity":0.5},"look.background":"ui.text""#, before.clone());
+    assert_eq!(after.ui.text, before.ui.text.with_alpha(0.5));
+    assert_eq!(after.look.background, before.ui.text);
+    assert!(layout(r#"{"colors":{"ui.current":"chrome.strip.current"}}"#).is_err());
+}
+
+#[test]
+fn the_four_levels_of_card_colours() {
+    use crate::model::look::colours::named;
+    let mut theme = Theme::dark();
+    theme.apply("[ui]\ncurrent='#111111'\n[chrome.sidebar]\ncurrent='#222222'\n[chrome.strip]\ncurrent='#333333'");
+    let cards = |theme: &mut Theme, expected: [u8; 3]| {
+        for (key, v) in ["ui.current", "chrome.sidebar.current", "chrome.strip.current"].into_iter().zip(expected) {
+            assert_eq!(named(theme, key), Some(Rgba::rgb(v, v, v)), "{key}");
+        }
+    };
+    cards(&mut theme, [17, 34, 51]);
+    let mut ui = changed(r##""ui.current":"#444444","ui.text":"chrome.strip.current""##, theme.clone());
+    cards(&mut ui, [68; 3]);
+    assert_eq!(ui.ui.current, ui.ui.text);
+    let mut both = changed(
+        r##""chrome.sidebar.current":"#555555","ui.current":"#444444","chrome.strip.current":"#666666""##,
+        theme,
+    );
+    cards(&mut both, [68, 85, 102]);
+}
+
+#[test]
+fn all_shipped_theme_colours_through_both_readers() {
+    fn collect(table: &toml::Table, prefix: &str, out: &mut Vec<String>) {
+        for (k, v) in table {
+            let name = format!("{prefix}{k}");
+            match v {
+                toml::Value::Table(t) => collect(t, &format!("{name}."), out),
+                toml::Value::String(_) | toml::Value::Array(_) if name != "name" => {
+                    out.push(format!(r#""{name}":{}"#, serde_json::to_string(v).unwrap()))
+                }
+                _ => {}
+            }
+        }
+    }
+    for source in
+        [include_str!("../../../../themes/yori-dark.toml"), include_str!("../../../../themes/yori-light.toml")]
+    {
+        let mut keys = Vec::new();
+        collect(&source.parse().unwrap(), "", &mut keys);
+        let mut base = Theme::dark();
+        base.chrome = None;
+        let mut expected = base.clone();
+        assert!(expected.apply(source).is_empty());
+        base.name = expected.name.clone();
+        base.pane = expected.pane;
+        let actual = changed(&keys.join(","), base);
+        assert_eq!(expected, actual);
+    }
+}

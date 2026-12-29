@@ -222,15 +222,23 @@ impl App {
     pub(super) fn measure(&mut self) {
         self.keep_window_buttons_seated();
         let here = self.ui_current;
+        let dressed = self.wins.values().any(|ui| ui.dressing.selected());
         for w in self.workspace.layout.windows().to_vec() {
             self.workspace.enter(w);
             self.dress_window(w);
             self.workspace.measure_lists();
             let theme = self.wins.get(&w).and_then(|ui| ui.dressing.shown.as_ref()).map_or(&self.theme, |d| &d.theme);
+            if self.workspace.win().layout.shown.is_some() {
+                self.workspace.measure_layout(super::chrome::look_numbers(theme));
+            }
             let g = scene::geometry(&self.workspace, theme, self.cell);
             self.workspace.set_geometry(g);
         }
         self.workspace.enter(here);
+        if dressed || self.wins.values().any(|ui| ui.dressing.selected()) {
+            self.setup_screens();
+            self.list_problems();
+        }
     }
 }
 
