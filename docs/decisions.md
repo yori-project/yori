@@ -317,10 +317,10 @@ good monospace font is OFL, and OFL lets fonts be bundled with any
 software, sold or not, as long as the font isn't sold on its own and keeps
 its name and licence; it says nothing about the program it ships with.
 Consequences: the app ships JetBrains Mono (regular, bold, italic, bold
-italic) for terminals, Manrope (regular, medium, semibold) for the
-interface by default, and IBM Plex Sans (regular, medium, semibold) for
-the interface as a setting and for the outline of the app's icon, and on
-Linux may download Noto Sans JP from its publisher;
+italic) for terminals, IBM Plex Mono (OFL-1.1) for Scene,
+Manrope (regular, medium, semibold) for the
+default interface, and IBM Plex Sans (regular, medium, semibold) as a setting and for the icon,
+and on Linux may download Noto Sans JP from its publisher;
 `cargo deny` is unaffected (fonts aren't crates); D11's list for code is
 unchanged.
 

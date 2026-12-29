@@ -212,7 +212,7 @@ fn every_layout_has_its_row_in_jump_anywhere() {
     hear(&mut w, &[("work", WORK), ("home", LISTS)]);
     let rows: Vec<String> =
         w.jump_items().iter().filter(|item| item.target.kind() == "layout").map(|item| item.target.id()).collect();
-    assert_eq!(rows, ["yori", "focus", "agents", "work", "home"]);
+    assert_eq!(rows, ["yori", "focus", "agents", "scene", "work", "home"]);
     assert!(w.jump_items().iter().any(|item| item.target.id() == "layout.reset"));
 }
 

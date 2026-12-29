@@ -57,7 +57,7 @@ pub fn draw(s: &mut Scene, pane: &SeenPane, view: Viewport, look: &Look, fonts: 
     let fg = rgba(colors.foreground);
     draw_background(s, pane, &view, look);
     let resolve = |ink: Ink, alpha: f32| resolve(colors, ink, alpha);
-    let Some(cache) = look.terminals.rows.get(&pane.attachment()) else { return drawn };
+    let Some(cache) = look.terminals.rows.get(&(pane.attachment(), fonts.set_id())) else { return drawn };
     let grid = Grid::new(pane, inner, look, fonts);
     let Grid { lift, lines, cols: max_cols, rows: max_rows, left, top, .. } = grid;
     // The cells shown: no glyph's ink goes outside them.
@@ -66,7 +66,7 @@ pub fn draw(s: &mut Scene, pane: &SeenPane, view: Viewport, look: &Look, fonts: 
     let x_of = |col: u16| grid.x_of(col);
     let rows: Vec<&RowView> = pane.frame.rows.iter().skip(top).take(max_rows).map(|r| r.as_ref()).collect();
     // Its predicted cells' rows, drawn in place of the frame's.
-    let predicted = look.terminals.predicted.get(&pane.attachment()).filter(|_| pane.predict.shows());
+    let predicted = look.terminals.predicted.get(&(pane.attachment(), fonts.set_id())).filter(|_| pane.predict.shows());
     let shaped_for =
         |index: usize, row: &RowView| predicted.and_then(|p| p.row(index, row)).or_else(|| cache.peek(row));
     for (r, row) in rows.iter().enumerate() {

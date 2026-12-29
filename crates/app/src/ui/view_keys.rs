@@ -70,7 +70,7 @@ impl App {
         let v = self.workspace.viewers.get(&pane)?;
         v.doc()?;
         let (rect, g) = self.workspace.pane_at(pane, Some((x, y)))?;
-        Some(viewer::position(v, g.terminal_rect(rect), self.cell, x, y))
+        Some(viewer::position(v, g.terminal_rect(rect), (g.cell_w, g.cell_h), x, y))
     }
 
     /// A key in a viewer: edits when editable; otherwise scrolls text/Markdown
@@ -106,9 +106,10 @@ impl App {
 
     /// A key in a Markdown preview: whether it is one that scrolls it.
     fn markdown_key(&mut self, pane: PaneId, press: &KeyPress) -> bool {
+        let cell = self.pane_cell(pane);
         let Some(v) = self.workspace.viewers.get_mut(&pane) else { return false };
-        let line = self.cell.1.max(1.0) * 2.0;
-        let page = (v.rows.max(2) as f32 * self.cell.1).max(line);
+        let line = cell.1.max(1.0) * 2.0;
+        let page = (v.rows.max(2) as f32 * cell.1).max(line);
         match press.chord_key() {
             Some("up") => v.scroll_markdown(-line),
             Some("down") => v.scroll_markdown(line),
@@ -146,7 +147,7 @@ impl App {
         if self.snippet_row_key(press) {
             return;
         }
-        let line = self.cell.1.max(1.0) * 2.0;
+        let line = self.keyboard_cell().1.max(1.0) * 2.0;
         let page = (self.workspace.settings_page - line).max(line);
         let to = match press.chord_key() {
             Some("up") => self.workspace.settings_scroll - line,

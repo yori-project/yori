@@ -72,8 +72,14 @@ impl Workspace {
             Copying::AsShown => view.changed(),
             Copying::AsWritten => Vec::new(),
         };
-        let file =
-            NewFile { id: self.layouts.copies.next_id, name, text, changes: changes.into(), over: Over::Inspect };
+        let file = NewFile {
+            scene: view.layout.showing() == crate::model::layouts::scene::NAME,
+            id: self.layouts.copies.next_id,
+            name,
+            text,
+            changes: changes.into(),
+            over: Over::Inspect,
+        };
         self.write_copy(Copy { file, window: self.layout.current(), revision: view.layout.revision });
         Ok(())
     }

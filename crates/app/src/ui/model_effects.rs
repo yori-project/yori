@@ -36,7 +36,9 @@ impl App {
                 self.resizes.insert(pane, size);
             }
             Effect::Input { pane, bytes } => {
-                if let Some(size) = self.resizes.remove(&pane) {
+                if !self.waits_for_font(pane)
+                    && let Some(size) = self.resizes.remove(&pane)
+                {
                     self.resizes_sent += 1;
                     self.bridge.send(Effect::Resize { pane, size });
                 }

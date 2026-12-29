@@ -416,3 +416,58 @@ fn a_light_copy_keeps_its_picture_under_a_dark_screen_default() {
     assert!(drawer.dressing.waiting());
     assert!(!scene.items.iter().any(|i| matches!(i,crate::ui::scene::Item::Rect{rect,fill,..} if rect.w>200. && *fill==Theme::dark().look.background)));
 }
+
+#[test]
+fn font_cells_follow_their_block_across_a_nearer_theme() {
+    let mut w = fixture::window();
+    let mut drawer = Drawer::new(crate::model::theme::Theme::dark(), &mut w);
+    select(
+        &mut w,
+        r#"{"format":1,"root":{"type":"row","look":{"terminal-font":{"size":20,"line-height":1.5}},"children":[
+        {"type":"panes","id":"left","look":{"theme":"light"}},
+        {"type":"panes","id":"right","look":{"terminal-font":{"size":10,"cell-width":2}}}
+    ]}}"#,
+    );
+    drawer.frame(&mut w, Pointed::default());
+    let g = w.win().geometry.unwrap();
+    let mut cells = Vec::new();
+    for (node, n) in &drawer.dressing.shown.as_ref().unwrap().nodes {
+        if n.block == Some(crate::model::blocks::Block::Panes) {
+            let here = g.at_node(w.win(), node);
+            cells.push((here.cell_w as u32, here.cell_h as u32));
+        }
+    }
+    cells.sort();
+    assert_eq!(cells, [(12, 15), (12, 30)]);
+}
+
+#[test]
+#[ignore = "requires a graphics adapter"]
+fn scene_in_both_lights() {
+    use crate::model::theme::Theme;
+    let mut gpu = crate::ui::gpu::Gpu::new(wgpu::Instance::default(), None).unwrap();
+    for (name, theme) in [("light", Theme::light()), ("dark", Theme::dark())] {
+        let mut w = fixture::window();
+        w.win_mut().window = (1440., 900.);
+        w.set_screen_setup(crate::model::pane::ScreenSetup {
+            colors: theme.look.default_colors(),
+            ..Default::default()
+        });
+        let mut drawer = Drawer::new(theme, &mut w);
+        w.switch_layout("scene").unwrap();
+        drawer.resolve(&w);
+        drawer.dressing.load_pictures(&gpu);
+        let scene = drawer.frame(&mut w, Pointed::default());
+        assert!(scene.snapshots());
+        let png = gpu.shot(&scene, &mut drawer.fonts, 1., None).finish().unwrap().0;
+        assert!(!gpu.paint_failed());
+        let held = gpu.atlas_stats().0;
+        let removed = drawer.fonts.retain_sets(&Default::default());
+        gpu.remove_faces(&removed);
+        assert!(gpu.atlas_stats().0 < held, "the Scene terminal glyphs must leave the atlas");
+        if let Some(dir) = std::env::var_os("YORI_SHOTS") {
+            std::fs::create_dir_all(&dir).unwrap();
+            std::fs::write(std::path::Path::new(&dir).join(format!("scene-{name}.png")), png).unwrap();
+        }
+    }
+}

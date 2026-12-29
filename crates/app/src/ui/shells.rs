@@ -53,7 +53,8 @@ impl App {
         let most = self.ui().scene.shells_most.map_or(0.0, |(most, _)| most);
         let is_log =
             self.workspace.shells_shown().is_some_and(|p| matches!(p.view, crate::model::shells::View::Log(_)));
-        let delta = if is_log { -(rows as f32) * self.cell.1 } else { rows as f32 * self.cell.1 };
+        let distance = rows as f32 * self.cell_there(x, y).1;
+        let delta = if is_log { -distance } else { distance };
         self.workspace.shells_scroll(delta, most);
         self.redraw();
         true

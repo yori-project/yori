@@ -49,6 +49,8 @@ pub(in crate::ui) fn measure(w: &mut Workspace, ui_size: f32, fonts: &mut Fonts)
     let Some(words) = note(w) else { return };
     let places = w.outside();
     let Some((account, spot)) = places.open(Block::Account).next() else { return };
+    let _guard =
+        w.win().node_sizes.as_ref().and_then(|nodes| nodes.get(&account.id)?.font).map(|set| fonts.enter(set.id));
     let width = footer_of(&places, account, spot).w;
     let words = w.languages.show(&words);
     w.win_mut().note_lines = wrapped(fonts, &words, text_size(ui_size), width).len();

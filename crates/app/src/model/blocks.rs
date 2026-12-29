@@ -34,6 +34,7 @@ pub(crate) type NodeSizes = std::collections::HashMap<NodeId, NodeMeasure>;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct NodeMeasure {
+    pub font: Option<crate::model::look::fonts::Set>,
     pub numbers: LookNumbers,
     pub pane: super::theme::PaneMetrics,
     pub covers: bool,

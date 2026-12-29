@@ -157,6 +157,9 @@ impl App {
         let started = Instant::now();
         self.ui_mut().frame_due = None;
         self.measure();
+        if self.ui().dressing.holds_frame() {
+            return;
+        }
         self.upload_picture();
         self.prepare();
         // UI text with a character not looked up yet (the box for now)
@@ -284,6 +287,10 @@ impl App {
     /// Send the driving panes' latest sizes: at most one each a frame.
     pub(super) fn send_resizes(&mut self) {
         for (pane, size) in std::mem::take(&mut self.resizes) {
+            if self.waits_for_font(pane) {
+                self.resizes.insert(pane, size);
+                continue;
+            }
             self.resizes_sent += 1;
             self.bridge.send(Effect::Resize { pane, size });
         }

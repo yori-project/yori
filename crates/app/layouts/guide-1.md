@@ -7,7 +7,8 @@ window. A layout belongs to one window and runs nothing.
 
 Layout names ignore letter case. Try the built-in **Focus** layout for just
 the current tab's splits, **Agents** for the agent list and the last agent
-you picked, or **Yori** for the usual window. Here is Focus with a schema
+you picked, **Scene** for frosted panes over hills by day or night, or
+**Yori** for the usual window. Here is Focus with a schema
 for your editor. Tab keys still work.
 
 ```json
@@ -196,13 +197,37 @@ a theme change. Colour names and light or dark in them follow the pane's block.
   folder, counting each distinct blur of a file separately. Use plain names of up to 64 characters, at most four parts
   separated by `/`, with no links, hidden names or device names.
   **Save as layout** and **Duplicate layout** keep the picture references.
-  Copy the pictures to the same paths in the new folder yourself.
+  Duplicate Scene to copy its pictures, fonts and licence. For your own layout,
+  copy the assets to the same paths in the new folder.
 - A theme, a colour assignment, a layer, a whole background or
   `program-background` can vary by scheme as shown for `ui.pane`.
   Either side can be left out. The inherited scheme selects the theme,
   starting with your personal scheme at the root. Inside a block with
   `"theme":"light"`, a child with `"theme":{"light":"dark"}` chooses dark
   even if your personal theme is dark. The chosen scheme selects other values.
+
+### Fonts
+
+Try `"terminal-font":{"family":"IBM Plex Mono","size":15,"line-height":1.5}`.
+Each field follows the nearest block that sets it, even across a theme change.
+Pick a shipped or installed `family`, or give a local `file` like
+`fonts/Regular.ttf`. Only with `file`, add `bold`, `italic` and `bold-italic`
+paths. Use the same path rules as pictures. Use .ttf, .otf or the first
+face in a .ttc. Web fonts are unsupported. A layout can name 8 device families and
+16 files, up to 32 MiB each and 64 MiB together.
+
+Use `size` 6–72 for `terminal-font`, 9–24 for `ui-font`, or 9–72 for
+`heading-font`. Your size setting scales these from 13. Set `weight` from
+100 to 900 (normally 400 or 600 for headings), and `line-height` from
+0.5 to 5 times the size (normally 1.55 for terminals). Terminals also
+take `cell-width` from 0.25 to 5 times the width of a zero. Changing the
+driver's cell size can resize a shared terminal for everyone.
+
+**A stranger's terminal font can show a different command from the one
+that runs.** Switch back to Yori to check the text. Use enough opacity
+behind text to keep it readable.
+Check that a font's licence lets you share it and include the licence
+beside the files.
 
 ### Boxes and spaces
 

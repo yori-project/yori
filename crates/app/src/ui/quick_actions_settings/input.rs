@@ -144,7 +144,7 @@ impl App {
         if !over || most <= 0.0 {
             return false;
         }
-        let to = self.workspace.quick_actions.panel_scroll + rows as f32 * self.cell.1;
+        let to = self.workspace.quick_actions.panel_scroll + rows as f32 * self.cell_there(x, y).1;
         self.workspace.quick_actions.panel_scroll = to.clamp(0.0, most);
         self.redraw();
         true

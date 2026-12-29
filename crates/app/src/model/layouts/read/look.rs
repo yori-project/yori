@@ -1,6 +1,7 @@
 //! Fields of a node’s look. A later word costs only the field that uses it.
 mod boxes;
 mod colors;
+mod fonts;
 mod gradient;
 use super::{NodeFields, NoticeOf, Read, Reader, Theirs, Value, Wrong, fields, says};
 use crate::language::Message;
@@ -55,6 +56,7 @@ impl<'t> Reading<'_, 't> {
     fn look(&mut self, value: Value<'t>) -> Read<Look> {
         let mut root = self.open(value)?;
         let mut look = Look {
+            fonts: self.faces(&mut root)?,
             theme: self.choice(&mut root)?,
             colors: self.changes(&mut root)?,
             sizes: self.sizes(&mut root)?,

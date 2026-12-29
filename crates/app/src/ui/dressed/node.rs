@@ -28,7 +28,7 @@ impl Dressed {
 }
 
 impl Look<'_> {
-    pub(in crate::ui) fn in_node(&self, id: &NodeId) -> Self {
+    pub(in crate::ui) fn in_node(&self, id: &NodeId) -> Scoped<'_> {
         let mut look = self.for_region(self.theme);
         if let Some(at) = self.dressed
             && let Some(node) = at.window.nodes.get(id)
@@ -41,6 +41,44 @@ impl Look<'_> {
                 root: at.window.root_id.as_ref() == Some(id),
             });
         }
-        look
+        look.scope(self.dressed.and_then(|at| at.window.set(id)))
+    }
+}
+
+/// Keeps the previous set alive across nested blocks and early returns.
+pub(in crate::ui) struct Scoped<'a> {
+    look: Look<'a>,
+    _restore: Option<crate::ui::text::Guard>,
+}
+impl<'a> std::ops::Deref for Scoped<'a> {
+    type Target = Look<'a>;
+    fn deref(&self) -> &Self::Target {
+        &self.look
+    }
+}
+impl std::ops::DerefMut for Scoped<'_> {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        &mut self.look
+    }
+}
+
+impl Dressed {
+    pub(in crate::ui) fn set(&self, id: &NodeId) -> Option<crate::ui::text::Set> {
+        self.sizes.get(id)?.font
+    }
+    pub(in crate::ui) fn root_set(&self) -> Option<crate::ui::text::Set> {
+        self.set(self.root_id.as_ref()?)
+    }
+}
+
+impl<'a> Look<'a> {
+    pub(super) fn scope(mut self, set: Option<crate::ui::text::Set>) -> Scoped<'a> {
+        let active = self.dressed.and_then(|d| d.window.active.as_ref());
+        let _restore = active.map(|(active, _)| active.enter(set.map_or(0, |s| s.id)));
+        if let Some(set) = set.or_else(|| active.map(|(_, personal)| *personal)) {
+            self.cell = set.cell;
+            self.mono_size = set.size;
+        }
+        Scoped { look: self, _restore }
     }
 }

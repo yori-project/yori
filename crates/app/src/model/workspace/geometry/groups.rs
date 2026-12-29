@@ -54,8 +54,12 @@ impl Workspace {
     }
 
     pub(crate) fn pane_at(&self, pane: PaneId, point: Option<(f32, f32)>) -> Option<(Rect, super::Geometry)> {
+        let (rect, node) = self.copy_at(pane, point)?;
         let state = self.win();
-        let g = state.geometry?;
+        Some((rect, state.geometry?.at_node(state, &node)))
+    }
+
+    pub(crate) fn copy_at(&self, pane: PaneId, point: Option<(f32, f32)>) -> Option<(Rect, super::NodeId)> {
         let copies = self.pane_copies();
         let mut matching = copies.iter().filter(|(id, _, _)| *id == pane);
         let (_, rect, node) = matching
@@ -65,7 +69,7 @@ impl Workspace {
                 None => self.focused_group(id),
             })
             .or_else(|| matching.next())?;
-        Some((*rect, g.at_node(state, node)))
+        Some((*rect, node.clone()))
     }
 
     /// A tab gets one size, even when more than one group draws it. While

@@ -117,7 +117,7 @@ fn regression_a_tall_copy_gets_every_row_even_when_the_short_copy_sizes_the_tab(
         let seen = pane.seen_in(id, w.win().geometry.unwrap().cells(rect));
         let top = usize::from(seen.crop().1);
         for row in pane.frame.rows.iter().skip(top).take(usize::from(seen.cells.rows)) {
-            assert!(terminals.rows[&id].peek(row).is_some());
+            assert!(terminals.rows[&(id, 0)].peek(row).is_some());
         }
     }
 }

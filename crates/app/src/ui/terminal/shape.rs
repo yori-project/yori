@@ -24,7 +24,7 @@ pub(super) fn shape(row: &RowView, fonts: &mut Fonts, m: Metrics) -> ShapedRow {
     let mut run: Option<Run> = None;
     let finish = |run: Run, out: &mut ShapedRow, fonts: &mut Fonts| {
         let glyphs = fonts.shape_run(run.font, m.size, &run.text);
-        let fallback = !fonts.is_mono(run.font);
+        let centre_glyphs = fonts.set_id() != 0 || !fonts.is_mono(run.font);
         if !out.fonts.contains(&run.font) {
             out.fonts.push(run.font);
         }
@@ -40,7 +40,7 @@ pub(super) fn shape(row: &RowView, fonts: &mut Fonts, m: Metrics) -> ShapedRow {
             // Wider than its cells: scaled down to fit, never spilled.
             let scale = if advance > room + 0.5 { room / advance } else { 1.0 };
             // A wide character or a fallback glyph sits in the middle of its cells.
-            let centre = if *cells > 1 || fallback { ((room - advance * scale) / 2.0).max(0.0) } else { 0.0 };
+            let centre = if *cells > 1 || centre_glyphs { ((room - advance * scale) / 2.0).max(0.0) } else { 0.0 };
             let mut pen = 0.0;
             for g in glyphs {
                 if g.id == 0 {

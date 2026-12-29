@@ -89,7 +89,7 @@ pub(in crate::ui) fn draw(s: &mut Scene, panel: &Panel, card: Rect, look: &Look,
         return;
     }
     let own = panel.access.then(|| look.person_look());
-    let look = own.as_ref().unwrap_or(look);
+    let look = own.as_deref().unwrap_or(look);
     let mut c = Canvas { s, look, fonts };
     let ui = c.ui();
     if panel.focused() {

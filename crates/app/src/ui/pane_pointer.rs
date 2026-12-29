@@ -37,7 +37,7 @@ impl App {
         let (rect, g) = self.workspace.pane_at(pane, Some((x, y)))?;
         let p = self.workspace.panes.get(&pane)?.seen_in(pane, g.cells(rect));
         let t = g.terminal_rect(rect);
-        let (cw, ch) = self.cell;
+        let (cw, ch) = (g.cell_w, g.cell_h);
         let (cols_shown, rows_shown) = (f32::from(p.cells.cols.max(1)), f32::from(p.cells.rows.max(1)));
         // Just inside the last cell, so a point past the edge is on it.
         let fx = ((x - t.x) / cw).clamp(0.0, cols_shown - 0.001);
@@ -75,7 +75,8 @@ impl App {
         // Whole cells in device pixels, so every report names exactly the
         // cell the pointer is on whatever the cell's fractional size.
         let k = self.ui().scale as f32;
-        let (cw, ch) = (((self.cell.0 * k).round() as u32).max(1), ((self.cell.1 * k).round() as u32).max(1));
+        let Some((_, g)) = self.workspace.pane_at(pane, Some((x, y))) else { return };
+        let (cw, ch) = (((g.cell_w * k).round() as u32).max(1), ((g.cell_h * k).round() as u32).max(1));
         let (cols, rows) = p.screen.size();
         // One encoder for every pane: what it remembers of the last cell
         // reported (motion in a cell it already named isn't sent again)

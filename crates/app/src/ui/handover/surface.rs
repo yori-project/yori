@@ -81,7 +81,7 @@ impl App {
             dressed: None,
             mono_size: self.settings.terminal_font_size,
             ui_size: self.settings.ui_font_size,
-            cell: self.cell,
+            cell: self.personal_cell(),
             platform: self.platform,
             focused: win.focused,
             hover: win.hover.clone(),

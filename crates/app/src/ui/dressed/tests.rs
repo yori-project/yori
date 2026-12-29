@@ -2,6 +2,7 @@ use super::*;
 
 fn dressed(theme: Theme) -> Dressed {
     Dressed {
+        active: None,
         sizes: Default::default(),
         root_id: None,
         nodes: Default::default(),

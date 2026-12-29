@@ -1,6 +1,7 @@
 //! A node's backgrounds in each light, before theme names are resolved.
 pub(crate) mod boxes;
 pub(crate) mod colours;
+pub(crate) mod fonts;
 pub(crate) mod path;
 pub(crate) mod resolve;
 
@@ -28,6 +29,7 @@ impl<T> ByScheme<T> {
 
 #[derive(Clone, Debug, PartialEq, Default)]
 pub(crate) struct Look {
+    pub fonts: fonts::Faces,
     pub theme: Option<crate::model::theme_choice::ThemeChoice>,
     pub colors: colours::assign::Changes,
     pub background: Option<Vec<Paint>>,

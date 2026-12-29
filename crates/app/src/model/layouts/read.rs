@@ -64,6 +64,8 @@ pub(super) fn read_placed(text: &str) -> Read<(Layout, Vec<Value<'_>>)> {
     let mut reader = Reader {
         text,
         images: Default::default(),
+        font_files: Default::default(),
+        families: Default::default(),
         has_look: false,
         nodes: 0,
         placed: vec![],
@@ -83,6 +85,7 @@ pub(super) fn read_placed(text: &str) -> Read<(Layout, Vec<Value<'_>>)> {
     let mut layout = Layout {
         text: text.into(),
         root,
+        font_files: reader.font_files,
         images: reader.images.into_iter().map(|source| source.path).collect(),
         has_look: reader.has_look,
         notices: reader.notices,
@@ -159,6 +162,8 @@ struct Among {
 }
 
 struct Reader<'t> {
+    font_files: std::collections::BTreeSet<String>,
+    families: HashSet<String>,
     images: std::collections::BTreeSet<crate::model::look::Source>,
     has_look: bool,
     text: &'t str,

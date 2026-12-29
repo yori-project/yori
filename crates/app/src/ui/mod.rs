@@ -84,6 +84,7 @@ pub mod newtab;
 mod not_answering;
 mod notices;
 pub mod notify;
+mod pane_cells;
 mod pane_find;
 mod pane_pointer;
 pub mod panebar;
@@ -184,7 +185,6 @@ pub struct App {
     assets: look_assets::Assets,
     settings: Settings,
     fonts: Fonts,
-    cell: (f32, f32),
     platform: Platform,
     paths: Paths,
     bridge: Bridge,

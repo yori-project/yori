@@ -336,10 +336,12 @@ impl App {
             }
             winit::event::MouseScrollDelta::PixelDelta(p) => {
                 let logical = p.to_logical::<f64>(self.ui_mut().scale);
+                let (x, y) = self.ui().pointer;
+                let cell = self.cell_there(x, y);
                 self.ui_mut().scroll_pixels -= logical.y as f32;
-                let rows = (self.ui().scroll_pixels / self.cell.1).trunc();
-                self.ui_mut().scroll_pixels -= rows * self.cell.1;
-                ((-logical.x as f32 / self.cell.0.max(1.0)).round() as isize, rows as isize)
+                let rows = (self.ui().scroll_pixels / cell.1).trunc();
+                self.ui_mut().scroll_pixels -= rows * cell.1;
+                ((-logical.x as f32 / cell.0.max(1.0)).round() as isize, rows as isize)
             }
         }
     }

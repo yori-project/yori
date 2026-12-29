@@ -326,7 +326,7 @@ mod tests {
                 window_id: Some(crate::model::layout::WindowId(window)),
                 painted: 1.,
                 size: (window as f32 * 100., 100.),
-                items: vec![Item::Snapshot([4., 0.])],
+                items: vec![Item::Snapshot([4., 0.])].into(),
                 ..Default::default()
             };
             gpu.shot(&scene, &mut fonts, 1., None).finish().unwrap();

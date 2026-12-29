@@ -225,3 +225,29 @@ fn signed_zero_is_one_picture() {
     use crate::model::look::Source;
     assert_eq!(Source::new("same".into(), 0.), Source::new("same".into(), -0.));
 }
+
+#[test]
+fn font_fields_and_limits() {
+    for bad in [
+        r#"{"ui-font":{"cell-width":1}}"#,
+        r#"{"ui-font":{"size":25}}"#,
+        r#"{"heading-font":{"size":8}}"#,
+        r#"{"terminal-font":{"size":73}}"#,
+        r#"{"terminal-font":{"file":"../bad.ttf"}}"#,
+        r#"{"terminal-font":{"family":"a","file":"x.ttf"}}"#,
+        r#"{"terminal-font":{"bold":"b.ttf"}}"#,
+        r#"{"terminal-font":{"line-height":0.49}}"#,
+        r#"{"terminal-font":{"weight":99}}"#,
+        r#"{"terminal-font":{"cell-width":5.1}}"#,
+    ] {
+        assert!(layout(bad).is_err(), "{bad}");
+    }
+    for (key, limit) in [("family", 8), ("file", 16)] {
+        let nodes = (0..=limit)
+            .map(|i| format!(r#"{{"type":"panes","look":{{"ui-font":{{"{key}":"{i}.ttf"}}}}}}"#))
+            .collect::<Vec<_>>();
+        let parse = |n: usize| read(&file(&format!(r#"{{"type":"row","children":[{}]}}"#, nodes[..n].join(","))));
+        assert!(parse(limit).is_ok());
+        assert!(parse(limit + 1).is_err());
+    }
+}

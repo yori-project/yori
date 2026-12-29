@@ -1,7 +1,7 @@
 //! Layouts in files: what one says ([`Layout`], from [`read`]) and the tree
 //! of blocks it is in a theme ([`Layout::tree`]). Pure: text goes in, and a
 //! tree or the first [`Mistake`] comes out. A layout runs nothing: no field
-//! names a program, a script or an address, and only the config reader opens validated local pictures.
+//! names a program, a script or an address, and only the config reader opens validated local pictures and fonts.
 //!
 //! A file may be a stranger's, so all of it is bounded: [`MAX_NODES`] deep to
 //! [`MAX_DEPTH`], and each field by its own range.
@@ -17,6 +17,7 @@ pub(crate) use looks::NodeLook;
 mod mistake;
 pub mod names;
 mod read;
+pub(crate) mod scene;
 #[cfg(test)]
 mod tests;
 mod write;
@@ -45,9 +46,10 @@ pub const MAX_FILE: u64 = 4 << 20;
 /// The name of Yori's own layout.
 pub const YORI: &str = "yori";
 /// Other shipped layouts, available without a config folder.
-pub const SHIPPED: [(&str, &str); 2] = [
+pub const SHIPPED: [(&str, &str); 3] = [
     ("focus", include_str!("../../layouts/focus/layout.json")),
     ("agents", include_str!("../../layouts/agents/layout.json")),
+    (scene::NAME, include_str!("../../layouts/scene/layout.json")),
 ];
 
 /// The shipped layout called `name`, in its own spelling, and its file.
@@ -86,6 +88,7 @@ pub struct Layout {
     pub text: Arc<str>,
     root: Written,
     pub(crate) has_look: bool,
+    pub(crate) font_files: std::collections::BTreeSet<String>,
     pub(crate) images: std::collections::BTreeSet<String>,
     /// What in its file this version passes over, the first of them.
     pub notices: Vec<Notice>,

@@ -11,7 +11,7 @@ use super::shutdown::shutdown;
 use super::text::{Fonts, Installed};
 use super::user_event::UserEvent;
 use super::{
-    App, chosen_theme, echo, input, link_opener, not_answering, notify, platform, reopen, scene, sound, system_sounds,
+    App, chosen_theme, echo, input, link_opener, not_answering, notify, platform, reopen, sound, system_sounds,
     terminal, text, usage, windows,
 };
 use crate::automation;
@@ -62,7 +62,6 @@ fn run_with(paths: Paths, lock: persist::StateLock) -> Result<(), String> {
     let mut fonts = Fonts::load(&settings.terminal_font)?;
     let font_problem = (!fonts.family(text::Face::Mono).eq_ignore_ascii_case(&settings.terminal_font))
         .then(|| font_missing(&settings.terminal_font));
-    let cell = fonts.cell(settings.terminal_font_size, scene::size::LINE_HEIGHT);
     let persist::Opened { store, saved, said: mut launch_problems } = open_state(&paths);
     let mut workspace = Workspace::new(loaded.keymap.clone(), saved, platform::machine_name(), paths.home.clone());
     note_test_started(&mut workspace);
@@ -108,7 +107,6 @@ fn run_with(paths: Paths, lock: persist::StateLock) -> Result<(), String> {
         theme,
         settings,
         fonts,
-        cell,
         platform,
         browser_host: super::browser_host::BrowserHost::new(paths.app_home.clone(), proxy.clone()),
         paths,

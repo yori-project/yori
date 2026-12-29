@@ -1,0 +1,80 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1200" viewBox="0 0 1920 1200">
+  <defs>
+    <linearGradient id="sky" x2="0" y2="1">
+      <stop stop-color="#131b45"/>
+      <stop offset=".54" stop-color="#766ba1"/>
+      <stop offset=".77" stop-color="#df998a"/>
+    </linearGradient>
+    <linearGradient id="mist" x2="0" y2="1">
+      <stop stop-color="#434a7d"/>
+      <stop offset="1" stop-color="#9c85a2"/>
+    </linearGradient>
+    <linearGradient id="lake" x2="0" y2="1">
+      <stop stop-color="#b87d86"/>
+      <stop offset="1" stop-color="#233254"/>
+    </linearGradient>
+  </defs>
+  <path fill="url(#sky)" d="M0 0H1920V1200H0Z"/>
+  <circle cx="1500" cy="244" r="148" fill="#fff5cf" opacity=".09"/>
+  <circle cx="1500" cy="244" r="108" fill="#fff5cf" opacity=".15"/>
+  <circle cx="1500" cy="244" r="78" fill="#fff6d6"/>
+  <path fill="#e4f1ff" d="M380 102l3 9 9 3-9 2-3 10-3-10-9-2 9-3z M1620 32l2 7 7 2-7 2-2 7-2-7-7-2 7-2z M980 205l2 6 6 2-6 2-2 6-2-6-6-2 6-2z"/>
+  <g fill="#e0f2ff" opacity=".8">
+    <circle cx="188" cy="23" r="1"/>
+    <circle cx="981" cy="116" r="1.5"/>
+    <circle cx="1774" cy="5" r="2"/>
+    <circle cx="647" cy="80" r="2.5"/>
+    <circle cx="1440" cy="341" r="1"/>
+    <circle cx="313" cy="8" r="1.5"/>
+    <circle cx="1106" cy="251" r="2"/>
+    <circle cx="1899" cy="290" r="2.5"/>
+    <circle cx="772" cy="125" r="1"/>
+    <circle cx="1565" cy="146" r="1.5"/>
+    <circle cx="438" cy="353" r="2"/>
+    <circle cx="1231" cy="356" r="2.5"/>
+    <circle cx="104" cy="155" r="1"/>
+    <circle cx="897" cy="140" r="1.5"/>
+    <circle cx="1690" cy="311" r="2"/>
+    <circle cx="563" cy="278" r="2.5"/>
+    <circle cx="1356" cy="41" r="1"/>
+    <circle cx="229" cy="380" r="1.5"/>
+    <circle cx="1022" cy="125" r="2"/>
+    <circle cx="1815" cy="56" r="2.5"/>
+    <circle cx="688" cy="173" r="1"/>
+    <circle cx="1481" cy="86" r="1.5"/>
+    <circle cx="354" cy="185" r="2"/>
+    <circle cx="1147" cy="80" r="2.5"/>
+    <circle cx="20" cy="161" r="1"/>
+    <circle cx="813" cy="38" r="1.5"/>
+    <circle cx="1606" cy="101" r="2"/>
+    <circle cx="479" cy="350" r="2.5"/>
+    <circle cx="1272" cy="5" r="1"/>
+    <circle cx="145" cy="236" r="1.5"/>
+    <circle cx="938" cy="263" r="2"/>
+    <circle cx="1731" cy="86" r="2.5"/>
+    <circle cx="604" cy="95" r="1"/>
+    <circle cx="1397" cy="290" r="1.5"/>
+    <circle cx="270" cy="281" r="2"/>
+    <circle cx="1063" cy="68" r="2.5"/>
+    <circle cx="1856" cy="41" r="1"/>
+    <circle cx="729" cy="200" r="1.5"/>
+    <circle cx="1522" cy="155" r="2"/>
+    <circle cx="395" cy="296" r="2.5"/>
+    <circle cx="1188" cy="233" r="1"/>
+    <circle cx="61" cy="356" r="1.5"/>
+    <circle cx="854" cy="275" r="2"/>
+    <circle cx="1647" cy="380" r="2.5"/>
+    <circle cx="520" cy="281" r="1"/>
+    <circle cx="1313" cy="368" r="1.5"/>
+  </g>
+  <path fill="url(#mist)" d="M0 520L220 378 395 515 540 444 775 567 1010 412 1060 426 1210 314 1375 451 1430 436 1615 567 1820 409 1920 478V940H0Z"/>
+  <path fill="#b4b4d9" d="M1096 399L1210 314 1332 416 1239 377 1222 394 1191 363 1172 382 1159 379Z M135 433L220 378 309 448 232 413 210 422 197 410Z M1760 455L1820 409 1894 460 1818 438 1806 446 1796 440Z"/>
+  <path fill="#373c68" d="M0 430Q170 484 363 601T814 711Q1082 699 1368 555T1920 522V875H0Z"/>
+  <path fill="#293760" d="M0 736Q300 555 595 707Q923 864 1252 701T1920 526V911H0Z"/>
+  <path fill="url(#lake)" d="M0 839H1920V1200H0Z"/>
+  <path fill="#fff4ce" opacity=".6" d="M1190 847h461l-300 5z M1360 863h216l-138 6z M1270 898h340l-175 5z M1018 932h405l-120 6z M1330 965h212l-149 5z"/>
+  <path fill="#1c284a" d="M0 552Q130 576 345 714T944 872L0 925Z M1920 635Q1720 740 1640 789L1360 838H1920Z"/>
+  <path fill="#131e38" d="M1920 745Q1808 768 1622 906L1068 1032 1920 1100Z"/>
+  <path fill="#0a132b" d="M0 883Q325 925 627 1077T1264 1124Q1633 1046 1920 944V1200H0Z"/>
+  <path fill="#0a132b" d="M12 929l44-94h-24l46-126 46 126h-24l44 94z M116 955l50-152 52 152Z M1670 1058l52-124h-23l50-146 50 146h-23l52 124z M1818 1016l42-137h-15l30-86 30 86h-15l42 137Z"/>
+</svg>

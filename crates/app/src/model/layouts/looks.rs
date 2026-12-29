@@ -9,6 +9,7 @@ use crate::model::{
 use std::collections::HashMap;
 
 pub(crate) struct NodeLook {
+    pub fonts: crate::model::look::fonts::Faces,
     pub theme: Theme,
     pub side: Option<Theme>,
     pub backgrounds: Backgrounds,
@@ -33,13 +34,15 @@ impl Layout {
         mut choose: impl FnMut(&ThemeChoice) -> Theme,
     ) -> HashMap<NodeId, NodeLook> {
         let mut nodes = HashMap::new();
-        let start = Inherited { theme: person, scheme: person.scheme(), over_background: false };
+        let start =
+            Inherited { fonts: &Default::default(), theme: person, scheme: person.scheme(), over_background: false };
         self.root.resolve(start, &mut Vec::new(), &mut choose, &mut nodes);
         nodes
     }
 }
 
 struct Inherited<'a> {
+    fonts: &'a crate::model::look::fonts::Faces,
     theme: &'a Theme,
     scheme: Scheme,
     over_background: bool,
@@ -83,27 +86,30 @@ impl Written {
         let mut theme = choice.map(&mut *choose).unwrap_or_else(|| parent.theme.clone());
         // A colour override never selects a different branch for a child.
         let scheme = if choice.is_some() { theme.scheme() } else { parent.scheme };
+        let mut fonts = crate::model::look::fonts::Faces::default();
         let mut backgrounds = Backgrounds::default();
         if let Some(v) = self.look.as_deref() {
             path.push(v);
             let look = v.in_scheme(scheme);
+            fonts.clone_from(&look.fonts);
             let incoming = self.region(&theme);
             look.colors.apply(&mut theme, incoming);
             look.apply_sizes(&mut theme);
             backgrounds = look.resolve_node(&mut self.region(&theme));
         }
+        fonts.inherit(parent.fonts);
         let block = self.block();
         if matches!(block, Some(Block::Terminal | Block::Panes)) {
             backgrounds.inherit(path.iter().rev().map(|l| l.in_scheme(scheme)), &mut theme);
         }
         let over_background = parent.over_background || backgrounds.root.is_some() || backgrounds.edges.needs_paint();
         for child in self.children() {
-            child.resolve(Inherited { theme: &theme, scheme, over_background }, path, choose, nodes);
+            child.resolve(Inherited { fonts: &fonts, theme: &theme, scheme, over_background }, path, choose, nodes);
         }
         if self.look.is_some() {
             path.pop();
         }
         let side = theme.chrome.as_ref().map(|c| theme.with_ui(&c.sidebar));
-        nodes.insert(self.id.clone(), NodeLook { side, theme, backgrounds, over_background, block });
+        nodes.insert(self.id.clone(), NodeLook { fonts, side, theme, backgrounds, over_background, block });
     }
 }

@@ -227,6 +227,7 @@ impl App {
         let (Some(at), Some(input)) = (self.quick_hit_rect(hit), self.workspace.quick_actions.field()) else { return };
         let (start, size) = (at.x + INSET + before, self.settings.ui_font_size);
         let room = if had_keys { at.right() - INSET - start } else { f32::INFINITY };
+        let _guard = self.workspace.keyboard_pane().and_then(|id| self.pane_set(id)).map(|s| self.fonts.enter(s.id));
         let column = column_at(input, x - start, room, |t| self.fonts.measure(face, size, t));
         self.change_quick_field(|input| input.editor.click(0, column, false, false));
     }

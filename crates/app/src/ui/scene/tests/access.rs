@@ -20,6 +20,7 @@ fn hostile() -> Dressed {
     let mut theme = Theme::dark();
     assert!(theme.apply(&toml::to_string(&file).unwrap()).is_empty());
     Dressed {
+        active: None,
         sizes: Default::default(),
         root_id: None,
         nodes: Default::default(),
@@ -30,12 +31,40 @@ fn hostile() -> Dressed {
     }
 }
 
+fn hostile_frame(w: &Workspace) -> Scene {
+    with_look(None, |plain, fonts| {
+        let mut dressed = hostile();
+        let layout = read(
+            r#"{"format":1,"root":{"type":"panes","look":{
+            "ui-font":{"family":"IBM Plex Mono","size":21},
+            "heading-font":{"family":"IBM Plex Mono","size":24}
+        }}}"#,
+        )
+        .unwrap();
+        dressed.nodes = layout.resolve_looks(&dressed.theme, |_| unreachable!());
+        let id = layout.root_id();
+        let set = fonts.install(&dressed.nodes[id].fonts, &Default::default(), 13., &mut Vec::new());
+        dressed.sizes = crate::ui::chrome::node_sizes(&dressed.nodes);
+        std::sync::Arc::make_mut(&mut dressed.sizes).get_mut(id).unwrap().font = Some(set);
+        dressed.root_id = Some(id.clone());
+        dressed.active = Some((fonts.active(), fonts.personal(13.)));
+        let mut look = plain.for_region(&dressed.theme);
+        look.dressed = Some(dressed.root());
+        let scene = build(w, &look, fonts);
+        assert_eq!(fonts.set_id(), 0);
+        assert!(
+            scene.items.iter().any(|item| matches!(item, Item::Text { face: crate::ui::text::Face::Bound(..), .. }))
+        );
+        scene
+    })
+}
+
 type Compare<'a> = dyn FnMut(&[Item], &[Item]) + 'a;
 
 #[track_caller]
 fn unchanged(w: &Workspace, base: &Scene, compare: &mut Compare) {
     let normal = scene(w);
-    let nasty = scene_in(w, Some(&hostile()));
+    let nasty = hostile_frame(w);
     let start = normal.items.iter().zip(&base.items).take_while(|(a, b)| a == b).count();
     assert!(normal.items.len() > start + 2, "the prompt must be visible");
     assert_ne!(normal.items[..start], nasty.items[..start], "the layout must change behind it");
@@ -50,7 +79,7 @@ fn access_and_layout_errors_keep_the_persons_ink() {
 fn dialogs(compare: &mut Compare) {
     let (mut driver, pane) = asked::asked(r#"{"type":"panes"}"#);
     let normal = scene(&driver);
-    let nasty = scene_in(&driver, Some(&hostile()));
+    let nasty = hostile_frame(&driver);
     driver.on_pane_event(pane, yori_client::Event::Asking(vec![]));
     let base = scene(&driver);
     assert!(base.items.len() + 2 < normal.items.len());
@@ -59,7 +88,7 @@ fn dialogs(compare: &mut Compare) {
     member.win_mut().quick_start = None;
     let card = scene(&member);
     assert!(card.hits.iter().any(|h| matches!(h.target, Target::PersonCard(crate::model::person_card::Hit::Role(_)))));
-    let nasty = scene_in(&member, Some(&hostile()));
+    let nasty = hostile_frame(&member);
     let backing =
         card.hits.iter().find(|h| h.target == Target::PersonCard(crate::model::person_card::Hit::Card)).unwrap().rect;
     let offset = card.items.iter().position(|item| matches!(item,Item::Rect{rect,..} if *rect==backing)).unwrap();
@@ -108,7 +137,7 @@ fn drawn(d: Option<&Dressed>, paint: impl FnOnce(&mut crate::ui::canvas::Canvas)
     with_look(d, |look, fonts| {
         let mut scene = Scene { size: (1200., 800.), ..Default::default() };
         paint(&mut crate::ui::canvas::Canvas { s: &mut scene, look, fonts });
-        scene.items
+        scene.items.list
     })
 }
 fn assert_personal(compare: &mut Compare, paint: impl Fn(&mut crate::ui::canvas::Canvas)) {
@@ -178,8 +207,12 @@ fn access_pixels_match_in_the_personal_theme() {
     let mut fonts = Fonts::bundled();
     // Isolate the question, since the layout behind its shade is meant to change.
     let mut pixels = |items: &[Item]| {
-        let scene =
-            Scene { size: (1440., 900.), clear: Rgba::rgb(40, 50, 60), items: items.to_vec(), ..Default::default() };
+        let scene = Scene {
+            size: (1440., 900.),
+            clear: Rgba::rgb(40, 50, 60),
+            items: items.to_vec().into(),
+            ..Default::default()
+        };
         gpu.shot(&scene, &mut fonts, 1., None).finish().unwrap().0
     };
     let mut compare = |normal: &[Item], hostile: &[Item]| assert!(pixels(normal) == pixels(hostile));
@@ -194,7 +227,7 @@ fn translucent_prompts_hide_the_layout_under_their_content() {
     banners(&mut |_, items| {
         let Item::Rect { rect, .. } = items[0] else { panic!("missing backing") };
         let mut over = |clear| {
-            let scene = Scene { size: (800., 500.), clear, items: items.to_vec(), ..Default::default() };
+            let scene = Scene { size: (800., 500.), clear, items: items.to_vec().into(), ..Default::default() };
             let interior = Rect::new(rect.x + 12., rect.y + 2., rect.w - 24., rect.h - 4.);
             gpu.shot(&scene, &mut fonts, 1., Some(interior)).finish().unwrap().0
         };

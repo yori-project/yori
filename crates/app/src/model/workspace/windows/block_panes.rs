@@ -103,7 +103,7 @@ impl Workspace {
     }
 
     /// The window that has `pane`, in a tab or a `terminal` block.
-    pub(in super::super) fn window_showing(&self, pane: PaneId) -> Option<WindowId> {
+    pub(crate) fn window_showing(&self, pane: PaneId) -> Option<WindowId> {
         self.layout.window_of_pane(pane).or_else(|| self.window_of_block(pane))
     }
 

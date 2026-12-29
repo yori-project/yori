@@ -332,3 +332,53 @@ fn check_backgrounds(app: &Smoke, state: &Value, shot: &str, colour: &str) {
         assert!(seen.iter().zip(rgb(colour)).all(|(a, b)| a.abs_diff(b) <= 2), "{id}: {seen:?} vs {colour}");
     }
 }
+
+#[test]
+#[ignore = "needs a display server: just app-smoke"]
+fn layout_font_cells() {
+    let app = Smoke::with_settings("font-cells", None, (1200., 800.), &[]);
+    app.until_ready();
+    let folder = app.config.join("layouts/two");
+    std::fs::create_dir_all(&folder).unwrap();
+    let layout = json!({"format":1,"root":{"type":"column","children":[{"type":"tabs"},
+        {"type":"row","look":{"terminal-font":{"line-height":1.5}},"children":[
+        {"type":"panes","id":"small","look":{"terminal-font":{"size":10}}},
+        {"type":"terminal","id":"big","shows":"chosen","look":{"terminal-font":{"size":20,"family":"IBM Plex Mono"}}}
+    ]}]}});
+    std::fs::write(folder.join("layout.json"), layout.to_string()).unwrap();
+    app.until("two fonts available", |s| s["window"]["layout"]["names"].to_string().contains("two"));
+    assert_eq!(app.try_run("layout.switch", &["two"])["ok"], true);
+    let state = app.until("two views", |s| width_of(s, "big").is_some());
+    check_pointer_cells(&app, 6., 15.);
+    app.click_rect(&block(&state, "big").unwrap()["content"]);
+    app.until("choose the running terminal", |s| s["new_tab_menu"]["rows"][1]["name"] == "Jump anywhere");
+    app.key("enter");
+    app.until("chosen copy", |s| focused(s).is_some_and(|p| p["tab"].is_null()));
+    check_pointer_cells(&app, 12., 30.);
+}
+
+fn check_pointer_cells(app: &Smoke, width: f64, height: f64) {
+    app.type_text("printf '\\033[2J\\033[Halpha beta gamma\\n'\n");
+    let state = app.until("line at top", |s| {
+        focused(s).is_some_and(|p| screen_rows(p).first().is_some_and(|r| r == "alpha beta gamma"))
+    });
+    let (left, top, ..) = rect(&focused(&state).unwrap()["terminal_rect"]);
+    let (x, y) = (left + 5.5 * width, top + 3.5 * height);
+    let expected = b"\x1b[<0;6;4M\x1b[<0;6;4m\x1b[<64;6;4M";
+    let got = app.bytes_read("\\033[?1000h\\033[?1006h", expected.len(), || {
+        app.until("mouse reports", |s| focused(s).is_some_and(|p| p["mouse_tracking"] == true));
+        app.input(json!([
+            {"type":"pointer","action":"click","x":x,"y":y},
+            {"type":"scroll","x":x,"y":y,"rows":-1}
+        ]));
+    });
+    assert_eq!(got, expected);
+    let y = top + height / 2.;
+    app.input(json!([
+        {"type":"pointer","action":"down","x":left+width/2.,"y":y},
+        {"type":"pointer","action":"move","x":left+width*9.5,"y":y},
+        {"type":"pointer","action":"up","x":left+width*9.5,"y":y}
+    ]));
+    app.until("first ten cells selected", |s| focused(s).is_some_and(|p| p["selection"] == "alpha beta"));
+    app.input(json!([{"type":"pointer","action":"click","x":x,"y":y}]));
+}

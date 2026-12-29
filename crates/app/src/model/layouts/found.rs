@@ -30,19 +30,27 @@ pub struct FileRead {
 /// A directory opened by the config reader. The same directory may be
 /// reached by several layout names.
 #[derive(Clone, Debug)]
-pub(crate) struct Folder {
-    pub file: Arc<std::fs::File>,
-    pub identity: (u64, u64),
+pub(crate) enum Folder {
+    Local { file: Arc<std::fs::File>, identity: (u64, u64) },
+    Scene,
+}
+impl Folder {
+    pub fn identity(&self) -> Option<(u64, u64)> {
+        match self {
+            Self::Local { identity, .. } => Some(*identity),
+            Self::Scene => None,
+        }
+    }
 }
 impl PartialEq for Folder {
     fn eq(&self, other: &Self) -> bool {
-        self.identity == other.identity
+        self.identity() == other.identity()
     }
 }
 impl Eq for Folder {}
 impl std::hash::Hash for Folder {
     fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
-        self.identity.hash(state);
+        self.identity().hash(state)
     }
 }
 

@@ -8,6 +8,7 @@ const NEW: &str = r#"{ "format": 1, "root": { "type": "agents" } }"#;
 fn file(over: Over) -> NewFile {
     NewFile {
         id: 1,
+        scene: false,
         name: crate::model::layouts::names::new_name("work").unwrap(),
         text: NEW.into(),
         changes: Vec::new().into(),
@@ -239,4 +240,26 @@ fn the_final_read_excludes_writers_and_directory_substitution() {
     drop(dir);
     assert_eq!(there(&path), OLD);
     std::fs::remove_dir_all(config).unwrap();
+}
+
+#[test]
+fn scene_duplicate_includes_both_pictures_faces_and_licence() {
+    let (dir, path) = folder("scene-copy");
+    let mut request = file(Over::Inspect);
+    request.scene = true;
+    request.text = crate::model::layouts::shipped("scene").unwrap().1.into();
+    write(&dir, &request).unwrap();
+    for part in [
+        "images/hills-day.svg",
+        "images/hills-night.svg",
+        "fonts/IBMPlexMono-OFL.txt",
+        "fonts/IBMPlexMono-Regular.ttf",
+        "fonts/IBMPlexMono-Bold.ttf",
+        "fonts/IBMPlexMono-Italic.ttf",
+        "fonts/IBMPlexMono-BoldItalic.ttf",
+    ] {
+        let original = Path::new(env!("CARGO_MANIFEST_DIR")).join("layouts/scene").join(part);
+        assert_eq!(std::fs::read(path.parent().unwrap().join(part)).unwrap(), std::fs::read(original).unwrap());
+    }
+    std::fs::remove_dir_all(dir).unwrap();
 }

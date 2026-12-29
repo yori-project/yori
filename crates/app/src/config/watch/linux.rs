@@ -52,7 +52,7 @@ impl Os {
         let old = std::mem::take(&mut self.watched);
         self.add_all(config);
         layouts::folders(config, &loaded.layouts).iter().for_each(|folder| self.add(folder));
-        crate::config::layout_files::watch(&loaded.layouts, |file| {
+        crate::config::layout_files::watch_assets(&loaded.layouts, |file| {
             self.add(Path::new(&format!("/proc/self/fd/{}", file.as_raw_fd())));
         });
         if let Some(fd) = &self.fd {

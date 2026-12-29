@@ -6,6 +6,7 @@ use std::sync::Arc;
 fn dressed() -> Dressed {
     let theme = Theme::dark();
     Dressed {
+        active: None,
         sizes: Default::default(),
         root_id: None,
         nodes: Default::default(),

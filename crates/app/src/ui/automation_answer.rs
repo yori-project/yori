@@ -149,7 +149,8 @@ impl App {
             "fallbacks": self.fonts.fallbacks(),
             "uncovered": self.fonts.uncovered.iter().map(|c| c.to_string()).collect::<Vec<_>>(),
         });
-        s["cell"] = json!({"width": self.cell.0, "height": self.cell.1});
+        let (width, height) = self.keyboard_cell();
+        s["cell"] = json!({"width": width, "height": height});
         let now = Instant::now();
         #[cfg(feature = "harness")]
         {
@@ -193,7 +194,8 @@ impl App {
                 else {
                     continue;
                 };
-                let (fonts, missing) = self.terminals.fonts_of(&pane);
+                let set = self.pane_set(pane.id).map_or(0, |s| s.id);
+                let (fonts, missing) = self.terminals.fonts_of(&pane, set);
                 let mut families: Vec<&str> = fonts.iter().map(|f| self.fonts.family_of(*f)).collect();
                 families.sort_unstable();
                 families.dedup();

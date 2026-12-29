@@ -42,9 +42,36 @@ pub(in crate::config) fn write(config: &Path, file: &NewFile) -> Result<CopyResu
         WriteError::TooBig => wrong(Wrong::too_big()),
         WriteError::Verification => says::verification_failed().into(),
     })?;
+    if file.scene {
+        copy_scene(&dir).map_err(cant)?;
+    }
     install_layout(&dir, file, &saved.layout.text, path)?;
     let listed = super::names(&config.join(FOLDER), &mut Vec::new());
     if listed.iter().any(|entry| entry == name) { Ok(CopyResult::Written(saved)) } else { Ok(CopyResult::Unlisted) }
+}
+
+fn copy_scene(dir: &Folder) -> io::Result<()> {
+    use crate::model::layouts::scene;
+    for &(path, bytes) in scene::ASSETS {
+        let (folder, name) = path.split_once('/').expect("one subfolder per Scene asset");
+        let child = dir.child(folder)?;
+        match stage(&child, bytes)?.install(name) {
+            Err(e) if e.kind() == ErrorKind::AlreadyExists => {
+                use std::io::Read;
+                let old = child.read(name)?;
+                let mut existing = Vec::new();
+                if !old.metadata()?.is_file() {
+                    return Err(e);
+                }
+                old.take(bytes.len() as u64 + 1).read_to_end(&mut existing)?;
+                if existing != bytes {
+                    return Err(e);
+                }
+            }
+            result => result?,
+        }
+    }
+    Ok(())
 }
 
 fn destination_snapshot(dir: &Folder, path: &Theirs) -> Result<Option<std::sync::Arc<str>>, Said> {
@@ -88,11 +115,11 @@ fn replace(temp: Stage, name: &str, expected: &str) -> Result<(), Said> {
     Ok(())
 }
 
-fn stage<'a>(folder: &'a Folder, text: &str) -> io::Result<Stage<'a>> {
+fn stage<'a>(folder: &'a Folder, text: impl AsRef<[u8]>) -> io::Result<Stage<'a>> {
     let name = super::super::files::temporary_name()?;
     let file = folder.create(&name)?;
     let mut temp = Stage { folder, name, file, cleanup: true };
-    temp.file.write_all(text.as_bytes())?;
+    temp.file.write_all(text.as_ref())?;
     temp.file.sync_all()?;
     Ok(temp)
 }

@@ -209,7 +209,7 @@ impl App {
             return;
         }
         let lines = self.workspace.handover_draft(review).map_or(1, |d| d.editor.line_count());
-        let cell_width = self.cell.0;
+        let cell_width = self.personal_cell().0;
         let Some(win) = self.reviews.get_mut(review) else { return };
         let max_top = lines.saturating_sub(win.scroll.rows.max(1));
         let next_top = (win.scroll.top as isize + v_rows).clamp(0, max_top as isize) as usize;

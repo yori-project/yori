@@ -1,6 +1,7 @@
 //! One picture in flight across the app. A timed-out job loses its
 //! receiver, so even a very late answer cannot replace a newer picture.
 mod decode;
+pub(in crate::ui) mod font_file;
 mod mipmaps;
 mod soften;
 mod texture;
@@ -21,7 +22,7 @@ use worker::Job;
 
 const WAIT: Duration = Duration::from_secs(10);
 const MAX_STUCK: u8 = 2;
-type Location = ((u64, u64), Source);
+type Location = (Option<(u64, u64)>, Source);
 
 #[derive(Debug, Clone, Hash, PartialEq, Eq)]
 pub(super) struct Key {
@@ -32,6 +33,7 @@ pub(super) struct Key {
 
 #[derive(Default)]
 pub(super) struct Assets {
+    pub fonts: font_file::Loader,
     pub revision: u64,
     pub hidden_frame: Option<Instant>,
     side: u32,
@@ -56,7 +58,7 @@ enum Stage {
 
 impl Key {
     fn location(&self) -> Location {
-        (self.folder.identity, self.source.clone())
+        (self.folder.identity(), self.source.clone())
     }
 }
 pub(super) type Answer = Result<Arc<Texture>, Failure>;
@@ -80,7 +82,7 @@ impl Assets {
     }
 
     pub fn plan<'a>(&mut self, keys: impl Iterator<Item = &'a Key>, limit: u32) -> bool {
-        let unique = keys.map(|k| (k.folder.identity, &k.source)).collect::<std::collections::HashSet<_>>();
+        let unique = keys.map(|k| (k.folder.identity(), &k.source)).collect::<std::collections::HashSet<_>>();
         let side = mipmaps::side(unique.len(), limit);
         std::mem::replace(&mut self.side, side) != side
     }

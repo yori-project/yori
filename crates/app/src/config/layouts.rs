@@ -119,10 +119,10 @@ fn why_not(name: &str, before: &[String]) -> Result<bool, Said> {
 /// The file of the layout `before` was of, now in the folder `name` of `dir`
 /// if it is there at all.
 fn file(dir: &Path, name: Option<&str>, before: &FileRead) -> FileRead {
-    let opened = name
-        .ok_or_else(Wrong::gone)
-        .and_then(|name| folder(&dir.join(name)))
-        .and_then(|root| text_in(&root.file).map(|text| (root, text)));
+    let opened = name.ok_or_else(Wrong::gone).and_then(|name| folder(&dir.join(name))).and_then(|root| {
+        let crate::model::layouts::Folder::Local { file, .. } = &root else { unreachable!("opened on disk") };
+        text_in(file).map(|text| (root, text))
+    });
     let name = name.unwrap_or(&before.name).to_owned();
     let (root, text) = match opened {
         Err(wrong) => return FileRead { name, folder: None, text: None, says: Err(wrong.into()) },
@@ -139,7 +139,7 @@ fn file(dir: &Path, name: Option<&str>, before: &FileRead) -> FileRead {
 pub(super) fn folder(path: &Path) -> Result<crate::model::layouts::Folder, Wrong> {
     let file = open_folder(path)?;
     let identity = super::layout_files::identity(&file).map_err(Wrong::cant_read)?;
-    Ok(crate::model::layouts::Folder { file: Arc::new(file), identity })
+    Ok(crate::model::layouts::Folder::Local { file: Arc::new(file), identity })
 }
 
 fn text_in(folder: &File) -> Result<String, Wrong> {

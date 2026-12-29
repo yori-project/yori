@@ -192,7 +192,12 @@ fn pad_pin(w: &mut Workspace, padding: f32) {
     let sizes = std::sync::Arc::new(
         [(
             "pin".into(),
-            crate::model::blocks::NodeMeasure { numbers: Default::default(), pane: theme.pane, covers: false },
+            crate::model::blocks::NodeMeasure {
+                font: None,
+                numbers: Default::default(),
+                pane: theme.pane,
+                covers: false,
+            },
         )]
         .into(),
     );

@@ -25,6 +25,9 @@ struct Run {
 }
 
 impl Gpu {
+    pub(in crate::ui) fn remove_faces(&mut self, ids: &std::collections::HashSet<crate::ui::text::FontId>) {
+        self.atlas.packer.glyphs.retain(|key, _| !matches!(key,GlyphKey::Glyph(id,..) if ids.contains(id)));
+    }
     /// Turn `scene` into instances at `scale` device pixels per logical
     /// one, shifted by `offset` (logical) so one pane can be drawn alone.
     /// Surface and paint draws split the ordinary instances at their index.

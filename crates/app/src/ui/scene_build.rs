@@ -49,7 +49,7 @@ impl App {
             dressed: ui.dressing.shown.as_ref().map(|d| d.root()),
             mono_size: self.settings.terminal_font_size,
             ui_size: self.settings.ui_font_size,
-            cell: self.cell,
+            cell: self.personal_cell(),
             platform: self.platform,
             focused: ui.focused,
             hover: ui.hover.clone(),
@@ -208,7 +208,7 @@ impl App {
         }
         self.fonts.set_region(self.workspace.languages.font_region());
         let metrics = terminal::Metrics {
-            cell: self.cell,
+            cell: self.personal_cell(),
             size: self.settings.terminal_font_size,
             fonts: self.fonts.generation(),
         };
@@ -233,6 +233,9 @@ impl App {
         for w in self.workspace.layout.windows().to_vec() {
             self.workspace.enter(w);
             self.dress_window(w);
+            if self.wins[&w].dressing.holds_frame() {
+                continue;
+            }
             self.setup_screen();
             self.workspace.measure_lists();
             let theme = self.wins.get(&w).and_then(|ui| ui.dressing.shown.as_ref()).map_or(&self.theme, |d| &d.theme);
@@ -240,10 +243,13 @@ impl App {
                 let dressing = &self.wins[&w].dressing;
                 self.workspace.measure_layout(super::chrome::look_numbers(theme), dressing.dimensions());
             }
-            let g = scene::geometry(&self.workspace, theme, self.cell);
+            let g = scene::geometry(&self.workspace, theme, self.personal_cell());
             self.workspace.set_geometry(g);
         }
         self.workspace.enter(here);
+        if dressed {
+            self.release_fonts()
+        }
         if dressed || self.wins.values().any(|ui| ui.dressing.selected()) {
             self.list_problems();
         }

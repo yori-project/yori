@@ -39,25 +39,13 @@ impl App {
     /// so pagers scroll; else the pane's own view. Only a pane that drives
     /// sends the program anything, and Shift+wheel always scrolls the view.
     pub(super) fn scroll_at(&mut self, x: f32, y: f32, rows: isize) {
+        let cell = self.cell_there(x, y);
         let panel = &self.workspace.win().panel;
         if (panel.side_visible() || panel.browser.enlarged().is_some()) && self.over_panel(x, y) {
             return;
         }
         self.forget_panel_input();
-        // The Share dialog scrolls where the window is shorter than it.
-        if self.workspace.win().jump.is_none()
-            && let Some(share) = self.workspace.win_mut().share.as_mut()
-        {
-            let ui = self.wins.get(&self.ui_current);
-            let over = ui.is_some_and(|u| {
-                u.scene.hits.iter().any(|h| h.target == Target::Share(share::Hit::Card) && h.rect.contains(x, y))
-            });
-            let most = ui.map(|u| u.scene.share_overflow).unwrap_or(0.0);
-            let to = (share.scroll + rows as f32 * self.cell.1 * 2.0).clamp(0.0, most);
-            if over && to != share.scroll {
-                share.scroll = to;
-                self.redraw();
-            }
+        if self.scroll_share(x, y, rows) {
             return;
         }
         // A drop-down list scrolls, wherever the pointer is.
@@ -75,7 +63,7 @@ impl App {
         let over_agents = self.ui().scene.hits.iter().any(|h| h.target == Target::AgentsPage && h.rect.contains(x, y));
         if over_agents {
             let most = self.ui().scene.agents.as_ref().map_or(0.0, |d| d.most);
-            if self.workspace.scroll_agents_view(rows as f32 * self.cell.1, most) {
+            if self.workspace.scroll_agents_view(rows as f32 * cell.1, most) {
                 self.redraw();
             }
             return;
@@ -90,7 +78,7 @@ impl App {
             .any(|h| h.target == Target::Chat(crate::model::chat::panel::Hit::List) && h.rect.contains(x, y));
         if over_chat {
             let most = self.ui().scene.chat_most.map_or(0.0, |(most, _)| most);
-            self.workspace.chat_scroll(-(rows as f32) * self.cell.1, most);
+            self.workspace.chat_scroll(-(rows as f32) * cell.1, most);
             self.redraw();
             return;
         }
@@ -156,21 +144,41 @@ impl App {
         self.redraw();
     }
 
+    // The Share dialog always uses the person's own font.
+    fn scroll_share(&mut self, x: f32, y: f32, rows: isize) -> bool {
+        if self.workspace.win().jump.is_some() || self.workspace.win().share.is_none() {
+            return false;
+        }
+        let shift = rows as f32 * self.personal_cell().1 * 2.0;
+        let scene = &self.ui().scene;
+        let over = scene.hits.iter().any(|h| h.target == Target::Share(share::Hit::Card) && h.rect.contains(x, y));
+        let most = scene.share_overflow;
+        if over && let Some(share) = self.workspace.win_mut().share.as_mut() {
+            let to = (share.scroll + shift).clamp(0.0, most);
+            if to != share.scroll {
+                share.scroll = to;
+                self.redraw();
+            }
+        }
+        true
+    }
+
     /// Scroll the settings tab, if `at` is over its page: its Machines section,
     /// a part of its App section that scrolls on its own, or that section.
     fn scrolled_settings_at(&mut self, (x, y): (f32, f32), rows: isize) -> bool {
+        let cell = self.cell_there(x, y);
         if !self.ui().scene.hits.iter().any(|h| h.target == Target::SettingsPage && h.rect.contains(x, y)) {
             return false;
         }
         if self.workspace.settings_section == crate::model::workspace::Section::Machines {
-            self.workspace.scroll_machine_settings(rows as f32 * self.cell.1);
+            self.workspace.scroll_machine_settings(rows as f32 * cell.1);
             self.redraw();
             return true;
         }
         if !self.scroll_part_of_settings(x, y, rows) {
             // Held within what there is as it was drawn, so `state` never
             // says more than the next frame shows.
-            let to = self.workspace.settings_scroll + rows as f32 * self.cell.1;
+            let to = self.workspace.settings_scroll + rows as f32 * cell.1;
             self.workspace.settings_scroll = to.clamp(0.0, self.workspace.settings_most);
             self.redraw();
         }
@@ -179,6 +187,7 @@ impl App {
 
     /// Scroll a viewer pane horizontally if the pointer is over one.
     pub(super) fn scroll_viewer_horizontal(&mut self, x: f32, y: f32, cols: isize) -> bool {
+        let cell = self.cell_there(x, y);
         if self.over_panel(x, y) {
             return true;
         }
@@ -193,7 +202,7 @@ impl App {
         let Some(pane) = pane else { return false };
         let Some(v) = self.workspace.viewers.get_mut(&pane) else { return false };
         if v.shows_image_canvas() {
-            self.pan_viewer(pane, (-(cols as f32) * self.cell.0 * 2.0, 0.0));
+            self.pan_viewer(pane, (-(cols as f32) * cell.0 * 2.0, 0.0));
         } else {
             v.scroll_horizontal(cols);
         }
@@ -202,12 +211,13 @@ impl App {
     }
 
     fn scroll_browser_or_sidebar(&mut self, x: f32, y: f32, rows: isize) -> bool {
+        let cell = self.cell_there(x, y);
         if self.browser_scroll_at(x, y, rows) {
             return true;
         }
         let Some(ui) = self.wins.get(&self.ui_current) else { return false };
         let before = self.workspace.win().scrolls().clone();
-        if sidebar_pointer::wheel(&mut self.workspace, &ui.scene.places, (x, y), rows as f32 * self.cell.1) {
+        if sidebar_pointer::wheel(&mut self.workspace, &ui.scene.places, (x, y), rows as f32 * cell.1) {
             if *self.workspace.win().scrolls() != before {
                 self.redraw();
             }
@@ -225,9 +235,10 @@ impl App {
     /// The wheel over a Markdown preview, which scrolls it, or over a picture,
     /// which moves one larger than its pane; with Ctrl or ⌘ held, it zooms.
     fn scroll_rich_viewer(&mut self, pane: crate::model::layout::PaneId, rows: isize) -> bool {
+        let cell = self.pane_cell(pane);
         let Some(v) = self.workspace.viewers.get_mut(&pane) else { return false };
         if v.shows_markdown_preview() {
-            v.scroll_markdown(rows as f32 * self.cell.1 * 2.0);
+            v.scroll_markdown(rows as f32 * cell.1 * 2.0);
             self.redraw();
             return true;
         }
@@ -235,7 +246,7 @@ impl App {
             if self.modifiers.held.ctrl || self.modifiers.held.logo {
                 self.zoom_viewer(pane, if rows < 0 { Zoom::In } else { Zoom::Out });
             } else {
-                self.pan_viewer(pane, (0.0, -(rows as f32) * self.cell.1 * 2.0));
+                self.pan_viewer(pane, (0.0, -(rows as f32) * cell.1 * 2.0));
             }
             self.redraw();
             return true;

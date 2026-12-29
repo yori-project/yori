@@ -12,6 +12,7 @@ mod driver_card;
 mod frame;
 mod icons;
 mod item;
+mod items;
 mod layers;
 mod lifted;
 mod pane_card;
@@ -85,7 +86,7 @@ pub struct Scene {
     /// `hits`, whatever the model has come to since.
     pub places: Arc<Places>,
     /// What to draw, back to front.
-    pub items: Vec<Item>,
+    pub items: items::Items,
     /// What can be clicked, later ones on top.
     pub hits: Vec<Hit>,
     /// The pane that has the keyboard, whose row is lit in every list.

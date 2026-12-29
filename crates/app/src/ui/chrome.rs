@@ -54,6 +54,7 @@ pub(super) fn node_sizes(
                     id.clone(),
                     crate::model::blocks::NodeMeasure {
                         numbers: look_numbers(&n.theme),
+                        font: None,
                         pane: n.theme.pane,
                         covers: n.backgrounds.covers(),
                     },
@@ -114,14 +115,15 @@ impl<'a> Look<'a> {
 
     /// This look for what is drawn in `node`: something the pointer is over in
     /// another, drawn here too, isn't pointed at here.
-    pub(super) fn pointed_in(&self, node: &NodeId) -> Look<'_> {
+    pub(super) fn pointed_in(&self, node: &NodeId) -> super::dressed::Scoped<'_> {
         let elsewhere = self.hover_in.as_ref().is_some_and(|over| over != node);
         let hover = self.hover.clone().filter(|_| !elsewhere);
         let mut look = self.in_node(node);
         if let Some(side) = look.dressed.and_then(|at| at.window.nodes.get(node)).and_then(|n| n.side.as_ref()) {
             look.theme = side;
         }
-        Look { hover, ..look }
+        look.hover = hover;
+        look
     }
 
     /// This look in `theme`, for a floating card (the sidebar, the tab

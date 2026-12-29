@@ -43,6 +43,8 @@ pub fn build(w: &Workspace, look: &Look, fonts: &mut Fonts) -> Scene {
 }
 
 pub(in crate::ui) fn build_at_scale(w: &Workspace, look: &Look, fonts: &mut Fonts, device_scale: f32) -> Scene {
+    let set = look.dressed.and_then(|at| at.window.root_set());
+    let _guard = set.map(|set| fonts.enter(set.id));
     let ui = &look.theme.ui;
     let clear = look.theme.chrome.as_ref().map_or(ui.window, |c| c.desk);
     let (rows, placement) = (ListRows::of(w), w.placement());
@@ -61,6 +63,7 @@ pub(in crate::ui) fn build_at_scale(w: &Workspace, look: &Look, fonts: &mut Font
         Some(g) => g,
         None => geometry(w, look.theme, look.cell),
     };
+    s.items.active = look.dressed.and_then(|at| at.window.active.as_ref().map(|(active, _)| active.clone()));
     s.window_background(look);
     moves_by_its_top(&mut s, w);
     let rects = w.pane_rects();
@@ -121,7 +124,7 @@ fn draw_panes(s: &mut Scene, fonts: &mut Fonts, f: &Frame, layer: &Layer) {
             own
         });
         let g = f.g.at_node(f.w.win(), &node.id);
-        let f = &Frame { g: &g, look: own.as_ref().unwrap_or(f.look), ..*f };
+        let f = &Frame { g: &g, look: own.as_deref().unwrap_or(f.look), ..*f };
         s.pane_start = s.items.len();
         match node.block {
             Some(Block::Terminal) => {

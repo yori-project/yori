@@ -54,6 +54,7 @@ impl Drawer {
             w,
             crate::ui::dressed::Appearance { person: &self.theme, system_dark: None, user_themes: &[], revision: 0 },
         );
+        self.dressing.load_fonts(&mut self.fonts, TEXT);
     }
 
     /// `App::frame`, up to drawing the scene.

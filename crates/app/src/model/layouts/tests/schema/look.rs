@@ -28,11 +28,30 @@ pub(super) fn add_to(defs: &mut Map<String, Value>) {
         .collect();
     let theme = json!({"type":"string","maxLength":64,"description":"At most 64 UTF-8 bytes. JSON Schema counts characters, so Yori also checks the encoded length.","pattern":r"^[^./\\\u0000][^/\\\u0000]*$"});
     let mut look = fields;
+    for role in crate::model::look::fonts::Role::ALL {
+        look[role.name()] = font(role);
+    }
     look["theme"] = variant(theme);
     look["sizes"] = object(Value::Object(sizes), &[]);
     look["colors"] = assignments(names);
     look["each-pane"] = object(pane, &[]);
     defs.insert("look".into(), object(look, &[]));
+}
+
+fn font(role: crate::model::look::fonts::Role) -> Value {
+    let (low, high) = role.sizes();
+    let mut props = json!({
+        "file":picture_path(),"bold":picture_path(),"italic":picture_path(),"bold-italic":picture_path(),
+        "family":{"type":"string"},"weight":{"type":"integer","minimum":100,"maximum":900},
+        "size":number(low,high),"line-height":{"type":"number","minimum":0.5,"maximum":5}
+    });
+    if role == crate::model::look::fonts::Role::Terminal {
+        props["cell-width"] = json!({"type":"number","minimum":0.25,"maximum":5});
+    }
+    let mut font = object(props, &[]);
+    font["not"] = json!({"required":["family","file"]});
+    font["dependencies"] = json!({"bold":["file"],"italic":["file"],"bold-italic":["file"]});
+    font
 }
 
 fn number(lo: i32, hi: i32) -> Value {

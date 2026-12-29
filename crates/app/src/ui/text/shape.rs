@@ -21,11 +21,19 @@ impl Fonts {
     /// shaped again on a later frame.
     pub fn shape(&mut self, face: Face, size: f32, spacing: f32, text: &str) -> Arc<Shaped> {
         let primary = self.face(face);
-        let key = (primary, (size * 64.0) as u32 ^ ((spacing * 64.0) as u32) << 16, text.to_string());
+        let (scale, _) = self.ui_type(face);
+        let size = size * scale;
+        let key = (primary, scale.to_bits(), (size * 64.0) as u32 ^ ((spacing * 64.0) as u32) << 16, text.to_string());
         if let Some(s) = self.shaped.get(&key) {
             return s.clone();
         }
-        let spacing = if face == Face::Mono || text.chars().all(has_a_case) { spacing } else { 0.0 };
+        let spacing = if matches!(face, Face::Mono | Face::Bound(_, super::font_set::Role::Mono))
+            || text.chars().all(has_a_case)
+        {
+            spacing
+        } else {
+            0.0
+        };
         let deferred = self.deferred;
         let mut shaped = Shaped::default();
         let mut x = 0.0;
@@ -44,7 +52,7 @@ impl Fonts {
                 1.0
             };
             for g in self.shape_run(font, size * k, piece) {
-                shaped.glyphs.push(TextGlyph { font, id: g.id, x: x + g.dx, y: g.dy, scale: k });
+                shaped.glyphs.push(TextGlyph { font, id: g.id, x: x + g.dx, y: g.dy, scale: k * scale });
                 x += g.advance + spacing;
             }
         }
@@ -81,8 +89,8 @@ impl Fonts {
     /// capitals: between 1 (never smaller) and 1.6. Colour (emoji) fonts
     /// and a primary that doesn't say its capitals' height: 1.
     fn symbol_scale(&mut self, primary: FontId, font: FontId, piece: &str) -> f32 {
-        let p = &self.fonts[usize::from(primary.0)];
-        let f = &self.fonts[usize::from(font.0)];
+        let p = self.loaded(primary);
+        let f = self.loaded(font);
         if f.colour || p.cap_height <= 0.0 {
             return 1.0;
         }
@@ -93,7 +101,7 @@ impl Fonts {
             let ink = match self.inks.get(&(font, id)) {
                 Some(ink) => *ink,
                 None => {
-                    let f = &self.fonts[usize::from(font.0)];
+                    let f = &self.fonts[font.0];
                     let fr = swash::FontRef { data: (*f.data).as_ref(), offset: f.offset, key: f.key };
                     let mut scaler = self.scaler.builder(fr).size(64.0).normalized_coords(&f.coords).build();
                     let ink = scaler
@@ -117,12 +125,19 @@ impl Fonts {
 
     /// `text` in `font` at `size`, shaped with ligatures off, glyph by glyph.
     pub fn shape_run(&mut self, font: FontId, size: f32, text: &str) -> Vec<RunGlyph> {
+        if self.extra(font).is_some_and(|e| e.local) {
+            return self.guarded(font, |fonts| Some(fonts.run(font, size, text))).unwrap_or_default();
+        }
+        self.run(font, size, text)
+    }
+
+    fn run(&mut self, font: FontId, size: f32, text: &str) -> Vec<RunGlyph> {
         let mut buffer = harfrust::Buffer::new();
         buffer.push_str(text);
         buffer.guess_segment_properties();
         let script = buffer.script();
         let direction = buffer.direction();
-        let loaded = &self.fonts[usize::from(font.0)];
+        let loaded = self.fonts.get(font.0).unwrap_or_else(|| &self.bank.faces[&font].loaded);
         let at = self.plans.iter().position(|(f, s, p)| *f == font && *s == script && p.direction() == direction);
         let at = match at {
             Some(i) => i,
@@ -226,26 +241,41 @@ impl Fonts {
     /// Rasterise glyph `id` of `font` at `size` device pixels: in colour
     /// when the font has a colour glyph for it.
     pub fn rasterise(&mut self, font: FontId, id: u16, size: f32) -> Option<Mask> {
-        let f = &self.fonts[usize::from(font.0)];
-        let fr = swash::FontRef { data: (*f.data).as_ref(), offset: f.offset, key: f.key };
-        let _ = f.index;
-        let mut scaler = self.scaler.builder(fr).size(size).hint(true).normalized_coords(&f.coords).build();
-        let image = swash::scale::Render::new(&[
-            swash::scale::Source::ColorOutline(0),
-            swash::scale::Source::ColorBitmap(swash::scale::StrikeWith::BestFit),
-            swash::scale::Source::Outline,
-        ])
-        .format(swash::zeno::Format::Alpha)
-        .render(&mut scaler, id)?;
-        let colour = image.content == swash::scale::image::Content::Color;
-        Some(Mask {
-            left: image.placement.left,
-            top: image.placement.top,
-            width: image.placement.width,
-            height: image.placement.height,
-            colour,
-            data: image.data,
-        })
+        let local = self.extra(font).is_some_and(|e| e.local);
+        if local {
+            return self.guarded(font, |fonts| fonts.pixels(font, id, size)).flatten();
+        }
+        self.pixels(font, id, size)?
+    }
+
+    fn pixels(&mut self, font: FontId, id: u16, size: f32) -> Option<Option<Mask>> {
+        use swash::scale::{Source, StrikeWith};
+        let local = self.extra(font).is_some_and(|e| e.local);
+        let f = self.fonts.get(font.0).or_else(|| self.bank.faces.get(&font).map(|e| &e.loaded))?;
+        let mut scaler = self.scaler.builder(f.font()).size(size).hint(!local).normalized_coords(&f.coords).build();
+        if local {
+            let Some(outline) = scaler.scale_outline(id) else { return Some(None) };
+            let b = outline.bounds();
+            let within = |a: f32, b: f32| (0.0..=512.).contains(&(b.ceil() - a.floor()));
+            if !within(b.min.x, b.max.x) || !within(b.min.y, b.max.y) {
+                return None;
+            }
+        }
+        let sources = [Source::ColorOutline(0), Source::ColorBitmap(StrikeWith::BestFit), Source::Outline];
+        let image = swash::scale::Render::new(if local { &sources[2..] } else { &sources })
+            .format(swash::zeno::Format::Alpha)
+            .render(&mut scaler, id);
+        Some(image.map(|image| {
+            let colour = image.content == swash::scale::image::Content::Color;
+            Mask {
+                left: image.placement.left,
+                top: image.placement.top,
+                width: image.placement.width,
+                height: image.placement.height,
+                colour,
+                data: image.data,
+            }
+        }))
     }
 }
 

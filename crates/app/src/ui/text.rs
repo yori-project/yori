@@ -1,10 +1,8 @@
 //! Fonts and text: shaped with harfrust, rasterised with swash, installed
 //! fonts found with fontdb.
 //!
-//! The app bundles its fonts (D32): JetBrains Mono (regular,
-//! bold, italic, bold italic) for terminals and IBM Plex Sans (400, 500,
-//! 600) for the UI. Another installed monospace font
-//! can be chosen for terminals (`terminal_font`). A character the
+//! The app bundles its fonts (D32 and THIRD_PARTY_NOTICES.md). Any installed
+//! monospace family can be chosen for terminals (`terminal_font`). A character the
 //! terminal's font lacks comes from the installed fonts: the first that
 //! has it, colour emoji fonts first for emoji, then those made for the
 //! region the language is written in, symbol fonts and every other (each
@@ -22,7 +20,8 @@ pub use glyphs::{Mask, RunGlyph, Shaped, TextGlyph};
 pub use index::Index;
 pub use installed::Installed;
 pub use mono::MonoFaces;
-use mono::{query_mono, read_now};
+pub(in crate::ui) use mono::query_mono;
+pub(in crate::ui) use mono::read_now;
 use reader::Reader;
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::PathBuf;
@@ -30,7 +29,7 @@ use std::sync::Arc;
 
 /// One loaded font, by number.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub struct FontId(pub u16);
+pub struct FontId(pub usize);
 
 /// Which face a run of UI text is in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -43,11 +42,15 @@ pub enum Face {
     UiSemibold,
     /// The terminal's regular face.
     Mono,
+    /// A deferred run, with its node's set.
+    Bound(u64, font_set::Role),
 }
 
 mod bundled;
 mod emoji;
 mod fallback;
+mod font_set;
+pub(in crate::ui) use font_set::{Active, Guard, Set};
 mod glyphs;
 mod index;
 mod installed;
@@ -58,12 +61,12 @@ mod shape;
 pub(crate) mod wrap;
 
 /// The family the bundled terminal font has.
-pub const BUNDLED_MONO: &str = "JetBrains Mono";
+pub use crate::model::look::fonts::BUNDLED_MONO;
 
 /// A variable font's weight axis.
 const WEIGHT: swash::Tag = swash::tag_from_bytes(b"wght");
 
-type Blob = Arc<dyn AsRef<[u8]> + Send + Sync>;
+pub(in crate::ui) type Blob = Arc<dyn AsRef<[u8]> + Send + Sync>;
 
 struct Loaded {
     data: Blob,
@@ -148,6 +151,7 @@ pub struct Lines {
 
 /// The faces the app draws with, and those found for fallback.
 pub struct Fonts {
+    bank: font_set::Bank,
     fonts: Vec<Loaded>,
     ui: [FontId; 3],
     uis: [[FontId; 3]; UiFont::ALL.len()],
@@ -181,7 +185,7 @@ pub struct Fonts {
     /// What each character is drawn in, by the face it was asked for in
     /// (bounded: [`FALLBACKS_KEPT`]).
     fallback: HashMap<(char, bool, FontId), Option<FontId>>,
-    shaped: HashMap<(FontId, u32, String), Arc<Shaped>>,
+    shaped: HashMap<(FontId, u32, u32, String), Arc<Shaped>>,
     plans: Vec<(FontId, Option<harfrust::Script>, harfrust::ShapePlan)>,
     features: Vec<harfrust::Feature>,
     scaler: swash::scale::ScaleContext,
@@ -196,7 +200,7 @@ fn add(fonts: &mut Vec<Loaded>, data: Blob, index: u32, family: &str) -> Result<
     let loaded =
         Loaded::new(data, index, family.to_string()).ok_or_else(|| format!("couldn't read the font {family}"))?;
     fonts.push(loaded);
-    Ok(FontId(fonts.len() as u16 - 1))
+    Ok(FontId(fonts.len() - 1))
 }
 
 impl Fonts {
@@ -225,7 +229,7 @@ impl Fonts {
         }
         let ui = uis[0];
         let mut mono_ids = [FontId(0); 4];
-        let chosen = (mono != BUNDLED_MONO).then_some(db.as_ref()).flatten().and_then(|db| query_mono(db, mono));
+        let chosen = (mono != BUNDLED_MONO).then_some(db.as_ref()).flatten().and_then(|db| query_mono(db, mono, 400));
         match chosen {
             Some(ids) => {
                 // Read here, before the first frame: the window has nothing to draw without it.
@@ -242,8 +246,9 @@ impl Fonts {
             }
         }
         let features = ["-liga", "-calt", "-dlig", "-clig"].iter().filter_map(|f| f.parse().ok()).collect();
-        let family = fonts[usize::from(mono_ids[0].0)].family.clone();
+        let family = fonts[mono_ids[0].0].family.clone();
         Ok(Fonts {
+            bank: Default::default(),
             fonts,
             ui,
             uis,
@@ -273,27 +278,22 @@ impl Fonts {
 
     /// The font a UI face is drawn in.
     pub fn face(&self, face: Face) -> FontId {
-        match face {
-            Face::Ui => self.ui[0],
-            Face::UiMedium => self.ui[1],
-            Face::UiSemibold => self.ui[2],
-            Face::Mono => self.mono[0],
-        }
+        self.chosen(face)
     }
 
     /// The terminal font for a style.
     pub fn mono(&self, bold: bool, italic: bool) -> FontId {
-        self.mono[usize::from(bold) + 2 * usize::from(italic)]
+        self.usable(self.terminal()[usize::from(bold) + 2 * usize::from(italic)])
     }
 
     /// Whether `font` is one of the terminal font's own faces.
     pub fn is_mono(&self, font: FontId) -> bool {
-        self.mono.contains(&font)
+        self.terminal().contains(&font)
     }
 
     /// The family `font` is in.
     pub fn family_of(&self, font: FontId) -> &str {
-        self.fonts.get(usize::from(font.0)).map(|f| f.family.as_str()).unwrap_or("")
+        self.lookup(font).map(|f| f.family.as_str()).unwrap_or("")
     }
 
     /// The family `face` is in.
@@ -303,13 +303,13 @@ impl Fonts {
 
     /// Whether `font` draws in colour (emoji).
     pub fn is_colour(&self, font: FontId) -> bool {
-        self.fonts.get(usize::from(font.0)).is_some_and(|f| f.colour)
+        self.lookup(font).is_some_and(|f| f.colour)
     }
 
     /// The families loaded for fallback so far.
     pub fn fallbacks(&self) -> Vec<String> {
         let own: BTreeSet<FontId> = self.uis.iter().flatten().chain(self.monos.values().flatten()).copied().collect();
-        let mut out: Vec<String> = (0..self.fonts.len() as u16)
+        let mut out: Vec<String> = (0..self.fonts.len())
             .map(FontId)
             .filter(|f| !own.contains(f))
             .map(|f| self.family_of(f).to_string())
@@ -319,13 +319,21 @@ impl Fonts {
         out
     }
 
+    fn lookup(&self, font: FontId) -> Option<&Loaded> {
+        self.fonts.get(font.0).or_else(|| self.extra(font).map(|e| &e.loaded))
+    }
+
     fn loaded(&self, font: FontId) -> &Loaded {
-        &self.fonts[usize::from(font.0)]
+        self.lookup(font).expect("a live font")
     }
 
     /// The ascent and descent of `face` at `size`, both positive.
     pub fn metrics(&self, face: Face, size: f32) -> (f32, f32) {
-        self.font_metrics(self.face(face), size)
+        let (scale, line) = self.ui_type(face);
+        let size = size * scale;
+        let (a, d) = self.font_metrics(self.face(face), size);
+        let leading = line.map_or(0., |l| (l * size - a - d) / 2.);
+        (a + leading, d + leading)
     }
 
     /// The ascent and descent of `font` at `size`, both positive.

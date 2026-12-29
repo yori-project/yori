@@ -365,7 +365,12 @@ fn the_unfocused_float_keeps_its_own_cell_geometry() {
     let sizes = std::sync::Arc::new(
         [(
             "over".into(),
-            crate::model::blocks::NodeMeasure { numbers: Default::default(), pane: theme.pane, covers: false },
+            crate::model::blocks::NodeMeasure {
+                font: None,
+                numbers: Default::default(),
+                pane: theme.pane,
+                covers: false,
+            },
         )]
         .into(),
     );
@@ -388,7 +393,12 @@ fn the_viewer_uses_its_own_groups_width() {
     let sizes = std::sync::Arc::new(
         [(
             "right".into(),
-            crate::model::blocks::NodeMeasure { numbers: Default::default(), pane: theme.pane, covers: false },
+            crate::model::blocks::NodeMeasure {
+                font: None,
+                numbers: Default::default(),
+                pane: theme.pane,
+                covers: false,
+            },
         )]
         .into(),
     );

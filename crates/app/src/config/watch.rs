@@ -226,7 +226,7 @@ mod macos {
             paths.extend(in_use.into_iter().flat_map(|folder| [folder.join(FILE), folder]));
             self.rewatch(&paths);
             if let Some(kq) = self.kq.as_ref().map(AsRawFd::as_raw_fd) {
-                crate::config::layout_files::watch(&loaded.layouts, |file| self.observe(file.into(), kq));
+                crate::config::layout_files::watch_assets(&loaded.layouts, |file| self.observe(file.into(), kq));
             }
         }
 

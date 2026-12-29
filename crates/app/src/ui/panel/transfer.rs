@@ -131,7 +131,8 @@ impl App {
         if start < left || end < start || column >= pane.cells.cols || row >= usize::from(pane.cells.rows) {
             return None;
         }
-        let (width, height) = self.cell;
+        let (_, g) = self.workspace.pane_at(pane.id, None)?;
+        let (width, height) = (g.cell_w, g.cell_h);
         let x = area.x + f32::from(column + 1) * width;
         let y = area.y + (row + 1) as f32 * height;
         (x <= area.right() && y <= area.bottom() && !self.over_panel(x - 0.1, y - 0.1)).then_some(())

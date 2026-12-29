@@ -295,6 +295,7 @@ impl App {
         for w in gone {
             let Some(ui) = self.wins.remove(&w) else { continue };
             ui.dressing.window_closed(w);
+            self.release_fonts();
             if let Some(gpu) = &mut self.gpu {
                 gpu.forget_window(Some(w));
             }

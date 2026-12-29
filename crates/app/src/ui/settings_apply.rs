@@ -6,7 +6,7 @@
 use super::event_loop::send;
 use super::text::Fonts;
 use super::user_event::UserEvent;
-use super::{App, chosen_theme, form, platform, scene, text};
+use super::{App, chosen_theme, form, platform, text};
 use crate::config;
 use crate::language::messages::{config as config_says, settings as says};
 use crate::language::{Said, Theirs};
@@ -113,7 +113,6 @@ impl App {
         {
             self.load_mono();
         }
-        self.cell = self.fonts.cell(self.settings.terminal_font_size, scene::size::LINE_HEIGHT);
         self.fonts.set_ui(self.settings.ui_font);
         self.apply_theme();
     }
@@ -173,26 +172,27 @@ impl App {
         let window = self.workspace.layout.current();
         let Some(ui) = self.wins.get(&window) else { return };
         let theme = ui.dressing.shown.as_ref().map_or(&self.theme, |d| &d.theme);
-        let setup = self.screen_setup(theme, ui.scale);
+        let setup = self.screen_setup(theme, ui.scale, self.personal_cell());
         if self.workspace.win().screen_setup != setup
             && let Some(surface) = &ui.surface
         {
             platform::set_window_theme(&surface.window, theme.scheme() == Scheme::Dark);
         }
-        let nodes = ui
-            .dressing
-            .shown
-            .iter()
-            .flat_map(|d| &d.nodes)
-            .filter(|(_, n)| {
-                matches!(n.block, Some(crate::model::blocks::Block::Terminal | crate::model::blocks::Block::Panes))
-            })
-            .map(|(id, n)| (id.clone(), self.screen_setup(&n.theme, ui.scale)))
-            .collect();
+        use crate::model::blocks::Block;
+        let mut nodes = std::collections::HashMap::new();
+        if let Some(dressed) = &ui.dressing.shown {
+            for (id, node) in &dressed.nodes {
+                if !matches!(node.block, Some(Block::Terminal | Block::Panes)) {
+                    continue;
+                }
+                let cell = dressed.set(id).map_or_else(|| self.personal_cell(), |set| set.cell);
+                nodes.insert(id.clone(), self.screen_setup(&node.theme, ui.scale, cell));
+            }
+        }
         self.workspace.set_node_screens(setup, nodes);
     }
 
-    fn screen_setup(&self, theme: &Theme, scale: f64) -> ScreenSetup {
+    fn screen_setup(&self, theme: &Theme, scale: f64, cell: (f32, f32)) -> ScreenSetup {
         let px = |v: f32| (f64::from(v) * scale).round().max(1.0) as u32;
         ScreenSetup {
             colors: theme.look.default_colors(),
@@ -203,7 +203,7 @@ impl App {
                     Scheme::Dark => yori_vt::ColorScheme::Dark,
                     Scheme::Light => yori_vt::ColorScheme::Light,
                 },
-                cell_pixels: (px(self.cell.0), px(self.cell.1)),
+                cell_pixels: (px(cell.0), px(cell.1)),
                 version: format!("yori {}", yori_version::stamped!()),
             }),
         }
@@ -250,7 +250,6 @@ impl App {
         }
         let found = self.fonts.set_mono(faces);
         self.font_problem = (!found).then(|| font_missing(&family));
-        self.cell = self.fonts.cell(self.settings.terminal_font_size, scene::size::LINE_HEIGHT);
         self.apply_theme();
     }
 

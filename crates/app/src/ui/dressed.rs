@@ -1,5 +1,5 @@
-//! Geometry and drawing use the same theme immediately. Only picture pixels
-//! can outlive the layout that requested them.
+//! Geometry and drawing change together once the fonts are ready.
+//! Pictures may arrive later without changing the measurement.
 use super::{
     App,
     look_assets::{Answer, Key, Texture},
@@ -15,6 +15,7 @@ enum Turn {
 
 #[derive(Default)]
 pub(super) struct Dressing {
+    fonts: fonts::FontLoad,
     selected: Option<(Arc<Layout>, u64)>,
     pub shown: Option<Dressed>,
     shown_folder: Option<crate::model::layouts::Folder>,
@@ -26,9 +27,12 @@ pub(super) struct Dressing {
     pub paint_failed: bool,
 }
 
+mod fonts;
 mod node;
 pub(super) use node::AtNode;
+pub(super) use node::Scoped;
 pub(super) struct Dressed {
+    pub active: Option<(super::text::Active, super::text::Set)>,
     pub sizes: Arc<crate::model::blocks::NodeSizes>,
     pub root_id: Option<crate::model::blocks::NodeId>,
     pub nodes: HashMap<crate::model::blocks::NodeId, crate::model::layouts::NodeLook>,
@@ -44,7 +48,7 @@ impl super::scene::Look<'_> {
         &self,
         scene: &mut super::scene::Scene,
         rect: crate::model::layout::Rect,
-    ) -> super::scene::Look<'_> {
+    ) -> Scoped<'_> {
         let own = self.person_look();
         if self.dressed.is_some() {
             scene.rect(rect, crate::model::theme::Rgba { a: 255, ..own.theme.ui.pane }, 0.);
@@ -53,8 +57,8 @@ impl super::scene::Look<'_> {
     }
 
     /// A layout must never control how access is granted or mistakes reported.
-    pub(super) fn person_look(&self) -> super::scene::Look<'_> {
-        let mut look = self.for_region(self.dressed.map_or(self.theme, |d| &d.window.person));
+    pub(super) fn person_look(&self) -> Scoped<'_> {
+        let mut look = self.for_region(self.dressed.map_or(self.theme, |d| &d.window.person)).scope(None);
         look.dressed = None;
         look
     }
@@ -76,7 +80,7 @@ impl Dressing {
         self.selected.is_some()
     }
     pub fn waiting(&self) -> bool {
-        !self.waiting.is_empty()
+        self.holds_frame() || !self.waiting.is_empty()
     }
 
     fn select(&mut self, layout: &Arc<Layout>, revision: u64) -> bool {
@@ -139,7 +143,9 @@ impl App {
             user_themes: &self.user_themes,
             revision: self.assets.revision,
         };
-        self.wins.entry(window).or_default().dressing.resolve(&self.workspace, appearance);
+        let dressing = &mut self.wins.entry(window).or_default().dressing;
+        dressing.resolve(&self.workspace, appearance);
+        dressing.apply_fonts(&mut self.fonts, self.settings.terminal_font_size);
     }
 }
 
@@ -161,7 +167,13 @@ impl Dressing {
             }
             return;
         };
-        let Some(folder) = workspace.layout_folder(picked.showing()) else { return };
+        let folder = match picked.showing() {
+            crate::model::layouts::scene::NAME => &crate::model::layouts::Folder::Scene,
+            name => {
+                let Some(folder) = workspace.layout_folder(name) else { return };
+                folder
+            }
+        };
         if !self.select(layout, revision) {
             return;
         }
@@ -171,6 +183,7 @@ impl Dressing {
         let (theme, backgrounds) = (root.theme.clone(), root.backgrounds.clone());
         person.ui.dialog.a = 255;
         let dressed = Dressed {
+            active: None,
             sizes: super::chrome::node_sizes(&nodes),
             root_id: Some(layout.root_id().clone()),
             nodes,
@@ -181,6 +194,7 @@ impl Dressing {
         };
         self.waiting = super::look_assets::requested(folder, revision, dressed.boxes().flat_map(Backgrounds::layers));
         self.sources.clone_from(&self.waiting);
+        self.fonts.begin(&dressed, layout, folder, revision);
         self.change(dressed);
     }
 }
@@ -226,7 +240,7 @@ impl App {
     pub(super) fn pictures_turn(&mut self, now: Instant) -> Option<Instant> {
         self.plan_pictures();
         let mut shots = Vec::new();
-        let changed = self.advance_pictures(now);
+        let changed = self.fonts_turn(now) | self.advance_pictures(now);
         for ui in self.wins.values_mut().filter(|ui| !ui.dressing.waiting()) {
             shots.append(&mut ui.dressing.shots)
         }
@@ -239,7 +253,7 @@ impl App {
             self.automation(shot);
         }
         let hidden_frame = self.assets.hidden_frame;
-        self.assets.due().into_iter().chain(hidden_frame).min()
+        self.assets.due().into_iter().chain(hidden_frame).chain(self.font_deadline()).min()
     }
 
     fn advance_pictures(&mut self, now: Instant) -> bool {

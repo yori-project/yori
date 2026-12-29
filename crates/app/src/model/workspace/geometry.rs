@@ -64,11 +64,21 @@ struct Sizing {
 
 impl Geometry {
     pub(crate) fn at_node(self, state: &WindowState, node: &crate::model::blocks::NodeId) -> Self {
-        let Some(crate::model::blocks::NodeMeasure { pane, .. }) = state.node_sizes.as_ref().and_then(|s| s.get(node))
+        let Some(crate::model::blocks::NodeMeasure { pane, font, .. }) =
+            state.node_sizes.as_ref().and_then(|s| s.get(node))
         else {
             return self;
         };
-        Self { gap: pane.gap, bar: pane.bar_height + 1., pad_x: pane.padding_x, pad_y: pane.padding_y, ..self }
+        let (cell_w, cell_h) = font.map_or((self.cell_w, self.cell_h), |s| s.cell);
+        Self {
+            cell_w,
+            cell_h,
+            gap: pane.gap,
+            bar: pane.bar_height + 1.,
+            pad_x: pane.padding_x,
+            pad_y: pane.padding_y,
+            ..self
+        }
     }
 
     /// Where the panes of `root` go: nowhere without a place for them.
