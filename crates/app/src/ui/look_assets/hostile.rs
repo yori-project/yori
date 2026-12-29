@@ -20,6 +20,14 @@ fn s251_progressive_photo_has_less_than_a_gibibyte_of_headroom() {
 #[test]
 fn s251_svg_intermediates() {
     capped("s251_svg_intermediates", || {
+        // Each tile is 4096 square, within the limit on its own. The
+        // fifth use exceeds the cumulative allowance.
+        let painted = r##"<rect width="8" height="8" fill="url(#p)"/>"##.repeat(5);
+        let repeated = format!(
+            r#"<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8">
+          <pattern id="p" patternUnits="userSpaceOnUse" width="8" height="8"><circle r="1"/></pattern>{painted}</svg>"#
+        );
+        assert!(decode::decode(repeated.as_bytes(), 4096).is_err());
         for body in [
             r##"<pattern id="p" patternUnits="userSpaceOnUse" width="8" height="8" patternTransform="scale(4096)"><circle r="1"/></pattern><rect width="8" height="8" fill="url(#p)"/>"##,
             r#"<g opacity=".5"><rect width="65536" height="65536"/><circle r="2"/></g>"#,
@@ -43,6 +51,11 @@ fn s251_truncated_webp_exif() {
         webp[4..8].copy_from_slice(&size.to_le_bytes());
         assert!(decode::decode(&webp, 32).is_err());
         assert!(decode::decode(file.get_ref(), 32).is_ok());
+        let mut lossy = b"RIFF\x28\0\0\0WEBPVP8X\x0a\0\0\0\0\0\0\0\0\0\0\0\0\0".to_vec();
+        lossy.extend_from_slice(b"VP8 \x0a\0\0\0\0\0\0\x9d\x01\x2a\xff\x3f\xff\x3f");
+        assert!(super::webp::validate(&lossy).is_none());
+        lossy[44..].copy_from_slice(&[1, 0, 1, 0]);
+        assert!(super::webp::validate(&lossy).is_some());
     });
 }
 

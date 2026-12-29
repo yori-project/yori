@@ -8,17 +8,11 @@ use image::{DynamicImage, RgbImage, RgbaImage, metadata::Orientation};
 use std::io::Cursor;
 
 pub(super) fn decode(bytes: &[u8], side: u32) -> Result<Pixels, Failure> {
-    validate(bytes).ok_or(Failure::Invalid)?;
+    let turn = validate(bytes).ok_or(Failure::Invalid)?;
     let mut decoder = image_webp::WebPDecoder::new(Cursor::new(bytes)).map_err(|_| Failure::Invalid)?;
     decoder.set_memory_limit(crate::config::layout_files::MAX_BYTES as usize);
     let (w, h) = decoder.dimensions();
     check(w, h)?;
-    let turn = decoder
-        .exif_metadata()
-        .map_err(|_| Failure::Invalid)?
-        .as_deref()
-        .and_then(Orientation::from_exif_chunk)
-        .unwrap_or(Orientation::NoTransforms);
     let mut pixels = vec![0; decoder.output_buffer_size().ok_or(Failure::Large)?];
     decoder.read_image(&mut pixels).map_err(|_| Failure::Invalid)?;
     let image = if decoder.has_alpha() {
@@ -29,16 +23,18 @@ pub(super) fn decode(bytes: &[u8], side: u32) -> Result<Pixels, Failure> {
     Ok(scaled(image, turn, side))
 }
 
-fn validate(bytes: &[u8]) -> Option<()> {
+pub(super) fn validate(bytes: &[u8]) -> Option<Orientation> {
     let (kind, body, tail) = chunk(bytes)?;
     if kind != b"RIFF" || !tail.is_empty() {
         return None;
     }
     let mut chunks = body.strip_prefix(b"WEBP")?;
+    let mut exif = None;
     while !chunks.is_empty() {
         let (kind, body, next) = chunk(chunks)?;
         match kind {
             b"VP8X" if body.len() != 10 => return None,
+            b"EXIF" if exif.is_none() => exif = Some(body),
             b"ANMF" => {
                 let mut frame = body.get(16..)?;
                 while !frame.is_empty() {
@@ -49,7 +45,15 @@ fn validate(bytes: &[u8]) -> Option<()> {
         }
         chunks = next;
     }
-    Some(())
+    Some(exif.and_then(Orientation::from_exif_chunk).unwrap_or(Orientation::NoTransforms))
+}
+
+// A lossy frame can disagree with the canvas. The decoder checks this
+// after allocating the frame, so bound the keyframe dimensions here too.
+fn check_lossy(frame: &[u8]) -> Option<()> {
+    let [w0, w1, h0, h1] = *frame.get(6..10)?.as_array::<4>()?;
+    let dimension = |lo, hi| u32::from(u16::from_le_bytes([lo, hi]) & 0x3fff);
+    check(dimension(w0, w1), dimension(h0, h1)).ok()
 }
 
 type Chunk<'a> = (&'a [u8], &'a [u8], &'a [u8]);
@@ -58,5 +62,8 @@ fn chunk(bytes: &[u8]) -> Option<Chunk<'_>> {
     let (header, rest) = bytes.split_at_checked(8)?;
     let size = u32::from_le_bytes(header[4..].try_into().ok()?) as usize;
     let (body, tail) = rest.split_at_checked(size)?;
+    if &header[..4] == b"VP8 " {
+        check_lossy(body)?
+    }
     Some((&header[..4], body, tail.get(size % 2..)?))
 }
