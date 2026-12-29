@@ -3,6 +3,7 @@
 use super::*;
 use crate::language::{Said, Theirs, messages::layouts as says};
 use crate::model::look::fonts::{Faces, Font, Source};
+use crate::model::settings::FONT_BASE as BASE;
 use crate::ui::look_assets::font_file::Batch;
 use std::sync::atomic::{AtomicU64, Ordering};
 mod source;
@@ -10,7 +11,6 @@ mod source;
 mod tests;
 
 const FIRST_LAYOUT: usize = 1 << 30;
-use crate::model::settings::FONT_BASE as BASE;
 const STRIKES: u8 = 3;
 
 #[derive(Default)]
@@ -87,10 +87,10 @@ impl Fonts {
         for (style, id) in ui.iter_mut().enumerate() {
             let font = if style == 2 { &faces.heading } else { &faces.ui };
             let regular = source::Style::ui(style, *id);
-            *id = self.choose(font, regular, batch, problems);
+            *id = self.choose_ui(font, regular, batch, problems);
             italic[style] = if matches!(&font.source,Some(Source::File{styles,..}) if styles[1].is_some()||styles[2].is_some())
             {
-                self.choose(font, regular.italic(), batch, problems)
+                self.choose_ui(font, regular.italic(), batch, problems)
             } else {
                 *id
             };

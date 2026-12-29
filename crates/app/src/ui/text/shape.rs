@@ -51,7 +51,8 @@ impl Fonts {
             } else {
                 1.0
             };
-            for g in self.shape_run(font, size * k, piece) {
+            let (font, glyphs) = self.shape_selected(font, size * k, piece);
+            for g in glyphs {
                 shaped.glyphs.push(TextGlyph { font, id: g.id, x: x + g.dx, y: g.dy, scale: k * scale });
                 x += g.advance + spacing;
             }

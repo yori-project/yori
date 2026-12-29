@@ -269,3 +269,38 @@ fn fitting_uses_the_ink_including_the_mark_offset() {
     assert!(offset + (ink.min.x - 4.) * scale >= -0.001);
     assert!(offset + (ink.max.x - 4.) * scale <= 8.001);
 }
+
+#[test]
+fn invalid_interface_metrics_never_reach_a_window() {
+    let mut bytes = regular();
+    let head = table(&bytes, b"head");
+    bytes[head + 18..head + 20].copy_from_slice(&1u16.to_be_bytes());
+    let mut batch = Batch::default();
+    batch.files.insert(REGULAR.into(), Arc::new(bytes));
+    let font = choice(REGULAR).terminal;
+    let faces = Faces { ui: font.clone(), heading: font, ..Default::default() };
+    let mut fonts = Fonts::bundled();
+    let mut problems = Vec::new();
+    let set = fonts.install(&faces, &batch, BASE, &mut problems);
+    assert!(!problems.is_empty());
+    let _guard = fonts.enter(set.id);
+    assert_eq!(fonts.chosen(Face::Ui), fonts.ui[0]);
+    assert_eq!(fonts.chosen(Face::UiSemibold), fonts.ui[2]);
+}
+
+#[test]
+fn a_missing_substitution_retries_the_shaped_run() {
+    let mut fonts = Fonts::bundled();
+    let (set, _) = install(&mut fonts, regular());
+    let _guard = fonts.enter(set.id);
+    let id = fonts.mono(false, false);
+    let own = fonts.mono[0];
+    let missing = ('\u{100}'..='\u{2fff}')
+        .find(|&c| c.is_alphabetic() && !fonts.loaded(id).has(c) && fonts.loaded(own).has(c))
+        .unwrap();
+    // Simulate a positive isolated probe followed by a missing contextual glyph.
+    fonts.bank.coverage.insert((id, missing), true);
+    let shaped = fonts.shape(Face::Mono, BASE, 0., &format!("a{missing}"));
+    assert!(shaped.glyphs.iter().all(|g| g.id != 0));
+    assert!(shaped.glyphs.iter().any(|g| g.font == own));
+}

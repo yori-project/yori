@@ -62,6 +62,20 @@ impl Fonts {
         id
     }
 
+    pub(super) fn choose_ui(&mut self, font: &Font, style: Style, batch: &Batch, problems: &mut Vec<Said>) -> FontId {
+        let id = self.choose(font, style, batch, problems);
+        if self.extra(id).is_some_and(|face| face.local)
+            && self.dimensions(id, font, font.size.unwrap_or(super::BASE)).is_none()
+        {
+            let notice = invalid(self.family_of(id));
+            if !problems.contains(&notice) {
+                problems.push(notice);
+            }
+            return style.personal;
+        }
+        id
+    }
+
     fn personal_weight(&self, style: Style, weight: u16) -> FontId {
         if weight == style.weight {
             return style.personal;

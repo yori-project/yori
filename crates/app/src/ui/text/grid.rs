@@ -1,5 +1,6 @@
 //! Shape a grapheme in one face and fit all its ink to one grid span.
 use super::{FontId, Fonts, RunGlyph};
+
 impl Fonts {
     pub(in crate::ui) fn cluster_font(&mut self, primary: FontId, piece: &str, emoji: bool) -> Option<FontId> {
         let first = piece.chars().next()?;
@@ -11,6 +12,25 @@ impl Fonts {
         if self.covers_cluster(primary, piece) {
             return Some(primary);
         }
+        self.fallback_cluster(own, piece, first)
+    }
+
+    /// Contextual substitutions can produce a missing glyph even after
+    /// each isolated cluster passed its coverage probe.
+    pub(in crate::ui) fn shape_selected(&mut self, font: FontId, size: f32, text: &str) -> (FontId, Vec<RunGlyph>) {
+        let glyphs = self.shape_run(font, size, text);
+        if let Some(extra) = self.extra(font)
+            && (glyphs.is_empty() || glyphs.iter().any(|g| g.id == 0))
+            && let Some(first) = text.chars().next()
+        {
+            let own = extra.personal;
+            let fallback = self.fallback_cluster(own, text, first).unwrap_or(own);
+            return (fallback, self.shape_run(fallback, size, text));
+        }
+        (font, glyphs)
+    }
+
+    fn fallback_cluster(&mut self, own: FontId, piece: &str, first: char) -> Option<FontId> {
         if self.covers_cluster(own, piece) {
             return Some(own);
         }

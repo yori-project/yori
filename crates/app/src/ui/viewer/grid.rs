@@ -26,7 +26,7 @@ pub(super) fn span(c: &mut Canvas, piece: &str, (mut x, y, b): (f32, f32, f32), 
         let Some(clip) = clip.map_or(Some(cell), |r| crate::ui::scene::clip(cell, r)) else { continue };
         let primary = c.fonts.face(Face::Mono);
         let Some(font) = c.fonts.cluster_font(primary, text, crate::ui::text::is_emoji(text, false)) else { continue };
-        let glyphs = c.fonts.shape_run(font, size, text);
+        let (font, glyphs) = c.fonts.shape_selected(font, size, text);
         let (scale, mut pen) = c.fonts.fit_cluster(font, &glyphs, size, cell.w);
         for g in glyphs {
             c.s.items.push(Item::Glyph {
