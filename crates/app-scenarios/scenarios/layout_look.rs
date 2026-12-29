@@ -36,30 +36,36 @@ async fn tries_layout(alice: &Person) -> Result<()> {
 /// S-252: every look field and back to the original frame.
 #[scenario(id = "S-252", tags = ["app"])]
 async fn every_look_field_and_back(w: &mut World) -> Result<()> {
-    let laptop = w.machine("laptop").await?;
-    let alice = w.person("alice").on(&laptop).app().await?;
-    alice.leaves_the_usage_setting(UsageSetting::Off).await?;
-    alice.opens_app().await?;
+    let alice = super::layouts::in_one_window(w).await?;
     alice.sees_panes(1).await?;
     alice.copies_layout_picture(&sky()?).await?;
     let layout = include_str!("../../app/src/model/layouts/tests/every-look.json");
     alice.saves_layout("hills", layout).await?;
     let before = alice.layout_frame().await?;
-    alice.does("layout.switch", &["hills"]).await?;
-    alice.sees_window_layout("hills").await?;
-    let shown = alice.layout_frame().await?;
-    let image = image::load_from_memory(&shown)?.into_rgb8();
+    let image = frame_in(&alice, "hills").await?;
     check_edges(&image)?;
+    check_picture(&alice, layout, &image).await?;
+    check_reset(&alice, &before).await
+}
+
+async fn frame_in(alice: &Person, name: &str) -> Result<image::RgbImage> {
+    super::layouts::pick(alice, name).await?;
+    Ok(image::load_from_memory(&alice.layout_frame().await?)?.into_rgb8())
+}
+
+async fn check_picture(alice: &Person, layout: &str, image: &image::RgbImage) -> Result<()> {
     let mut plain: serde_json::Value = serde_json::from_str(layout)?;
     let panes = &mut plain["root"]["children"][1]["look"];
     panes.as_object_mut().unwrap().remove("background");
     alice.saves_layout("plain", &plain.to_string()).await?;
-    alice.does("layout.switch", &["plain"]).await?;
-    alice.sees_window_layout("plain").await?;
-    let without = image::load_from_memory(&alice.layout_frame().await?)?.into_rgb8();
+    let without = frame_in(alice, "plain").await?;
     anyhow::ensure!(image.dimensions() == without.dimensions(), "window moved");
     let changed = image.pixels().zip(without.pixels()).filter(|(a, b)| a != b).count();
     anyhow::ensure!(changed > image.len() / 12, "the picture changed only {changed} pixels through the frosted pane");
+    Ok(())
+}
+
+async fn check_reset(alice: &Person, before: &[u8]) -> Result<()> {
     alice.does("layout.reset", &[]).await?;
     alice.sees_window_layout("yori").await?;
     let reset = alice.layout_frame().await?;

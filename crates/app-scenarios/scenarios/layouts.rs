@@ -11,7 +11,7 @@ const WORK: &str = r#"{"format":1,"root":{"type":"row","children":[
     {"type":"column","children":[{"type":"tabs"},{"type":"panes"}]}
 ]}}"#;
 
-async fn in_one_window(w: &mut World) -> Result<Person> {
+pub(super) async fn in_one_window(w: &mut World) -> Result<Person> {
     let laptop = w.machine("laptop").await?;
     let alice = w.person("alice").on(&laptop).app().await?;
     alice.leaves_the_usage_setting(UsageSetting::Off).await?;
@@ -19,7 +19,7 @@ async fn in_one_window(w: &mut World) -> Result<Person> {
     Ok(alice)
 }
 
-async fn pick(alice: &Person, name: &str) -> Result<()> {
+pub(super) async fn pick(alice: &Person, name: &str) -> Result<()> {
     alice.does("layout.switch", &[name]).await?;
     alice.sees_window_layout(name).await
 }
@@ -236,38 +236,66 @@ async fn check_output(api: &Terminal, people: [&Person; 2], previous: &mut [u64;
 #[scenario(id="S-253",tags=["app","network"])]
 async fn pane_sizes_change_a_shared_terminal_once(w: &mut World) -> Result<()> {
     let (_, api, alice, kai) = kai_edits_api(w).await?;
-    leave_only_watched_pane(&alice).await?;
-    let original = alice.sees_size_settle(&api, 0).await?;
-    pick(&alice, "bare").await?;
-    let initial = alice.sees_size_settle(&api, original.sent + 1).await?;
-    let watching = kai.watching_attachments(&api, initial.size).await?;
-    let padded = r#"{"format":1,"root":{"type":"panes","look":{"sizes":{"pane.padding_x":70}}}}"#;
-    kai.saves_layout("wide", padded).await?;
-    pick(&kai, "wide").await?;
-    ensure!(kai.watching_attachments(&api, initial.size).await? == watching, "watcher reattached");
-    ensure!(alice.sees_size_settle(&api, initial.sent).await?.sent == initial.sent, "watcher resized the driver");
-
-    alice.copies_layout_picture(&super::layout_look::sky()?).await?;
-    let picture = padded.replace(r#""sizes""#, r#""background":{"image":"sky.png","blur":0.1},"sizes""#);
-    alice.saves_layout("hills", &picture).await?;
-    pick(&alice, "hills").await?;
-    alice.layout_frame().await?;
-    let changed = alice.sees_size_settle(&api, initial.sent + 1).await?;
-    ensure!(changed.sent == initial.sent + 1 && changed.size.0 < initial.size.0, "expected a single change of width");
-    ensure!(kai.watching_attachments(&api, changed.size).await? == watching, "watcher reattached");
-    alice.saves_layout("hills", BARE).await?;
-    kai.watching_attachments(&api, initial.size).await?;
-    let restored = alice.sees_size_settle(&api, initial.sent + 2).await?;
-    ensure!(restored.size == initial.size && restored.sent == initial.sent + 2, "removing padding failed");
-    hide_sizing_copy(&alice, &api).await?;
-    let end = alice.sees_size_settle(&api, restored.sent + 3).await?;
-    ensure!(end.sent == restored.sent + 3 && end.size.0 > changed.size.0 / 2, "hidden copy kept sizing");
+    let initial = bare_size(&alice, &api).await?;
+    let watching = watcher_switch(&alice, &kai, &api, &initial).await?;
+    let changed = driver_switch(&alice, &kai, &api, &initial, watching).await?;
+    let restored = remove_padding(&alice, &kai, &api, &initial).await?;
+    let end = hide_sizing_copy(&alice, &api, &changed, &restored).await?;
     ensure!(end.identity == initial.identity && end.attachments == initial.attachments, "driver reattached");
     ensure!(kai.watching_attachments(&api, end.size).await? == watching, "watcher reattached");
     Ok(())
 }
 
-async fn hide_sizing_copy(alice: &Person, api: &Terminal) -> Result<()> {
+const PADDED: &str = r#"{"format":1,"root":{"type":"panes","look":{"sizes":{"pane.padding_x":70}}}}"#;
+
+async fn bare_size(alice: &Person, api: &Terminal) -> Result<DrivingPane> {
+    leave_only_watched_pane(alice).await?;
+    let original = alice.sees_size_settle(api, 0).await?;
+    pick(alice, "bare").await?;
+    alice.sees_size_settle(api, original.sent + 1).await
+}
+
+async fn watcher_switch(alice: &Person, kai: &Person, api: &Terminal, initial: &DrivingPane) -> Result<u64> {
+    let watching = kai.watching_attachments(api, initial.size).await?;
+    kai.saves_layout("wide", PADDED).await?;
+    pick(kai, "wide").await?;
+    ensure!(kai.watching_attachments(api, initial.size).await? == watching, "watcher reattached");
+    ensure!(alice.sees_size_settle(api, initial.sent).await?.sent == initial.sent, "watcher resized the driver");
+    Ok(watching)
+}
+
+async fn driver_switch(
+    alice: &Person,
+    kai: &Person,
+    api: &Terminal,
+    initial: &DrivingPane,
+    watching: u64,
+) -> Result<DrivingPane> {
+    alice.copies_layout_picture(&super::layout_look::sky()?).await?;
+    let picture = PADDED.replace(r#""sizes""#, r#""background":{"image":"sky.png","blur":0.1},"sizes""#);
+    alice.saves_layout("hills", &picture).await?;
+    pick(alice, "hills").await?;
+    alice.layout_frame().await?;
+    let changed = alice.sees_size_settle(api, initial.sent + 1).await?;
+    ensure!(changed.sent == initial.sent + 1 && changed.size.0 < initial.size.0, "expected a single change of width");
+    ensure!(kai.watching_attachments(api, changed.size).await? == watching, "watcher reattached");
+    Ok(changed)
+}
+
+async fn remove_padding(alice: &Person, kai: &Person, api: &Terminal, initial: &DrivingPane) -> Result<DrivingPane> {
+    alice.saves_layout("hills", BARE).await?;
+    kai.watching_attachments(api, initial.size).await?;
+    let restored = alice.sees_size_settle(api, initial.sent + 2).await?;
+    ensure!(restored.size == initial.size && restored.sent == initial.sent + 2, "removing padding failed");
+    Ok(restored)
+}
+
+async fn hide_sizing_copy(
+    alice: &Person,
+    api: &Terminal,
+    changed: &DrivingPane,
+    restored: &DrivingPane,
+) -> Result<DrivingPane> {
     alice
         .saves_layout(
             "copies",
@@ -283,5 +311,7 @@ async fn hide_sizing_copy(alice: &Person, api: &Terminal) -> Result<()> {
     alice.clicks("Agent indexer on studio").await?;
     alice.sees_that("the narrow copy sets the size", |s| super::layout_views::size_follows(s, "block")).await?;
     alice.does("block.hide", &["pin"]).await?;
-    Ok(())
+    let end = alice.sees_size_settle(api, restored.sent + 3).await?;
+    ensure!(end.sent == restored.sent + 3 && end.size.0 > changed.size.0 / 2, "hidden copy kept sizing");
+    Ok(end)
 }
