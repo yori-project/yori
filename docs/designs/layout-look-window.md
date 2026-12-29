@@ -43,8 +43,11 @@ desk.
   puts it at creation). The first is an option of wgpu's whole instance. So the
   first see-through layout in a run makes the instance, the device and every
   window's drawing again, with DirectX; the layout in use at launch is known
-  before that, so it is right from the start. **Someone who uses none keeps
-  today's.** Without a DirectX 12 device it is solid, with a notice.
+  before that, so it is right from the start. A new device has none of the
+  pictures: the viewer's, the web pages' and the layout's are sent again by the
+  ones that sent them, each asked through one list (`Gpu::remade`). **Someone
+  who uses none keeps today's.** Without a DirectX 12 device it is solid, with a
+  notice.
 - **X11.** The window must be made with a visual that has opacity, which winit
   does only at creation (`with_transparent`; its `set_transparent` does nothing
   here). Without a compositor what is behind is black, so Yori looks whether one

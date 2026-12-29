@@ -17,45 +17,74 @@ screen.
 name follows the rule for layout folders (layout-reading.md): no dot at its
 start, no control or bidirectional character, no `\` or `:`. So `..`, `/etc`,
 `C:` and `~` can't be written, and the error says where the file should go
-instead. On Windows a name that means a device there (`con`, `nul`, `com1`) is
-refused too.
+instead. A name that means a device on Windows (`con`, `nul`, `com1`), with any
+ending (`con.png`), is refused on every system, so that a layout works on all.
 
-**Opened as `layout.json` is:** each folder from the handle of the one before,
-and the file from the last, following no link at any step, and only a regular
-file, checked by its handle (`config/layouts/unix.rs`, `windows.rs`). What opens
-`layout.json` today takes one name; it learns to take several.
+**Opened as `layout.json` is** (`config/layouts/unix.rs`, `windows.rs`),
+following no link inside the folder, and only a regular file, checked by its
+handle:
+
+- *Linux and macOS:* each folder is opened from the handle of the one before,
+  and the file from the last.
+- *Windows* has no such way in Rust's library. The layout's folder is made
+  canonical (`\\?\…`), the file is opened under it as itself where it is a link,
+  and its final path, asked of the handle, must be the one asked for, inside
+  that folder. A link at any step gives another path, and is refused.
 
 Yori's own layouts have theirs in the app, by the same paths.
 
 ## Images
 
 **Kinds:** those the file viewer shows (`model/viewer/image.rs`): PNG, JPEG,
-WebP, GIF, BMP, ICO, and SVG by the viewer's own bounded renderer. They are told
-by their first bytes and not by their name. Unlike in the viewer, text in an SVG
-isn't drawn: it would look different on each device.
+WebP, GIF, BMP and ICO, told by their first bytes and not by their name; and
+SVG, told by being text whose root element is `svg`.
+
+- **Turned the right way up**, as the file's own note on orientation says: a
+  phone's photographs lie on their side without it. (The viewer doesn't, today.)
+- **An SVG** goes through the viewer's bounded renderer, with two differences. A
+  picture packed inside it (`data:`) isn't drawn: another SVG in there would be
+  read before Yori's limits on elements and depth apply. And text in it isn't
+  drawn: it would look different on each device.
 
 | What | Limit | Why this number |
 |---|---|---|
-| One file | 32 MiB | A full-size photograph is under half |
-| Its size in pixels | 16,384 a side, and 256 MiB once decoded | The viewer's, checked from the header before any pixel |
+| One file | 64 MiB | Several times a full-size photograph |
+| Its size in pixels | 16,384 a side, and 256 MiB as drawn (67 million pixels) | The viewer's, checked from the header before any pixel |
 | An SVG | 2 MiB, and the viewer's limits on its elements | The viewer's |
 | Kept on the GPU | 4,096 on the longer side, or what the GPU takes | Two pixels for each of a 2,048-point window |
-| In one layout | 16 files | |
+| In one layout | 64 files | |
 | All in use | 256 MiB on the GPU, smaller copies included | Two pictures of the largest size and square, with room over; a wide one takes about half |
 | Time | 10 s each | A slow disk; a picture takes well under one |
+| Memory while one is read | 1 GiB over what Yori has | Below |
+
+**The memory one takes.** The decoders' own limit doesn't bind for JPEG or WebP,
+so the header's size is what holds them. The worst is a JPEG of 67 million
+pixels saved in steps ("progressive"): about 400 MB of its own working, then 200
+MB of pixels. It is made smaller straight from those, never copied whole with an
+opacity added. One file is read at a time. S-251 reads that file and asserts the
+number above.
 
 A picture is made smaller once, when it is read, with smaller copies beside it
 so that it doesn't shimmer when a window is narrow. Its own `blur` is worked out
 then too, so a blurred background costs a frame no more than a sharp one.
 
 **The asset thread.** One thread, made for the first look that names a file. It
-opens, decodes, scales and hands over pixels, one file at a time, so the most
-memory in use is one decoded picture. The window never waits for it. A decoder
-that panics is caught there (the app doesn't abort on a panic) and that file
-gets a notice. A decoder that doesn't return can't be stopped from outside; past
-10 s its result is dropped, a new thread takes the next file, and no more than
-two such threads are left before images are off until Yori starts again, with a
-notice.
+opens, decodes, turns, scales and makes the smaller copies, one file at a time.
+The window never waits for it, and takes the pixels to the GPU in bands of a few
+MiB a frame, as 64 MB in one go would be felt.
+
+- **A decoder that panics** is caught there (the app doesn't abort on a panic),
+  and that file gets a notice.
+- **One that doesn't return** can't be stopped from outside. Past 10 s its
+  result is dropped and a new thread takes the next file. If that happens again,
+  no more pictures are read until Yori starts again, with a notice: so at most
+  two are ever stuck, each with what one file may take.
+
+*The other choice* was a program of its own for reading them, which can be
+killed. The decoders are written in Rust and bounded by the header's size, so
+what it would add is chiefly the two cases above, for a second process at each
+launch with a picture. S-251 has both cases; if one is ever met in a real file,
+this is the way.
 
 **`tile`** needs a texture of its own kind of sampling, so an image used both
 ways is held once and drawn with two samplers.
@@ -72,7 +101,8 @@ the other. The notice says so.
 | One file | 32 MiB: fonts for Japanese and Chinese reach 20 |
 | In one layout | 16 files, 64 MiB |
 | Families asked of the device | 8 |
-| One glyph, drawn | The atlas's own limit, as today |
+| One glyph, drawn | 512 px a side, from its outline's bounds, before any pixel |
+| All fonts at launch | 2 s, then the setting's font, with one resize when they come |
 
 **A font file is a stranger's too, and it can hold a program.** TrueType fonts
 carry small instructions that nudge outlines onto pixels ("hinting"), run by the
@@ -83,9 +113,13 @@ ordinary density, and the same on a dense one. Fonts the person installed, and
 Yori's, are drawn as today.
 
 Shaping (which glyph follows which) is by rules in the font with a fixed limit
-on steps, in a library written without unsafe reads, as it is for any font on
-the device today. Programs' text already reaches it; what is new is that the
-rules come from a stranger.
+on steps: at least 65,536 for each run of text, enough for a hostile font to
+make each frame slow. It runs on the window's thread, where a panic would end
+Yori. So for a font from a layout's folder both are held: a panic is caught, and
+a run that takes over 50 ms three times ends it; the font is dropped with a
+notice, and the setting's takes its place. The libraries that shape and read
+outlines allow no unsafe code; the one that makes pixels of them (`swash`) does,
+as for any font today.
 
 **A font is checked before use:** it parses, has a character map with the
 letters `a` to `z` and the digits, and its measures are finite and make a cell
@@ -125,12 +159,11 @@ GIF, WebP and PNG can move, and the decoders Yori has read all three as frames
 - **A late frame** is shown late, and the next is counted from it: a heavy file
   slows down and never piles up. One that takes over a second to decode three
   times running stops, with a notice.
-- **[P11] It stops while the window can't be seen,** and with `"plays":
-  "focused"` while it hasn't the focus. macOS and X11 tell Yori when a window is
-  covered; Windows and Wayland tell nothing of the kind in winit 0.30.13. On
-  Windows Yori stops when the window is minimised, which it asks at each frame.
-  On Wayland a hidden window isn't given its next frame, and the animation waits
-  for it.
+- **[P11] It stops while Yori knows that the window can't be seen,** and with
+  `"plays": "focused"` while it hasn't the focus. macOS says when a window is
+  covered. X11 does only without a compositor, which is rare. On Windows and X11
+  Yori stops when the window is minimised. On Wayland a hidden window isn't
+  given its next frame, and the animation waits for it.
 - **It follows the system's "reduce motion"**, where the first frame stays.
   macOS and Windows have the setting. On Linux Yori asks the desktop's settings
   portal, which newer desktops answer, and takes silence as "no". Nothing in
@@ -145,16 +178,18 @@ GIF, WebP and PNG can move, and the decoders Yori has read all three as frames
 | A file that… | Is held by |
 |---|---|
 | says it is 100,000 px wide | The header's check, before any pixel |
-| is small and unpacks to gigabytes | The 256 MiB the decoders are told; WebP, whose decoder isn't, by its header's size |
+| is small and unpacks to gigabytes | Its header's size; the measured worst is above |
+| makes a decoder never return | Dropped at 10 s; after two, no more are read |
 | has a million frames | Two in memory, 30 a second |
-| never ends, or is a pipe or a device | Only a regular file, 32 MiB and one byte read |
+| never ends, or is a pipe or a device | Only a regular file, 64 MiB and one byte read |
 | is a link to a private file | Not followed |
 | makes a decoder panic | Caught on the asset thread |
-| is a font whose outlines are huge | The atlas's limit for a glyph; it isn't drawn |
-| is a font whose rules go round for ever | The shaper's limit on steps |
+| is a font whose outlines are huge | The outline's own bounds, looked at before it is drawn to pixels |
+| is a font whose rules go round for ever, or panic | The shaper's limit on steps, a budget of time, and dropping the font |
 | is a font whose `a` looks like `b` | Not held: a font can lie, as any theme can hide. Requests for access use the person's own font (layout-look.md, P5) |
 | is an SVG that names an address or a file | The viewer's renderer loads neither |
+| is an SVG with another inside it | Nothing packed inside is read |
 
-That last-but-one is worth a word in the guide: **a stranger's terminal font can
-show a command other than the one that runs.** What is copied is still the true
-text.
+The font whose `a` looks like `b` is worth a word in the guide: **a stranger's
+terminal font can show a command other than the one that runs.** What is copied
+is still the true text.

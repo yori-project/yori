@@ -30,9 +30,9 @@ the promise that Yori's own look gets no slower.
 One paint box has its rectangle, its clip, four corners, a border, and one of:
 
 - **a colour**;
-- **a gradient**: its stops become a row of 256 colours in one small texture
-  shared by all gradients, so eight stops cost what two do. A little noise,
-  under one step of colour, keeps wide dark ones from showing bands;
+- **a gradient**: its stops, up to 64, worked out for each pixel, so that a hard
+  edge stays hard at any width. A little noise, under one step of colour, keeps
+  wide dark ones from showing bands;
 - **a picture**, with where its part lies and how it repeats, from a texture
   with smaller copies, its colours multiplied by their opacity beforehand, as
   the rest of the scene is;
@@ -46,14 +46,23 @@ as it does now.
 Surface(id), Snapshot}`, and the scene's `Item` gains `Paint` and `Snapshot`.
 Clips stay as they are, one rectangle that doesn't nest.
 
+## A budget for each frame
+
+1,000 nodes with 64 layers each is a file Yori accepts, and painting the window
+64,000 times would hang the GPU, or have Windows restart it, before the reset
+key could help. So **a frame paints at most 64 times the window's area** beyond
+what Yori draws itself. Layers are counted as they are met, from the back, by
+the area they cover. One that would pass it is left out, with the rest, and a
+notice says so. Nobody sees 64 layers through each other; a real layout uses
+about three.
+
 ## The order
 
 From the back:
 
 1. The clear colour: the theme's desk, or nothing where the window is
    see-through.
-2. The root's shadow has no meaning and isn't drawn; its background, then its
-   border.
+2. The root's background, then its border. A shadow of the root has no meaning.
 3. Each node, before its children: the snapshot for `blur-behind`, its shadows,
    its background's layers, its border.
 4. The block itself, and for `panes` each pane's box in the same order, then the
@@ -77,16 +86,12 @@ of Yori's, and copied to the window at the end.
 2. The pass goes on, and the box is drawn with that picture under its
    background.
 
-**It is kept while nothing behind it changed**: the items before it, the
-pictures and the rectangle are hashed, and with the same result the last one is
-used again. Typing in a terminal in front costs no blur. Output in a terminal
-*behind* a blurred float costs one for each frame, and so does an animation
-behind one.
+It is worked out for each frame that is drawn, which is only when something
+changed. **Keeping it between frames waits for a measurement**: if Scene is slow
+to type in, the items before it are compared with the last frame's and the
+picture used again.
 
-**At most 4 snapshots a frame.** All panes of one `panes` share one, since they
-are side by side, and so do neighbours with nothing between them. Past the
-fourth, the earlier picture is used, which lacks only what was drawn since.
-Nobody would see that but where blurred floats lie on each other.
+All panes of one `panes` share one, since they are side by side.
 
 ## Costs
 
@@ -98,8 +103,7 @@ by measurements in the second slice:
 | Nothing (Yori's own look) | As today | 0 | No change |
 | A full-window picture | One pass over the pixels | 0.2 to 0.5 ms on a laptop's own graphics | 1 ms |
 | Each further full-window layer | The same | The same | |
-| `blur-behind` over the whole window, not kept | About three passes, and the copy | 1 to 2 ms | 3 ms |
-| The same, kept | The copy | 0.2 to 0.5 ms | 1 ms |
+| `blur-behind` over the whole window | About three passes, and the copy | 1 to 2 ms | 3 ms |
 | Building the scene with Scene, against Yori's | | A few hundredths of a ms | 5% more |
 | Memory on the GPU for blurring | Two windows' worth of pixels: about 33 MB | | |
 
@@ -122,11 +126,13 @@ is built, and the picture comes with it.
 ## Text over a picture
 
 Glyphs are drawn with their own coverage over whatever is there, so they are
-right on any background. A few places work out a colour beforehand from
-`ui.pane` (rings, quiet pills, a dimmed cursor). They go on using the theme's
-`ui.pane`, or the nearest `colors` for it, and not the picture. A layout that
-makes panes another colour does it best by changing `ui.pane`, and the guide
-says so.
+right on any background.
+
+**Small things in a pane stay solid.** Over 30 files draw with `ui.pane` or work
+out a colour from it: rings, pills, fields, and the cards in Settings and
+Worktrees. They use the theme's `ui.pane`, or the layout's own for it, and not
+the picture, so they are solid patches on glass, as a button is. The guide says
+to change `ui.pane` along with the panes.
 
 ## Fonts and themes by node
 
@@ -164,7 +170,9 @@ drives it, from their own pane (`model/pane/size.rs`). So:
   size in settings today;
 - a layout changed by someone watching resizes nothing. Their pane shows the
   same cells in their font, cropped where they don't fit, as today;
-- nobody is told of a font, and nobody's font changes.
+- nobody is told of a font, and nobody's font changes;
+- `sizes` does the same: `pane.gap`, `pane.padding_x`, `pane.padding_y` and
+  `pane.bar_height` each change the room a terminal has.
 
 Switching a layout, its font with it, is **one resize at most** (Q13): the size
 is sent once a frame, and not before both the places and the font are known.

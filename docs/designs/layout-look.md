@@ -10,7 +10,8 @@ The rest is by topic:
 | Design | What it settles |
 |---|---|
 | this | What wins, what is said, what the default costs, what fails |
-| [layout-look-fields.md](layout-look-fields.md) | Every field, what is inherited, three full examples |
+| [layout-look-fields.md](layout-look-fields.md) | Every field, what is inherited, what a name means |
+| [layout-look-examples.md](layout-look-examples.md) | Three full examples: a small one, a rich one, and Scene |
 | [layout-look-files.md](layout-look-files.md) | Images and fonts: from where, which kinds, their bounds, animation |
 | [layout-look-drawing.md](layout-look-drawing.md) | What the GPU draws, in what order, at what cost; the size of a cell |
 | [layout-look-window.md](layout-look-window.md) | See-through, blurred and bar-less windows on each system |
@@ -48,6 +49,9 @@ For any one value, the first of these that says it:
 | 2 | The nearest node's `theme` | | |
 | 3 | The person's theme, from settings | The person's font, size and weight, from settings | What Yori draws there today, from the theme in force |
 | 4 | Yori Dark, for what a theme file leaves out (as today) | The font Yori ships (as today) | |
+
+The sidebar and the tab strip have colours of their own in a theme; a layout's
+`ui.*` goes over those too (layout-look-fields.md, "`colors` and `sizes`").
 
 - **[P1] A nearer `theme` starts clean.** `colors` changed further out don't
   reach into a node that names a theme of its own: they were chosen for another
@@ -89,27 +93,30 @@ The look goes the way the tree does (layout-files.md): the config thread reads
 the file 40 ms after it settles, and the window takes it in one turn.
 
 1. The text is read and checked; the files it names are listed.
-2. The window takes the tree and its look. An image not read yet is left out,
-   and its layer drawn when it lands.
+2. The window takes the tree at once. **Its look, the theme and its pictures,
+   changes in one go**, once the pictures it needs are read: until then the last
+   one stays, so that nothing flashes. After 1 second it changes without those
+   still missing, and each comes in as it lands. At launch there is no last one.
 3. The asset thread reads and decodes the files, fonts first, one at a time.
-   Each image lands with one frame of its own.
+   Only the pictures of the light or dark in force are read.
 4. **[P3] Fonts land together**, not one by one, so the terminals are resized
    once. While one isn't read yet, the window keeps what it shows, and then
    changes in one go: some tens of milliseconds for a usual font. At launch
    there is nothing to keep, so after 300 ms the text shows in the setting's
    font, and no terminal is told a size until the layout's fonts are in or
    refused.
-5. A file whose bytes are the same isn't decoded again. Saving `layout.json` to
-   move a border reads no image.
+5. A file with the same size, time and file id isn't read again. Saving
+   `layout.json`, or anything else in the config folder, reads no image.
 
-The folders of the files named are watched with the layout's own, so painting
-over an image shows at the save.
+The folders of the files named are watched with the layout's own, without
+following a link to one, so painting over an image shows at the save, with the
+old one on screen until then.
 
 **A wrong value** keeps the last look that worked and shows the card, as a wrong
 tree does. **A file that is missing or can't be used** is a notice: the rest of
 the look applies. The line is the same as between an unknown field and a broken
-one (Q8): what is wrong in `layout.json` is the card's, and what is beside it is
-said and gone on without.
+one (Q8), and so is the one for words and kinds a later Yori may know
+(layout-look-fields.md, "Reading it").
 
 ## What is said
 
@@ -117,8 +124,11 @@ In the terms of the card and the notices there are (layout-reading.md):
 
 | What | Where | Words |
 |---|---|---|
-| A colour no theme has | The card | `"ui.acent" isn't a colour a theme has. Did you mean "ui.accent"?` |
-| Not a colour | The card | `"lime" isn't a colour: write "#RRGGBB", "#RRGGBBAA" or a theme's name for one, such as "ui.accent".` |
+| A colour no theme has | Notice | `No theme has a colour called "ui.acent".` |
+| Not a colour | The card | `"#12345" isn't a colour: write "#RRGGBB", "#RRGGBBAA" or a theme's name for one, such as "ui.accent".` |
+| Colours that name each other | The card | `"ui.accent" and "look.cursor" each take the other's colour.` |
+| Another kind of layer, or a word a later Yori may know | Notice | `This version of Yori has no gradient called "conic".` |
+| More painted than a frame can hold | Notice | `This layout paints more than Yori draws at once, so some of its backgrounds aren't shown.` |
 | Out of range | The card | `"opacity" is from 0 to 1, not 60.` |
 | Two kinds in one layer | The card | `A layer is a colour, an image or a gradient: this one has "image" and "gradient".` |
 | A path that leaves the folder | The card | `"../cat.png" isn't in the layout's folder. Put the image beside layout.json.` |
@@ -158,17 +168,30 @@ over the layout's. This is question 9.
 
 ## What a layout doesn't dress
 
-**[P5]** Three things are drawn in the person's own theme and font, whatever the
-layout says:
+**[P5]** What gives someone or something access is drawn in the person's own
+theme and font, whatever the layout says. All of it, as the code has it today:
 
-- someone asking to join, or to drive a terminal;
-- an extension asking for a permission;
-- the small card for a mistake (layout-no-place.md).
+| What | Where it is drawn |
+|---|---|
+| Someone asks to drive a terminal | `ui/scene/driver_card.rs` |
+| Share: letting someone in, roles, codes and keys | `ui/share.rs` |
+| Add a machine, with what its remote step asks | `ui/connect.rs` |
+| A machine's SSH address | `ui/sshcard.rs` |
+| The warning that a machine's relay stays on | `ui/machines/relay_warning.rs` |
+| An agent wants to use a web page's pane | `ui/browser_agent_ui.rs` |
+| An extension's review before it is installed, and its access page | `ui/panel/surface/extensions/review.rs`, `permissions.rs` |
+| The question before a remote-control program is installed | `ui/scene/pane_overlays.rs` |
+| The small card for a mistake (layout-no-place.md) | `ui/layout_card.rs` |
+
+Each is drawn through one function, `person_look()`, so that the list and the
+answer can change in one place. The banner and the review lie inside a pane:
+they get a solid ground of the person's `ui.pane`, whatever is behind the pane.
 
 They already open over any layout (Q7). A layout could otherwise paint "Allow"
 as "Deny", or hide the words over it by making both one colour, and a layout may
 be a stranger's. **Menus, Jump anywhere, Settings and the other dialogs take the
-look of the root**, the windows' own controls among them. This is question 11.
+look of the root**, the windows' own controls among them. This is question 11,
+open: it is built as recommended here until the owner says otherwise.
 
 The reset key needs no pixel, so it works under any look.
 
@@ -193,19 +216,22 @@ are measured before the first and after the last.
 | When | What happens | Holds |
 |---|---|---|
 | Killed while decoding | Nothing was written. The next start reads again | 4 |
-| An image takes too long, or its decoder panics | It is dropped at 10 s, or caught, with a notice; the thread goes on with the next | 4 |
+| An image takes too long, or its decoder panics | It is dropped at 10 s, or caught, with a notice (layout-look-files.md) | 4 |
 | A file changes while it is read | The bytes read are used, and the watch brings the new ones | 4 |
 | A file is replaced by a link | It isn't followed; a notice | 3, 4 |
-| The GPU refuses a texture, or is lost | The layer is left out with a notice; a lost device is made again as today, and images are sent again from their files | 1, 4 |
+| The GPU has no room for a picture, or refuses it | It is made inside wgpu's scopes for "out of memory" and "validation", since an error outside one ends the app. The layer is left out with a notice | 4 |
+| A layout paints the window thousands of times over | A budget for each frame (layout-look-drawing.md) | 4 |
 | The images together pass 256 MiB | Later ones, in the file's order, are made smaller by halves until they fit | 4 |
 | Two windows with two layouts | Each has its own look; what they share by path and bytes is held once | 6 |
 | A layout from a later Yori | Fields it doesn't know are named and left out; an older Yori does the same with `look` | |
 | A shared terminal, watched by others | They see the cells. A look is never sent | |
 | The system stops blurring or drawing see-through | The desktop's to draw; the text stays as it is | |
 
-Not covered: a picture that shows something a person doesn't want to see, and a
-layout made to look like another program. Neither can be told by a program, and
-the reset key undoes both.
+Not covered: **a GPU that is lost while Yori runs.** Nothing makes the device
+again today, with or without a look; it is a task of its own. Nor a picture that
+shows something a person doesn't want to see, and a layout made to look like
+another program. Neither of those two can be told by a program, and the reset
+key undoes both.
 
 ## What a person would notice
 
@@ -255,4 +281,13 @@ Also in the gate's **Open during build**, rows 9 to 12.
 
 ## Review
 
-Not reviewed yet.
+Independent review, 2026-12-29: **sound, but not ready to build**. Each of its
+15 points was checked in the code first, and all held. What changed most: a name
+gives the final colour; a look with words from a later Yori opens; a layout's
+`ui.*` reaches the sidebar; a picture's size and blur have fixed units; a budget
+for painting; the true cost in memory; every place that gives access is listed;
+and the first slice is cut in two.
+
+**Not taken:** leaving out corners given one by one and the blur property on
+X11, as unlikely to be missed. The first costs nothing beside even corners, and
+freedom is the aim. The second is tried by hand and dropped if it doesn't work.
