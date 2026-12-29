@@ -60,20 +60,19 @@ impl LayoutCard {
         }
     }
 
-    /// Where the file is: only as far as the layouts' folder where its own
-    /// folder's name could be read as something else.
+    /// Where the file is, but for its own folder's name, which is the
+    /// layout's and could be read as an instruction.
     fn path(&self, layouts: &str) -> String {
-        match self.layout.as_str() {
-            YORI => "none, as it is Yori's own. Pick \"Yori\" or another layout in Jump anywhere".into(),
-            name if is_plain(name) => format!("{layouts}/{name}/{FILE}"),
-            _ => format!("in a folder of {layouts}/ named below"),
+        if self.layout == YORI {
+            return "none, as it is Yori's own. Pick \"Yori\" or another layout in Jump anywhere".into();
         }
+        format!("{FILE}, in the folder of {layouts}/ named below")
     }
 
     /// All that came from the layout.
     fn fenced(&self) -> String {
         let mut lines = Vec::new();
-        if self.layout != YORI && !is_plain(&self.layout) {
+        if self.layout != YORI {
             lines.push(format!("folder: {}", shown_word(&self.layout)));
         }
         let at = if let CardAbout::BadFile(mistake) = &self.about {
@@ -99,11 +98,6 @@ fn excerpt(text: &str, line: usize) -> String {
     let lines = text.lines().skip(first - 1).take(LINES);
     let cut = lines.map(|line| line.chars().take(LONGEST_LINE).flat_map(seen).collect::<String>());
     format!("(its lines from {first}, each cut at {LONGEST_LINE} characters)\n{}", cut.collect::<Vec<_>>().join("\n"))
-}
-
-/// Whether `name` can't be taken for anything but a name.
-fn is_plain(name: &str) -> bool {
-    name.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, '-' | '_'))
 }
 
 /// The most of `c` in a row in `text`.

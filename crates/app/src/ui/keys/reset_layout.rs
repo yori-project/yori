@@ -26,11 +26,13 @@ impl App {
         self.reset_key_held
     }
 
-    /// What an input method composes in the focused pane goes unsent.
+    /// What an input method composes in the focused pane goes unsent, and the
+    /// input method forgets it.
     fn end_composition(&mut self) {
         let pane = self.workspace.keyboard_pane();
-        if let Some(pane) = pane.and_then(|pane| self.workspace.panes.get_mut(&pane)) {
-            pane.marked = None;
+        let composed = pane.and_then(|pane| self.workspace.panes.get_mut(&pane)?.marked.take());
+        if composed.is_some() {
+            self.reset_ime();
         }
     }
 }

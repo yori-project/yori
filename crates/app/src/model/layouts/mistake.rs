@@ -210,17 +210,18 @@ pub fn shown_word(word: &str) -> String {
     shown
 }
 
-/// `c`, or its code where it is a control character or changes the direction
-/// of the text around it.
+/// `c`, or its code where it can't be seen.
 pub fn spelled(c: char) -> Vec<char> {
     if is_unseen(c) { format!("\\u{{{:x}}}", c as u32).chars().collect() } else { vec![c] }
 }
 
-/// Whether `c` is a control character, or changes the direction of the text
-/// around it.
+/// Whether `c` can't be seen: a control character, one that changes the
+/// direction of the text around it, or a tag, which can spell out hidden
+/// words.
 pub fn is_unseen(c: char) -> bool {
     c.is_control()
-        || matches!(c, '\u{61c}' | '\u{200b}'..='\u{200f}' | '\u{2028}'..='\u{202e}' | '\u{2060}'..='\u{2069}' | '\u{feff}')
+        || matches!(c, '\u{61c}' | '\u{200b}'..='\u{200f}' | '\u{2028}'..='\u{202e}' | '\u{2060}'..='\u{2069}')
+        || matches!(c, '\u{feff}' | '\u{e0000}'..='\u{e007f}')
 }
 
 impl Notice {
