@@ -191,7 +191,7 @@ size every pane to 1 × 1.
 
 - **A pane with no place is never resized.** One not attached yet **waits** to
   be until something shows it: an attach carries a size, and a terminal nobody
-  drives takes it.
+  drives takes it. A pane is judged only once it is in its tab.
 - **After a switch** the stored focus stays if its pane is shown; else it goes to
   the first `panes` in reading order, else to nothing.
 

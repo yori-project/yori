@@ -94,9 +94,6 @@ impl Workspace {
             self.section_menu_left();
         }
         self.relayout();
-        if before.is_some_and(|before| before.pane_area.is_none() || !same_view) {
-            self.attach_waiting_panes(None);
-        }
         self.restore_if_ready();
         self.open_first_tab_if_due();
     }
@@ -116,7 +113,8 @@ impl Workspace {
     /// Size every pane of every tab from the geometry; a driving pane
     /// whose size changed tells the daemon. Effects stay in order; the
     /// app sends each pane's latest size at most once a frame. One nobody
-    /// could see, were its tab shown, keeps the size it has.
+    /// could see, were its tab shown, keeps the size it has, and one that
+    /// waited for a place it has now attaches.
     pub(super) fn relayout(&mut self) {
         self.version += 1;
         // Each window's tabs at that window's size, its zoomed pane filling
@@ -143,6 +141,7 @@ impl Workspace {
         for pane in self.panes.keys().copied().collect::<Vec<_>>() {
             self.send_replies(pane);
         }
+        self.attach_waiting_panes(None);
         self.relayout_viewers();
         self.sync_browser_sizes();
         self.note_used();
@@ -169,11 +168,12 @@ impl Workspace {
     }
 
     /// Whether a person could see `pane`, were its tab shown, or its window
-    /// hasn't been measured yet. A terminal nobody could see isn't attached:
-    /// an attachment carries a size, which one nobody drives takes.
+    /// hasn't been measured yet: not before it is in a tab. A terminal nobody
+    /// could see isn't attached: an attachment carries a size, which one
+    /// nobody drives takes.
     pub(super) fn has_a_place(&self, pane: PaneId) -> bool {
-        let measured = |window| Some((window, self.view_of(window)?.geometry?));
-        let Some((window, geometry)) = self.layout.window_of_pane(pane).and_then(measured) else { return true };
+        let Some(window) = self.layout.window_of_pane(pane) else { return false };
+        let Some(geometry) = self.view_of(window).and_then(|view| view.geometry) else { return true };
         let zoomed = self.zoomed_in(window, &geometry).filter(|(id, _)| *id == pane);
         let split = || {
             let rects = geometry.pane_rects(&self.layout.tab_of(pane)?.root);

@@ -3,7 +3,7 @@
 
 use super::super::super::effect::Effect;
 use super::super::super::layouts::tests::show;
-use super::super::super::tests::{T, connected, driving, geometry, inputs, start_answered};
+use super::super::super::tests::{T, connected, driving, geometry, inputs, start_answered, structured};
 use crate::model::blocks::NodeId;
 use crate::model::commands::Command;
 use crate::model::layout::PaneId;
@@ -163,4 +163,77 @@ fn a_covered_pane_hears_its_size_once_what_covers_it_goes() {
     show(&mut w, &file(r#"{ "type": "panes" }"#));
     assert_eq!(sizes_told(&mut w, pane), 1, "though the panes are measured as before");
     assert_eq!(w.win().geometry.unwrap().pane_area, area);
+}
+
+const RIGHT_COVERED: &str = r#"{ "type": "panes", "floats": [
+    { "type": "machines", "at": "right", "width": { "share": 0.5 }, "height": { "share": 1 } }
+] }"#;
+
+/// The terminals `w` attaches, and the size each is given last.
+fn attached(w: &mut T) -> Vec<(String, u16)> {
+    let effects = w.take_effects();
+    let resized = |of: PaneId| {
+        let sizes = effects.iter().filter_map(|e| match e {
+            Effect::Resize { pane, size } if *pane == of => Some(size.cols),
+            _ => None,
+        });
+        sizes.last()
+    };
+    let attached = effects.iter().filter_map(|e| match e {
+        Effect::Attach { pane, terminal, size, .. } => {
+            Some((terminal.as_str().to_string(), resized(*pane).unwrap_or(size.cols)))
+        }
+        _ => None,
+    });
+    attached.collect()
+}
+
+/// A window showing [`RIGHT_COVERED`], whose machine then lists a tab split
+/// in two, and the pane of each half.
+fn listed_split() -> (T, PaneId, PaneId) {
+    let mut w = connected(None, vec![]);
+    show(&mut w, &file(RIGHT_COVERED));
+    measure(&mut w);
+    w.take_effects();
+    w.on_sessions(vec![structured("api", &["left", "right"], &[&["left", "right"]])]);
+    let of = |w: &T, name: &str| {
+        let is_it = |p: &crate::model::pane::Pane| p.terminal.as_ref().is_some_and(|t| t.as_str() == name);
+        *w.panes.iter().find(|(_, p)| is_it(p)).unwrap().0
+    };
+    let (left, right) = (of(&w, "left"), of(&w, "right"));
+    w.focus(left);
+    (w, left, right)
+}
+
+#[test]
+fn a_covered_pane_listed_attaches_only_once_it_can_be_seen() {
+    let (mut w, ..) = listed_split();
+    let first = attached(&mut w);
+    assert_eq!(first.iter().map(|(name, _)| name.as_str()).collect::<Vec<_>>(), ["left"]);
+    show(&mut w, &file(r#"{ "type": "panes" }"#));
+    measure(&mut w);
+    let then = attached(&mut w);
+    assert_eq!(then.iter().map(|(name, _)| name.as_str()).collect::<Vec<_>>(), ["right"]);
+    assert_ne!(then[0].1, 80, "at the size it has there");
+}
+
+#[test]
+fn a_covered_pane_attaches_once_it_is_zoomed() {
+    let (mut w, _, right) = listed_split();
+    w.take_effects();
+    w.toggle_zoom(Some(right)).unwrap();
+    assert_eq!(w.keyboard_pane(), Some(right));
+    assert_eq!(attached(&mut w).len(), 1);
+}
+
+#[test]
+fn a_covered_pane_attaches_once_its_neighbour_is_gone() {
+    let (mut w, ..) = listed_split();
+    w.take_effects();
+    let mut sessions = super::super::super::tests::listed_again(w.local_sessions());
+    let alone = structured("api", &["right"], &[&["right"]]);
+    sessions[0].terminals = alone.terminals;
+    sessions[0].structure = alone.structure;
+    w.on_sessions(sessions);
+    assert_eq!(attached(&mut w).len(), 1);
 }

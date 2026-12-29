@@ -150,14 +150,7 @@ impl Workspace {
     }
 
     fn replace_tabs(&mut self, tabs: Vec<Tab>, seen: &BTreeSet<PaneId>) {
-        // Panes no structure has any more: detached, and a session no
-        // pane shows is left.
-        let left = self.detach_gone(seen);
-        // A title-read agent no pane shows any more needs you no more.
-        if !self.bell_asks.is_empty() {
-            self.settle_bell_asks(None);
-        }
-        self.leave_unshown(left);
+        let panes: Vec<PaneId> = tabs.iter().flat_map(|tab| tab.root.panes()).collect();
         let hidden = self.hidden_tab_windows();
         let present: BTreeSet<TabId> = tabs.iter().map(|t| t.id).chain(hidden.iter().map(|(t, _)| *t)).collect();
         self.strip.tab_keys.retain(|id, _| present.contains(id));
@@ -172,6 +165,20 @@ impl Workspace {
         let places: HashMap<TabId, Place> = self.strip.tab_keys.iter().map(|(t, (p, _))| (*t, p.clone())).collect();
         self.layout.replace(tabs, active, |a, b| places.get(&a).is_some_and(|p| places.get(&b) == Some(p)));
         self.keep_hidden_tabs(hidden);
+        // Only in its tab is a pane known to have a place.
+        for pane in panes {
+            if let Some(place) = self.place_of_pane(pane).cloned() {
+                self.attach_if_ready(pane, &place);
+            }
+        }
+        // Panes no structure has any more: detached, and a session no
+        // pane shows is left.
+        let left = self.detach_gone(seen);
+        // A title-read agent no pane shows any more needs you no more.
+        if !self.bell_asks.is_empty() {
+            self.settle_bell_asks(None);
+        }
+        self.leave_unshown(left);
     }
 
     fn detach_gone(&mut self, seen: &BTreeSet<PaneId>) -> BTreeSet<Place> {
@@ -275,7 +282,7 @@ impl Workspace {
     }
 
     /// The app's pane for `place`'s pane `pane` showing `terminal`: made
-    /// the first time, and attached once its machine answers.
+    /// the first time.
     fn app_pane(&mut self, place: &Place, pane: SPaneId, terminal: Option<&TerminalId>) -> PaneId {
         let key = (place.clone(), pane);
         let existing = self.strip.pane_ids.get(&key).copied();
@@ -312,7 +319,6 @@ impl Workspace {
             self.panes.insert(id, p);
             self.on_sessions_names(id, place);
         }
-        self.attach_if_ready(id, place);
         id
     }
 
