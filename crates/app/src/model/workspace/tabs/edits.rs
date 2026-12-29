@@ -121,6 +121,7 @@ impl Workspace {
             self.rebuild();
         }
         let mut busy: BTreeSet<Place> = self.strip.pending.iter().filter(|p| p.sent).map(|p| p.place.clone()).collect();
+        let mut closed: Vec<(Place, Op)> = Vec::new();
         for p in self.strip.pending.iter_mut() {
             if p.failed || busy.contains(&p.place) {
                 continue;
@@ -131,12 +132,18 @@ impl Workspace {
             }
             let Some(edit) = p.op.to_arrange() else { continue };
             p.sent = true;
+            if p.op.closes() {
+                closed.push((p.place.clone(), p.op.clone()));
+            }
             self.effects.push(Effect::Arrange {
                 machine: p.place.machine.clone(),
                 session: p.place.session.clone(),
                 op: p.id,
                 edit,
             });
+        }
+        for (place, op) in &closed {
+            self.close_in_own(place, op);
         }
     }
 
@@ -191,6 +198,9 @@ impl Workspace {
         let Some(i) = self.strip.pending.iter().position(|p| p.id == op) else { return };
         let done = self.strip.pending.remove(i);
         let ends_a_terminal = self.close_settled(op, result.is_ok());
+        if done.op.closes() && result.is_err() {
+            self.copy_shared_again(&done.place);
+        }
         self.rebuild();
         if let Err(why) = result {
             // A close after its terminal's end, of a pane already gone

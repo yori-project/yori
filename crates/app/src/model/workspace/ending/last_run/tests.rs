@@ -338,6 +338,34 @@ fn a_windows_close_that_cant_end_its_terminal_leaves_it_running_and_the_pane_clo
     }
 }
 
+/// The last pane of a shared session whose terminal goes on, its close asked
+/// for and not answered when the last run stopped: the next launch finishes
+/// it, whether or not its machine had closed the pane already, and this
+/// device gives the emptied session no layout of its own back.
+#[test]
+fn a_windows_close_of_a_shared_sessions_last_pane_stays_done_when_finished_later() {
+    for closed_there in [false, true] {
+        let mut w = connected(None, vec![]);
+        let pane = started_as(&mut w, Some(true));
+        w.take_effects();
+        w.close_panes(&[pane], &CloseAs::Window).unwrap();
+        let (saved, mut sessions) = left(&w);
+        if closed_there {
+            sessions[0].structure.tabs.clear();
+        }
+        let mut w = next_launch(saved);
+        w.on_sessions(sessions);
+        w.take_effects();
+        let listed = listed_again(w.local_sessions());
+        let shared = listed.iter().find(|s| s.shared).unwrap();
+        assert!(shared.structure.tabs.is_empty(), "closed there already: {closed_there}");
+        assert!(w.saved().layouts.iter().all(|l| l.session != shared.id.as_str()), "{closed_there}");
+        assert!(w.saved().closing.is_empty(), "{closed_there}");
+        w.on_sessions(listed);
+        assert!(drawn(&w).is_empty(), "closed there already: {closed_there}");
+    }
+}
+
 #[test]
 fn a_windows_close_where_no_end_can_be_checked_only_closes_the_pane() {
     let Closing { w, kept, .. } = window_closing(false);

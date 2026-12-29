@@ -4151,6 +4151,63 @@ fn second_start() {
     assert_eq!(s["raises"], 0, "another app than the first");
 }
 
+/// A window's close leaves a shared session's terminal running that somebody
+/// else is on, and no pane on it: it stays closed, in this run and the next,
+/// and the terminal can be opened again from its session.
+#[test]
+#[ignore = "needs a display server: just app-smoke"]
+fn shared_session_closed() {
+    let mut app = Smoke::new("shared_session_closed");
+    app.until_ready();
+    let kept = shown(&app.state())[0]["terminal"].clone();
+    app.run("window.new");
+    let s = app.until("a second window's terminal", |s| {
+        s["windows"].as_array().unwrap().len() == 2
+            && focused(s).is_some_and(|p| p["state"] == "running" && shows(p, "$"))
+    });
+    let p = focused(&s).unwrap();
+    let (terminal, session) = (p["terminal"].as_str().unwrap().to_string(), p["session"].as_str().unwrap().to_string());
+    let shared = yori_client::SessionId::new(session.clone());
+    let (kai, here) = app.add_member_here("kai", &shared, yori_client::Role::Viewer);
+    let _watching = app.peers[kai].watch_on(&here, &TerminalId::new(&terminal), true);
+    app.until("the watcher", |s| focused(s).is_some_and(|p| p["others"] == 1));
+    let client = app.client();
+    let has_tabs =
+        |client: &Client| client.sessions_now().iter().find(|s| s.id == shared).map(|s| !s.structure.tabs.is_empty());
+    assert_eq!(has_tabs(&client), Some(true), "its machine keeps its tabs");
+    // A run that finds it shared, not the one that gave it its first tabs.
+    app.quit();
+    app.launch();
+    app.until("the second window again, in front", |s| {
+        s["windows"].as_array().unwrap().len() == 2
+            && focused(s).is_some_and(|p| p["terminal"] == terminal.as_str() && p["state"] == "running")
+    });
+
+    app.run("window.close");
+    wait_until(WAIT, "the session to have no tabs", || match has_tabs(&client) {
+        Some(false) => Ok(()),
+        other => Err(Seen(format!("{other:?}"))),
+    });
+    let only_the_first = |app: &Smoke, when: &str| {
+        let s = app.until_settled();
+        let terminals: Vec<&Value> = s["panes"].as_array().unwrap().iter().map(|p| &p["terminal"]).collect();
+        assert_eq!(terminals, [&kept], "{when}: {}", summary(&s));
+        assert_eq!(has_tabs(&client), Some(false), "{when}");
+    };
+    only_the_first(&app, "once closed");
+    app.still_runs(&terminal);
+
+    app.quit();
+    app.launch();
+    app.until("the first window again", |s| shown(s).iter().any(|p| p["state"] == "running"));
+    only_the_first(&app, "at the next launch");
+    let r = app.try_run("session.open", &[&session]);
+    assert_eq!(r["ok"], true, "{r}");
+    app.until("the terminal opened again", |s| {
+        focused(s).is_some_and(|p| p["terminal"] == terminal.as_str() && p["state"] == "running")
+    });
+}
+
 /// A close the app is killed in the middle of is finished at the next
 /// launch: the program, which won't stop when asked, still runs when the app
 /// dies, and its pane never comes back.

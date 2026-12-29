@@ -616,7 +616,11 @@ tab closed goes at once, sending nothing; and its copy leaves `window-state.json
 with the last one closed. When it becomes shared its machine has no tabs of
 it: an Owner's device that keeps a layout of it gives it that as its first
 (`Begin`), once, before any edit of its own waiting there; the first the
-daemon hears from wins. Until then a member (Viewer or Editor) opening it
+daemon hears from wins. What this person closes in a shared session leaves
+this device's copy as the close is sent (and is in it again if the machine
+refuses), so a session they emptied, its terminal still running, is given
+nothing back, now or at the next launch; one emptied by anyone else is, by
+each device that still keeps a layout. Until then a member (Viewer or Editor) opening it
 sees its terminals side by side, read-only, in their strip only. A solo
 session this strip showed before two homes (a group of `window-state.json`'s, its
 machine's structure now dropped) shows its terminals

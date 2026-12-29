@@ -108,8 +108,10 @@ that design gives ("What this uses from the client crate").
     asks "Close 4 tabs? 3 terminals end." for terminals nobody else is on,
     never ends a watched one (each end a checked end naming nobody; every
     answer but *ended* releases its close and leaves the terminal running)
-    and never asks Q1's question. Quitting and closing the last window end
-    nothing.
+    and never asks Q1's question. Its pane stays closed, now and at the next
+    launch, also when it was a shared session's last: this device gives that
+    session no layout back, and its terminal is opened again from the
+    sidebar. Quitting and closing the last window end nothing.
 13. **Members** (Q11, T5q.4-7): an Editor closing a terminal they started
     gets the same question; an Editor closing any other pane closes it (for
     everyone, in a shared session), the terminal keeps running and no end
