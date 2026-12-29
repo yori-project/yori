@@ -278,6 +278,7 @@ fn reload_picture(app: &Smoke, images: &std::path::Path) {
 #[test]
 #[ignore = "needs a display server: just app-smoke"]
 fn layout_views_look() {
+    let placed = |s: &Value| VIEW_BLOCKS.iter().all(|id| width_of(s, id).is_some());
     let app =
         Smoke::with_settings("layout-views", Some("theme = \"dark\"\ncursor_blink = false\n"), (1200., 800.), &[]);
     let ready = app.until_ready();
@@ -293,7 +294,7 @@ fn layout_views_look() {
     std::fs::write(folder.join("layout.json"), layout.to_string()).unwrap();
     app.until("layout found", |s| s["window"]["layout"]["names"].to_string().contains("views"));
     assert_eq!(app.try_run("layout.switch", &["views"])["ok"], true);
-    let state = app.until("three places", |s| width_of(s, "pin").is_some());
+    let state = app.until("three places", placed);
     app.click_rect(&block(&state, "right").unwrap()["content"]);
     app.until("the tab on the left is offered", |s| s["new_tab_menu"]["rows"][0]["says"] == "Shown");
     app.key("enter");
@@ -316,7 +317,10 @@ fn layout_views_look() {
         app.until("the personal theme", |s| shows_layout(s, name) && s["theme"]["scheme"] == "dark");
     }
     assert_eq!(app.try_run("layout.switch", &["views"])["ok"], true);
-    let state = app.until("the layout theme", |s| shows_layout(s, "views") && s["theme"]["scheme"] == "light");
+    // The theme follows the selection. Block positions follow the presented frame.
+    let state = app.until("the layout theme and its three places", |s| {
+        shows_layout(s, "views") && s["theme"]["scheme"] == "light" && placed(s)
+    });
     check_backgrounds(&app, &state, "restored", "#305070");
     app.run("layout.reset");
     app.until("the default layout and theme", |s| {
@@ -324,9 +328,11 @@ fn layout_views_look() {
     });
 }
 
+const VIEW_BLOCKS: [&str; 3] = ["left", "right", "pin"];
+
 fn check_backgrounds(app: &Smoke, state: &Value, shot: &str, colour: &str) {
     let shot = pixels(&app.shot(shot).unwrap());
-    for id in ["left", "right", "pin"] {
+    for id in VIEW_BLOCKS {
         let (x, y, w, h) = rect(&block(state, id).unwrap()["content"]);
         let seen = pixel(&shot, 1.0, x + w / 2., y + h / 2.);
         assert!(seen.iter().zip(rgb(colour)).all(|(a, b)| a.abs_diff(b) <= 2), "{id}: {seen:?} vs {colour}");
