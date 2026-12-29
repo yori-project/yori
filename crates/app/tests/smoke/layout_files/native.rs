@@ -403,15 +403,20 @@ fn managed_geometry_and_real_pointer_gestures() {
     managed_fullscreen(&app, &conn, root, id);
     let position = || conn.translate_coordinates(id, root, 0, 0).unwrap().reply().unwrap().dst_x;
     let start = position();
-    let drag = conn.intern_atom(false, b"_NET_WM_MOVERESIZE").unwrap().reply().unwrap().atom;
+    conn.change_window_attributes(id, &ChangeWindowAttributesAux::new().event_mask(EventMask::LEAVE_WINDOW))
+        .unwrap()
+        .check()
+        .unwrap();
     let travel = if start < 100 { "40" } else { "-40" };
     for (x, y, dx) in [("300", "16", travel), ("958", "240", "-40")] {
         app.on_x("xdotool", &["mousemove", "--window", &xid, x, y, "mousedown", "1"]);
-        wait_until(WAIT, "native move or resize request", || {
+        // The manager handles move requests asynchronously. A client
+        // message alone can even be left over from the double-clicks.
+        wait_until(WAIT, "window manager grabbed the pointer", || {
             while let Some(event) = conn.poll_for_event().unwrap() {
-                if let x11rb::protocol::Event::ClientMessage(message) = event
-                    && message.window == id
-                    && message.type_ == drag
+                if let x11rb::protocol::Event::LeaveNotify(leave) = event
+                    && leave.event == id
+                    && leave.mode == x11rb::protocol::xproto::NotifyMode::GRAB
                 {
                     return Ok(());
                 }
