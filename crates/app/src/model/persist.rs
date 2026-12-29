@@ -29,8 +29,10 @@ use serde::{Deserialize, Serialize};
 use yori_proto::keeping::{OrUnknown, OtherKeys};
 
 mod aside;
+mod block_views;
 mod carry;
 mod closing;
+pub use block_views::SavedTerminal;
 mod launch;
 mod lock;
 #[cfg(test)]
@@ -142,6 +144,9 @@ pub struct SavedAppWindow {
     /// The layout picked for it, where that isn't Yori's own.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub layout: Option<String>,
+    /// The terminals its blocks show, private to this window.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub terminals: Vec<SavedTerminal>,
     /// The sessions' tabs it holds.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub tabs: Vec<SavedTabRef>,

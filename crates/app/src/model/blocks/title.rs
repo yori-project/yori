@@ -14,6 +14,7 @@ impl Block {
             Block::Account => words::account(),
             Block::Tabs => words::tabs(),
             Block::Panes => words::panes(),
+            Block::Terminal => words::terminal(),
             Block::Chat => words::chat(),
             Block::Shells => words::shells(),
             Block::Extension => words::extension(),

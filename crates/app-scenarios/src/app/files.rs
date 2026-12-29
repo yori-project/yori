@@ -84,6 +84,13 @@ impl App {
         std::fs::read_to_string(self.dir.join("config/actions.toml")).context("reading the app's quick actions")
     }
 
+    /// Install a layout in this app’s private config folder.
+    pub fn writes_layout(&self, text: &str) -> Result<()> {
+        let folder = self.dir.join("config/layouts/work");
+        std::fs::create_dir_all(&folder).context("creating the layout folder")?;
+        std::fs::write(folder.join("layout.json"), text).context("writing the layout")
+    }
+
     /// Where its file for the language `tag` is.
     pub fn language_file(&self, tag: &str) -> std::path::PathBuf {
         self.dir.join("config/languages").join(format!("{tag}.toml"))

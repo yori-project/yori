@@ -85,7 +85,14 @@ impl App {
         if let JumpTarget::Theme(id) = &target {
             return self.pick_theme(jump, id.clone());
         }
-        let result = self.go_to(&target);
+        let result = match (&jump.chooses_for, &target) {
+            (Some(node), JumpTarget::Terminal { machine, session, terminal }) => {
+                use crate::model::machines::{MachineId, Place};
+                let place = Place::new(MachineId::new(machine), yori_client::SessionId::new(session));
+                self.workspace.choose(node, (place, yori_client::TerminalId::new(terminal)))
+            }
+            _ => self.go_to(&target),
+        };
         match result {
             Ok(()) => self.workspace.used(target),
             Err(why) => {

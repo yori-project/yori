@@ -6,7 +6,7 @@
 mod in_view;
 mod opening;
 
-pub use in_view::{PaneInsides, PanesView};
+pub use in_view::{PaneInsides, PanesView, Views};
 
 use super::blocks::{self, Asks, Node, NodeId, Places};
 use super::layout::{self, PaneId, Rect};
@@ -28,6 +28,8 @@ pub struct Given {
     pub tab: Option<layout::Node>,
     /// The one of them that fills the tab, and is drawn alone.
     pub zoomed: Option<PaneId>,
+    /// The pane of each `terminal` block of the tree that has one.
+    pub in_blocks: Vec<(NodeId, PaneId)>,
     /// The pane the person last chose.
     pub focus: Option<PaneId>,
 }
@@ -39,6 +41,7 @@ impl PartialEq for Given {
             && (self.size, self.zoomed, self.focus) == (other.size, other.zoomed, other.focus)
             && self.insides == other.insides
             && self.tab == other.tab
+            && self.in_blocks == other.in_blocks
             && self.asks == other.asks
     }
 }
@@ -47,9 +50,9 @@ impl PartialEq for Given {
 #[derive(Debug)]
 pub struct Placement {
     places: Arc<Places>,
-    /// Where the panes are drawn, while they are.
-    view: Option<PanesView>,
-    /// The panes of its tab a person can see, those behind a zoomed one too.
+    /// Where panes are drawn.
+    views: Views,
+    /// The panes a person can see, those behind a zoomed one too.
     in_view: Vec<PaneId>,
     zoomed: Option<PaneId>,
     focus: Option<PaneId>,
@@ -58,19 +61,15 @@ pub struct Placement {
 impl Placement {
     fn of(given: &Given) -> Placement {
         let places = blocks::arrange(&given.tree, given.size, &given.asks);
-        let view = PanesView::of(&places);
-        let in_view = view.as_ref().zip(given.tab.as_ref()).map(|(view, tab)| {
+        let views = Views::of(&places, &given.in_blocks);
+        let in_tab = views.tab.as_ref().zip(given.tab.as_ref()).map(|(view, tab)| {
             let mut rects = tab.rects(view.area, given.insides.gap);
             rects.iter_mut().filter(|(pane, _)| given.zoomed == Some(*pane)).for_each(|(_, rect)| *rect = view.area);
-            rects.into_iter().filter(|(_, rect)| view.shows(*rect, &given.insides)).map(|(pane, _)| pane).collect()
+            rects.into_iter().filter(|(_, rect)| view.shows(*rect, &given.insides)).map(|(pane, _)| pane)
         });
-        Placement {
-            places: Arc::new(places),
-            view,
-            in_view: in_view.unwrap_or_default(),
-            zoomed: given.zoomed,
-            focus: given.focus,
-        }
+        let in_blocks = views.blocks.iter().filter(|(_, view)| view.shows(view.area, &given.insides));
+        let in_view = in_tab.into_iter().flatten().chain(in_blocks.map(|(pane, _)| *pane)).collect();
+        Placement { places: Arc::new(places), views, in_view, zoomed: given.zoomed, focus: given.focus }
     }
 
     /// Where its blocks are.
@@ -78,18 +77,17 @@ impl Placement {
         self.places.clone()
     }
 
-    /// Where its panes are drawn, while they are, though none may be in view.
-    pub fn view(&self) -> Option<&PanesView> {
-        self.view.as_ref()
+    /// Where panes are drawn, though none may be in view.
+    pub fn views(&self) -> &Views {
+        &self.views
     }
 
-    /// Where its panes go, while a person could see one that fills it.
+    /// Where its tab's panes go, while a person could see one that fills it.
     pub fn pane_area(&self, insides: &PaneInsides) -> Option<Rect> {
-        self.view.as_ref().filter(|view| view.shows(view.area, insides)).map(|view| view.area)
+        self.views.tab.as_ref().filter(|view| view.shows(view.area, insides)).map(|view| view.area)
     }
 
-    /// The panes of the tab shown that a person can see, but for a zoomed one
-    /// over them.
+    /// The panes that a person can see, but for a zoomed one over them.
     pub fn in_view(&self) -> &[PaneId] {
         &self.in_view
     }
@@ -97,13 +95,13 @@ impl Placement {
     /// The part of its panes that is in the window, while a person could see
     /// one that fills them.
     pub fn panes_in_view(&self, insides: &PaneInsides) -> Option<Rect> {
-        Some(self.pane_area(insides)?.shared(self.view.as_ref()?.within))
+        Some(self.pane_area(insides)?.shared(self.views.tab.as_ref()?.within))
     }
 
     /// The part of `rect`, which `pane` draws in, that is in the window: none
     /// unless a person can see the pane.
     pub fn part_in_view(&self, pane: PaneId, rect: Rect) -> Option<Rect> {
-        let view = self.view.as_ref().filter(|_| self.is_on_screen(pane))?;
+        let view = self.views.that_draws(pane).filter(|_| self.is_on_screen(pane))?;
         Some(rect.shared(view.within))
     }
 
@@ -115,12 +113,13 @@ impl Placement {
 
     /// `pane`, if it is on screen.
     pub fn shown(self: &Arc<Placement>, pane: PaneId) -> Option<ShownPane> {
-        let node = self.view.as_ref().filter(|_| self.is_on_screen(pane))?.node.clone();
+        let node = self.views.that_draws(pane).filter(|_| self.is_on_screen(pane))?.node.clone();
         Some(ShownPane { pane, node, placement: self.clone() })
     }
 
     fn is_on_screen(&self, pane: PaneId) -> bool {
-        self.in_view.contains(&pane) && self.zoomed.is_none_or(|zoomed| zoomed == pane)
+        let is_over = |zoomed| zoomed != pane && !self.views.blocks.iter().any(|(shown, _)| *shown == pane);
+        self.in_view.contains(&pane) && !self.zoomed.is_some_and(is_over)
     }
 }
 

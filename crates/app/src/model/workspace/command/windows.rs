@@ -29,6 +29,9 @@ impl Workspace {
                 [name] => self.switch_layout(name),
                 _ => Err(refusals::usage(Theirs::code("layout.switch <name>")).into()),
             },
+            Command::ChooseTerminal => self.choose_terminal(None),
+            Command::ShowNothing => self.show_nothing(),
+            Command::OpenInPanes => self.open_blocks_terminal_in_panes(),
             Command::ResetLayout => {
                 self.reset_layout();
                 Ok(())

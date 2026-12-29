@@ -13,6 +13,7 @@
 //! [`SHOWN`] results are kept, some of each group
 //! ([`super::jump_order::keep`]).
 
+use super::blocks::NodeId;
 use super::jump_order::group;
 use super::snippets::Targeting;
 use crate::language::{Languages, Said, Shown};
@@ -140,6 +141,8 @@ impl Candidate {
 /// Jump anywhere while it's open.
 #[derive(Debug, Clone)]
 pub struct Jump {
+    /// It lists terminals alone, for this `terminal` block to show.
+    pub chooses_for: Option<NodeId>,
     /// What's typed.
     pub query: String,
     /// What an input method is composing into the query (never searched).
@@ -163,6 +166,7 @@ impl Jump {
     /// `recent` (most recent first) ranking first while nothing is typed.
     pub fn new(items: Vec<Item>, recent: &[Target], languages: &Languages) -> Jump {
         let mut jump = Jump {
+            chooses_for: None,
             query: String::new(),
             marked: None,
             candidates: Vec::new(),

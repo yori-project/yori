@@ -51,6 +51,11 @@ impl App {
             }
             Target::Edge { node, .. } => self.ui_mut().drag = Some(Drag::Edge(node)),
             Target::TurnFold(node) => self.workspace.turn_fold(&node),
+            Target::ChooseTerminal(node) => {
+                if let Err(why) = self.workspace.choose_terminal(Some(node.as_str())) {
+                    self.workspace.say(why);
+                }
+            }
             Target::TurnStack(stack, node) => self.workspace.turn_stack(stack, node),
             // The window moves with the pointer until the button is let go;
             // nothing else moves it (`platform`).

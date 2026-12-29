@@ -12,7 +12,11 @@ use crate::language::messages::refusals;
 impl Workspace {
     /// Focus `pane` by click or keyboard.
     pub fn focus(&mut self, pane: PaneId) {
-        if self.layout.stored_focus() != Some(pane) && self.layout.focus(pane) {
+        let chosen = match self.window_of_block(pane) {
+            Some(window) => self.layout.focus_aside(window, pane),
+            None => self.chosen_pane() != Some(pane) && self.layout.focus(pane),
+        };
+        if chosen {
             self.presentation.open_marks.remove(&pane);
             self.layout_changed = true;
         }

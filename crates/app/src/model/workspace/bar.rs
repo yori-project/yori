@@ -37,6 +37,7 @@ impl Workspace {
             Some(p) if self.panes.contains_key(&p) => p,
             _ => return Err(refusals::no_pane().into()),
         };
+        self.require_tab_pane(pane)?;
         if self.zoomed_pane() == Some(pane) {
             self.win_mut().zoomed = None;
         } else {

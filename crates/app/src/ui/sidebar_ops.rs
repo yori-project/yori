@@ -13,6 +13,11 @@ impl App {
     /// Handle right-click on a sidebar row to open its context menu.
     pub(super) fn try_open_sidebar_menu(&mut self, target: &Target, at: (f32, f32)) -> bool {
         let menu_target = match target {
+            Target::Agent { machine, session, terminal } => Some(SidebarMenuTarget::Agent {
+                machine: machine.clone(),
+                session: session.clone(),
+                terminal: terminal.clone(),
+            }),
             Target::Machine(m) => Some(SidebarMenuTarget::Machine(m.clone())),
             Target::Pin { machine, pin } => self
                 .workspace
@@ -74,6 +79,11 @@ impl App {
     /// As a click on the entry's row.
     fn click_target(&mut self, target: &SidebarMenuTarget) {
         match target {
+            SidebarMenuTarget::Agent { machine, session, terminal } => {
+                if let Err(why) = self.workspace.open_in_panes(machine, session.as_str(), terminal.as_str()) {
+                    self.workspace.say(why);
+                }
+            }
             SidebarMenuTarget::Folder(at) => self.entry_clicked(at.clone(), true),
             SidebarMenuTarget::File(at) => self.entry_clicked(at.clone(), false),
             SidebarMenuTarget::Pin { .. } | SidebarMenuTarget::Machine(_) => {}
@@ -117,6 +127,7 @@ impl App {
                 let full = self.workspace.full_path(&at.machine, &at.path);
                 self.workspace.open_path_in_editor(&at.machine, &full)
             }
+            SidebarMenuTarget::Agent { .. } => return,
             SidebarMenuTarget::Machine(m) => {
                 let full = self.workspace.full_path(m, "");
                 self.workspace.open_path_in_editor(m, &full)

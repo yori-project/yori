@@ -22,13 +22,14 @@ const FORMAT: f64 = 1.0;
 /// The most notices kept for a file; the rest are counted.
 const MOST_NOTICES: usize = 5;
 /// Each block a file can name.
-const BLOCKS: [Block; 10] = [
+const BLOCKS: [Block; 11] = [
     Block::Machines,
     Block::Files,
     Block::Agents,
     Block::Account,
     Block::Tabs,
     Block::Panes,
+    Block::Terminal,
     Block::Chat,
     Block::Shells,
     Block::Extension,
@@ -36,8 +37,6 @@ const BLOCKS: [Block; 10] = [
 ];
 /// Those a window draws once: another is for a later version.
 const ONCE: [Block; 5] = [Block::Tabs, Block::Panes, Block::Chat, Block::Shells, Block::Extension];
-/// A block only a later version draws.
-const LATER: &str = "terminal";
 
 type Read<T> = Result<T, Mistake>;
 
@@ -182,12 +181,19 @@ impl<'t> Reader<'t> {
         let mut node = self.counted(value, site)?;
         let Some(holds) = self.holds(&mut node, site)? else { return Ok(None) };
         let along = self.along(&mut node, site.within)?;
+        let draws = draws(&mut node, &holds)?;
+        // The agent picked shows in one place.
+        let shows_picked = matches!(holds, WrittenHolds::Block(Block::Terminal)) && !draws.shows_chosen;
+        if shows_picked && !self.shown.insert(Block::Terminal) {
+            self.notice(value, NoticeOf::Later(Block::Terminal.as_str()));
+            return Ok(None);
+        }
         let written = Written {
             id: node.own_id().into(),
             padding: self.padding(&mut node, site.within)?,
             hidden: node.read("hidden", says::takes_switch, Value::switch)?.unwrap_or(false),
             narrow: self.narrow(&mut node, site.within)?,
-            draws: draws(&mut node, &holds)?,
+            draws,
             floats: self.floats(&mut node, site)?,
             holds,
             along,
@@ -243,10 +249,6 @@ impl<'t> Reader<'t> {
         match block {
             Some(block) if ONCE.contains(&block) && !self.shown.insert(block) => {
                 self.notice(at, NoticeOf::Later(block.as_str()));
-                None
-            }
-            None if word == LATER => {
-                self.notice(at, NoticeOf::Later(LATER));
                 None
             }
             None => {
@@ -350,6 +352,9 @@ fn draws(node: &mut NodeFields, holds: &WrittenHolds) -> Read<WrittenDraws> {
         }
         WrittenHolds::Block(Block::Agents) => {
             draws.every_agent = node.read("lists", one_of(fields::LISTS), fields::every_agent)?;
+        }
+        WrittenHolds::Block(Block::Terminal) => {
+            draws.shows_chosen = node.read("shows", one_of(fields::SHOWS), fields::shows_chosen)?.unwrap_or(false);
         }
         WrittenHolds::Block(_) | WrittenHolds::Stack { .. } => {}
     }

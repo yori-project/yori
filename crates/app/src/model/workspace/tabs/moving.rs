@@ -93,7 +93,8 @@ impl Workspace {
     /// or why not: a solo session's pane only, its
     /// layout this device's own.
     pub fn movable(&self, pane: PaneId) -> Result<(), Said> {
-        let Some(place) = self.place_of_pane(pane).cloned() else {
+        self.require_tab_pane(pane)?;
+        let Some((place, _)) = self.strip.pane_keys.get(&pane).cloned() else {
             return Err(refusals::only_session_panes().into());
         };
         if is_provisional(&place) {

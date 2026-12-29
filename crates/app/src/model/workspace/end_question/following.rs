@@ -39,7 +39,7 @@ impl Workspace {
     /// until its machine's next listing.
     fn followed(&self, mut watched: Watched, listed: Option<&MachineId>) -> Option<Watched> {
         let panes: Vec<_> =
-            self.scope_panes(&watched.scope).into_iter().filter(|p| self.layout.tab_of(*p).is_some()).collect();
+            self.scope_panes(&watched.scope).into_iter().filter(|p| self.window_showing(*p).is_some()).collect();
         if self.scope_gone(&mut watched.scope, &panes, &watched.machine) {
             return None;
         }
@@ -111,7 +111,7 @@ impl Workspace {
     /// too, as its question is in the middle of the window.
     fn in_front(&self, scope: &Scope) -> bool {
         match scope {
-            Scope::Pane(p) | Scope::End(p) => self.layout.stored_focus() == Some(*p),
+            Scope::Pane(p) | Scope::End(p) => self.chosen_pane() == Some(*p),
             Scope::Tab { tab, .. } => self.layout.active().map(|t| t.id) == Some(*tab),
             Scope::Shell { .. } => true,
         }

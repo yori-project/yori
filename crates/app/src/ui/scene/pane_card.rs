@@ -37,6 +37,42 @@ pub(super) fn empty(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fonts
     });
 }
 
+/// The picked block waits for an agent. A chosen block opens its own picker.
+pub(super) fn empty_terminal(
+    s: &mut Scene,
+    look: &Look,
+    fonts: &mut Fonts,
+    node: &crate::model::blocks::Place,
+    card: Rect,
+) {
+    let ui = &look.theme.ui;
+    s.boxed(card, ui.pane, ui.border, size::BORDER, look.theme.pane.radius);
+    let label = if node.draws.shows_chosen {
+        commands::choose_terminal()
+    } else {
+        crate::language::messages::blocks::pick_agent()
+    };
+    let text = fonts.fit_shown(Face::Ui, look.ui_size, look.show(label), (card.w - 40.0).max(0.0));
+    let width = fonts.measure(Face::Ui, look.ui_size, text.text());
+    let x = (card.x + (card.w - width) / 2.0).round();
+    if node.draws.shows_chosen {
+        let target = Target::ChooseTerminal(node.id.clone());
+        let button = Rect::new(x - 12.0, card.y + card.h / 2.0 - 16.0, width + 24.0, 32.0).shared(card);
+        let fill = if look.hover.as_ref() == Some(&target) { ui.selected } else { ui.selected.with_alpha(0.7) };
+        s.rect(button, fill, 6.0);
+        s.hit_area(button, target, text.clone());
+    }
+    s.items.push(Item::Text {
+        x,
+        baseline: baseline(fonts, Face::Ui, look.ui_size, card.y, card.h),
+        face: Face::Ui,
+        size: look.ui_size,
+        spacing: 0.0,
+        colour: ui.text,
+        text,
+    });
+}
+
 /// What the window says while no tab is open.
 fn no_tab_words(w: &Workspace, look: &Look) -> Shown {
     match &w.daemon {

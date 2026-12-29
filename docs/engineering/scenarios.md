@@ -1004,6 +1004,7 @@ milestone M4.
 | S-239 | A file and a folder dragged onto a folder of the sidebar move there, never over another or into themselves | app | M5w |
 | S-240 | Files dropped from the system open in the window, or go into the sidebar's folder, leaving what is there | app | M5w |
 | S-241 | A path a program prints opens beside its terminal at its line, for an owner only | app | M5w |
+| S-249 | One agent in two places has one size | app | M5x |
 | S-250 | Windows, tabs and splits survive an older release of the app and this one, turn about, also while the older one's copy of them couldn't be written | app | M5x |
 | S-060 | Who is here, and where they look | app, cli | M6 |
 | S-061 | Sharing a server's session from the laptop | app, cli | M6 |

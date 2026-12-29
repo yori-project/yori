@@ -8,6 +8,7 @@
 
 mod arrange;
 mod asks;
+mod draws;
 #[cfg(test)]
 mod mirrored;
 mod narrow;
@@ -20,11 +21,12 @@ mod yori;
 
 pub use arrange::arrange;
 pub use asks::{Ask, Asks, OwnParts};
+pub use draws::{Draws, HeadPiece, Side};
 #[cfg(test)]
 pub use mirrored::mirrored;
 pub use narrow::Narrow;
-pub use node::{Block, Draws, HeadPiece, Holds, Node, NodeId, Stack, Switcher};
-pub use node::{Extent, Float, Folded, Length, Near, Side, Sides, WithoutRoom};
+pub use node::{Block, Holds, Node, NodeId, Stack, Switcher};
+pub use node::{Extent, Float, Folded, Length, Near, Sides, WithoutRoom};
 pub use places::{Place, Places, Spot};
 pub use yori::{EXTENSION_WIDTH, LookNumbers, RAIL_CONTENT, SIDEBAR_DEFAULT, SIDEBAR_MAX, SIDEBAR_MIN};
 

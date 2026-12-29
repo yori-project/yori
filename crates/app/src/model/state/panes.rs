@@ -12,7 +12,7 @@ use std::collections::HashMap;
 /// Where a pane is in the window: its tab, whether that tab is shown and
 /// the pane focused, and its rectangles while it is laid out.
 struct PanePlace {
-    tab: TabId,
+    tab: Option<TabId>,
     id: PaneId,
     shown: bool,
     focused: bool,
@@ -27,14 +27,15 @@ pub(super) fn panes_json(w: &Workspace, ui: &UiFacts) -> Vec<Value> {
     w.layout
         .tabs()
         .iter()
-        .flat_map(|t| t.root.panes().into_iter().map(move |p| (t.id, p)))
+        .flat_map(|t| t.root.panes().into_iter().map(move |p| (Some(t.id), p)))
+        .chain(w.placement().views().blocks.iter().map(|(pane, _)| (None, *pane)))
         .filter_map(|(tab, id)| {
             let p = &w.seen_pane(id)?;
             let place = PanePlace {
                 tab,
                 id,
-                shown: Some(tab) == active,
-                focused: Some(tab) == active && w.keyboard_pane() == Some(id),
+                shown: tab.is_none() || tab == active,
+                focused: w.keyboard_pane() == Some(id),
                 rect: rects.get(&id).copied(),
                 terminal_rect: rects.get(&id).zip(w.win().geometry).map(|(r, g)| g.terminal_rect(*r)),
             };
@@ -76,7 +77,7 @@ fn joined<const N: usize>(parts: [Value; N]) -> Value {
 fn place_json(p: &SeenPane, place: &PanePlace) -> Value {
     json!({
         "id": place.id.to_string(),
-        "tab": place.tab.to_string(),
+        "tab": place.tab.map(|tab|tab.to_string()),
         "terminal": p.terminal.as_ref().map(|t| t.as_str().to_string()),
         "session": p.session.as_ref().map(|s| s.as_str().to_string()),
         "machine": p.machine.as_str(),

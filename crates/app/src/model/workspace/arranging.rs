@@ -104,7 +104,6 @@ impl Workspace {
 
     fn given_in(&self, window: WindowId, state: &WindowState) -> Given {
         let tab = self.layout.active_in(window);
-        let focus = tab.map(|tab| tab.stored_focus());
         let tree = self.tree_in(state);
         Given {
             size: state.window,
@@ -112,8 +111,9 @@ impl Workspace {
             tree,
             insides: state.geometry.map_or(PaneInsides::UNMEASURED, |geometry| geometry.insides()),
             tab: tab.map(|tab| tab.root.clone()),
-            zoomed: focus.filter(|pane| state.zoomed == Some(*pane)),
-            focus,
+            zoomed: tab.map(|tab| tab.stored_focus()).filter(|pane| state.zoomed == Some(*pane)),
+            in_blocks: self.panes_in_blocks(state),
+            focus: self.chosen_pane_in(window),
         }
     }
 
@@ -237,7 +237,7 @@ impl ListRows<'_> {
 
 /// The first `block` in `node`, in reading order, with nothing hidden from
 /// there down to it.
-fn first_shown<'n>(node: &'n Node, state: &WindowState, block: Block) -> Option<&'n Node> {
+pub(super) fn first_shown<'n>(node: &'n Node, state: &WindowState, block: Block) -> Option<&'n Node> {
     if state.change_of(node).is_hidden(node) {
         return None;
     }

@@ -116,6 +116,7 @@ impl Layout {
         self.windows.retain(|w| *w != window);
         self.recent.retain(|w| *w != window);
         self.active.remove(&window);
+        self.aside.remove(&window);
         let to = self.recent.first().copied().unwrap_or(self.windows[0]);
         for w in self.window_of.values_mut() {
             if *w == window {

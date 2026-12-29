@@ -33,6 +33,7 @@ pub(in crate::ui) struct Frame<'a> {
     pub(in crate::ui) look: &'a Look<'a>,
     pub(in crate::ui) g: &'a Geometry,
     rows: &'a ListRows<'a>,
+    views: &'a crate::model::placement::Views,
 }
 
 /// Build the frame for `w`.
@@ -49,7 +50,7 @@ pub fn build(w: &Workspace, look: &Look, fonts: &mut Fonts) -> Scene {
     };
     moves_by_its_top(&mut s, w);
     let rects = w.pane_rects();
-    let frame = Frame { w, look, g: &g, rows: &rows };
+    let frame = Frame { w, look, g: &g, rows: &rows, views: placement.views() };
     let layers = layers(&places);
     for (at, layer) in layers.iter().enumerate() {
         blocks_in_layer(&mut s, fonts, &frame, &rects, layer);
@@ -94,10 +95,21 @@ fn blocks_in_layer(s: &mut Scene, fonts: &mut Fonts, f: &Frame, rects: &[(PaneId
         chrome::in_strip_look(look, |strip_look| tab_strip(s, w, strip_look, fonts));
     }
     let panes = layer.spot(Block::Panes).is_some();
-    if let Some(area) = f.g.pane_area.filter(|_| panes && rects.is_empty()) {
+    if let Some(area) = f.g.pane_area.filter(|_| panes && w.layout.active().is_none()) {
         empty(s, w, look, fonts, area);
     }
-    for (id, rect) in rects.iter().filter(|_| panes) {
+    let blocks = &f.views.blocks;
+    for node in layer.nodes.iter().filter(|node| node.block == Some(Block::Terminal)) {
+        let Some(spot) = node.open() else { continue };
+        if !blocks.iter().any(|(_, view)| view.node() == &node.id) {
+            super::pane_card::empty_terminal(s, look, fonts, node, spot.content);
+        }
+    }
+    let here = |id| match blocks.iter().find(|(p, _)| *p == id) {
+        Some((_, view)) => layer.nodes.iter().any(|node| &node.id == view.node()),
+        None => panes,
+    };
+    for (id, rect) in rects.iter().filter(|(id, _)| here(*id)) {
         let place = Place { rect: *rect, focused: s.keyboard == Some(*id) };
         pane(s, fonts, f, *id, place);
     }

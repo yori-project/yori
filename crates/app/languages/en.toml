@@ -26,6 +26,8 @@ watching = "{names:message} watching"
 watching_more = "{names:message} +{count} watching"
 
 [blocks]
+pick_agent = "Pick an agent"
+terminal = "Terminal"
 account = "This machine and settings"
 agents = "Agents"
 chat = "Chat"
@@ -316,6 +318,9 @@ waits = "waits"
 who_reads = "Only these devices can read this chat. A device joins when the person who let it in adds it; everyone sees it join."
 
 [commands]
+choose_terminal = "Choose a terminal"
+show_nothing = "Show nothing here"
+open_in_panes = "Open in the panes"
 add_machine_by_key = "Add a machine by its key"
 add_quick_action_icon = "Add quick action icon"
 agents_view = "Agents view"
@@ -1481,6 +1486,10 @@ skip = "Skip"
 start = "Start {agent}"
 
 [refusals]
+terminal_block = "select a pane in a tab for this action. A terminal block only shows the terminal"
+no_terminal_block = "there's no terminal in this block"
+no_block_to_choose_for = "this layout has no block for a chosen terminal"
+too_many_shown = "Too many terminals are shown (limit {limit})"
 access_removed = "your access to {machine} was removed"
 add_server_first = "add a Linux server first: click + Add a machine in the sidebar"
 agent_not_in_catalog = "{agent} isn't in this app's catalog"

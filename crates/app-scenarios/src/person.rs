@@ -11,6 +11,8 @@ mod find;
 mod forwards;
 mod git_menu;
 mod languages;
+mod layouts;
+pub use layouts::LayoutSteps;
 mod links;
 mod pointing;
 mod quick_actions;

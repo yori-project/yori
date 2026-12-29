@@ -190,7 +190,7 @@ impl Workspace {
     /// The machine a new tab opens on: the focused pane's, else the
     /// starred one (⌘N's).
     fn new_tab_machine(&self) -> Option<MachineId> {
-        let focused = self.layout.stored_focus().filter(|p| self.settings_tab != Some(*p));
+        let focused = self.chosen_pane().filter(|p| self.settings_tab != Some(*p));
         match focused.and_then(|p| self.panes.get(&p)) {
             Some(p) => Some(p.machine.clone()),
             None => self.machines.starred_now().ok().map(|m| m.id.clone()),

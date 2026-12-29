@@ -12,6 +12,7 @@
 //! ([`Layout::current`]): the app sets it for each event to the window the
 //! event came from, and moving it copies or closes nothing.
 
+mod block_panes;
 mod block_state;
 mod saved;
 mod terminal_windows;
@@ -23,6 +24,7 @@ use crate::language::messages::panes;
 use crate::language::messages::refusals;
 use crate::language::{Said, Theirs};
 use crate::model::layout_card;
+pub(super) use block_panes::Shows;
 pub(super) use block_state::BlockState;
 pub use block_state::Change;
 pub use window_state::WindowState;
@@ -86,6 +88,7 @@ impl Workspace {
 
     /// Forget window `window` (not the last): its own goes with it.
     fn forget_window(&mut self, window: WindowId) {
+        self.let_go_of_blocks(window, |_| true);
         if let Some(draft) = self.windows.remove(&window).and_then(|view| view.handover) {
             use crate::model::handover::protocol::{Call, Key, Request};
             let key = Key { window, generation: draft.generation };
@@ -312,12 +315,18 @@ impl Workspace {
         self.raise.take()
     }
 
-    /// Each pane in a window's tab shown whose terminal is called `name`, by
-    /// its window.
+    /// Each window showing this terminal needs one redraw. Prefer the
+    /// keyboard's pane so that an echo there takes the fast path.
     pub fn shown_where(&self, name: PaneId) -> Vec<(WindowId, PaneId)> {
         let shows = |window: &WindowId| {
-            let panes = self.layout.active_in(*window).map(|tab| tab.root.panes()).unwrap_or_default();
-            let pane = panes.into_iter().find(|pane| self.panes.are_one(*pane, name));
+            let same = |pane: &PaneId| self.panes.are_one(*pane, name);
+            let state = self.view_of(*window)?;
+            let pane = if state.tree.is_none() {
+                self.layout.active_in(*window)?.root.panes().into_iter().find(same)
+            } else {
+                let placement = self.placement_of(*window)?;
+                placement.keyboard().filter(same).or_else(|| placement.in_view().iter().copied().find(same))
+            };
             Some((*window, pane?))
         };
         self.layout.windows().iter().filter_map(shows).collect()

@@ -25,6 +25,8 @@ watching = "{names}が閲覧中"
 watching_more = "{names}ほか{count}人が閲覧中"
 
 [blocks]
+pick_agent = "エージェントを選択"
+terminal = "ターミナル"
 account = "このマシンと設定"
 agents = "エージェント"
 chat = "チャット"
@@ -315,6 +317,9 @@ waits = "待機中"
 who_reads = "このチャットを読めるのは、これらのデバイスだけです。デバイスは、それを招き入れた人が追加すると参加します。参加は全員に表示されます。"
 
 [commands]
+choose_terminal = "ターミナルを選択"
+show_nothing = "ここに何も表示しない"
+open_in_panes = "ペインで開く"
 add_machine_by_key = "鍵を使ってマシンを追加"
 add_quick_action_icon = "クイックアクションのアイコンを追加"
 agents_view = "エージェント一覧"
@@ -1480,6 +1485,10 @@ skip = "スキップ"
 start = "{agent}を起動"
 
 [refusals]
+terminal_block = "この操作にはタブ内のペインを選んでください。ターミナルブロックは表示専用です"
+no_terminal_block = "このブロックにはターミナルがありません"
+no_block_to_choose_for = "このレイアウトにはターミナルを選べるブロックがありません"
+too_many_shown = "表示中のターミナルが多すぎます（上限 {limit}）"
 access_removed = "{machine}へのアクセス権がなくなりました"
 add_server_first = "先にLinuxサーバーを追加してください。サイドバーの「+ マシンを追加」をクリックします"
 agent_not_in_catalog = "{agent}はこのアプリのカタログにありません"

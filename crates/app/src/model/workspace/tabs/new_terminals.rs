@@ -243,7 +243,8 @@ impl Workspace {
     /// is in its session's structure: the refusal `split` would give,
     /// with nothing changed (the pane menu dims a split by it).
     pub(in super::super) fn split_check(&self, axis: Axis) -> Result<(Place, SPaneId), Said> {
-        let Some(focused) = self.layout.stored_focus() else { return Err(refusals::no_pane().into()) };
+        let focused = self.chosen_pane().ok_or_else(refusals::no_pane)?;
+        self.require_tab_pane(focused)?;
         if self.settings_tab == Some(focused) {
             return Err(refusals::cant_split().into());
         }
@@ -276,6 +277,9 @@ impl Workspace {
     /// A new terminal beside the focused pane running `run` (a plain shell, a
     /// catalog agent, or a snippet command).
     pub(in super::super) fn split_running(&mut self, axis: Axis, run: Run) -> Result<(), Said> {
+        if self.chose_a_block() {
+            return Err(refusals::terminal_block().into());
+        }
         self.place_for(Asked::terminal())?;
         let (place, sp) = self.split_check(axis)?;
         let folder = self.focused_folder();

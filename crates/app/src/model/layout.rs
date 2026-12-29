@@ -200,6 +200,9 @@ pub struct Layout {
     windows: Vec<WindowId>,
     /// The window the app acts in now.
     current: WindowId,
+    /// The pane in none of its tabs that the person last chose in a window,
+    /// while they have chosen no tab or pane of one since.
+    aside: std::collections::HashMap<WindowId, PaneId>,
     /// The windows by when they last had the focus, the latest first.
     recent: Vec<WindowId>,
     /// The last window's number.
@@ -223,6 +226,7 @@ impl Layout {
             next: 1,
             window_of: Default::default(),
             active: Default::default(),
+            aside: Default::default(),
             windows: vec![WindowId::FIRST],
             current: WindowId::FIRST,
             recent: vec![WindowId::FIRST],

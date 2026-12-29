@@ -6,7 +6,9 @@ use super::super::super::persist::{Saved, SavedAppWindow, SavedTabRef};
 use super::super::layouts::Picked;
 use super::super::tabs::is_provisional;
 use super::super::{SIDEBAR_MAX, SIDEBAR_MIN, Workspace};
+use super::block_panes::Shows;
 use super::window_state::WindowState;
+use crate::model::persist::SavedTerminal;
 use yori_client::{SessionId, TabId as STabId};
 use yori_proto::keeping::OtherKeys;
 
@@ -30,6 +32,7 @@ impl Workspace {
                     sidebar_width: v.sidebar_width,
                     sidebar_visible: v.sidebar_visible,
                     layout: v.layout.to_save(),
+                    terminals: self.saved_terminals(v),
                     tabs: drawn.chain(self.closing_tabs(w)).chain(self.awaited_tabs(w)).collect(),
                     selected: self.saved_selected(w),
                     other: OtherKeys::default(),
@@ -159,6 +162,7 @@ impl Workspace {
             let without_tabs = windows.len() > 1 && !saved.holds_tabs(s);
             self.windows.insert(*id, WindowState { without_tabs, ..state_as_saved(&base, s) });
             self.await_tabs(*id, s);
+            self.restore_terminals(*id, s);
             self.layout.touch(*id);
         }
         if let Some((front, _)) = windows.last() {
@@ -166,6 +170,37 @@ impl Workspace {
         }
         // The front window's selected tab is the strip's.
         self.strip.selected = windows.last().and_then(|(_, s)| s.selected.as_ref()).and_then(tab_key);
+    }
+
+    fn saved_terminals(&self, state: &WindowState) -> Vec<SavedTerminal> {
+        state
+            .block_panes
+            .given()
+            .filter_map(|(shows, pane, place)| {
+                let terminal = self.panes.get(&pane)?.terminal.as_ref()?.as_str().to_owned();
+                let chosen = match shows {
+                    Shows::Picked => None,
+                    Shows::Chosen { layout, node } => Some((layout.clone(), node.as_str().to_owned())),
+                };
+                Some(SavedTerminal {
+                    machine: place.machine.to_string(),
+                    session: place.session.as_str().to_owned(),
+                    terminal,
+                    chosen,
+                })
+            })
+            .collect()
+    }
+
+    fn restore_terminals(&mut self, window: WindowId, saved: &SavedAppWindow) {
+        for given in &saved.terminals {
+            let shows = match &given.chosen {
+                Some((layout, node)) => Shows::Chosen { layout: layout.clone(), node: node.as_str().into() },
+                None => Shows::Picked,
+            };
+            let place = Place::new(MachineId::new(&given.machine), SessionId::new(&given.session));
+            self.give_block(window, &shows, Some((place, yori_client::TerminalId::new(&given.terminal))));
+        }
     }
 
     /// The tabs `saved` has go to `window` once drawn, and it shows the one

@@ -256,6 +256,7 @@ impl Workspace {
         self.version += 1;
         self.layout_changed = true;
         self.change_view(window, |view| view.strip_scroll = 0.0);
+        self.forget_blocks_gone(window);
     }
 }
 

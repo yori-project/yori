@@ -18,6 +18,7 @@ impl Workspace {
     /// order stay this device's own.
     pub(in super::super) fn rebuild(&mut self) {
         self.version += 1;
+        self.follow_block_places();
         let shown = self.ordered_places();
         let mut seen = BTreeSet::new();
         let mut placed_beside = BTreeSet::new();
@@ -182,9 +183,10 @@ impl Workspace {
     }
 
     fn detach_gone(&mut self, seen: &BTreeSet<PaneId>) -> BTreeSet<Place> {
-        // A pane hidden while its terminal's end is answered stays, attached.
-        let gone: Vec<PaneId> =
-            self.panes.keys().copied().filter(|p| !seen.contains(p) && !self.strip.endings.hides(*p)).collect();
+        // A pane hidden while its terminal's end is answered stays, attached,
+        // and so does a `terminal` block's, which is of no structure.
+        let stays = |p: &PaneId| self.strip.endings.hides(*p) || self.window_of_block(*p).is_some();
+        let gone: Vec<PaneId> = self.panes.keys().copied().filter(|p| !seen.contains(p) && !stays(p)).collect();
         let mut left: BTreeSet<Place> = BTreeSet::new();
         for id in gone {
             self.let_go_of(id);
@@ -211,13 +213,10 @@ impl Workspace {
     /// Leave each session of `left` (whose panes went) that no pane here
     /// shows now, once its machine answers; not one with a pane hidden
     /// while its terminal's end is answered.
-    fn leave_unshown(&mut self, left: BTreeSet<Place>) {
+    pub(in super::super) fn leave_unshown(&mut self, left: BTreeSet<Place>) {
         for place in left {
-            let shows = self
-                .strip
-                .pane_keys
-                .iter()
-                .any(|(id, (p, _))| *p == place && self.panes.get(id).is_some_and(|p| p.attach_sent));
+            let attached = self.panes.shown().filter(|(_, p)| p.attach_sent);
+            let shows = attached.into_iter().any(|(id, _)| self.place_of_pane(id) == Some(&place));
             let answers = self.machines.get(&place.machine).is_some_and(|m| m.listed && m.reach.answers());
             let hidden = self.hides_in(&place.machine, &place.session);
             if !shows && !hidden && answers && !is_provisional(&place) {
@@ -303,7 +302,7 @@ impl Workspace {
 
     /// `pane` of `place`, which shows nothing yet, shows `terminal`: the one
     /// open already, where another pane has it.
-    fn show_in(&mut self, pane: PaneId, place: &Place, terminal: Option<&TerminalId>) {
+    pub(in super::super) fn show_in(&mut self, pane: PaneId, place: &Place, terminal: Option<&TerminalId>) {
         if let Some(open) = terminal.and_then(|terminal| self.panes.named(&place.machine, terminal)) {
             self.panes.show_too(pane, open);
             if let Some(p) = self.panes.get_mut(&pane).filter(|_| !is_provisional(place)) {
@@ -324,7 +323,7 @@ impl Workspace {
     }
 
     /// `pane` shows its terminal no more, which is detached if no other does.
-    fn let_go_of(&mut self, pane: PaneId) {
+    pub(in super::super) fn let_go_of(&mut self, pane: PaneId) {
         if let Some(p) = self.panes.remove(&pane)
             && p.attach_sent
         {
@@ -336,6 +335,10 @@ impl Workspace {
     /// machine answers; else say what it waits for.
     pub(in super::super) fn attach_if_ready(&mut self, pane: PaneId, place: &Place) {
         let Some(m) = self.machines.get(&place.machine) else { return };
+        let Some(p) = self.panes.get(&pane) else { return };
+        if p.attach_sent || p.terminal.is_none() {
+            return;
+        }
         let shown = self.has_a_place(pane);
         let note = self
             .waiting_note(&place.machine)
@@ -345,10 +348,8 @@ impl Workspace {
                 m.sessions.iter().flat_map(|s| &s.terminals).find(|x| &x.id == t).map(|x| x.state.clone())
             });
         let refused = self.attach_refused(&place.machine);
+        let note = note.or_else(|| self.too_many_in_blocks(pane));
         let Some(p) = self.panes.get_mut(&pane) else { return };
-        if p.attach_sent || p.terminal.is_none() {
-            return;
-        }
         if let Some(note) = note {
             p.status = Status::Waiting(note);
             return;

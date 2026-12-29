@@ -161,6 +161,12 @@ pub enum Command {
     SwitchLayout,
     /// Show Yori's own layout in this window, all of its blocks shown.
     ResetLayout,
+    /// Choose a terminal for a block.
+    ChooseTerminal,
+    /// Clear a terminal block without closing the terminal.
+    ShowNothing,
+    /// Show the block's terminal in its own tab or the one it already has.
+    OpenInPanes,
     /// Open the file that changes the chosen language's words, made if there
     /// is none.
     EditLanguageFile,

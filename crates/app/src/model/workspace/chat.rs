@@ -37,7 +37,7 @@ impl Workspace {
     }
 
     fn chat_key_in(&self, window: WindowId) -> Option<ChatKey> {
-        let pane = self.panes.get(&self.layout.active_in(window)?.stored_focus())?;
+        let pane = self.panes.get(&self.chosen_pane_in(window)?)?;
         Some(ChatKey { machine: pane.machine.clone(), session: pane.session.clone()? })
     }
 

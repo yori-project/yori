@@ -100,7 +100,7 @@ impl Workspace {
             Ok(()) => return Ok(Lift::Own),
             Err(why) => why,
         };
-        let Some(place) = self.place_of_pane(pane).cloned() else { return Err(stays) };
+        let Some((place, _)) = self.strip.pane_keys.get(&pane).cloned() else { return Err(stays) };
         let shared = self.place_session(&place).is_some_and(|s| s.shared);
         if is_provisional(&place) || !shared || self.role(&place) != Role::Owner || self.alone_in_its_tab(pane) {
             return Err(stays);
@@ -128,7 +128,8 @@ impl Workspace {
     /// ([`Workspace::on_moved_private`]), and the pane stays as it is
     /// until its machine lists the terminal in its new session.
     pub fn move_to_private(&mut self, pane: PaneId, slot: PrivateSlot) -> Result<(), Said> {
-        let Some(place) = self.place_of_pane(pane).cloned() else {
+        self.require_tab_pane(pane)?;
+        let Some((place, _)) = self.strip.pane_keys.get(&pane).cloned() else {
             return Err(refusals::only_session_panes().into());
         };
         if is_provisional(&place) {

@@ -159,7 +159,7 @@ that the other is one line: each `panes` node has a `shown_tab`, and
 
 1. One attachment and any number of panes on it. **Built.** Nothing looks
    different, but that one terminal in two panes of a tab now shows in both.
-2. `terminal`, with the agents list.
+2. `terminal`, with the agents list. **Built.** Window state keeps the machine, session and terminal for each pick or choice. A choice also names its layout and node.
 3. Focus and Agents ship.
 4. More than one `panes`.
 5. A stack's names.

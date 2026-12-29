@@ -167,6 +167,9 @@ commands! {
         SwitchTheme => "theme.switch", switch_theme, Window;
         SwitchLayout => "layout.switch", switch_layout, Window;
         ResetLayout => "layout.reset", reset_layout, Window;
+        ChooseTerminal => "block.choose-terminal", choose_terminal, Window;
+        ShowNothing => "block.show-nothing", show_nothing, Window;
+        OpenInPanes => "block.open-in-panes", open_in_panes, Window;
         EditLanguageFile => "language.edit", edit_language_file, Window;
         OpenSession => "session.open", open_session, Tab;
         StartAgent => "agent.start", start_agent, Tab;
