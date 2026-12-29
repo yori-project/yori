@@ -56,6 +56,11 @@ pub struct Places {
 }
 
 impl Place {
+    /// A dedicated list fixes whether folders appear under a machine.
+    pub(crate) fn fixed_folders(&self) -> bool {
+        self.block == Some(Block::Files) || self.draws.without_folders
+    }
+
     pub(super) fn of(node: &Node, spot: Option<Spot>) -> Place {
         Place {
             id: node.id.clone(),

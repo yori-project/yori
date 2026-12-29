@@ -144,7 +144,7 @@ fn machine_rows(w: &Workspace, under: Under) -> (Vec<Placed>, f32) {
 /// terminal, under its pin, else under the machine.
 fn under_machine(out: &mut Vec<Placed>, y: &mut f32, w: &Workspace, m: &MachineView, under: Under) {
     machine_kept_unseen(out, y, m);
-    if under.folders && w.folders_shown(&m.id) {
+    if under.folders && (!under.sessions || w.folders_shown(&m.id)) {
         machine_folders(out, y, w, m);
     }
     let by_pin = if under.folders { w.terminal_pins(&m.id) } else { Default::default() };

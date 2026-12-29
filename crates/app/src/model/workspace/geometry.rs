@@ -78,6 +78,7 @@ impl Geometry {
 impl Workspace {
     /// The UI measured the window: panes take their sizes from it.
     pub fn set_geometry(&mut self, geometry: Geometry) {
+        self.sync_file_lists();
         if geometry.chat == Some(super::super::chat::panel::PanelPlace::NoRoom) {
             self.chat_without_room();
         }

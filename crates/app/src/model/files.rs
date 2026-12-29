@@ -85,6 +85,8 @@ pub struct PendingPins {
 /// Every machine's folders and pins, as the sidebar draws them.
 #[derive(Debug, Clone, Default)]
 pub struct Files {
+    /// Trees are shared across windows, including those with a dedicated files list.
+    pub list_visible: bool,
     /// Each machine's tree.
     pub trees: BTreeMap<MachineId, Tree>,
     /// Machines whose folder tree is shown (hidden by default, this

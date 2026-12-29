@@ -81,7 +81,11 @@ impl Workspace {
     pub fn quick_buttons(&self, surface: Surface, at: &PressedAt) -> Vec<QuickButton> {
         let Some(spot) = self.spot(at) else { return Vec::new() };
         let list = self.quick_actions.file.surfaces.list(surface);
-        list.iter().filter_map(|placed| self.button_at(placed, &spot)).collect()
+        let fixed = matches!(at, PressedAt::Row(super::spot::ActionRow::FixedMachine(_)));
+        list.iter()
+            .filter_map(|placed| self.button_at(placed, &spot))
+            .filter(|b| !fixed || b.does != Does::Panel(Panel::Folders))
+            .collect()
     }
 
     /// `placed` at `spot`; none where it isn't shown.

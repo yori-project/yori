@@ -190,3 +190,80 @@ fn a_stack_can_put_the_names_below_its_content_or_hide_them() {
         assert_eq!(names.len(), 2);
     }
 }
+
+#[test]
+fn files_opens_home_when_revealed_without_changing_machines() {
+    use yori_client::files::{Entry, EntryKind, Listing};
+    let stack = Stack {
+        nodes: vec![block("machines", Block::Machines), block("files", Block::Files)],
+        first: None,
+        switcher: Switcher::Top(36.0),
+    };
+    let mut w = showing(vec![Node::new("lists", Holds::Stack(stack))]);
+    let local = w.machines.local_id().clone();
+    drawn(&mut w);
+    assert!(!w.files.trees.get(&local).is_some_and(|t| t.open));
+    w.turn_stack("lists".into(), "files".into());
+    drawn(&mut w);
+    assert!(w.files.trees.get(&local).is_some_and(|t| t.open));
+    let entry = Entry { name: "src".into(), kind: EntryKind::Folder, size: 1, link: false };
+    w.on_listed(
+        &local,
+        "",
+        crate::model::files::Asker::Sidebar,
+        Ok(Listing { folder: "/home/example".into(), entries: vec![entry], cut: false }),
+    );
+    let has_entry = |w: &T, block| {
+        ListRows::of(w)
+            .get(block, &Draws::default())
+            .placed
+            .iter()
+            .any(|p| matches!(&p.row, Row::Entry { name, .. } if name == "src"))
+    };
+    assert!(has_entry(&w, Block::Files));
+    assert!(!has_entry(&w, Block::Machines));
+    w.machines.collapsed.insert(local.clone());
+    assert!(!has_entry(&w, Block::Files));
+    w.machines.collapsed.remove(&local);
+    assert!(has_entry(&w, Block::Files));
+    assert!(!w.folders_shown(&local));
+}
+
+#[test]
+fn folder_buttons_follow_the_machine_list() {
+    use crate::model::quick_actions::{Panel, Placed};
+    let (s, _) = machine_lists();
+    let buttons: Vec<_> = s
+        .hits
+        .iter()
+        .filter(|h| matches!(h.target, Target::QuickAction(Placed::Panel(Panel::Folders), _)))
+        .map(|h| h.node.as_ref().unwrap().as_str())
+        .collect();
+    assert!(!buttons.is_empty());
+    assert!(buttons.iter().all(|n| *n == "usual"), "{buttons:?}");
+}
+
+#[test]
+fn folder_context_items_follow_the_machine_list() {
+    use crate::model::workspace::files::{SidebarMenuAction, SidebarMenuTarget};
+    let (s, mut w) = machine_lists();
+    for list in ["usual", "sessions", "files"] {
+        let hit = s
+            .hits
+            .iter()
+            .find(|h| h.node.as_ref().is_some_and(|n| n.as_str() == list) && matches!(h.target, Target::Machine(_)))
+            .unwrap();
+        let Target::Machine(id) = &hit.target else { unreachable!() };
+        w.open_sidebar_menu(SidebarMenuTarget::Machine(id.clone()), middle(hit.rect));
+        let items = w.sidebar_menu_items();
+        assert!(!items.is_empty());
+        assert_eq!(items.iter().any(|item| item.action == SidebarMenuAction::ToggleFolders), list == "usual", "{list}");
+    }
+}
+
+fn machine_lists() -> (Scene, T) {
+    let mut sessions = block("sessions", Block::Machines);
+    sessions.draws.without_folders = true;
+    let mut w = showing(vec![block("usual", Block::Machines), sessions, block("files", Block::Files)]);
+    (drawn(&mut w), w)
+}

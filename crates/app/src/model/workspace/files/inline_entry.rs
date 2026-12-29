@@ -32,7 +32,7 @@ impl Workspace {
     }
 
     fn show_in_home(&mut self, machine: &MachineId, parent: &str) -> Result<(), super::Said> {
-        if !self.folders_shown(machine) {
+        if !self.needs_home(machine) {
             self.toggle_folder(machine, "")?;
         }
         if !parent.is_empty() && !self.files.tree(machine).is_expanded(Top::Home, parent) {

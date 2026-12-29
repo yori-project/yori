@@ -18,22 +18,16 @@ use crate::ui::canvas::Canvas;
 use crate::ui::files::{ButtonsRow, PlacedRow, draw_placed, place_buttons, push_placed_hits};
 use crate::ui::row_look;
 use crate::ui::scene::{Look, Scene, Target, baseline};
-use crate::ui::text::{Face, Fonts};
+use crate::ui::text::Face;
 use serde_json::{Value, json};
 use std::time::SystemTime;
 
 /// One machine's row: dot, name, its state in words, and the star
 /// (or, for one that no longer trusts this machine, "Remove…").
-pub(super) fn machine_row(
-    s: &mut Scene,
-    w: &Workspace,
-    look: &Look,
-    fonts: &mut Fonts,
-    m: &MachineView,
-    row: Rect,
-    now: SystemTime,
-) {
-    let ui = &look.theme.ui;
+pub(super) fn machine_row(c: &mut Canvas, w: &Workspace, m: &MachineView, row: Rect, now: SystemTime) {
+    let look = c.look;
+    let ui = c.ui();
+    let s = &mut *c.s;
     let base = text_size(look);
     let target = Target::Machine(m.id.clone());
     let drop_on = look
@@ -47,24 +41,29 @@ pub(super) fn machine_row(
     }
     machine_icon(s, device(m), row.x + 4.0, row.y + (rows::ROW - 16.0) / 2.0, 16.0, state_colour(look, &m.reach));
     let trusted = !matches!(m.reach, Reach::NotTrusted { .. });
-    let action_row = ActionRow::Machine { machine: m.id.clone() };
+    let fixed_folders = s.drawing.as_ref().and_then(|id| s.places.get(id)).is_some_and(|p| p.fixed_folders());
+    let action_row = if fixed_folders {
+        ActionRow::FixedMachine(m.id.clone())
+    } else {
+        ActionRow::Machine { machine: m.id.clone() }
+    };
     let placed = if trusted { machine_placed(w, s.list_slot(), m, &action_row, row) } else { PlacedRow(Vec::new()) };
     let row_hovered = is_machine_hovered(w, look, m, &action_row, &placed);
-    let mut c = Canvas { s: &mut *s, look, fonts: &mut *fonts };
     let button = if trusted {
-        buttons(&mut c, w, MachineButtons { m, row, action_row: &action_row, placed: &placed })
+        buttons(c, w, MachineButtons { m, row, action_row: &action_row, placed: &placed })
     } else {
-        remove_button(&mut c, m, row)
+        remove_button(c, m, row)
     };
-    let button = update_button(&mut c, w, m, (row, button));
+    let button = update_button(c, w, m, (row, button));
     let end = button.x - 8.0;
     let name_x = row.x + 26.0;
     let said = if rows::machine_two_lines(m) {
-        two_lines(&mut c, m, (row, name_x, end), now)
+        two_lines(c, m, (row, name_x, end), now)
     } else {
-        one_line(&mut c, m, (row, name_x, end), (row_hovered, now))
+        one_line(c, m, (row, name_x, end), (row_hovered, now))
     };
-    let name_w = fonts.measure(Face::UiSemibold, base, said.name.text());
+    let s = &mut *c.s;
+    let name_w = c.fonts.measure(Face::UiSemibold, base, said.name.text());
     let tooltip = m.tooltip(w.machines.direct_paths);
     let tooltip = if said.words_in_tooltip { fit::with_words(m.meta(now), tooltip) } else { tooltip };
     let tooltip = if said.name.is_cut() { fit::with_words(Some(m.label()), tooltip) } else { tooltip };

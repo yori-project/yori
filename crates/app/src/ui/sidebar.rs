@@ -109,7 +109,7 @@ pub(super) fn draw_row(c: &mut Canvas, w: &Workspace, p: &rows::Placed, y: f32, 
             }
             Row::Machine(id) => {
                 if let Some(m) = w.machines.get(id) {
-                    machine_row(s, w, look, fonts, m, row, now);
+                    machine_row(c, w, m, row, now);
                 }
             }
             Row::SessionsLabel(_) => section_label::draw(s, look, fonts, Label::sessions(), row),

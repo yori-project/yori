@@ -84,6 +84,7 @@ pub struct SidebarMenuItem {
 /// Open sidebar context menu state in a window.
 #[derive(Debug, Clone, PartialEq)]
 pub struct SidebarMenu {
+    fixed_folders: bool,
     /// Row that opened the menu.
     pub target: SidebarMenuTarget,
     /// Logical pointer coordinates where the menu opened.
@@ -104,7 +105,9 @@ impl Workspace {
         self.win_mut().pane_menu = None;
         self.win_mut().quick_more = None;
         self.win_mut().quick_group = None;
-        self.win_mut().sidebar_menu = Some(SidebarMenu { target, at, selected: None });
+        let fixed_folders =
+            matches!(target, SidebarMenuTarget::Machine(_)) && self.places().at(at).is_some_and(|p| p.fixed_folders());
+        self.win_mut().sidebar_menu = Some(SidebarMenu { target, at, selected: None, fixed_folders });
     }
 
     /// Move the keyboard selection in the open sidebar context menu.
@@ -140,7 +143,13 @@ impl Workspace {
                 None,
                 false,
             )],
-            SidebarMenuTarget::Machine(m) => self.machine_menu_items(m, hidden_label, op_dim),
+            SidebarMenuTarget::Machine(m) => {
+                let mut items = self.machine_menu_items(m, hidden_label, op_dim);
+                if menu.fixed_folders {
+                    items.retain(|item| item.action != SidebarMenuAction::ToggleFolders);
+                }
+                items
+            }
             SidebarMenuTarget::Pin { machine, pin, .. } => self.pin_menu_items(machine, *pin, hidden_label, op_dim),
             SidebarMenuTarget::Folder(at) => self.folder_menu_items(at, hidden_label, op_dim),
             SidebarMenuTarget::File(_) => self.file_menu_items(hidden_label, op_dim),

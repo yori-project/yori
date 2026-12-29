@@ -215,7 +215,10 @@ each at its own scroll. Showing a machine scrolls the first that isn't folded.
 `chat`, `shells` and `extension` repeated show the same one, with one composer.
 
 **`files`** is the folder trees and pins, rows of `machines` today, as a list of
-their own. `machines` keeps them unless it says `"folders": false`.
+their own. A visible `files` list opens home for owned machines and shows it
+under each expanded machine. It leaves the saved folders button alone. Only
+`machines` with folders enabled offers that button and menu item. With
+`"folders": false` it shows sessions alone.
 
 **`agents` and which agents.** Today only the window's own (`in_window`,
 `model/sidebar/agents_panel.rs`). `lists` on the block says `"window"` or
