@@ -134,8 +134,14 @@ left edge to resize them. In a narrow window they fold away.
 
 ## Give a window its own look
 
-Put `look` on the root only. Here two groups of panes and a chosen terminal
-let the same gradient show through.
+Put `look` on any block, row, column, stack or float. Here the notes use a
+light theme over a shared gradient. A float inherits from the node it floats
+over. The nearest `theme` starts fresh. Within it, nearer `colors` win by
+name. Each terminal answers colour queries in its own block's colours.
+
+A background belongs only to its node, inside its padding. The root covers
+the whole window. Fields of `each-pane` reach down separately, even across
+a theme change. Colour names and light or dark in them follow the pane's block.
 
 ```json
 {
@@ -144,7 +150,7 @@ let the same gradient show through.
     "type": "row",
     "children": [
       { "type": "panes", "id": "work" },
-      { "type": "panes", "id": "notes" },
+      { "type": "panes", "id": "notes", "look": { "theme": "light" } },
       { "type": "terminal", "shows": "chosen", "id": "build" }
     ],
     "look": {

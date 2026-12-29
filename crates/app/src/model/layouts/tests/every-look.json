@@ -1,0 +1,19 @@
+{
+  "format": 1,
+  "root": {
+    "type": "column", "padding": 24,
+    "look": {
+      "theme": {"dark":"dark", "light":"dark"},
+      "colors": {"ui.accent":"#EB9040", "look.cursor":"ui.accent"},
+      "background": [
+        {"gradient":"linear", "angle":90, "stops":[{"color":"#201040","at":0},{"color":"#4060A0","at":1}]},
+        {"gradient":"radial", "from":[0.3,0.2], "radius":0.8, "stops":[{"color":"#80A0FF"},{"color":"none"}]}
+      ],
+      "each-pane": {"background":{"dark":"none","light":{"color":"ui.pane","opacity":0.6}}, "program-background":0.8}
+    },
+    "children":[
+      {"type":"tabs"},
+      {"type":"panes","look":{"theme":"light","background":{"image":"sky.png","fit":"tile","scale":0.5,"at":"top","opacity":0.5}}}
+    ]
+  }
+}

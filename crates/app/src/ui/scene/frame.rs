@@ -62,6 +62,7 @@ pub fn build(w: &Workspace, look: &Look, fonts: &mut Fonts) -> Scene {
             lifted_tab_out(&mut s, w, look, fonts);
         }
         if let Some(extension) = layer.spot(Block::Extension) {
+            let look = &look.in_block(Block::Extension);
             let card = in_the_window(extension, chrome::look_numbers(look.theme).inset);
             super::super::panel::draw(&mut s, &w.win().panel, card, look, fonts);
         }
@@ -96,14 +97,14 @@ fn blocks_in_layer(s: &mut Scene, fonts: &mut Fonts, f: &Frame, layer: &Layer) {
     let (w, look) = (f.w, f.look);
     chrome::lists(s, f.rows, look, fonts, layer);
     if layer.spot(Block::Tabs).is_some() {
-        chrome::in_strip_look(look, |strip_look| tab_strip(s, w, strip_look, fonts));
+        chrome::in_strip_look(&look.in_block(Block::Tabs), |strip_look| tab_strip(s, w, strip_look, fonts));
     }
     draw_panes(s, fonts, f, layer);
     if layer.spot(Block::Chat).is_some() {
-        super::super::chat::draw(s, w, look, fonts);
+        super::super::chat::draw(s, w, &look.in_block(Block::Chat), fonts);
     }
     if layer.spot(Block::Shells).is_some() {
-        super::super::shells::draw(s, w, look, fonts);
+        super::super::shells::draw(s, w, &look.in_block(Block::Shells), fonts);
     }
     edges(s, layer);
 }
@@ -112,6 +113,16 @@ fn blocks_in_layer(s: &mut Scene, fonts: &mut Fonts, f: &Frame, layer: &Layer) {
 fn draw_panes(s: &mut Scene, fonts: &mut Fonts, f: &Frame, layer: &Layer) {
     for node in &layer.nodes {
         let Some(spot) = node.open() else { continue };
+        if !matches!(node.block, Some(Block::Terminal | Block::Panes)) {
+            continue;
+        }
+        let own = f.look.dressed.map(|_| {
+            let mut own = f.look.in_node(&node.id);
+            own.form = f.look.form.clone();
+            own.find = f.look.find;
+            own
+        });
+        let f = &Frame { look: own.as_ref().unwrap_or(f.look), ..*f };
         match node.block {
             Some(Block::Terminal) => {
                 if let Some((id, view)) = f.views.blocks.iter().find(|(_, v)| v.node() == &node.id) {

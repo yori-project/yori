@@ -1665,7 +1665,7 @@
           "description": "Every agent, or those of this window's tabs."
         },
         "look": {
-          "description": "Theme, colours and backgrounds for this window and its panes.",
+          "description": "The look of this node and its panes.",
           "allOf": [
             {
               "$ref": "#/definitions/look"
@@ -2052,6 +2052,14 @@
             "window"
           ],
           "description": "Every agent, or those of this window's tabs."
+        },
+        "look": {
+          "description": "The look of this node and its panes.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/look"
+            }
+          ]
         },
         "size": {
           "description": "How long it is along the row or column: pixels, \"rest\", {\"rest\": weight}, or for a list in a column {\"content\": share}.",
@@ -2504,6 +2512,14 @@
             "window"
           ],
           "description": "Every agent, or those of this window's tabs."
+        },
+        "look": {
+          "description": "The look of this node and its panes.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/look"
+            }
+          ]
         },
         "size": {
           "description": "How long it is along the row or column: pixels, \"rest\", {\"rest\": weight}, or for a list in a column {\"content\": share}."
@@ -2997,6 +3013,14 @@
           ],
           "description": "Every agent, or those of this window's tabs."
         },
+        "look": {
+          "description": "The look of this node and its panes.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/look"
+            }
+          ]
+        },
         "min": {
           "description": "It gets no shorter than this, padding included: pixels, or {\"inside\": pixels} without the padding.",
           "allOf": [
@@ -3387,6 +3411,14 @@
             "window"
           ],
           "description": "Every agent, or those of this window's tabs."
+        },
+        "look": {
+          "description": "The look of this node and its panes.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/look"
+            }
+          ]
         },
         "at": {
           "enum": [

@@ -190,7 +190,7 @@ fn with_look<R>(dressed: Option<&crate::ui::dressed::Dressed>, draw: impl FnOnce
     let look = Look {
         languages: &crate::language::Languages::default(),
         theme: dressed.map_or(&theme, |d| &d.theme),
-        dressed,
+        dressed: dressed.map(|d| d.root()),
         mono_size: 13.0,
         ui_size: 13.0,
         cell: (8.0, 20.0),

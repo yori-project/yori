@@ -301,3 +301,50 @@ fn regression_first_visible_group_is_chosen_before_the_first_listing() {
     w.on_sessions(vec![structured("work", &["a"], &[&["a"]])]);
     assert!(w.keyboard_pane().is_some());
 }
+
+#[test]
+fn two_side_by_side_terminals_answer_osc_from_their_own_blocks() {
+    use super::super::tests::inputs;
+    use crate::model::{pane::ScreenSetup, theme::Theme};
+    use yori_client::Event;
+    let mut w = connected(None, vec![structured("pair", &["a", "b"], &[&["a"], &["b"]])]);
+    show(
+        &mut w,
+        r##"{"format":1,"root":{"type":"row","children":[
+    {"type":"panes","id":"left","look":{"theme":"light","colors":{"look.background":"#112233"}}},
+    {"type":"panes","id":"right","look":{"theme":"dark","colors":{"look.background":"#445566"}}}]}}"##,
+    );
+    let g = geometry();
+    let pane_area = w.placement().pane_area(&g.insides());
+    w.set_geometry(super::super::Geometry { pane_area, ..g });
+    let tabs: Vec<_> = w.layout.tabs().iter().map(|t| t.id).collect();
+    w.show_tab(tabs[0]);
+    w.focus_group(&"right".into());
+    show_here(&mut w, tabs[1]);
+    let looks = w
+        .win()
+        .layout
+        .shown()
+        .unwrap()
+        .resolve_looks(&Theme::dark(), |t| if t.id() == "light" { Theme::light() } else { Theme::dark() });
+    let setup = ScreenSetup {
+        answers: Some(yori_vt::Answers {
+            scheme: yori_vt::ColorScheme::Dark,
+            cell_pixels: (8, 20),
+            version: "test".into(),
+        }),
+        ..Default::default()
+    };
+    let screens = looks
+        .into_iter()
+        .map(|(id, n)| (id, ScreenSetup { colors: n.theme.look.default_colors(), ..setup.clone() }))
+        .collect();
+    w.set_node_screens(setup, screens);
+    for (tab, rgb) in tabs.iter().zip(["1111/2222/3333", "4444/5555/6666"]) {
+        let id = w.layout.tab(*tab).unwrap().stored_focus();
+        w.on_pane_event(id, Event::Redraw(bytes::Bytes::new()));
+        w.panes.get_mut(&id).unwrap().presence.driver = Some(crate::model::pane::driver_for_tests("me", true, None));
+        w.on_pane_event(id, Event::Output(bytes::Bytes::from_static(b"\x1b]11;?\x1b\\")));
+        assert_eq!(inputs(&w.take_effects(), id), vec![format!("\x1b]11;rgb:{rgb}\x1b\\").into_bytes()]);
+    }
+}

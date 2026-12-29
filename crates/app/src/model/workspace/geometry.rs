@@ -140,9 +140,9 @@ impl Workspace {
     /// could see, were its tab shown, keeps the size it has, and one that
     /// waited for a place it has now attaches.
     pub(super) fn relayout(&mut self) {
-        self.sync_screens();
         self.version += 1;
         self.prepare_groups(self.layout.current());
+        self.sync_screens();
         // Each window's tabs at that window's size, its zoomed pane filling
         // its tab.
         let sized: Vec<(PaneId, Size)> = self.sizings().iter().flat_map(|sizing| self.sized_in(sizing)).collect();

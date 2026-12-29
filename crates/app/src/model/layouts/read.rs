@@ -63,7 +63,8 @@ pub(super) fn read_placed(text: &str) -> Read<(Layout, Vec<Value<'_>>)> {
     })?;
     let mut reader = Reader {
         text,
-        look: None,
+        images: Default::default(),
+        has_look: false,
         nodes: 0,
         placed: vec![],
         ids: HashSet::new(),
@@ -79,8 +80,14 @@ pub(super) fn read_placed(text: &str) -> Read<(Layout, Vec<Value<'_>>)> {
     let site = Site { path: "root".into(), depth: 1, within: Within::Window };
     let nothing_known = reader.at(root, "root", Wrong::nothing_known());
     let root = reader.node(root, &site)?.filter(has_a_block).ok_or(nothing_known)?;
-    let mut layout =
-        Layout { text: text.into(), root, look: reader.look, notices: reader.notices, more_notices: reader.more };
+    let mut layout = Layout {
+        text: text.into(),
+        root,
+        images: reader.images,
+        has_look: reader.has_look,
+        notices: reader.notices,
+        more_notices: reader.more,
+    };
     name_the_nameless(&mut layout.root, &mut reader.ids, &mut HashMap::new());
     Ok((layout, reader.placed))
 }
@@ -152,7 +159,8 @@ struct Among {
 }
 
 struct Reader<'t> {
-    look: Option<crate::model::look::ByScheme<crate::model::look::Look>>,
+    images: std::collections::BTreeSet<String>,
+    has_look: bool,
     text: &'t str,
     nodes: usize,
     /// Each node drawn, as it was gone through.
@@ -216,6 +224,7 @@ impl<'t> Reader<'t> {
         let along = self.along(&mut node, site.within)?;
         let Some(draws) = self.draws(&mut node, &holds)? else { return Ok(None) };
         let written = Written {
+            look: node.take("look").map(|v| self.node_look(v, &site.path).map(std::sync::Arc::new)).transpose()?,
             id: node.own_id().into(),
             padding: self.padding(&mut node, site.within)?,
             hidden: node.read("hidden", says::takes_switch, Value::switch)?,
@@ -240,9 +249,6 @@ impl<'t> Reader<'t> {
             return Err(self.at(value, &site.path, Wrong::too_deep()));
         }
         let mut node = self.open(value, &site.path)?;
-        if site.within == Within::Window {
-            self.look = node.take("look").map(|v| self.root_look(v)).transpose()?;
-        }
         if site.within == Within::Over {
             // Its place over the other was read.
             let _ = ["at", "x", "y", "width", "height"].map(|field| node.take(field));

@@ -11,7 +11,9 @@ mod fields;
 mod found;
 mod json;
 mod kept;
+mod looks;
 mod lower;
+pub(crate) use looks::NodeLook;
 mod mistake;
 pub mod names;
 mod read;
@@ -83,7 +85,8 @@ pub struct Layout {
     /// The file, which a copy is made from.
     pub text: Arc<str>,
     root: Written,
-    pub(crate) look: Option<super::look::ByScheme<super::look::Look>>,
+    pub(crate) has_look: bool,
+    pub(crate) images: std::collections::BTreeSet<String>,
     /// What in its file this version passes over, the first of them.
     pub notices: Vec<Notice>,
     /// How many more there are.
@@ -93,6 +96,7 @@ pub struct Layout {
 /// A node as a file says it: nothing where it says nothing.
 #[derive(Debug, Clone, PartialEq)]
 struct Written {
+    look: Option<Arc<super::look::ByScheme<super::look::Look>>>,
     id: NodeId,
     holds: WrittenHolds,
     along: Along,

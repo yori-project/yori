@@ -1,4 +1,4 @@
-//! The root's backgrounds in each light, before theme names are resolved.
+//! A node's backgrounds in each light, before theme names are resolved.
 pub(crate) mod colours;
 pub(crate) mod path;
 pub(crate) mod resolve;

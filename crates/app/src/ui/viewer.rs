@@ -31,6 +31,7 @@ pub fn position(v: &Viewer, inner: Rect, cell: (f32, f32), x: f32, y: f32) -> (u
 }
 
 /// The find field drawn over a viewer, while open: what is typed.
+#[derive(Clone, Copy)]
 pub struct FindField<'a> {
     /// The text so far.
     pub text: &'a str,

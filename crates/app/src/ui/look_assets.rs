@@ -219,3 +219,18 @@ pub(super) mod tests;
 
 #[cfg(all(test, target_os = "linux"))]
 mod hostile;
+
+/// A single upload per distinct picture used in this light, across all nodes.
+pub(super) fn requested<'a>(
+    folder: &Folder,
+    revision: u64,
+    layers: impl Iterator<Item = &'a crate::model::look::Paint<crate::model::theme::Rgba>>,
+) -> Vec<Key> {
+    let paths = layers
+        .filter_map(|p| match p {
+            crate::model::look::Paint::Image(image) => Some(&image.path),
+            _ => None,
+        })
+        .collect::<std::collections::BTreeSet<_>>();
+    paths.into_iter().map(|path| Key { folder: folder.clone(), path: path.clone(), revision }).collect()
+}

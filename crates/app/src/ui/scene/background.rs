@@ -36,6 +36,12 @@ impl Scene {
         }
     }
 
+    pub(in crate::ui) fn node_background(&mut self, look: &Look, rect: Rect, radius: f32) {
+        if let Some(layers) = look.dressed.filter(|d| !d.root).and_then(|d| d.backgrounds.root.as_ref()) {
+            self.background(look, rect, radius, layers);
+        }
+    }
+
     pub(super) fn pane_background(&mut self, look: &Look, rect: Rect) -> Rgba {
         let Some(layers) = look.dressed.and_then(|d| d.backgrounds.panes.as_ref()) else { return look.theme.ui.pane };
         self.background(look, rect, look.theme.pane.radius, layers);
@@ -46,7 +52,7 @@ impl Scene {
         for layer in layers {
             let texture = match &**layer {
                 Paint::Image(image) => {
-                    let Some(t) = look.dressed.and_then(|d| d.pictures.get(&image.path)) else { continue };
+                    let Some(t) = look.dressed.and_then(|d| d.window.pictures.get(&image.path)) else { continue };
                     Some(Arc::downgrade(t))
                 }
                 _ => None,

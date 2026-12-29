@@ -46,7 +46,7 @@ impl App {
         let look = Look {
             languages: &self.workspace.languages,
             theme: ui.dressing.shown.as_ref().map_or(&self.theme, |d| &d.theme),
-            dressed: ui.dressing.shown.as_ref(),
+            dressed: ui.dressing.shown.as_ref().map(|d| d.root()),
             mono_size: self.settings.terminal_font_size,
             ui_size: self.settings.ui_font_size,
             cell: self.cell,

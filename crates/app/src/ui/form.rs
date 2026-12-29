@@ -28,6 +28,7 @@ pub use card::RowDrawn;
 use controls::{Style, text};
 
 /// What the form shows besides the settings themselves.
+#[derive(Clone)]
 pub struct Form<'a> {
     /// The settings that apply.
     pub settings: &'a Settings,

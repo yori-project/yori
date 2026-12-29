@@ -73,7 +73,7 @@ impl Drawer {
         let look = Look {
             languages: &languages,
             theme: dressed.map_or(&self.theme, |d| &d.theme),
-            dressed,
+            dressed: dressed.map(|d| d.root()),
             mono_size: TEXT,
             ui_size: TEXT,
             cell: CELL,

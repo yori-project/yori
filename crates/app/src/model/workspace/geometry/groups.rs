@@ -38,12 +38,7 @@ impl Workspace {
     pub(super) fn group_sizes(&self, sizing: &Sizing, tab: &Tab) -> Vec<(PaneId, Size)> {
         let Sizing { window, views, geometry: g, .. } = sizing;
         let groups = &self.layout.groups[window];
-        let visible = || views.groups().filter(|v| v.shows(v.area(), &g.insides()));
-        let shows = |view: &PanesView| self.layout.tab_shown_in(*window, view.node()) == Some(tab.id);
-        let focused = views.tab.as_ref().filter(|v| shows(v) && v.shows(v.area(), &g.insides()));
-        let last = groups.last_used(tab.id).and_then(|n| visible().find(|v| v.node() == n));
-        let copy = last.filter(|v| shows(v)).or_else(|| visible().find(|v| shows(v)));
-        let Some(view) = focused.or(copy).or(last) else { return Vec::new() };
+        let Some(view) = self.sizing_group(*window, views, tab) else { return Vec::new() };
         let zoom = groups.zoomed(view.node(), tab);
         tab.root
             .rects(view.area(), g.gap)
@@ -53,6 +48,25 @@ impl Workspace {
                 view.shows(rect, &g.insides()).then_some((pane, g.cells(rect)))
             })
             .collect()
+    }
+
+    /// The same view supplies both size and program colour answers.
+    pub(in super::super) fn sizing_group<'a>(
+        &self,
+        window: crate::model::layout::WindowId,
+        views: &'a super::Views,
+        tab: &Tab,
+    ) -> Option<&'a PanesView> {
+        let Some(groups) = self.layout.groups.get(&window) else { return views.tab.as_ref() };
+        let g = self.view_of(window)?.geometry;
+        let visible = |v: &PanesView| g.is_none_or(|g| v.shows(v.area(), &g.insides()));
+        let shows = |v: &PanesView| self.layout.tab_shown_in(window, v.node()) == Some(tab.id);
+        let focused = views.tab.as_ref().filter(|v| shows(v) && visible(v));
+        let last = groups.last_used(tab.id).and_then(|n| views.groups().find(|v| v.node() == n && visible(v)));
+        focused
+            .or_else(|| last.filter(|v| shows(v)))
+            .or_else(|| views.groups().find(|v| shows(v) && visible(v)))
+            .or(last)
     }
 
     pub(in super::super) fn step_between_groups(&mut self, focused: PaneId, step: isize) {

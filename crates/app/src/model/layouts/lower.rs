@@ -278,7 +278,7 @@ fn folded(axis: Option<Axis>, inset: Sides, draws: &Draws) -> Folded {
 
 /// Whether a row or column is a card where it doesn't say: one that has lists
 /// and the account alone.
-fn is_a_card(written: &Written) -> bool {
+pub(super) fn is_a_card(written: &Written) -> bool {
     let is_listed = |node: &Written| {
         node.block().is_some_and(|block| block.is_list() || matches!(block, Block::Account | Block::Empty))
     };

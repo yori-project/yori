@@ -70,7 +70,7 @@ pub fn with_changes(text: &str, changes: &[Changed]) -> Result<Prepared, WriteEr
     plan.collect(&mut layout.root, &grouped)?;
     let written = apply(text, plan.edits)?;
     let verified = read(&written).map_err(|_| WriteError::Verification)?;
-    if verified.root != layout.root || verified.look != layout.look {
+    if verified.root != layout.root {
         return Err(WriteError::Verification);
     }
     Ok(Prepared { layout: verified.into(), unsupported: plan.unsupported })

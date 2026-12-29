@@ -242,3 +242,35 @@ fn shipped_layouts_and_root_looks_agree_with_the_reader() {
         check(look, false);
     }
 }
+
+#[test]
+fn s252_covers_every_look_field() {
+    use std::collections::BTreeSet;
+    fn keys(v: &Value, out: &mut BTreeSet<String>, schema: bool) {
+        match v {
+            Value::Object(fields) => {
+                let properties = if schema { v.get("properties").and_then(Value::as_object) } else { Some(fields) };
+                if let Some(props) = properties {
+                    out.extend(props.keys().cloned());
+                }
+                for (name, value) in fields {
+                    if name != "colors" {
+                        keys(value, out, schema);
+                    }
+                }
+            }
+            Value::Array(items) => items.iter().for_each(|item| keys(item, out, schema)),
+            _ => {}
+        }
+    }
+    let text = include_str!("every-look.json");
+    reads(text).unwrap();
+    let layout = serde_json::from_str(text).unwrap();
+    assert!(validator().is_valid(&layout));
+    let mut defs = serde_json::Map::new();
+    look::add_to(&mut defs);
+    let (mut required, mut used) = (BTreeSet::new(), BTreeSet::new());
+    keys(&Value::Object(defs), &mut required, true);
+    keys(&layout, &mut used, false);
+    assert!(required.is_subset(&used), "missing {:?}", required.difference(&used));
+}

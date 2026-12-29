@@ -174,13 +174,22 @@ impl App {
         let Some(ui) = self.wins.get(&window) else { return };
         let theme = ui.dressing.shown.as_ref().map_or(&self.theme, |d| &d.theme);
         let setup = self.screen_setup(theme, ui.scale);
-        if self.workspace.win().screen_setup == setup {
-            return;
-        }
-        if let Some(surface) = &ui.surface {
+        if self.workspace.win().screen_setup != setup
+            && let Some(surface) = &ui.surface
+        {
             platform::set_window_theme(&surface.window, theme.scheme() == Scheme::Dark);
         }
-        self.workspace.set_screen_setup(setup);
+        let nodes = ui
+            .dressing
+            .shown
+            .iter()
+            .flat_map(|d| &d.nodes)
+            .filter(|(_, n)| {
+                matches!(n.block, Some(crate::model::blocks::Block::Terminal | crate::model::blocks::Block::Panes))
+            })
+            .map(|(id, n)| (id.clone(), self.screen_setup(&n.theme, ui.scale)))
+            .collect();
+        self.workspace.set_node_screens(setup, nodes);
     }
 
     fn screen_setup(&self, theme: &Theme, scale: f64) -> ScreenSetup {
@@ -204,13 +213,10 @@ impl App {
     pub(super) fn system_appearance(&mut self, dark: Option<bool>) {
         if self.system_dark != dark {
             self.system_dark = dark;
-            let follows_system = self.workspace.windows().any(|(_, view)| {
-                view.layout
-                    .shown
-                    .as_ref()
-                    .and_then(|l| l.look.as_ref())
-                    .is_some_and(|look| look.in_scheme(self.theme.scheme()).theme == Some(ThemeChoice::System))
-            });
+            let follows_system = self
+                .workspace
+                .windows()
+                .any(|(_, view)| view.layout.shown.as_ref().is_some_and(|layout| layout.follows_system()));
             if self.settings.theme == ThemeChoice::System || follows_system {
                 self.apply_theme();
             }

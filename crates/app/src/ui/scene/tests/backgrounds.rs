@@ -5,7 +5,14 @@ use std::sync::Arc;
 
 fn dressed() -> Dressed {
     let theme = Theme::dark();
-    Dressed { person: theme.clone(), theme, backgrounds: Default::default(), pictures: Default::default() }
+    Dressed {
+        root_id: None,
+        nodes: Default::default(),
+        person: theme.clone(),
+        theme,
+        backgrounds: Default::default(),
+        pictures: Default::default(),
+    }
 }
 
 #[test]

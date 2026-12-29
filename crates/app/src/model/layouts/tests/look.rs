@@ -27,8 +27,8 @@ fn future_fields_kinds_and_words_are_local_notices() {
     let parsed = layout(look).unwrap();
     assert_eq!(parsed.notices.len(), 5, "{parsed:?}");
     assert_eq!(parsed.more_notices, 0);
-    let nested = read(&file(r#"{"type":"row","children":[{"type":"panes","look":false}]}"#)).unwrap();
-    assert_eq!(nested.notices.len(), 1);
+    let nested = read(&file(r#"{"type":"row","children":[{"type":"panes","look":false}]}"#)).unwrap_err();
+    assert_eq!(nested.at.unwrap().path, "root.children[0].look");
 }
 
 #[test]
@@ -64,7 +64,7 @@ use crate::model::theme::{Rgba, Scheme, Theme};
 fn changed(colors: &str, mut theme: Theme) -> Theme {
     let file = layout(&format!(r#"{{"colors":{{{colors}}}}}"#)).unwrap();
     assert_eq!(file.notices, []);
-    file.look.unwrap().in_scheme(theme.scheme()).resolve(&mut theme);
+    file.root.look.unwrap().in_scheme(theme.scheme()).colors.apply(&mut theme);
     theme
 }
 
@@ -159,4 +159,28 @@ fn a_known_option_alone_is_not_a_future_layer_and_errors_name_the_field() {
     assert!(layout(r#"{"background":{"pattern":"dots","opacity":1}}"#).is_ok());
     let error = layout(r#"{"each-pane":{"background":[{"light":{"image":"test","scale":0}}]}}"#).unwrap_err();
     assert_eq!(error.at.unwrap().path, "root.look.each-pane.background[0].light.scale");
+}
+
+#[test]
+fn three_levels_and_a_float_resolve_in_the_panes_light() {
+    use crate::model::look::Paint;
+    let layout = read(&file(
+        r##"{"type":"row","look":{"colors":{"ui.accent":"#112233","ui.text":"#334455"},
+       "each-pane":{"background":{"light":"ui.accent","dark":"ui.text"},"program-background":0.25}},
+       "children":[{"type":"stack","look":{"colors":{"ui.accent":"#556677"},"background":"#222222"},
+       "children":[{"type":"panes","look":{"colors":{"ui.text":"#445566"}}}],
+       "floats":[{"type":"terminal","width":300,"height":200,"look":{"theme":"light"}}]}]}"##,
+    ))
+    .unwrap();
+    assert!(layout.notices.is_empty());
+    let nodes = layout.resolve_looks(&Theme::dark(), |_| Theme::light());
+    let panes = &nodes[&NodeId::from("panes")];
+    assert_eq!(panes.theme.ui.accent, Rgba::rgb(85, 102, 119));
+    assert_eq!(panes.theme.ui.text, Rgba::rgb(68, 85, 102));
+    assert!(panes.backgrounds.root.is_none() && panes.over_background);
+    assert_eq!(*panes.backgrounds.panes.as_ref().unwrap()[0], Paint::Color(panes.theme.ui.text));
+    let float = &nodes[&NodeId::from("terminal")];
+    assert_eq!(float.theme, Theme::light());
+    assert_eq!(float.backgrounds.program, 0.25);
+    assert_eq!(*float.backgrounds.panes.as_ref().unwrap()[0], Paint::Color(Theme::light().ui.accent));
 }

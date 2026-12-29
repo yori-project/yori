@@ -31,3 +31,28 @@ async fn tries_layout(alice: &Person) -> Result<()> {
         })
         .await
 }
+
+/// S-252: every look field and back to the original frame.
+#[scenario(id = "S-252", tags = ["app"])]
+async fn every_look_field_and_back(w: &mut World) -> Result<()> {
+    let laptop = w.machine("laptop").await?;
+    let alice = w.person("alice").on(&laptop).app().await?;
+    alice.leaves_the_usage_setting(UsageSetting::Off).await?;
+    alice.opens_app().await?;
+    alice.sees_panes(1).await?;
+    alice.copies_picture_layout(br##"<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100"><rect width="100" height="100" fill="#9abcee"/></svg>"##).await?;
+    let layout = include_str!("../../app/src/model/layouts/tests/every-look.json");
+    alice.saves_layout("hills", layout).await?;
+    let before = alice.layout_frame().await?;
+    alice.does("layout.switch", &["hills"]).await?;
+    alice.sees_window_layout("hills").await?;
+    let shown = alice.layout_frame().await?;
+    let image = image::load_from_memory(&shown)?.into_rgb8();
+    let [r, g, b] = image[(3, image.height() - 4)].0;
+    anyhow::ensure!(b > g && b > r && b >= 60 && shown != before, "expected the blue gradient, got {r},{g},{b}");
+    alice.does("layout.reset", &[]).await?;
+    alice.sees_window_layout("yori").await?;
+    let reset = alice.layout_frame().await?;
+    anyhow::ensure!(before == reset, "the reset frame differs");
+    Ok(())
+}

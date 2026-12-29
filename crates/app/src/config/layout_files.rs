@@ -83,9 +83,8 @@ pub(super) fn watch(found: &crate::model::layouts::Found, mut add: impl FnMut(Fi
     for file in &found.files {
         let Some(folder) = &file.folder else { continue };
         let Ok(layout) = &file.says else { continue };
-        let Some(look) = &layout.look else { continue };
         let mut seen = std::collections::HashSet::new();
-        for path in look.dark.images().chain(look.light.images()) {
+        for path in layout.images.iter().map(String::as_str) {
             let paths = path.match_indices('/').map(|(at, _)| &path[..at]);
             for part in paths.chain(cfg!(target_os = "macos").then_some(path)) {
                 if seen.insert(part)

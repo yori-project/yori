@@ -1,7 +1,14 @@
 use super::*;
 
 fn dressed(theme: Theme) -> Dressed {
-    Dressed { person: theme.clone(), theme, backgrounds: Backgrounds::default(), pictures: HashMap::new() }
+    Dressed {
+        root_id: None,
+        nodes: Default::default(),
+        person: theme.clone(),
+        theme,
+        backgrounds: Backgrounds::default(),
+        pictures: HashMap::new(),
+    }
 }
 
 #[test]

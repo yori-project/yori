@@ -97,7 +97,11 @@ impl<'a> Look<'a> {
     pub(super) fn pointed_in(&self, node: &NodeId) -> Look<'_> {
         let elsewhere = self.hover_in.as_ref().is_some_and(|over| over != node);
         let hover = self.hover.clone().filter(|_| !elsewhere);
-        Look { hover, ..self.for_region(self.theme) }
+        let mut look = self.in_node(node);
+        if let Some(side) = look.dressed.and_then(|at| at.window.nodes.get(node)).and_then(|n| n.side.as_ref()) {
+            look.theme = side;
+        }
+        Look { hover, ..look }
     }
 
     /// This look in `theme`, for a floating card (the sidebar, the tab
@@ -141,6 +145,17 @@ pub(super) fn lists(s: &mut Scene, rows: &ListRows, look: &Look, fonts: &mut Fon
     for place in layer.nodes.iter().filter(|place| place.spot.is_some()) {
         s.drawing = Some(place.id.clone());
         let side = &side.pointed_in(&place.id);
+        if let Some(spot) = place.open()
+            && !places.is_on_card(place)
+            && !matches!(place.block, Some(Block::Chat | Block::Shells | Block::Extension))
+        {
+            let radius = if place.draws.card || place.block.is_some_and(|b| b.is_list()) {
+                side.theme.chrome.as_ref().map_or(0., |c| c.radius)
+            } else {
+                0.
+            };
+            s.node_background(side, spot.content, radius);
+        }
         // What is folded has no card of its own: each of its icons is a chip.
         if place.folded {
             super::sidebar::strip(s, w, side, fonts, place);

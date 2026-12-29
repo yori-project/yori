@@ -288,15 +288,15 @@ fn saving_and_duplicating_preserve_the_exact_root_look() {
         w.size_node(&"list".into(), 350.0);
         w.run(command, &["new".into()]).unwrap();
         assert_eq!(&*written(&mut w, &[]).text, expected);
-        let saved = w.win().layout.shown().unwrap().look.clone();
-        assert!(saved.is_some());
+        let saved = crate::model::layouts::read(&expected).unwrap();
+        assert!(saved.has_look);
         for name in ["focus", "agents", "yori"] {
             w.switch_layout(name).unwrap();
-            assert!(w.win().layout.shown().is_none_or(|l| l.look.is_none()));
+            assert!(w.win().layout.shown().is_none_or(|l| !l.has_look));
         }
         w.switch_layout("new").unwrap();
         hear(&mut w, &[("new", &expected)]);
-        assert_eq!(w.win().layout.shown().unwrap().look, saved);
+        assert_eq!(w.win().layout.shown().unwrap(), &saved);
         w.reset_layout();
         assert_eq!(w.win().layout.showing(), "yori");
         assert!(w.win().layout.shown().is_none());

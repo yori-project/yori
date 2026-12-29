@@ -11,15 +11,23 @@ pub(crate) struct Backgrounds {
 }
 
 impl Look {
-    pub fn resolve(&self, theme: &mut Theme) -> Backgrounds {
-        self.colors.apply(theme);
-        let mut layers = |list: &Vec<Paint>| list.iter().map(|p| Arc::new(resolve(p, theme))).collect();
-        Backgrounds {
-            root: self.background.as_ref().map(&mut layers),
-            panes: self.panes.as_ref().map(layers),
-            program: self.program.unwrap_or(1.0),
-        }
+    pub fn resolve_node(&self, theme: &mut Theme) -> Backgrounds {
+        Backgrounds { root: layers(self.background.as_ref(), theme), ..Default::default() }
     }
+}
+
+impl Backgrounds {
+    pub fn inherit<'a>(&mut self, path: impl Iterator<Item = &'a Look> + Clone, theme: &mut Theme) {
+        self.panes = layers(path.clone().find_map(|l| l.panes.as_ref()), theme);
+        self.program = path.into_iter().find_map(|l| l.program).unwrap_or(1.);
+    }
+    pub fn layers(&self) -> impl Iterator<Item = &Paint<Rgba>> {
+        self.root.iter().chain(&self.panes).flatten().map(Arc::as_ref)
+    }
+}
+
+fn layers(list: Option<&Vec<Paint>>, theme: &mut Theme) -> Option<Vec<Arc<Paint<Rgba>>>> {
+    list.map(|list| list.iter().map(|p| Arc::new(resolve(p, theme))).collect())
 }
 
 fn resolve(paint: &Paint, theme: &mut Theme) -> Paint<Rgba> {

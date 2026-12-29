@@ -120,9 +120,7 @@ fn shared(name: &str, description: &str) -> Value {
 fn node(site: Site) -> Value {
     let mut fields = everywhere(site);
     fields.extend(by_type());
-    if site == Site::Window {
-        fields.insert("look".into(), shared("look", "Theme, colours and backgrounds for this window and its panes."));
-    }
+    fields.insert("look".into(), shared("look", "The look of this node and its panes."));
     let mut required = vec!["type"];
     if site.is_along() {
         fields.extend(along(site));

@@ -136,15 +136,13 @@ fn picture_reset_restores_clear_items_hits_and_pixels() {
     let plain = drawer.frame(&mut w, Pointed::default());
     let pixels = gpu.shot(&plain, &mut drawer.fonts, 1., None).finish().unwrap().0;
     let key = picture("recorded");
-    let layout = serde_json::json!({"format":1,"root":{"type":"panes","look":{
-        "theme":"light","background":{"image":key.path}
-    }}});
-    select(&mut w, &layout.to_string());
+    let layout = include_str!("../../../../model/layouts/tests/every-look.json").replace("sky.png", &key.path);
+    select(&mut w, &layout);
     drawer.resolve(&w);
     drawer.dressing.load_pictures(&gpu);
     remove(&key);
     let dressed = drawer.frame(&mut w, Pointed::default());
-    assert_ne!(plain.clear, dressed.clear);
+    assert_ne!(written(&plain), written(&dressed));
     assert!(dressed.items.iter().any(|item| matches!(item,Item::Paint(p) if p.texture.is_some())));
     assert_ne!(pixels, gpu.shot(&dressed, &mut drawer.fonts, 1., None).finish().unwrap().0);
     assert!(!gpu.paint_failed());

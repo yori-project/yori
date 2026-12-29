@@ -34,7 +34,11 @@ pub(super) struct Dressing {
     pub paint_failed: bool,
 }
 
+mod node;
+pub(super) use node::AtNode;
 pub(super) struct Dressed {
+    pub root_id: Option<crate::model::blocks::NodeId>,
+    pub nodes: HashMap<crate::model::blocks::NodeId, crate::model::layouts::NodeLook>,
     pub person: Theme,
     pub theme: Theme,
     pub backgrounds: Backgrounds,
@@ -57,7 +61,7 @@ impl super::scene::Look<'_> {
 
     /// A layout must never control how access is granted or mistakes reported.
     pub(super) fn person_look(&self) -> super::scene::Look<'_> {
-        let mut look = self.for_region(self.dressed.map_or(self.theme, |d| &d.person));
+        let mut look = self.for_region(self.dressed.map_or(self.theme, |d| &d.window.person));
         look.dressed = None;
         look
     }
@@ -173,7 +177,7 @@ impl Dressing {
     pub(super) fn resolve(&mut self, workspace: &crate::model::workspace::Workspace, appearance: Appearance) {
         let picked = &workspace.win().layout;
         let Appearance { person, system_dark, user_themes, revision } = appearance;
-        let Some(layout) = picked.shown.as_ref().filter(|layout| layout.look.is_some()) else {
+        let Some(layout) = picked.shown.as_ref().filter(|layout| layout.has_look) else {
             if self.selected.is_some() {
                 let shots = std::mem::take(&mut self.shots);
                 *self = Self { shots, ..Default::default() };
@@ -184,21 +188,26 @@ impl Dressing {
         if !self.select(layout, revision) {
             return;
         }
-        let Some(variants) = &layout.look else { return };
         let mut person = person.clone();
-        let choice = variants.in_scheme(person.scheme()).theme.as_ref();
-        let mut theme = self.theme(choice, &person, system_dark, user_themes);
-        let look = variants.in_scheme(theme.scheme());
-        let backgrounds = look.resolve(&mut theme);
-        for path in look.images() {
-            if !self.waiting.iter().any(|k| k.path == path) {
-                self.waiting.push(Key { folder: folder.clone(), path: path.into(), revision });
-            }
-        }
+        let nodes = layout.resolve_looks(&person, |choice| self.theme(Some(choice), &person, system_dark, user_themes));
+        let root = &nodes[layout.root_id()];
+        let (theme, backgrounds) = (root.theme.clone(), root.backgrounds.clone());
+        self.waiting =
+            super::look_assets::requested(folder, revision, nodes.values().flat_map(|n| n.backgrounds.layers()));
         self.sources.clone_from(&self.waiting);
         // A translucent personal dialog would expose the layout behind access controls.
         person.ui.dialog.a = 255;
-        self.change(Dressed { person, theme, backgrounds, pictures: HashMap::new() }, Instant::now());
+        self.change(
+            Dressed {
+                root_id: Some(layout.root_id().clone()),
+                nodes,
+                person,
+                theme,
+                backgrounds,
+                pictures: HashMap::new(),
+            },
+            Instant::now(),
+        );
     }
 }
 
@@ -211,15 +220,10 @@ impl Dressing {
     }
 
     fn needs_paint(&self) -> bool {
-        self.shown.iter().chain(&self.next).any(|d| {
-            let layers = &d.backgrounds;
-            layers
-                .root
-                .iter()
-                .chain(&layers.panes)
-                .flatten()
-                .any(|p| !matches!(**p, crate::model::look::Paint::Color(_)))
-        })
+        self.shown
+            .iter()
+            .chain(&self.next)
+            .any(|d| d.boxes().any(|b| b.layers().any(|p| !matches!(p, crate::model::look::Paint::Color(_)))))
     }
 
     fn theme(

@@ -31,7 +31,11 @@ pub fn draw(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fonts) {
     let Some(chat) = w.chats.get(&key) else { return };
     let mut canvas = super::canvas::Canvas { s, look, fonts };
     let ui = canvas.ui();
-    canvas.s.rect(rect, ui.pane, look.theme.pane.radius);
+    if look.replaces_fill() {
+        canvas.s.node_background(look, rect, look.theme.pane.radius)
+    } else {
+        canvas.s.rect(rect, ui.pane, look.theme.pane.radius);
+    }
     let place = panel::Place { w, key: &key, chat, panel, rect };
     panel::draw(&mut canvas, &place, shows == Shows::Expanded);
 }

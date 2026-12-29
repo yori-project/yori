@@ -159,6 +159,7 @@ fn layouts_and_windows() -> Vec<&'static Scenario> {
         &layout_views::ONE_AGENT_IN_TWO_PLACES_HAS_ONE_SIZE,
         &saved_windows::WINDOWS_AND_TABS_SURVIVE_AN_OLDER_RELEASE_AND_THIS_ONE_TURN_ABOUT,
         &layout_look::A_STRANGERS_PICTURE_IS_REFUSED_WITH_A_NOTICE_AND_THE_WINDOW_STILL_WORKS,
+        &layout_look::EVERY_LOOK_FIELD_AND_BACK,
     ]
 }
 

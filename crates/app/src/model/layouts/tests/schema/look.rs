@@ -1,4 +1,4 @@
-//! Draft 7 definitions for the root look. References keep a list of colour names in one place.
+//! Draft 7 definitions for a node’s look. References keep a list of colour names in one place.
 
 use crate::model::highlight::Role;
 use crate::model::layouts::fields::PLACES;

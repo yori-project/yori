@@ -19,7 +19,14 @@ fn hostile() -> Dressed {
     flatten(&mut file);
     let mut theme = Theme::dark();
     assert!(theme.apply(&toml::to_string(&file).unwrap()).is_empty());
-    Dressed { theme, person: Theme::dark(), backgrounds: Default::default(), pictures: Default::default() }
+    Dressed {
+        root_id: None,
+        nodes: Default::default(),
+        theme,
+        person: Theme::dark(),
+        backgrounds: Default::default(),
+        pictures: Default::default(),
+    }
 }
 
 type Compare<'a> = dyn FnMut(&[Item], &[Item]) + 'a;

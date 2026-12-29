@@ -42,6 +42,7 @@ impl<'a> List<'a> {
 pub(super) fn draw_card(s: &mut Scene, rows: &ListRows, look: &Look, fonts: &mut Fonts, card: &Place) {
     let Some(spot) = card.open() else { return };
     if let Some(chrome) = &look.theme.chrome
+        && !look.replaces_fill()
         && card.draws.card
     {
         s.rect(spot.content, look.theme.ui.window, chrome.radius);
@@ -69,7 +70,9 @@ pub(super) fn draw_alone(s: &mut Scene, rows: &ListRows, look: &Look, fonts: &mu
     if place.block == Some(Block::Account) {
         return draw_account(s, w, look, fonts, place);
     }
-    if let Some(chrome) = &look.theme.chrome {
+    if let Some(chrome) = &look.theme.chrome
+        && !look.replaces_fill()
+    {
         s.rect(spot.content, look.theme.ui.window, chrome.radius);
     }
     let lists: Vec<List> = List::of(rows, &s.places, place).into_iter().collect();
@@ -93,11 +96,20 @@ impl Card<'_> {
 /// `lists`, each scrolled in its own view of `card`, and the agents' labels
 /// over them.
 fn draw_lists(c: &mut Canvas, w: &Workspace, lists: &[List], card: Card) {
-    let covers = card.covers() && c.look.dressed.is_none_or(|d| d.backgrounds.root.is_none());
+    let covers = card.covers()
+        && c.look.dressed.is_none_or(|d| {
+            !d.over_background
+                && !lists.iter().any(|list| d.window.nodes.get(&list.place.id).is_some_and(|n| n.over_background))
+        });
     for list in lists {
         c.s.drawing = Some(list.place.id.clone());
         let look = c.look.pointed_in(&list.place.id);
         let mut c = Canvas { s: c.s, look: &look, fonts: c.fonts };
+        if list.place.id != card.place.id
+            && let Some(spot) = list.place.open()
+        {
+            c.s.node_background(c.look, spot.content, 0.);
+        }
         if !covers {
             c.s.items.push(Item::Clip(Some(list.view)));
         }
@@ -180,6 +192,11 @@ fn draw_account(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fonts, ac
     let Some(spot) = account.spot else { return };
     s.drawing = Some(account.id.clone());
     let look = look.pointed_in(&account.id);
+    if s.places.is_on_card(account)
+        && let Some(spot) = account.open()
+    {
+        s.node_background(&look, spot.content, 0.);
+    }
     let footer = footer_of(&s.places, account, spot);
     super::sidebar::note::draw(s, w, &look, fonts, footer);
     super::footer::draw(s, w, &look, fonts, footer);

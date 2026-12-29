@@ -1,4 +1,4 @@
-//! Fields of a root look. A later word costs only the field that uses it.
+//! Fields of a node’s look. A later word costs only the field that uses it.
 mod colors;
 mod gradient;
 use super::{NodeFields, NoticeOf, Read, Reader, Theirs, Value, Wrong, fields, says};
@@ -12,13 +12,21 @@ use std::collections::HashSet;
 const LAYER_OPTIONS: &[&str] = &["opacity", "fit", "at", "scale", "angle", "stops", "from", "radius"];
 
 impl<'t> Reader<'t> {
-    pub(super) fn root_look(&mut self, at: Value<'t>) -> Read<ByScheme<Look>> {
-        let mut p =
-            Reading { root: at, reader: self, scheme: Scheme::Dark, reported: HashSet::new(), theme: Theme::dark() };
+    pub(super) fn node_look(&mut self, at: Value<'t>, node: &str) -> Read<ByScheme<Look>> {
+        let mut p = Reading {
+            path: format!("{node}.look"),
+            root: at,
+            reader: self,
+            scheme: Scheme::Dark,
+            reported: HashSet::new(),
+            theme: Theme::dark(),
+        };
         let dark = p.look(at)?;
         p.scheme = Scheme::Light;
         let light = p.look(at)?;
-        if dark.images().chain(light.images()).collect::<HashSet<_>>().len() > MAX_FILES {
+        p.reader.has_look = true;
+        p.reader.images.extend(dark.images().chain(light.images()).map(str::to_owned));
+        if p.reader.images.len() > MAX_FILES {
             return Err(p.invalid(at, says::takes_pictures()));
         }
         Ok(ByScheme { dark, light })
@@ -26,6 +34,7 @@ impl<'t> Reader<'t> {
 }
 
 struct Reading<'a, 't> {
+    path: String,
     root: Value<'t>,
     reader: &'a mut Reader<'t>,
     scheme: Scheme,
@@ -63,7 +72,7 @@ impl<'t> Reading<'_, 't> {
     }
 
     fn open(&self, value: Value<'t>) -> Read<NodeFields<'t>> {
-        self.reader.open(value, "root.look").map_err(|mut e| {
+        self.reader.open(value, &self.path).map_err(|mut e| {
             if let Some(at) = &mut e.at {
                 at.path = self.path(value)
             }
@@ -71,7 +80,7 @@ impl<'t> Reading<'_, 't> {
         })
     }
     fn path(&self, v: Value) -> String {
-        self.root.path_to(v, "root.look".into())
+        self.root.path_to(v, self.path.clone())
     }
     fn required(&self, fields: &mut NodeFields<'t>, field: &'static str) -> Read<Value<'t>> {
         fields.take(field).ok_or_else(|| {

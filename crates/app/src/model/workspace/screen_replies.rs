@@ -7,8 +7,18 @@ use super::Workspace;
 
 impl Workspace {
     /// The current window's defaults, including panes it opens later.
+    #[cfg(test)]
     pub fn set_screen_setup(&mut self, setup: ScreenSetup) {
-        if self.win().screen_setup != setup {
+        self.set_node_screens(setup, Default::default())
+    }
+
+    pub(crate) fn set_node_screens(
+        &mut self,
+        setup: ScreenSetup,
+        nodes: std::collections::HashMap<crate::model::blocks::NodeId, ScreenSetup>,
+    ) {
+        if self.win().screen_setup != setup || self.win().node_screens != nodes {
+            self.win_mut().node_screens = nodes;
             self.win_mut().screen_setup = setup;
             self.sync_screens();
         }
@@ -16,6 +26,16 @@ impl Workspace {
 
     /// A moved pane may have changed scheme without changing its size.
     pub(super) fn sync_screens(&mut self) {
+        let mut owners = std::collections::HashMap::new();
+        for (window, state) in self.windows().filter(|(_, s)| !s.node_screens.is_empty()) {
+            let Some(placement) = self.placement_of(window) else { continue };
+            for tab in self.layout.tabs_in(window) {
+                if let Some(view) = self.sizing_group(window, placement.views(), tab) {
+                    owners.extend(tab.root.panes().into_iter().map(|p| (p, view.node().clone())));
+                }
+            }
+            owners.extend(self.panes_in_blocks(state).into_iter().map(|(node, p)| (p, node)));
+        }
         let views: Vec<_> = self
             .windows()
             .flat_map(|(window, state)| {
@@ -31,7 +51,8 @@ impl Workspace {
                 continue;
             }
             let Some(pane) = self.panes.get_mut(&id) else { continue };
-            let setup = &self.windows[&window].screen_setup;
+            let state = &self.windows[&window];
+            let setup = owners.get(&id).and_then(|n| state.node_screens.get(n)).unwrap_or(&state.screen_setup);
             let changed = scheme(&pane.setup) != scheme(setup);
             pane.set_setup(setup);
             if changed && let Some(report) = pane.screen.color_scheme_report() {
