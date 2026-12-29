@@ -35,6 +35,10 @@ impl Fonts {
         if !emoji && self.loaded(primary).has(c) {
             return Some(primary);
         }
+        self.device_fallback(primary, c, emoji)
+    }
+
+    fn device_fallback(&mut self, primary: FontId, c: char, emoji: bool) -> Option<FontId> {
         if let Some(found) = self.fallback.get(&(c, emoji, primary)) {
             return Some(found.unwrap_or(primary));
         }

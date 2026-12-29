@@ -34,16 +34,7 @@ pub(crate) fn bounded(
         return Err(Failure::Missing);
     }
     let Folder::Local { file, .. } = folder else {
-        let bytes = crate::model::layouts::scene::asset(path).ok_or(Failure::Missing)?;
-        let len = bytes.len() as u64;
-        if len > limit {
-            return Err(Failure::Large);
-        }
-        if previous.is_some() {
-            return Ok(ReadPicture::Unchanged);
-        }
-        let stamp = Stamp { len, modified: SystemTime::UNIX_EPOCH, id: (0, 0) };
-        return Ok(ReadPicture::Bytes(stamp, bytes.to_vec()));
+        return bundled_asset(path, previous, limit);
     };
     let file = super::layouts::open_in(file, path).map_err(|_| Failure::Missing)?;
     let stamp = stamp_of(&file, limit)?;
@@ -56,6 +47,19 @@ pub(crate) fn bounded(
         return Err(Failure::Large);
     }
     Ok(ReadPicture::Bytes(stamp, bytes))
+}
+
+fn bundled_asset(path: &str, previous: Option<&Stamp>, limit: u64) -> Result<ReadPicture, Failure> {
+    let bytes = crate::model::layouts::scene::asset(path).ok_or(Failure::Missing)?;
+    let len = bytes.len() as u64;
+    if len > limit {
+        return Err(Failure::Large);
+    }
+    if previous.is_some() {
+        return Ok(ReadPicture::Unchanged);
+    }
+    let stamp = Stamp { len, modified: SystemTime::UNIX_EPOCH, id: (0, 0) };
+    Ok(ReadPicture::Bytes(stamp, bytes.to_vec()))
 }
 
 fn stamp_of(file: &File, limit: u64) -> Result<Stamp, Failure> {

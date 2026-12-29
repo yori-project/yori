@@ -42,9 +42,6 @@ pub(in crate::config) fn write(config: &Path, file: &NewFile) -> Result<CopyResu
         WriteError::TooBig => wrong(Wrong::too_big()),
         WriteError::Verification => says::verification_failed().into(),
     })?;
-    if file.scene {
-        copy_scene(&dir).map_err(cant)?;
-    }
     install_layout(&dir, file, &saved.layout.text, path)?;
     let listed = super::names(&config.join(FOLDER), &mut Vec::new());
     if listed.iter().any(|entry| entry == name) { Ok(CopyResult::Written(saved)) } else { Ok(CopyResult::Unlisted) }
@@ -55,23 +52,24 @@ fn copy_scene(dir: &Folder) -> io::Result<()> {
     for &(path, bytes) in scene::ASSETS {
         let (folder, name) = path.split_once('/').expect("one subfolder per Scene asset");
         let child = dir.child(folder)?;
-        match stage(&child, bytes)?.install(name) {
-            Err(e) if e.kind() == ErrorKind::AlreadyExists => {
-                use std::io::Read;
-                let old = child.read(name)?;
-                let mut existing = Vec::new();
-                if !old.metadata()?.is_file() {
-                    return Err(e);
-                }
-                old.take(bytes.len() as u64 + 1).read_to_end(&mut existing)?;
-                if existing != bytes {
-                    return Err(e);
-                }
-            }
-            result => result?,
-        }
+        install_asset(&child, name, bytes)?;
     }
     Ok(())
+}
+
+fn install_asset(dir: &Folder, name: &str, bytes: &[u8]) -> io::Result<()> {
+    use std::io::Read;
+    let conflict = match stage(dir, bytes)?.install(name) {
+        Err(e) if e.kind() == ErrorKind::AlreadyExists => e,
+        result => return result,
+    };
+    let old = dir.read(name)?;
+    if !old.metadata()?.is_file() {
+        return Err(conflict);
+    }
+    let mut existing = Vec::new();
+    old.take(bytes.len() as u64 + 1).read_to_end(&mut existing)?;
+    if existing == bytes { Ok(()) } else { Err(conflict) }
 }
 
 fn destination_snapshot(dir: &Folder, path: &Theirs) -> Result<Option<std::sync::Arc<str>>, Said> {
@@ -86,6 +84,9 @@ fn destination_snapshot(dir: &Folder, path: &Theirs) -> Result<Option<std::sync:
 
 fn install_layout(dir: &Folder, file: &NewFile, text: &str, path: Theirs) -> Result<(), Said> {
     let cant = |e: Error| Said::from(config_says::cant_write(path.clone(), Theirs::error(e)));
+    if file.scene {
+        copy_scene(dir).map_err(cant)?;
+    }
     let temp = stage(dir, text).map_err(cant)?;
     match &file.over {
         Over::Inspect => temp.install(FILE).map_err(cant),

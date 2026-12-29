@@ -1,3 +1,4 @@
+mod block_geometry;
 mod changes;
 mod empty_groups;
 mod visibility;
@@ -65,6 +66,11 @@ fn launched_again(w: &Workspace) -> T {
 /// A window with one terminal.
 fn window() -> T {
     connected(None, vec![terminal("a", TerminalState::Running)])
+}
+
+pub(super) fn show_here(w: &mut Workspace, tab: crate::model::layout::TabId) {
+    w.layout.select(w.layout.current(), tab);
+    w.relayout();
 }
 
 /// `w` shows a layout whose file says `text`.

@@ -6,6 +6,16 @@ use crate::language::messages::panes;
 use crate::language::{Said, Theirs};
 use yori_client::{Event, Size};
 
+/// Events counted over the lifetime of a pane.
+#[derive(Default)]
+pub struct AttachmentCounts {
+    /// Completed attachments, including reconnects. Each starts with one redraw.
+    pub attachments: u64,
+    /// Size messages received from the daemon.
+    #[cfg(feature = "harness")]
+    pub size_events: u64,
+}
+
 impl Pane {
     /// Take in what the attachment heard. Whether anything shown changed.
     pub fn apply(&mut self, event: Event) -> bool {
@@ -93,7 +103,7 @@ impl Pane {
     fn sized(&mut self, cols: u16, rows: u16) {
         #[cfg(feature = "harness")]
         {
-            self.size_events += 1;
+            self.counts.size_events += 1;
         }
         let size = clamp(Size::new(cols, rows));
         if self.sizes_it() && self.sent.is_some_and(|sent| sent != size) {
@@ -108,7 +118,7 @@ impl Pane {
 
     /// The terminal's history, before its first redraw.
     fn took_history(&mut self, bytes: &[u8]) {
-        if self.attachments > 0 {
+        if self.counts.attachments > 0 {
             // Never after a redraw: its screen keeps its own.
             return;
         }
@@ -125,7 +135,7 @@ impl Pane {
             // The history's screen: its rows into its scrollback,
             // the redraw drawn below them.
             self.screen.end_history();
-        } else if self.attachments > 0 {
+        } else if self.counts.attachments > 0 {
             // A reconnect: keep the scrollback, and leave and clear
             // the alternate screen first, as `yori attach` prepares
             // a window.
@@ -137,7 +147,7 @@ impl Pane {
         }
         self.screen.feed(bytes);
         self.find.screen_changed();
-        self.attachments += 1;
+        self.counts.attachments += 1;
         self.status = Status::Live;
         self.take_screen_events(false);
         // Its status comes again after the redraw, if it has one;

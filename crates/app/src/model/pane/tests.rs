@@ -59,13 +59,13 @@ fn a_reconnect_keeps_the_scrollback_and_leaves_the_alternate_screen() {
     pane.apply(Event::Size { cols: 20, rows: 3 });
     pane.apply(Event::Redraw(Bytes::from_static(b"one\r\ntwo\r\nthree\r\nfour\r\n\x1b[?1049hvim")));
     assert!(pane.screen.alternate_screen());
-    assert_eq!(pane.attachments, 1);
+    assert_eq!(pane.counts.attachments, 1);
     pane.apply(Event::Reconnecting);
     assert_eq!(pane.status, Status::Reconnecting);
     pane.apply(Event::Size { cols: 20, rows: 3 });
     pane.apply(Event::Redraw(Bytes::from_static(b"\x1b[H\x1b[2Jback")));
     assert!(!pane.screen.alternate_screen());
-    assert_eq!(pane.attachments, 2);
+    assert_eq!(pane.counts.attachments, 2);
     assert!(pane.screen.scrollback().contains(&"one".to_string()), "{:?}", pane.screen.scrollback());
     assert_eq!(pane.status, Status::Live);
 }

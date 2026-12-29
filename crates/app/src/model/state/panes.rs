@@ -99,7 +99,7 @@ fn status_json(w: &Workspace, p: &Pane) -> Value {
     let say = |said: &Said| w.languages.show(said).text().to_string();
     json!({
         "state": p.status.as_str(),
-        "attachments": p.attachments,
+        "attachments": p.counts.attachments,
         "note": p.note().as_ref().map(say),
         "refused": p.refusal().map(say),
         "exit_code": match p.status { Status::Exited(code) => code.map(Value::from), _ => None },

@@ -24,6 +24,7 @@ use crate::language::Theirs;
 use crate::language::messages::panes;
 pub use announced::{ANNOUNCED, Announced};
 pub use control_words::called;
+pub use events::AttachmentCounts;
 pub use heard::Heard;
 pub use input_error::InputError;
 pub use remark::{DriveAction, Offer, Remark};
@@ -90,11 +91,8 @@ pub struct Pane {
     /// Text being composed by an input method, drawn at the cursor and
     /// never sent; only while this pane drives.
     pub marked: Option<String>,
-    /// Completed attachments, including reconnects. Each starts with one redraw.
-    pub attachments: u64,
-    /// Size messages received from the daemon on this attachment.
-    #[cfg(feature = "harness")]
-    pub size_events: u64,
+    /// Connections and messages from this pane's terminal.
+    pub counts: AttachmentCounts,
     /// History from before it attached has been fed to its screen, for the
     /// first redraw to follow.
     history: bool,
@@ -228,9 +226,7 @@ impl Pane {
             title: None,
             folder: None,
             marked: None,
-            attachments: 0,
-            #[cfg(feature = "harness")]
-            size_events: 0,
+            counts: AttachmentCounts::default(),
             history: false,
             bells: 0,
             last_bell: None,

@@ -196,7 +196,7 @@ impl App {
                 };
                 #[cfg(feature = "harness")]
                 {
-                    p["size_events"] = json!(pane.size_events);
+                    p["size_events"] = json!(pane.counts.size_events);
                 }
                 let set = self.pane_set(pane.id).map_or(0, |s| s.id);
                 let (fonts, missing) = self.terminals.fonts_of(&pane, set);

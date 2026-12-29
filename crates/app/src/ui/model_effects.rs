@@ -36,12 +36,7 @@ impl App {
                 self.resizes.insert(pane, size);
             }
             Effect::Input { pane, bytes } => {
-                if !self.waits_for_font(pane)
-                    && let Some(size) = self.resizes.remove(&pane)
-                {
-                    self.resizes_sent += 1;
-                    self.bridge.send(Effect::Resize { pane, size });
-                }
+                self.resize_before_input(pane);
                 self.bridge.send(Effect::Input { pane, bytes });
             }
             Effect::SystemOpen(SystemOpen::Page(url)) => self.links.open(&url),
@@ -53,6 +48,15 @@ impl App {
             Effect::Browser(effect) if effect.is_bridge_effect() => self.bridge.send(Effect::Browser(effect)),
             Effect::Browser(effect) => self.browser_host.apply(effect),
             other => self.bridge.send(other),
+        }
+    }
+
+    fn resize_before_input(&mut self, pane: crate::model::layout::PaneId) {
+        if !self.waits_for_font(pane)
+            && let Some(size) = self.resizes.remove(&pane)
+        {
+            self.resizes_sent += 1;
+            self.bridge.send(Effect::Resize { pane, size });
         }
     }
 

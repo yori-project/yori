@@ -38,8 +38,7 @@ async fn tries_layout(alice: &Person) -> Result<()> {
 async fn every_look_field_and_back(w: &mut World) -> Result<()> {
     let alice = super::layouts::in_one_window(w).await?;
     alice.sees_panes(1).await?;
-    alice.copies_layout_picture(&sky()?).await?;
-    alice.copies_layout_fonts("hills").await?;
+    copy_hills_assets(&alice).await?;
     let layout = include_str!("../../app/src/model/layouts/tests/every-look.json");
     alice.saves_layout("hills", layout).await?;
     let before = alice.layout_frame().await?;
@@ -47,6 +46,11 @@ async fn every_look_field_and_back(w: &mut World) -> Result<()> {
     check_edges(&image)?;
     check_picture(&alice, layout, &image).await?;
     check_reset(&alice, &before).await
+}
+
+pub(super) async fn copy_hills_assets(person: &Person) -> Result<()> {
+    person.copies_layout_picture(&sky()?).await?;
+    person.copies_layout_fonts("hills").await
 }
 
 async fn frame_in(alice: &Person, name: &str) -> Result<image::RgbImage> {
@@ -76,7 +80,7 @@ async fn check_reset(alice: &Person, before: &[u8]) -> Result<()> {
 }
 
 // A small raster keeps this check independent of the SVG rasterisation limit.
-pub(super) fn sky() -> Result<Vec<u8>> {
+fn sky() -> Result<Vec<u8>> {
     let mut bytes = std::io::Cursor::new(Vec::new());
     image::RgbImage::from_pixel(100, 100, image::Rgb([0x9a, 0xbc, 0xee]))
         .write_to(&mut bytes, image::ImageFormat::Png)?;
