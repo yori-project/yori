@@ -4,7 +4,7 @@
 
 use super::item::Item;
 use super::target::Target;
-use super::{Look, Scene, baseline, over};
+use super::{Look, baseline, over};
 use crate::language::messages::{panes, words};
 use crate::language::{Said, Shown, Theirs};
 use crate::model::commands::Command;
@@ -17,7 +17,7 @@ use crate::model::sidebar::address;
 use crate::model::theme::Rgba;
 use crate::model::workspace::Workspace;
 use crate::ui::canvas::{Canvas, Type};
-use crate::ui::text::{Face, Fonts};
+use crate::ui::text::Face;
 use yori_client::Member;
 
 const WIDTH: f32 = 280.0;
@@ -56,7 +56,7 @@ pub(super) fn draw(c: &mut Canvas, w: &Workspace, ask: &Ask) {
     c.s.unnamed_area(card, Target::DriverCard);
     let inside = Rect { x: card.x + PAD, y: card.y + PAD, w: card.w - 2.0 * PAD, h: card.h - 2.0 * PAD };
     let asker = crate::model::panebar::asker(w, ask.pane);
-    let avatar = asker.as_ref().map(|a| avatar(c.s, c.look, c.fonts, a, (inside.x, inside.y)));
+    let avatar = asker.as_ref().map(|a| avatar(c, a, Rect { w: AVATAR, h: AVATAR, ..inside }));
     who_asks(c, first, inside);
     let mut y = inside.y + AVATAR + ROW_GAP;
     if let Some(terminal) = &ask.terminal {
@@ -96,21 +96,20 @@ pub(super) fn called(w: &Workspace, pane: &Pane) -> Said {
 fn who_asks(c: &mut Canvas, first: &Member, inside: Rect) {
     let (base, small) = (c.look.ui_size, small(c.look));
     let x = inside.x + AVATAR + 10.0;
-    let room = (inside.right() - x).max(0.0);
-    let line = baseline(c.fonts, Face::Ui, base, inside.y, AVATAR);
+    let line = Rect { x, w: (inside.right() - x).max(0.0), h: AVATAR, ..inside };
     let asks = c.look.show(panes::asks_line(pane::called(Some(&first.name))));
-    with_name(c, asks, (x, line, room), Type { face: Face::Ui, size: base, colour: c.look.theme.ui.text });
+    with_name(c, asks, line, Type { face: Face::Ui, size: base, colour: c.look.theme.ui.text });
     if let Some(fingerprint) = first.fingerprint {
         let ends = fingerprint.short();
         let width = c.fonts.measure(Face::Ui, small, &ends);
         c.s.items.push(Item::Text {
             x: inside.right() - width,
-            baseline: line - base - 1.0,
+            baseline: baseline(c.fonts, Face::Ui, base, line.y, line.h) - base - 1.0,
             face: Face::Ui,
             size: small,
             spacing: 0.0,
             colour: c.look.theme.ui.label,
-            text: if width <= room { c.look.show(Theirs::id(ends)) } else { Shown::default() },
+            text: if width <= line.w { c.look.show(Theirs::id(ends)) } else { Shown::default() },
         });
     }
 }
@@ -137,78 +136,50 @@ fn buttons(c: &mut Canvas, pane: PaneId, keys: Option<String>, row: Rect) {
     c.s.rect(give, fill, 8.0);
     let fill = if is_hovered(Target::NotNow(pane)) { ui.selected } else { Rgba::default() };
     c.s.boxed(not_now, fill, ui.dialog_border, 1.0, 8.0);
-    let title = Command::HandOver.title();
-    label(c, c.look.languages.show(&title), give, (Face::UiSemibold, ui.text_on_accent));
-    label(c, c.look.show(panes::not_now()), not_now, (Face::Ui, ui.text));
+    let (title, size) = (Command::HandOver.title(), c.look.ui_size);
+    label(c, c.look.languages.show(&title), give, Type { face: Face::UiSemibold, size, colour: ui.text_on_accent });
+    label(c, c.look.show(panes::not_now()), not_now, Type { face: Face::Ui, size, colour: ui.text });
     c.s.hit_area(give, Target::HandOver(pane), c.look.show(with_keys(title, keys)));
     c.s.hit_area(not_now, Target::NotNow(pane), c.look.show(panes::not_now()));
 }
 
 /// `words` in the middle of the button `at`.
-fn label(c: &mut Canvas, words: Shown, at: Rect, (face, colour): (Face, Rgba)) {
-    let size = c.look.ui_size;
-    let width = c.fonts.measure(face, size, words.text()).min(at.w);
-    c.s.items.push(Item::Text {
-        x: (at.x + (at.w - width) / 2.0).round(),
-        baseline: baseline(c.fonts, face, size, at.y, at.h),
-        face,
-        size,
-        spacing: 0.0,
-        colour,
-        text: c.fonts.fit_shown(face, size, words, at.w),
-    });
+fn label(c: &mut Canvas, words: Shown, at: Rect, set: Type) {
+    let width = c.measure(set, words.text()).min(at.w);
+    let x = (at.x + (at.w - width) / 2.0).round();
+    let words = c.fonts.fit_shown(set.face, set.size, words, at.w);
+    c.text(Rect { x, ..at }, set, words);
 }
 
 /// `words`, small and muted, cut to `line`.
 fn small_line(c: &mut Canvas, words: Shown, line: Rect) {
-    let size = small(c.look);
-    c.s.items.push(Item::Text {
-        x: line.x,
-        baseline: baseline(c.fonts, Face::Ui, size, line.y, line.h),
-        face: Face::Ui,
-        size,
-        spacing: 0.0,
-        colour: c.look.theme.ui.muted,
-        text: c.fonts.fit_shown(Face::Ui, size, words, line.w),
-    });
+    let muted = Type { face: Face::Ui, size: small(c.look), colour: c.look.theme.ui.muted };
+    c.fitted_shown(line, muted, words);
 }
 
 fn small(look: &Look) -> f32 {
     look.ui_size * 12.0 / 13.0
 }
 
-/// `words`, which name someone, in one line from `x` on `baseline`, cut to
-/// `room`: the name heavier than the rest, wherever the language puts it.
-fn with_name(c: &mut Canvas, words: Shown, (x, baseline, room): (f32, f32, f32), set: Type) {
+/// `words`, which name someone, set as `set` in one line and cut to it: the
+/// name heavier than the rest, wherever the language puts it.
+fn with_name(c: &mut Canvas, words: Shown, line: Rect, set: Type) {
     let whole = words.text();
     let name = words.first_value().unwrap_or(0..0);
     let parts = [0..name.start, name.clone(), name.end..whole.len()].map(|part| whole[part].to_string());
-    let (mut x, end) = (x, x + room);
-    let Type { size, colour, .. } = set;
+    let mut x = line.x;
     for (part, face) in words.split(parts.into()).into_iter().zip([set.face, Face::UiSemibold, set.face]) {
-        let text = c.fonts.fit_shown(face, size, part, (end - x).max(0.0));
-        let width = c.fonts.measure(face, size, text.text());
-        c.s.items.push(Item::Text { x, baseline, face, size, spacing: 0.0, colour, text });
-        x += width;
+        x = c.fitted_shown(Rect { x, w: line.right() - x, ..line }, Type { face, ..set }, part);
     }
 }
 
-/// The asker's avatar, in their colour, with its top left at `at`: where it is.
-fn avatar(s: &mut Scene, look: &Look, fonts: &mut Fonts, a: &Avatar, at: (f32, f32)) -> Rect {
-    let theme = look.theme;
-    let m = theme.members[a.colour.min(theme.members.len() - 1)];
-    let c = Rect::new(at.0, at.1, AVATAR, AVATAR);
-    s.rect(c, m.colour, AVATAR / 2.0);
-    let size = small(look);
-    let lw = fonts.measure(Face::UiSemibold, size, &a.initials);
-    s.items.push(Item::Text {
-        x: (c.x + (AVATAR - lw) / 2.0).round(),
-        baseline: baseline(fonts, Face::UiSemibold, size, c.y, c.h),
-        face: Face::UiSemibold,
-        size,
-        spacing: 0.0,
-        colour: theme.initials(a.colour),
-        text: look.show(Theirs::initials(&a.initials)),
-    });
-    c
+/// The asker's avatar, in their colour, at `at`: where it is.
+fn avatar(c: &mut Canvas, a: &Avatar, at: Rect) -> Rect {
+    let theme = c.look.theme;
+    let member = theme.members[a.colour.min(theme.members.len() - 1)];
+    c.s.rect(at, member.colour, AVATAR / 2.0);
+    let set = Type { face: Face::UiSemibold, size: small(c.look), colour: theme.initials(a.colour) };
+    let x = (at.x + (AVATAR - c.measure(set, &a.initials)) / 2.0).round();
+    c.text(Rect { x, ..at }, set, c.look.show(Theirs::initials(&a.initials)));
+    at
 }

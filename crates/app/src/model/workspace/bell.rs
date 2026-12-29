@@ -381,4 +381,6 @@ impl Workspace {
 mod agent_sound;
 
 #[cfg(test)]
+mod covered_tests;
+#[cfg(test)]
 pub(super) mod tests;

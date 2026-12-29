@@ -20,7 +20,7 @@ pub(in crate::model::workspace) fn tab_of(w: &T, pane: PaneId) -> TabId {
 }
 
 /// `pane`'s program rings the bell; the turn ends.
-fn ring(w: &mut T, pane: PaneId) {
+pub(super) fn ring(w: &mut T, pane: PaneId) {
     w.on_pane_event(pane, Event::Output(Bytes::from_static(b"\x07")));
     w.take_effects();
 }
@@ -33,7 +33,7 @@ pub(in crate::model::workspace) fn show(w: &mut T, n: u8) {
 
 /// The daemon says `pane`'s agent is `state` at `turn`, as a change
 /// (`live`) or as it was on attaching; the turn ends.
-fn agent(w: &mut T, pane: PaneId, state: Option<yori_client::AgentState>, turn: u64, live: bool) {
+pub(super) fn agent(w: &mut T, pane: PaneId, state: Option<yori_client::AgentState>, turn: u64, live: bool) {
     let status = yori_client::AgentStatus { state, needs: None, app: Some("cargo".into()), turn, live };
     w.on_pane_event(pane, Event::Agent(status));
     w.take_effects();
@@ -42,7 +42,7 @@ fn agent(w: &mut T, pane: PaneId, state: Option<yori_client::AgentState>, turn: 
 /// [`two_tabs`], with the agent's sounds on, repeating `repeat`, and both
 /// terminals listed as this person's, as a daemon lists them: so `"mine"`
 /// (the default) covers them.
-fn agent_tabs(repeat: AgentRepeat) -> (T, PaneId, PaneId) {
+pub(super) fn agent_tabs(repeat: AgentRepeat) -> (T, PaneId, PaneId) {
     let (mut w, a, b) = two_tabs();
     w.agent_sounds = AgentSounds { needs_you: Some("Blow".into()), finished: Some("Glass".into()), repeat };
     let mut sessions = crate::model::workspace::tests::listed_again(w.local_sessions());
@@ -525,29 +525,4 @@ fn a_bell_replayed_by_a_redraw_never_sounds() {
     assert_eq!(w.panes[&a].bells, 1);
     assert_eq!(w.sounds.played, 0);
     assert!(!w.tab_bell(tab_of(&w, a)));
-}
-
-/// The right half of the panes is under a list.
-const RIGHT_COVERED: &str = r#"{ "format": 1, "root": { "type": "panes", "floats": [
-    { "type": "machines", "at": "right", "width": { "share": 0.5 }, "height": { "share": 1 } }
-] } }"#;
-
-#[test]
-fn an_agent_under_a_float_marks_its_tab_until_it_can_be_seen() {
-    let (mut w, a, b) = agent_tabs(AgentRepeat::UntilSeen);
-    w.run(Command::SplitRight, &[]).unwrap();
-    let right = started(&mut w);
-    crate::model::workspace::layouts::tests::show(&mut w, RIGHT_COVERED);
-    assert_eq!(w.viewed_panes(), [b], "{a:?} is in the tab behind, {right:?} under the list");
-    ring(&mut w, b);
-    assert!(!w.tab_bell(tab_of(&w, b)));
-    ring(&mut w, right);
-    agent(&mut w, right, Some(Working), 1, true);
-    agent(&mut w, right, Some(Done), 2, true);
-    assert!(w.tab_bell(tab_of(&w, right)));
-    let terminal = (w.machines.local_id().clone(), w.panes[&right].terminal.clone().unwrap());
-    assert!(!w.viewed_terminals().contains(&terminal), "so it notifies");
-    crate::model::workspace::layouts::tests::show(&mut w, r#"{ "format": 1, "root": { "type": "panes" } }"#);
-    w.note_viewed();
-    assert!(!w.tab_bell(tab_of(&w, right)) && w.viewed_terminals().contains(&terminal));
 }
