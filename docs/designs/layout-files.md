@@ -279,7 +279,9 @@ checks the clipboard and the terminal count. S-243 answers a join request
 with only panes showing. The pane bar still says who drives. S-244 tries
 the reset key in a dialog, a browser tab and Jump anywhere with every
 block hidden. S-245 checks two windows across a relaunch and a file edit.
-S-246 switches ten times with one watched terminal and counts resizes.
+S-246 switches ten times while a shell prints continuously. Both people
+check consecutive lines and unchanged attachment counts. The driver also
+checks pane and terminal identity and the resize count.
 
 **Still open**
 

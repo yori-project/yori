@@ -5,6 +5,18 @@ use anyhow::{Context as _, Result};
 use serde_json::{Value, json};
 use yori_scenario::{Expect, Person, Terminal};
 
+/// One driving pane after its frame and resize have both been sent.
+pub struct DrivingPane {
+    /// Stable pane and terminal identities.
+    pub identity: (String, String),
+    /// Number of connections completed by this pane.
+    pub attachments: u64,
+    /// Number of resizes handed to the daemon.
+    pub sent: u64,
+    /// Terminal dimensions in columns and rows, also seen by watchers.
+    pub size: (u64, u64),
+}
+
 /// Steps for a person arranging their windows.
 pub trait LayoutSteps {
     /// Save a layout and wait for its name to be listed.
@@ -22,9 +34,15 @@ pub trait LayoutSteps {
     /// Drag the right edge of a block from its measured position.
     fn widens_block(&self, id: &str, by: f64) -> impl Future<Output = Result<f64>> + Send;
 
-    /// The pane, its terminal and how many resizes the app has sent once
+    /// Consecutive complete lines from the running counter after the last observation.
+    fn sees_counter(&self, terminal: &Terminal, after: u64) -> Expect<'_, Vec<u64>>;
+
+    /// A watcher's pane can be smaller than the driving terminal.
+    fn watching_attachments(&self, terminal: &Terminal, size: (u64, u64)) -> Expect<'_, u64>;
+
+    /// The pane, its terminal, attachment count and resizes sent once
     /// the terminal has caught up with this window.
-    fn sees_size_settle(&self, terminal: &Terminal) -> Expect<'_, (String, String, u64)>;
+    fn sees_size_settle(&self, terminal: &Terminal, minimum_sent: u64) -> Expect<'_, DrivingPane>;
 }
 
 impl LayoutSteps for Person {
@@ -73,17 +91,47 @@ impl LayoutSteps for Person {
             .await
     }
 
-    fn sees_size_settle(&self, terminal: &Terminal) -> Expect<'_, (String, String, u64)> {
+    fn sees_counter(&self, terminal: &Terminal, after: u64) -> Expect<'_, Vec<u64>> {
+        let terminal = terminal.clone();
+        self.app_expect(format!("sees the counter advance past {after}"), move |s| {
+            let rows = yori_automation::state::screen_rows(pane_of(s, &terminal)?);
+            let counter: Vec<u64> = rows
+                .iter()
+                .filter_map(|row| row.trim().strip_prefix("count-")?.strip_suffix("-end")?.parse().ok())
+                .collect();
+            counter.last().is_some_and(|n| *n > after).then_some(counter)
+        })
+    }
+
+    fn watching_attachments(&self, terminal: &Terminal, size: (u64, u64)) -> Expect<'_, u64> {
+        let terminal = terminal.clone();
+        self.app_expect(format!("watches {terminal}"), move |s| {
+            let pane = pane_of(s, &terminal)?;
+            (pane["state"] == "running" && pane["driving"] == false && dimensions(pane)? == size)
+                .then_some(pane["attachments"].as_u64()?)
+        })
+    }
+
+    fn sees_size_settle(&self, terminal: &Terminal, minimum_sent: u64) -> Expect<'_, DrivingPane> {
         let terminal = terminal.clone();
         self.app_expect(format!("sees {terminal} running at the size of its pane"), move |s| {
             let pane = pane_of(s, &terminal)?;
-            (pane["state"] == "running" && pane["size"] == pane["cells"]).then_some((
-                pane["id"].as_str()?.into(),
-                pane["terminal"].as_str()?.into(),
-                s["perf"]["resizes_sent"].as_u64()?,
-            ))
+            // The pane can reflow before the frame actually sends the resize.
+            let sent = s["perf"]["resizes_sent"].as_u64()?;
+            (sent >= minimum_sent && pane["state"] == "running" && pane["size"] == pane["cells"]).then_some(
+                DrivingPane {
+                    identity: (pane["id"].as_str()?.into(), pane["terminal"].as_str()?.into()),
+                    attachments: pane["attachments"].as_u64()?,
+                    sent,
+                    size: dimensions(pane)?,
+                },
+            )
         })
     }
+}
+
+fn dimensions(pane: &Value) -> Option<(u64, u64)> {
+    Some((pane["size"]["cols"].as_u64()?, pane["size"]["rows"].as_u64()?))
 }
 
 fn slot<'a>(state: &'a Value, id: &str) -> Option<&'a Value> {

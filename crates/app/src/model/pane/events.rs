@@ -104,7 +104,7 @@ impl Pane {
 
     /// The terminal's history, before its first redraw.
     fn took_history(&mut self, bytes: &[u8]) {
-        if self.attached_before {
+        if self.attachments > 0 {
             // Never after a redraw: its screen keeps its own.
             return;
         }
@@ -121,7 +121,7 @@ impl Pane {
             // The history's screen: its rows into its scrollback,
             // the redraw drawn below them.
             self.screen.end_history();
-        } else if self.attached_before {
+        } else if self.attachments > 0 {
             // A reconnect: keep the scrollback, and leave and clear
             // the alternate screen first, as `yori attach` prepares
             // a window.
@@ -133,7 +133,7 @@ impl Pane {
         }
         self.screen.feed(bytes);
         self.find.screen_changed();
-        self.attached_before = true;
+        self.attachments += 1;
         self.status = Status::Live;
         self.take_screen_events(false);
         // Its status comes again after the redraw, if it has one;

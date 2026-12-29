@@ -35,6 +35,8 @@ async fn no_place_for_a_file_or_terminal(w: &mut World) -> Result<()> {
     alice.is_refused_doing("file.open", &["laptop", "private.txt"], "nowhere to show a file").await?;
     alice.sees_button("Copy for agent").await?;
     alice.presses("escape").await?;
+    alice.is_refused_doing("file.open", &["laptop", "private.txt", "--background"], "nowhere to show a file").await?;
+    alice.presses("escape").await?;
     alice.is_refused_doing("tab.new", &[], "nowhere to show a terminal").await?;
     alice
         .sees_that("sees which block is missing", |s| {
@@ -172,19 +174,31 @@ async fn switch_while_a_watched_terminal_prints(w: &mut World) -> Result<()> {
             s["panes"].as_array().is_some_and(|panes| panes.len() == 1 && panes[0]["focused"] == true)
         })
         .await?;
-    // The shell prints exactly one line on each turn, at the reader's pace.
-    alice.types(&api, "for i in 1 2 3 4 5 6 7 8 9 10; do read answer; echo count-$i-end; done\r").await?;
-    let (pane, terminal, mut sent) = alice.sees_size_settle(&api).await?;
-    for i in 1..=10 {
-        pick(&alice, if i % 2 == 1 { "bare" } else { "yori" }).await?;
-        alice.presses("Enter").await?;
-        let line = format!("count-{i}-end");
-        kai.sees(&api, &line).await?;
-        alice.sees(&api, &line).await?;
-        let (now, running, resizes) = alice.sees_size_settle(&api).await?;
-        ensure!(now == pane && running == terminal, "the watched pane changed at switch {i}");
-        ensure!(resizes <= sent + 1, "resizes went from {sent} to {resizes} at switch {i}");
-        sent = resizes;
+    let initial = alice.sees_size_settle(&api, 0).await?;
+    let watching = kai.watching_attachments(&api, initial.size).await?;
+    ensure!(initial.attachments > 0 && watching > 0, "both people must be attached");
+    alice.types(&api, "i=0; while :; do i=$((i+1)); echo count-$i-end; sleep 0.1; done\r").await?;
+    let mut previous = [0, 0];
+    for i in 0..=10 {
+        if i > 0 {
+            pick(&alice, if i % 2 == 1 { "bare" } else { "yori" }).await?;
+        }
+        for (person, last) in [&alice, &kai].into_iter().zip(&mut previous) {
+            let lines = person.sees_counter(&api, *last).await?;
+            ensure!(
+                lines.contains(&(*last + 1)) && lines.windows(2).all(|pair| pair[1] == pair[0] + 1),
+                "interrupted output at switch {i} after {last}: {lines:?}"
+            );
+            *last = lines[lines.len() - 1];
+        }
+        // Each switch changes dimensions. Wait for this frame, then
+        // require exactly one resize and agreement at the watching end.
+        let current = alice.sees_size_settle(&api, initial.sent + i).await?;
+        ensure!(current.identity == initial.identity, "the watched pane changed at switch {i}");
+        let observed = kai.watching_attachments(&api, current.size).await?;
+        ensure!(current.attachments == initial.attachments && observed == watching, "reattached at switch {i}");
+        ensure!(current.sent == initial.sent + i, "{} resizes in {i} switches", current.sent - initial.sent);
     }
+    alice.presses("ctrl-c").await?;
     kai.is_watching(&api).await
 }

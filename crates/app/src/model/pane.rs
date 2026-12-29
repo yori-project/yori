@@ -85,8 +85,8 @@ pub struct Pane {
     /// Text being composed by an input method, drawn at the cursor and
     /// never sent; only while this pane drives.
     pub marked: Option<String>,
-    /// Whether it has shown its terminal before (so a redraw is a reconnect's).
-    attached_before: bool,
+    /// Completed attachments, including reconnects. Each starts with one redraw.
+    pub attachments: u64,
     /// History from before it attached has been fed to its screen, for the
     /// first redraw to follow.
     history: bool,
@@ -220,7 +220,7 @@ impl Pane {
             title: None,
             folder: None,
             marked: None,
-            attached_before: false,
+            attachments: 0,
             history: false,
             bells: 0,
             last_bell: None,
