@@ -73,14 +73,18 @@ pub(super) fn transfer_focus(before: u32, after: u32, new: &winit::window::Windo
     if conn.get_input_focus()?.reply()?.focus != before {
         return Ok(());
     }
-    // Some managers redirect map requests without owning WM_Sn. The
-    // redirect is exclusive, so it also identifies a managed screen.
-    let root = conn.setup().roots[screen].root;
-    let masks = conn.get_window_attributes(root)?.reply()?.all_event_masks;
-    if masks.contains(EventMask::SUBSTRUCTURE_REDIRECT) || selection_owned(&conn, &format!("WM_S{screen}"))? {
+    if screen_managed(&conn, screen)? {
         new.focus_window();
     } else {
         conn.set_input_focus(InputFocus::PARENT, after, x11rb::CURRENT_TIME)?.check()?;
     }
     Ok(())
+}
+
+fn screen_managed(conn: &impl Connection, screen: usize) -> Result<bool> {
+    // Some managers redirect map requests without owning WM_Sn. The
+    // redirect is exclusive, so it also identifies a managed screen.
+    let root = conn.setup().roots[screen].root;
+    let masks = conn.get_window_attributes(root)?.reply()?.all_event_masks;
+    Ok(masks.contains(EventMask::SUBSTRUCTURE_REDIRECT) || selection_owned(conn, &format!("WM_S{screen}"))?)
 }

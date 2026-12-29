@@ -30,10 +30,7 @@ impl Gpu {
         let mut cursor = 0u32;
         for (index, step) in draw.draws {
             let idx = *index;
-            if idx > cursor {
-                pass.set_bind_group(0, draw.bind, &[]);
-                pass.draw(0..4, cursor..idx);
-            }
+            draw.instances(&mut pass, cursor..idx);
             cursor = idx;
             match step {
                 paint::Draw::Snapshot(radii) => {
@@ -64,10 +61,7 @@ impl Gpu {
                 }
             }
         }
-        if cursor < draw.total {
-            pass.set_bind_group(0, draw.bind, &[]);
-            pass.draw(0..4, cursor..draw.total);
-        }
+        draw.instances(&mut pass, cursor..draw.total);
         drop(pass);
         if let Some(blur) = dst.blur {
             blur.copy(encoder, dst.target);
@@ -87,4 +81,13 @@ pub(super) struct PassDraw<'a> {
     pub buffer: &'a wgpu::Buffer,
     pub total: u32,
     pub draws: &'a [(u32, paint::Draw)],
+}
+
+impl PassDraw<'_> {
+    fn instances(&self, pass: &mut wgpu::RenderPass<'_>, range: std::ops::Range<u32>) {
+        if !range.is_empty() {
+            pass.set_bind_group(0, self.bind, &[]);
+            pass.draw(0..4, range);
+        }
+    }
 }

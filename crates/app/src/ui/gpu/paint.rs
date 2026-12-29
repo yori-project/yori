@@ -157,20 +157,11 @@ impl Gpu {
             },
             _ => {}
         }
-        let result = pipeline.uniforms.add(&self.device, texture, sampler, &values);
-        match result {
-            Ok((bind, offset)) => {
-                let (erase, fill) = match p.ink {
-                    Ink::Frost(_) => (Some(pipeline.erase.clone()), &pipeline.add),
-                    _ => (None, &pipeline.pipeline),
-                };
-                Some(Draw::Paint { erase, fill: fill.clone(), bind, offset })
-            }
-            Err(()) => {
-                self.paint.failed = true;
-                None
-            }
-        }
+        let Ok((bind, offset)) = pipeline.uniforms.add(&self.device, texture, sampler, &values) else {
+            self.paint.failed = true;
+            return None;
+        };
+        Some(pipeline.draw(&p.ink, bind, offset))
     }
 }
 
@@ -264,7 +255,10 @@ impl Pipeline {
             bind_group_layouts: &[Some(&uniforms.layout)],
             ..Default::default()
         });
-        let make = |entry, blend| layer_pipeline(device, &layout, &shader, format, (entry, blend));
+        let make = |entry, blend| {
+            let target = wgpu::ColorTargetState { format, blend: Some(blend), write_mask: wgpu::ColorWrites::ALL };
+            layer_pipeline(device, &layout, &shader, entry, target)
+        };
         let sampler = |mode| {
             device.create_sampler(&wgpu::SamplerDescriptor {
                 address_mode_u: mode,
@@ -289,14 +283,22 @@ impl Pipeline {
             tile: sampler(wgpu::AddressMode::Repeat),
         }
     }
+
+    fn draw(&self, ink: &Ink, bind: wgpu::BindGroup, offset: u32) -> Draw {
+        let (erase, fill) = match ink {
+            Ink::Frost(_) => (Some(self.erase.clone()), &self.add),
+            _ => (None, &self.pipeline),
+        };
+        Draw::Paint { erase, fill: fill.clone(), bind, offset }
+    }
 }
 
 fn layer_pipeline(
     device: &wgpu::Device,
     layout: &wgpu::PipelineLayout,
     shader: &wgpu::ShaderModule,
-    format: wgpu::TextureFormat,
-    (entry, blend): (&str, wgpu::BlendState),
+    entry: &str,
+    target: wgpu::ColorTargetState,
 ) -> wgpu::RenderPipeline {
     device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
         label: Some("layout paint"),
@@ -311,7 +313,7 @@ fn layer_pipeline(
             module: shader,
             entry_point: Some(entry),
             compilation_options: Default::default(),
-            targets: &[Some(wgpu::ColorTargetState { format, blend: Some(blend), write_mask: wgpu::ColorWrites::ALL })],
+            targets: &[Some(target)],
         }),
         primitive: wgpu::PrimitiveState { topology: wgpu::PrimitiveTopology::TriangleStrip, ..Default::default() },
         depth_stencil: None,
