@@ -1,4 +1,5 @@
 mod asked;
+mod recorded;
 mod terminal_sizes;
 mod worst_layout;
 

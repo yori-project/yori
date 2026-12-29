@@ -2,7 +2,7 @@
 
 use super::canvas::Canvas;
 use super::find_box;
-use super::scene::{Item, Look, Scene, Target, baseline, over};
+use super::scene::{Item, Look, Scene, Target, baseline};
 use super::text::{Face, Fonts};
 use super::viewer_controls::{BarRoom, bar_notes, draw_bar_controls};
 use crate::language::messages::{commands, files, words as says};
@@ -51,8 +51,7 @@ pub(super) fn draw(
 ) {
     let theme = look.theme;
     let ui = &theme.ui;
-    let border = if focused { over(ui.focus, ui.pane) } else { ui.border };
-    s.boxed(rect, ui.pane, border, 1.0, theme.pane.radius);
+    s.pane_card(look, rect, focused);
     s.unnamed_area(rect, Target::Pane(pane));
 
     // The bar: as a terminal pane's (24 px, padding 0 6px 0 10px, gap 10px).

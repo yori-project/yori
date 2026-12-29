@@ -118,9 +118,7 @@ pub struct AppScroll {
 
 /// The settings page, in the settings tab's pane at `rect`.
 pub fn draw(s: &mut Scene, w: &Workspace, form: &Form, look: &Look, fonts: &mut Fonts, rect: Rect, focused: bool) {
-    let ui = &look.theme.ui;
-    let border = if focused { super::scene::over(ui.focus, ui.pane) } else { ui.border };
-    s.boxed(rect, ui.pane, border, 1.0, look.theme.pane.radius);
+    s.pane_card(look, rect, focused);
     s.unnamed_area(rect, Target::SettingsPage);
     let page = sections::Page { w, form, look, width: SettingsWidth::of(rect.w) };
     match page.width {

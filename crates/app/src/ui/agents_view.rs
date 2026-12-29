@@ -63,8 +63,7 @@ fn text(
 pub(super) fn draw(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fonts, rect: Rect, focused: bool) -> Drawn {
     let ui = &look.theme.ui;
     let k = look.ui_size / 13.0;
-    let border = if focused { super::scene::over(ui.focus, ui.pane) } else { ui.border };
-    s.boxed(rect, ui.pane, border, 1.0, look.theme.pane.radius);
+    s.pane_card(look, rect, focused);
     s.unnamed_area(rect, Target::AgentsPage);
     let width_all = (rect.w - 2.0 * PAD).clamp(0.0, MAX_WIDTH);
     let left = rect.x + ((rect.w - width_all) / 2.0).max(PAD);

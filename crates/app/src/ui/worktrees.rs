@@ -60,13 +60,6 @@ impl Tab<'_, '_> {
         matches!(&self.c.look.hover, Some(Target::Worktrees(pane, over)) if *pane == self.pane && over == hit)
     }
 
-    /// The tab's pane card: its fill, and the focus ring while focused.
-    fn pane_card(&mut self, rect: Rect, focused: bool) {
-        let ui = self.c.ui();
-        let border = if focused { over(ui.focus, ui.pane) } else { ui.border };
-        self.c.s.boxed(rect, ui.pane, border, 1.0, self.c.look.theme.pane.radius);
-    }
-
     /// A soft card on the pane, lighter as `lift` grows: 0 at rest.
     fn soft_card(&mut self, rect: Rect, lift: f32) {
         let ui = self.c.ui();
@@ -92,7 +85,7 @@ fn columns(rect: Rect, gap: f32, detail: bool) -> (Rect, Option<(Rect, Rect)>) {
 pub fn draw(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fonts, place: Place) {
     let Some(view) = w.worktrees.views.get(&place.pane) else { return };
     let mut tab = Tab { c: Canvas { s, look, fonts }, pane: place.pane };
-    tab.pane_card(place.rect, place.focused);
+    tab.c.s.pane_card(tab.c.look, place.rect, place.focused);
     let inner = Rect::new(place.rect.x + PAD, place.rect.y, (place.rect.w - 2.0 * PAD).max(0.0), place.rect.h);
     list::heading(&mut tab, w, view, inner);
     toolbar::draw(&mut tab, w, view, inner);

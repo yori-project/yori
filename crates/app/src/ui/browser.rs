@@ -41,8 +41,7 @@ pub(super) fn draw(c: &mut Canvas, w: &Workspace, pane: PaneId, rect: Rect, focu
     let Some(b) = w.browsers.panes.get(&pane) else { return };
     let ui = c.ui();
     let radius = c.look.theme.pane.radius;
-    let border = if focused { over(ui.focus, ui.pane) } else { ui.border };
-    c.s.boxed(rect, ui.pane, border, 1.0, radius);
+    c.s.pane_card(c.look, rect, focused);
 
     let mut y = rect.y + 1.0;
     let inner_w = (rect.w - 2.0).max(0.0);

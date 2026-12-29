@@ -88,8 +88,7 @@ pub fn draw(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fonts, id: Pa
     let Some(view) = w.history.get(&id) else { return };
     let ui = &look.theme.ui;
     let z = Sizes::of(look);
-    let border = if focused { super::scene::over(ui.focus, ui.pane) } else { ui.border };
-    s.boxed(rect, ui.pane, border, 1.0, look.theme.pane.radius);
+    s.pane_card(look, rect, focused);
     let inner = centred(rect.inset(PAD, PAD, 0.0, PAD));
 
     let top = heading(&mut Canvas { s, look, fonts }, w, view, inner);
