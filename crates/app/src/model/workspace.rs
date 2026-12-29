@@ -108,7 +108,7 @@ pub use end_question::onlooker::{Onlooker, Who, onlooker_of};
 pub use end_question::{Scope, Watched};
 pub use ending::{EndOutcome, QUIT_WAITS};
 pub use files::{Read, WriteError, WrittenFile, tree_path};
-pub use geometry::Geometry;
+pub use geometry::{Geometry, ResizeSource};
 pub use history::history_colour;
 pub use language_font::{Attempt, LanguageFont, Step as LanguageFontStep};
 pub use machine_settings::{

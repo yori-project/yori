@@ -85,7 +85,7 @@ impl Carrier {
             Effect::Input { pane, bytes } => {
                 call(&self.panes, pane, PaneCall::Input(Bytes::from(bytes.into_bytes()))).await
             }
-            Effect::Resize { pane, size } => call(&self.panes, pane, PaneCall::Resize(size)).await,
+            Effect::Resize { pane, size, .. } => call(&self.panes, pane, PaneCall::Resize(size)).await,
             Effect::LookingAt { pane, looking } => call(&self.panes, pane, PaneCall::Look(looking)).await,
             Effect::Seen { pane, turn } => call(&self.panes, pane, PaneCall::Seen(turn)).await,
             Effect::Fed { pane, bytes } => call(&self.panes, pane, PaneCall::Fed(bytes)).await,

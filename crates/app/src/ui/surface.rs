@@ -5,7 +5,6 @@
 
 use super::{App, clipboard, gpu, locks, platform};
 use crate::language::Languages;
-use crate::model::workspace::Effect;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 use winit::event_loop::ActiveEventLoop;
@@ -169,7 +168,7 @@ impl App {
         let cur = self.ui_current;
         let version = self.workspace.version;
         let Some(ui) = self.wins.get_mut(&cur) else { return };
-        ui.drawn = version;
+
         let scale = ui.scale;
         let (Some(s), Some(gpu)) = (ui.surface.as_mut(), &mut self.gpu) else {
             return;
@@ -207,6 +206,9 @@ impl App {
         self.provisional |= self.fonts.deferred() != deferred;
         s.window.pre_present_notify();
         gpu.queue.present(texture);
+        ui.drawn = version;
+        ui.presented_layout = self.workspace.win().layout.presentation;
+        ui.dressing.unpresented = false;
         if gpu.paint_failed() {
             ui.dressing.paint_failed = true;
             self.list_problems();
@@ -281,18 +283,6 @@ impl App {
                 break;
             }
             self.keys.pop_front();
-        }
-    }
-
-    /// Send the driving panes' latest sizes: at most one each a frame.
-    pub(super) fn send_resizes(&mut self) {
-        for (pane, size) in std::mem::take(&mut self.resizes) {
-            if self.waits_for_font(pane) {
-                self.resizes.insert(pane, size);
-                continue;
-            }
-            self.resizes_sent += 1;
-            self.bridge.send(Effect::Resize { pane, size });
         }
     }
 }

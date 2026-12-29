@@ -244,7 +244,7 @@ async fn pane_sizes_change_a_shared_terminal_once(w: &mut World) -> Result<()> {
     let end = hide_sizing_copy(&alice, &api, &changed, &restored).await?;
     ensure!(end.identity == initial.identity && end.attachments == initial.attachments, "driver reattached");
     ensure!(kai.watching_attachments(&api, end.size).await? == watching, "watcher reattached");
-    Ok(())
+    hand_over_during_load(&alice, &kai, &api).await
 }
 
 const PADDED: &str = r#"{"format":1,"root":{"type":"panes","look":{"sizes":{"pane.padding_x":70}}}}"#;
@@ -302,7 +302,11 @@ async fn driver_switch(
         r#""background":{"image":"sky.png","blur":0.1},"terminal-font":{"file":"regular.ttf","size":22},"sizes""#,
     );
     alice.saves_layout("hills", &picture).await?;
+    alice.block_font_reader().await?;
     pick(alice, "hills").await?;
+    reader_blocked(alice).await?;
+    ensure!(alice.resize_counts().await?.0 == initial.sent, "resize before the answer");
+    alice.release_font_reader().await?;
     alice.layout_frame().await?;
     let changed = alice.sees_size_settle(api, initial.sent + 1).await?;
     ensure!(
@@ -345,4 +349,32 @@ async fn hide_sizing_copy(
     let end = alice.sees_size_settle(api, restored.sent + 3).await?;
     ensure!(end.sent == restored.sent + 3 && end.size.0 > changed.size.0 / 2, "hidden copy kept sizing");
     Ok(end)
+}
+
+async fn reader_blocked(person: &Person) -> Result<()> {
+    person.sees_that("the font reader is blocked", |s| s["window"]["pictures"]["font_blocked"] == true).await
+}
+
+async fn hand_over_during_load(alice: &Person, kai: &Person, api: &Terminal) -> Result<()> {
+    let first = alice.current_window().await?;
+    alice.does("window.new", &[]).await?;
+    ensure!(alice.current_window().await? != first, "no second window");
+    alice.does("window.focus", &[&first]).await?;
+    let agent = "Agent indexer on studio";
+    alice.sees_button(agent).await?;
+    let previous = alice.remembers_button(agent).await?;
+    alice.block_font_reader().await?;
+    pick(alice, "scene").await?;
+    reader_blocked(alice).await?;
+    ensure!(alice.remembers_button(agent).await? == previous, "hit map changed before presentation");
+    alice.does("drive.hand-over", &["kai"]).await?;
+    kai.sees_size_settle(api, 0).await?;
+    alice.sees_that("no longer driving", |s| s["panes"][0]["driving"] == false).await?;
+    let sent = alice.resize_counts().await?.0;
+    alice.expire_font_reader().await?;
+    alice.layout_frame().await?;
+    alice.release_font_reader().await?;
+    alice.layout_frame().await?;
+    ensure!(alice.resize_counts().await?.0 == sent, "former driver resized after timeout");
+    Ok(())
 }

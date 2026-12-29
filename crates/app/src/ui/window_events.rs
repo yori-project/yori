@@ -306,6 +306,9 @@ impl App {
 
     /// Handle vertical and horizontal wheel/trackpad scrolling over panes.
     fn mouse_wheel(&mut self, delta: winit::event::MouseScrollDelta) {
+        if self.layout_in_transition() {
+            return;
+        }
         let (cols, rows) = self.wheel_delta(delta);
         let (x, y) = self.ui().pointer;
         let shift = self.modifiers.held.shift;
@@ -325,25 +328,12 @@ impl App {
         }
     }
 
-    pub(super) fn wheel_delta(&mut self, delta: winit::event::MouseScrollDelta) -> (isize, isize) {
-        match delta {
-            winit::event::MouseScrollDelta::LineDelta(x, y) => {
-                // Fractions of a notch add up, never each rounded.
-                self.ui_mut().scroll_rows -= y * 3.0;
-                let rows = self.ui().scroll_rows.trunc();
-                self.ui_mut().scroll_rows -= rows;
-                ((-x * 4.0).round() as isize, rows as isize)
-            }
-            winit::event::MouseScrollDelta::PixelDelta(p) => {
-                let logical = p.to_logical::<f64>(self.ui_mut().scale);
-                let (x, y) = self.ui().pointer;
-                let cell = self.cell_there(x, y);
-                self.ui_mut().scroll_pixels -= logical.y as f32;
-                let rows = (self.ui().scroll_pixels / cell.1).trunc();
-                self.ui_mut().scroll_pixels -= rows * cell.1;
-                ((-logical.x as f32 / cell.0.max(1.0)).round() as isize, rows as isize)
-            }
-        }
+    fn wheel_delta(&mut self, delta: winit::event::MouseScrollDelta) -> (isize, isize) {
+        let (x, y) = self.ui().pointer;
+        let scale = self.ui().scale;
+        let cell = if self.overlay_open() { self.personal_cell() } else { self.cell_there(x, y) };
+        let target = self.ui().scene.hit(x, y).map(|hit| (hit.node.clone(), hit.target.clone()));
+        self.ui_mut().wheel.convert(delta, scale, cell, target)
     }
 
     /// The current window is now `size`: its surface, the model's window

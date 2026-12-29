@@ -32,11 +32,11 @@ impl App {
 
     fn dispatch_effect(&mut self, effect: Effect) {
         match effect {
-            Effect::Resize { pane, size } => {
-                self.resizes.insert(pane, size);
+            Effect::Resize { pane, size, source } => {
+                self.resizes.insert(pane, (size, source));
             }
             Effect::Input { pane, bytes } => {
-                self.resize_before_input(pane);
+                self.flush_resize(pane);
                 self.bridge.send(Effect::Input { pane, bytes });
             }
             Effect::SystemOpen(SystemOpen::Page(url)) => self.links.open(&url),
@@ -51,12 +51,18 @@ impl App {
         }
     }
 
-    fn resize_before_input(&mut self, pane: crate::model::layout::PaneId) {
-        if !self.waits_for_font(pane)
-            && let Some(size) = self.resizes.remove(&pane)
+    pub(super) fn send_resizes(&mut self) {
+        while let Some(&pane) = self.resizes.keys().next() {
+            self.flush_resize(pane);
+        }
+    }
+
+    fn flush_resize(&mut self, pane: crate::model::layout::PaneId) {
+        if let Some((size, source)) = self.resizes.remove(&pane)
+            && self.workspace.current_resize(pane, size, source)
         {
             self.resizes_sent += 1;
-            self.bridge.send(Effect::Resize { pane, size });
+            self.bridge.send(Effect::Resize { pane, size, source });
         }
     }
 

@@ -104,7 +104,7 @@ fn resized(w: &mut T, theme: &Theme) -> Vec<(String, u16, u16)> {
     }
     w.enter(here);
     let sizes = w.take_effects().into_iter().filter_map(|effect| match effect {
-        Effect::Resize { pane, size } => Some((pane.to_string(), size.cols, size.rows)),
+        Effect::Resize { pane, size, .. } => Some((pane.to_string(), size.cols, size.rows)),
         _ => None,
     });
     sizes.collect()
@@ -130,4 +130,24 @@ fn each_change_of_a_window_resizes_the_terminals_it_makes_room_for_or_takes_it_f
     let roomy = Theme::from_file(text).0;
     let both = &[("p3", 33, 42), ("p4", 33, 42), ("p6", 61, 27)];
     assert_resized(&mut w, &roomy, "another theme", both);
+}
+
+#[test]
+fn s253_preview_never_resizes_the_screen_or_reports_a_size() {
+    let mut w = two_windows();
+    let theme = Theme::dark();
+    resized(&mut w, &theme);
+    let id = w.layout.stored_focus().unwrap();
+    w.on_pane_event(id, Event::Output(Bytes::from_static(b"\x1b[?2048h")));
+    w.take_effects();
+    let before = w.panes[&id].cells;
+    w.switch_layout("scene").unwrap();
+    let preview = geometry(&w, &theme, (10., 30.));
+    w.set_geometry(preview);
+    assert_eq!(before, w.panes[&id].cells);
+    assert!(
+        !w.take_effects()
+            .iter()
+            .any(|e| matches!(e, Effect::Resize { .. } | Effect::Input { .. } | Effect::Attach { .. }))
+    );
 }

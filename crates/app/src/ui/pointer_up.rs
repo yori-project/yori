@@ -10,6 +10,10 @@ use yori_vt::MouseAction;
 
 impl App {
     pub(super) fn pointer_up(&mut self, button: yori_vt::MouseButton) {
+        if self.layout_in_transition() {
+            self.ui_mut().drag = None;
+            return;
+        }
         if self.release_pre_drag(button) {
             return;
         }

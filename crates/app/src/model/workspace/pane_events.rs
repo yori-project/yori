@@ -67,6 +67,9 @@ impl Workspace {
             Event::Redraw(bytes) | Event::Output(bytes) | Event::History(bytes) => bytes.len(),
             _ => 0,
         };
+        if driver_changed {
+            p.resize_revision += 1;
+        }
         p.apply(event);
         let (machine, tid) = (p.machine.clone(), p.terminal.clone());
         if let Some(reason) = mic_stopped {

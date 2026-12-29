@@ -174,7 +174,7 @@ fn attached(w: &mut T) -> Vec<(String, u16)> {
     let effects = w.take_effects();
     let resized = |of: PaneId| {
         let sizes = effects.iter().filter_map(|e| match e {
-            Effect::Resize { pane, size } if *pane == of => Some(size.cols),
+            Effect::Resize { pane, size, .. } if *pane == of => Some(size.cols),
             _ => None,
         });
         sizes.last()

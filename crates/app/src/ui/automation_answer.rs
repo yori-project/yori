@@ -155,6 +155,7 @@ impl App {
         #[cfg(feature = "harness")]
         {
             s["window"]["pictures"] = json!(self.ui().picture_frames);
+            s["window"]["pictures"]["font_blocked"] = json!(self.reader_blocked());
             s["window"]["pictures"]["waiting"] = json!(self.ui().dressing.waiting());
         }
         s["window"]["cursor_blink"] = json!({"blinking": self.blink_wanted(now), "on": self.blink_on(now)});

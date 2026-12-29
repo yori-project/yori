@@ -1106,7 +1106,7 @@ fn a_drag_reflows_driving_panes_at_once_and_queues_their_sizes_in_order() {
         // The last size queued for it is its own (the app sends the
         // latest each frame, keeping it ahead of later input).
         let last = w.effects.iter().rev().find_map(|e| match e {
-            Effect::Resize { pane, size } if *pane == p => Some(*size),
+            Effect::Resize { pane, size, .. } if *pane == p => Some(*size),
             _ => None,
         });
         assert_eq!(last, Some(pane.cells));

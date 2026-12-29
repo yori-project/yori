@@ -60,6 +60,7 @@ pub(super) struct ReviewWindow {
     pub(super) composing: bool,
     pub(super) selecting: bool,
     pub(super) scroll: super::EditorScroll,
+    pub(super) wheel: crate::ui::wheel::Wheel,
     pub(super) ime_area: Option<Rect>,
     pub(super) drawn: u64,
 }
@@ -204,13 +205,15 @@ impl App {
     }
 
     fn review_mouse_wheel(&mut self, review: ReviewId, delta: winit::event::MouseScrollDelta) {
-        let (h_cols, v_rows) = wheel_axes(self.wheel_delta(delta), self.modifiers.held.shift);
+        let cell = self.personal_cell();
+        let Some(win) = self.reviews.get_mut(review) else { return };
+        let delta = win.wheel.convert(delta, win.scale, cell, None);
+        let (h_cols, v_rows) = wheel_axes(delta, self.modifiers.held.shift);
         if h_cols == 0 && v_rows == 0 {
             return;
         }
         let lines = self.workspace.handover_draft(review).map_or(1, |d| d.editor.line_count());
-        let cell_width = self.personal_cell().0;
-        let Some(win) = self.reviews.get_mut(review) else { return };
+        let cell_width = cell.0;
         let max_top = lines.saturating_sub(win.scroll.rows.max(1));
         let next_top = (win.scroll.top as isize + v_rows).clamp(0, max_top as isize) as usize;
         let next_left = (win.scroll.left + h_cols as f32 * cell_width).max(0.0);

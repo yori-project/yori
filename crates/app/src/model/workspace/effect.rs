@@ -57,6 +57,8 @@ pub enum Effect {
     },
     /// The size of `pane`, which drives.
     Resize {
+        /// The measurement before mapping a copy to its attachment.
+        source: super::ResizeSource,
         /// The pane.
         pane: PaneId,
         /// Its size in cells.

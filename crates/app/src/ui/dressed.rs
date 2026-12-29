@@ -16,6 +16,7 @@ enum Turn {
 #[derive(Default)]
 pub(super) struct Dressing {
     fonts: fonts::FontLoad,
+    pub(super) unpresented: bool,
     pub(super) checked_contrast: bool,
     selected: Option<(Arc<Layout>, u64)>,
     pub shown: Option<Dressed>,
@@ -81,13 +82,14 @@ impl Dressing {
         self.selected.is_some()
     }
     pub fn waiting(&self) -> bool {
-        self.holds_frame() || !self.waiting.is_empty()
+        self.loading_fonts() || !self.waiting.is_empty()
     }
 
     fn select(&mut self, layout: &Arc<Layout>, revision: u64) -> bool {
         if self.selected.as_ref().is_some_and(|(last, r)| *r == revision && Arc::ptr_eq(last, layout)) {
             return false;
         }
+        self.unpresented = true;
         self.selected = Some((layout.clone(), revision));
         self.checked_contrast = false;
         self.problems.clear();
@@ -148,6 +150,9 @@ impl App {
         let dressing = &mut self.wins.entry(window).or_default().dressing;
         dressing.resolve(&self.workspace, appearance);
         dressing.apply_fonts(&mut self.fonts, self.settings.terminal_font_size);
+        if dressing.loading_fonts() {
+            self.workspace.win_mut().layout.awaiting_fonts = true;
+        }
     }
 }
 
@@ -165,7 +170,7 @@ impl Dressing {
         let Some(layout) = picked.shown.as_ref().filter(|layout| layout.has_look) else {
             if self.selected.is_some() {
                 let shots = std::mem::take(&mut self.shots);
-                *self = Self { shots, ..Default::default() };
+                *self = Self { shots, unpresented: true, ..Default::default() };
             }
             return;
         };

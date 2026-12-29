@@ -221,7 +221,17 @@ impl App {
 
     /// Hit-testing follows what's drawn: build the scene again after a change.
     pub(super) fn rebuild(&mut self) {
-        self.ui_mut().scene = self.build();
+        if !self.layout_in_transition() {
+            self.ui_mut().scene = self.build();
+        }
+    }
+
+    /// A click on an old control must never be converted with the pending tree.
+    pub(super) fn layout_in_transition(&self) -> bool {
+        let ui = self.ui();
+        ui.dressing.loading_fonts()
+            || ui.dressing.unpresented
+            || ui.presented_layout != self.workspace.win().layout.presentation
     }
 
     /// Measure the window for the model.
@@ -234,7 +244,7 @@ impl App {
         for w in self.workspace.layout.windows().to_vec() {
             self.workspace.enter(w);
             self.dress_window(w);
-            if self.wins[&w].dressing.holds_frame() {
+            if self.wins[&w].dressing.loading_fonts() {
                 continue;
             }
             self.setup_screen();

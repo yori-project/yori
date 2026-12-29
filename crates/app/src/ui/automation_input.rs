@@ -69,6 +69,15 @@ impl App {
                 self.ui_mut().picture_frames.recover_on_upload = true;
                 Ok(())
             }
+            #[cfg(feature = "harness")]
+            Some("hold-fonts") => {
+                self.assets.fonts.reader.paused = true;
+                Ok(())
+            }
+            #[cfg(feature = "harness")]
+            Some("release-fonts") => self.assets.fonts.reader.release(),
+            #[cfg(feature = "harness")]
+            Some("expire-fonts") => self.expire_fonts(),
             Some("resize") => self.resize_asked(event),
             _ => Err("a window event's `action` is `close`, `minimise`, `restore` or `resize`".into()),
         }

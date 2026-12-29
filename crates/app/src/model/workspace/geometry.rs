@@ -39,6 +39,15 @@ pub struct Geometry {
 
 mod groups;
 
+/// The view that measured a resize, before attachment normalization.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ResizeSource {
+    window: WindowId,
+    view: PaneId,
+    revision: u64,
+    layout: u64,
+}
+
 pub(super) struct SizedView {
     pub window: WindowId,
     pub node: NodeId,
@@ -114,6 +123,9 @@ impl Geometry {
 impl Workspace {
     /// The UI measured the window: panes take their sizes from it.
     pub fn set_geometry(&mut self, geometry: Geometry) {
+        if self.win().layout.awaiting_fonts {
+            return;
+        }
         self.sync_file_lists();
         if geometry.chat == Some(super::super::chat::panel::PanelPlace::NoRoom) {
             self.chat_without_room();
@@ -174,10 +186,21 @@ impl Workspace {
         let owners = self.sizing_owners();
         self.sync_screens(&owners);
         for owner in &owners {
+            let picked = &self.windows[&owner.window].layout;
+            if picked.awaiting_fonts {
+                continue;
+            }
             if let Some(p) = self.panes.get_mut(&owner.pane)
                 && let Some(size) = p.set_cells(owner.cells())
             {
-                self.effects.push(Effect::Resize { pane: owner.pane, size });
+                p.resize_revision += 1;
+                let source = ResizeSource {
+                    window: owner.window,
+                    view: owner.pane,
+                    revision: p.resize_revision,
+                    layout: picked.presentation,
+                };
+                self.effects.push(Effect::Resize { pane: owner.pane, size, source });
             }
         }
         // A program that asked for in-band size reports (mode 2048) hears
@@ -189,6 +212,35 @@ impl Workspace {
         self.relayout_viewers(&owners);
         self.sync_browser_sizes();
         self.note_used();
+    }
+
+    /// A redraw can overtake delivery of model effects. Check the newest
+    /// measurement and the current driver at the last possible moment.
+    pub(crate) fn current_resize(&mut self, pane: PaneId, size: Size, source: ResizeSource) -> bool {
+        self.size_where_used();
+        let Some(p) = self.panes.get(&source.view) else { return false };
+        if p.id != pane || !p.attach_sent || !p.is_driving() || !p.status.takes_keys() {
+            return false;
+        }
+        if p.resize_revision != source.revision || p.cells != size {
+            return false;
+        }
+        if self.owns_measurement(source) {
+            return true;
+        }
+        // This was the newest request, but it never reached the wire.
+        // The next owner may measure exactly the same number of cells.
+        self.panes.get_mut(&source.view).unwrap().sent = None;
+        self.relayout();
+        false
+    }
+
+    fn owns_measurement(&self, source: ResizeSource) -> bool {
+        let Some(view) = self.view_of(source.window) else { return false };
+        if view.layout.awaiting_fonts || view.layout.presentation != source.layout {
+            return false;
+        }
+        self.sizing_owners().iter().any(|v| v.window == source.window && v.pane == source.view)
     }
 
     /// One eligible place per attachment, including its node's measurements.
@@ -270,6 +322,10 @@ impl Workspace {
     /// could see isn't attached: an attachment carries a size, which one
     /// nobody drives takes.
     pub(super) fn has_a_place(&self, pane: PaneId) -> bool {
+        let window = self.window_of_block(pane).or_else(|| self.layout.window_of_pane(pane));
+        if window.and_then(|id| self.view_of(id)).is_some_and(|v| v.layout.awaiting_fonts) {
+            return false;
+        }
         if let Some(window) = self.window_of_block(pane) {
             return self.has_a_place_in_a_block(pane, window);
         }

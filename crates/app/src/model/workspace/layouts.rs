@@ -63,6 +63,8 @@ impl Layouts {
 #[derive(Debug, Clone)]
 pub struct Picked {
     pub(super) revision: u64,
+    pub(crate) awaiting_fonts: bool,
+    pub(crate) presentation: u64,
     /// The person's pick, which the window is saved with: Yori's own shows in
     /// its place until its file has once been right.
     pub name: String,
@@ -92,6 +94,8 @@ impl Default for Picked {
     fn default() -> Picked {
         Picked {
             revision: 0,
+            awaiting_fonts: false,
+            presentation: 0,
             name: YORI.into(),
             shown: None,
             measured: None,
@@ -140,6 +144,8 @@ impl WindowState {
         let (layout, tree) = shown.unzip();
         self.layout.revision += 1;
         self.layout.name = name.into();
+        self.layout.presentation += 1;
+        self.layout.awaiting_fonts = layout.as_ref().is_some_and(|l| l.needs_fonts);
         self.layout.shown = layout;
         self.layout.measured = None;
         self.node_sizes = None;
@@ -358,7 +364,8 @@ impl Workspace {
         sizes: Option<&Arc<crate::model::blocks::NodeSizes>>,
     ) {
         let view = self.win_mut();
-        let changed = view.node_sizes.as_ref() != sizes;
+        let changed = view.node_sizes.as_ref() != sizes || view.layout.awaiting_fonts;
+        view.layout.awaiting_fonts = false;
         if changed {
             view.node_sizes = sizes.cloned();
             view.sized_in = None;

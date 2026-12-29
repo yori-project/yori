@@ -70,3 +70,43 @@ fn light_setup() -> ScreenSetup {
         ..Default::default()
     }
 }
+
+#[test]
+fn s253_only_the_sizing_windows_fonts_can_defer_a_shared_terminal() {
+    use crate::model::workspace::Effect;
+    use crate::model::workspace::layouts::tests::show;
+    use crate::model::workspace::tests::{connected, local, structured};
+    use yori_client::Event;
+    let mut w = connected(None, vec![structured("work", &["shell"], &[&["shell"]])]);
+    let first = w.layout.current();
+    let tab = w.keyboard_pane().unwrap();
+    w.on_pane_event(tab, Event::Redraw(bytes::Bytes::new()));
+    w.panes.get_mut(&tab).unwrap().presence.driver = Some(crate::model::pane::driver_for_tests("me", true, None));
+    let other = w.open_view().unwrap();
+    w.enter(other);
+    show(&mut w, r#"{"format":1,"root":{"type":"terminal"}}"#);
+    w.open_terminal(local().as_str(), "work", "shell").unwrap();
+    let block = w.keyboard_pane().unwrap();
+    assert_ne!(tab, block);
+    w.layout.touch(other);
+    w.win_mut().window_focused = true;
+    w.panes.use_in(block);
+    w.take_effects();
+    w.enter(first);
+    w.win_mut().layout.awaiting_fonts = true;
+    w.enter(other);
+    w.panes.get_mut(&block).unwrap().sent = None;
+    w.relayout();
+    let (pane, size, source) = w
+        .take_effects()
+        .into_iter()
+        .find_map(|e| match e {
+            Effect::Resize { pane, size, source } => Some((pane, size, source)),
+            _ => None,
+        })
+        .unwrap();
+    assert_eq!(pane, tab);
+    assert!(w.current_resize(tab, size, source));
+    w.win_mut().layout.awaiting_fonts = true;
+    assert!(!w.current_resize(tab, size, source));
+}

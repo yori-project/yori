@@ -80,3 +80,56 @@ fn it_has_the_size_of_the_pane_used_last_and_the_other_crops() {
     assert_eq!(resizes(&w.take_effects()), []);
     assert!(!w.seen_pane(right).unwrap().is_cropped() && !w.seen_pane(left).unwrap().is_cropped());
 }
+
+#[test]
+fn s253_revalidate_after_sizing_copy_changes_and_control_moves() {
+    let (mut w, left, right, _) = in_two_panes();
+    drives(&mut w, left);
+    w.focus(left);
+    let area = geometry().pane_area.unwrap();
+    w.drag_divider(&[], area.x + 0.7 * area.w);
+    let latest = |w: &mut T| {
+        w.take_effects()
+            .into_iter()
+            .rev()
+            .find_map(|e| match e {
+                Effect::Resize { pane, size, source } => Some((pane, size, source)),
+                _ => None,
+            })
+            .unwrap()
+    };
+    let (pane, size, source) = latest(&mut w);
+    assert!(w.current_resize(pane, size, source));
+    w.focus(right);
+    assert!(!w.current_resize(pane, size, source));
+    let (other, size, source) = latest(&mut w);
+    assert_eq!(pane, other);
+    assert!(w.current_resize(pane, size, source));
+    w.on_pane_event(pane, Event::Driver(None));
+    assert!(!w.current_resize(pane, size, source));
+}
+
+#[test]
+fn s253_same_cells_still_reach_the_daemon_after_a_pending_switch() {
+    let (mut w, left, _, _) = in_two_panes();
+    drives(&mut w, left);
+    w.focus(left);
+    w.size_where_used();
+    let area = geometry().pane_area.unwrap();
+    w.drag_divider(&[], area.x + 0.7 * area.w);
+    let (pane, size, source) = w
+        .take_effects()
+        .into_iter()
+        .rev()
+        .find_map(|e| match e {
+            Effect::Resize { pane, size, source } => Some((pane, size, source)),
+            _ => None,
+        })
+        .unwrap();
+    w.win_mut().layout.awaiting_fonts = true;
+    w.win_mut().layout.presentation += 1;
+    assert!(!w.current_resize(pane, size, source));
+    w.win_mut().layout.awaiting_fonts = false;
+    w.relayout();
+    assert_eq!(resizes(&w.take_effects()), [size]);
+}

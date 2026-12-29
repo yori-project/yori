@@ -85,6 +85,7 @@ pub(super) fn read_placed(text: &str) -> Read<(Layout, Vec<Value<'_>>)> {
     let mut layout = Layout {
         text: text.into(),
         root,
+        needs_fonts: !reader.font_files.is_empty() || !reader.families.is_empty(),
         font_files: reader.font_files,
         images: reader.images.into_iter().map(|source| source.path).collect(),
         has_look: reader.has_look,

@@ -110,7 +110,12 @@ the file 40 ms after it settles, and the window takes it in one turn.
    changes in one go: some tens of milliseconds for a usual font. At launch
    there is nothing to keep, so after 300 ms the text shows in the setting's
    font, and no terminal is told a size until the layout's fonts are in or
-   refused.
+   refused. The preview leaves screens, attachments and in-band reports at
+   their committed sizes. A read still pending after two seconds is refused
+   for that revision. Its late answer cannot cause a second resize.
+   Pointer actions wait for the new frame to be presented. Before sending
+   a queued size the app checks the measuring view, its revision, the
+   attachment and who still drives.
 5. A file with the same size, time and file id isn't read again. Saving
    `layout.json`, or anything else in the config folder, reads no image.
 

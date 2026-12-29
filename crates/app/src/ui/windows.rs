@@ -62,11 +62,7 @@ pub(super) struct WinUi {
     /// A Control-click on macOS is held: it went down as a right click,
     /// and comes up as one.
     pub(super) ctrl_click: bool,
-    /// Trackpad scrolling not yet a whole row.
-    pub(super) scroll_pixels: f32,
-    /// Wheel steps not yet a whole row (X11's smooth scrolling gives
-    /// fractions of a notch).
-    pub(super) scroll_rows: f32,
+    pub(super) wheel: super::wheel::Wheel,
     pub(super) frame_due: Option<Instant>,
     pub(super) last_frame: Option<Instant>,
     /// The pane the mouse encoder last reported for.
@@ -76,6 +72,7 @@ pub(super) struct WinUi {
     /// The model's version this window last drew: it
     /// draws again of itself once the model is newer.
     pub(super) drawn: u64,
+    pub(super) presented_layout: u64,
     /// A frame has been asked of the window and not drawn yet.
     pub(super) frame_asked: bool,
     /// The pointer it was last given.
@@ -119,13 +116,13 @@ impl Default for WinUi {
             os_over: false,
             os_dropped: None,
             ctrl_click: false,
-            scroll_pixels: 0.0,
-            scroll_rows: 0.0,
+            wheel: Default::default(),
             frame_due: None,
             last_frame: None,
             mouse_pane: None,
             title: String::new(),
             drawn: 0,
+            presented_layout: 0,
             frame_asked: false,
             cursor: None,
             pane_onto: None,

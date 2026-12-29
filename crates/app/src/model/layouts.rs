@@ -88,6 +88,7 @@ pub struct Layout {
     pub text: Arc<str>,
     root: Written,
     pub(crate) has_look: bool,
+    pub(crate) needs_fonts: bool,
     pub(crate) font_files: std::collections::BTreeSet<String>,
     pub(crate) images: std::collections::BTreeSet<String>,
     /// What in its file this version passes over, the first of them.

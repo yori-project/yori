@@ -62,6 +62,9 @@ impl Workspace {
     ) {
         let Some(pane) = self.panes.get_mut(&id) else { return };
         let state = &self.windows[&window];
+        if state.layout.awaiting_fonts {
+            return;
+        }
         let setup = node.and_then(|n| state.node_screens.get(n)).unwrap_or(&state.screen_setup);
         let scheme = |s: &ScreenSetup| s.answers.as_ref().map(|a| a.scheme);
         let changed = scheme(&pane.setup) != scheme(setup);

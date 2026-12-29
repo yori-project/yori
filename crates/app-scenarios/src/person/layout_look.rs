@@ -5,6 +5,12 @@ use yori_scenario::Person;
 
 /// What someone installing a layout does.
 pub trait LayoutLookSteps {
+    /// Stop the next reader before it opens any files.
+    fn block_font_reader(&self) -> impl Future<Output = Result<()>> + Send;
+    /// Advance the blocked request to its deadline.
+    fn expire_font_reader(&self) -> impl Future<Output = Result<()>> + Send;
+    /// Let the reader complete, even if the window already gave up.
+    fn release_font_reader(&self) -> impl Future<Output = Result<()>> + Send;
     /// Sent resizes and the daemon's size events in a single-terminal window.
     fn resize_counts(&self) -> impl Future<Output = Result<(u64, u64)>> + Send;
     /// Read the current frame after its pictures are ready.
@@ -16,6 +22,15 @@ pub trait LayoutLookSteps {
 }
 
 impl LayoutLookSteps for Person {
+    async fn block_font_reader(&self) -> Result<()> {
+        self.app()?.input(serde_json::json!([{"type":"window","action":"hold-fonts"}])).await
+    }
+    async fn expire_font_reader(&self) -> Result<()> {
+        self.app()?.input(serde_json::json!([{"type":"window","action":"expire-fonts"}])).await
+    }
+    async fn release_font_reader(&self) -> Result<()> {
+        self.app()?.input(serde_json::json!([{"type":"window","action":"release-fonts"}])).await
+    }
     async fn resize_counts(&self) -> Result<(u64, u64)> {
         let state = self.app()?.state().await?;
         let sent = state["perf"]["resizes_sent"].as_u64().ok_or_else(|| anyhow::anyhow!("no resize count"))?;

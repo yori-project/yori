@@ -145,6 +145,7 @@ mod viewer_image;
 mod viewer_keys;
 mod viewer_markdown;
 mod voice;
+mod wheel;
 mod window_events;
 mod windows;
 pub mod worktrees;
@@ -301,7 +302,7 @@ pub struct App {
     /// When a pane's guesses next change with time alone (given up on, or marked).
     guess_due: Option<Instant>,
     /// Each driving pane's latest size, sent to the daemon after the next frame.
-    resizes: std::collections::BTreeMap<PaneId, yori_client::Size>,
+    resizes: std::collections::BTreeMap<PaneId, (yori_client::Size, crate::model::workspace::ResizeSource)>,
     resizes_sent: u64,
     /// The cursor's blink: since when, the last output or input, and the next change.
     blink_epoch: Instant,

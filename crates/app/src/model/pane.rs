@@ -83,6 +83,7 @@ pub struct Pane {
     pub cells: Size,
     /// The size last sent to the daemon, while driving.
     pub sent: Option<Size>,
+    pub(crate) resize_revision: u64,
     /// The title the program set, as the daemon lists it.
     pub title: Option<String>,
     /// The folder the program last reported (OSC 7), else the one it
@@ -223,6 +224,7 @@ impl Pane {
             terminal_size: cells,
             cells,
             sent: None,
+            resize_revision: 0,
             title: None,
             folder: None,
             marked: None,

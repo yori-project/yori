@@ -38,7 +38,7 @@ const CHANGES: [Change; 20] = [
 /// The resizes asked for since last looked, a line each.
 fn asked(w: &mut T) -> String {
     let resizes = w.take_effects().into_iter().filter_map(|e| match e {
-        Effect::Resize { pane, size } => Some(format!("  {pane} {}x{}\n", size.cols, size.rows)),
+        Effect::Resize { pane, size, .. } => Some(format!("  {pane} {}x{}\n", size.cols, size.rows)),
         _ => None,
     });
     resizes.collect()

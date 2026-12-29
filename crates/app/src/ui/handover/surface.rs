@@ -55,6 +55,7 @@ impl App {
             composing: false,
             selecting: false,
             scroll: super::EditorScroll::default(),
+            wheel: Default::default(),
             ime_area: None,
             drawn: 0,
         })

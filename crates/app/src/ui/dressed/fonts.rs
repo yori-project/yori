@@ -2,14 +2,13 @@
 use super::{App, Dressed, Dressing};
 use crate::model::layouts::{Folder, Layout};
 use crate::model::look::fonts::{Faces, Shipped, Source};
-use crate::ui::look_assets::font_file::{Answer, Batch, Request};
+use crate::ui::look_assets::font_file::{Answer, BUDGET, Batch, Request};
 use crate::ui::text::Fonts;
 use std::collections::{BTreeSet, HashSet};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 const FIRST_FRAME: Duration = Duration::from_millis(300);
-const BUDGET: Duration = Duration::from_secs(2);
 
 #[derive(Default)]
 pub(super) struct FontLoad {
@@ -19,7 +18,7 @@ pub(super) struct FontLoad {
     answer: Option<Arc<Answer>>,
     started: Option<Instant>,
     preview: bool,
-    slow: bool,
+    timed_out: bool,
     changed: bool,
     checked_generation: Option<u64>,
 }
@@ -38,7 +37,7 @@ impl FontLoad {
         self.answer = None;
         self.started = None;
         self.preview = false;
-        self.slow = false;
+        self.timed_out = false;
         let families = device_families(dressed);
         self.changed = true;
         let paths = layout.font_files.iter().cloned().collect::<Vec<_>>();
@@ -73,7 +72,7 @@ fn device_families(dressed: &Dressed) -> Vec<(String, u16)> {
 
 impl Dressing {
     pub(in crate::ui) fn loading_fonts(&self) -> bool {
-        self.fonts.request.is_some() && self.fonts.ready.is_none()
+        !self.fonts.timed_out && self.fonts.request.is_some() && self.fonts.ready.is_none()
     }
 
     pub(in crate::ui) fn holds_frame(&self) -> bool {
@@ -81,21 +80,23 @@ impl Dressing {
     }
 
     fn advance_fonts(&mut self, now: Instant, drawn: u64) -> bool {
+        if !self.loading_fonts() {
+            return false;
+        }
         let load = &mut self.fonts;
         let started = *load.started.get_or_insert(now);
+        if now >= started + BUDGET {
+            // Refusal is final for this revision. Late answers must never
+            // cause a second measurement, even across a shared reader.
+            load.timed_out = true;
+            load.answer = None;
+            load.previous = None;
+            self.problems.push(crate::language::messages::layouts::font_slow().into());
+            return true;
+        }
         if let Some(batch) = load.answer.as_ref().and_then(|a| a.get()) {
             load.ready = Some(batch.clone());
             load.previous = None;
-            if load.slow {
-                self.problems
-                    .retain(|p| p != &crate::language::Said::from(crate::language::messages::layouts::font_slow()));
-            }
-            return true;
-        }
-        if !load.slow && now >= started + BUDGET {
-            load.slow = true;
-            load.preview = true;
-            self.problems.push(crate::language::messages::layouts::font_slow().into());
             return true;
         }
         if !load.preview && drawn == 0 && now >= started + FIRST_FRAME {
@@ -109,12 +110,13 @@ impl Dressing {
         if !self.fonts.changed || self.loading_fonts() {
             return;
         }
+        self.unpresented = true;
         self.fonts.changed = false;
         let Some(d) = &mut self.shown else { return };
         let empty = Batch::default();
         let batch = self.fonts.ready.as_deref().unwrap_or(&empty);
         self.problems.extend(batch.problems.iter().cloned());
-        if d.nodes.values().all(|n| n.fonts == Faces::default()) {
+        if self.fonts.timed_out || d.nodes.values().all(|n| n.fonts == Faces::default()) {
             return;
         }
         let mut installed = Vec::new();
@@ -163,6 +165,7 @@ impl Dressing {
                 *set = next;
             }
         }
+        self.unpresented |= changed;
         changed
     }
 }
@@ -176,13 +179,36 @@ impl App {
                 if load.answer.is_none()
                     && let Some(key) = &load.request
                 {
-                    load.answer = self.assets.fonts.start(key.clone(), load.previous.clone(), self.proxy.clone());
+                    load.answer = self.assets.fonts.start(key.clone(), load.previous.clone(), self.proxy.clone(), now);
+                }
+                #[cfg(feature = "harness")]
+                if self.assets.fonts.reader.holds(load.answer.as_ref()) {
+                    continue;
                 }
                 changed |= ui.dressing.advance_fonts(now, ui.drawn);
             }
             changed |= ui.dressing.failures_of_fonts(&mut self.fonts, self.settings.terminal_font_size);
         }
         changed
+    }
+
+    #[cfg(feature = "harness")]
+    pub(in crate::ui) fn reader_blocked(&self) -> bool {
+        self.assets.fonts.reader.holds(self.ui().dressing.fonts.answer.as_ref())
+    }
+
+    #[cfg(feature = "harness")]
+    pub(in crate::ui) fn expire_fonts(&mut self) -> Result<(), String> {
+        if !self.reader_blocked() {
+            return Err("no reader held for this window".into());
+        }
+        let now = Instant::now();
+        let ui = self.ui_mut();
+        ui.dressing.fonts.started = Some(now);
+        ui.dressing.advance_fonts(now + BUDGET, ui.drawn);
+        self.measure();
+        self.redraw_all();
+        Ok(())
     }
 
     pub(super) fn font_deadline(&self) -> Option<Instant> {
@@ -192,19 +218,9 @@ impl App {
             .filter_map(|ui| {
                 let load = &ui.dressing.fonts;
                 let start = load.started?;
-                if load.slow {
-                    return None;
-                }
                 Some(start + if ui.drawn == 0 && !load.preview { FIRST_FRAME } else { BUDGET })
             })
             .min()
-    }
-
-    pub(in crate::ui) fn waits_for_font(&self, pane: crate::model::layout::PaneId) -> bool {
-        self.workspace
-            .window_showing(pane)
-            .and_then(|id| self.wins.get(&id))
-            .is_some_and(|ui| ui.dressing.loading_fonts())
     }
 
     pub(in crate::ui) fn release_fonts(&mut self) {
@@ -224,3 +240,6 @@ impl App {
         }
     }
 }
+
+#[cfg(test)]
+mod tests;

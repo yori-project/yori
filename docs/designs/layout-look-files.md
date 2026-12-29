@@ -116,7 +116,7 @@ the other. The notice says so.
 | In one layout | 16 files, 64 MiB |
 | Families asked of the device | 8 |
 | One glyph, drawn | 512 px a side, from its outline's bounds, before any pixel |
-| All fonts at launch | 2 s, then the setting's font, with one resize when they come |
+| All fonts at launch | 2 s, then commit the setting's font and ignore late answers for this revision |
 
 **A font file is a stranger's too, and it can hold a program.** TrueType fonts
 carry small instructions that nudge outlines onto pixels ("hinting"), run by the

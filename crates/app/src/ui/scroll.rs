@@ -39,6 +39,9 @@ impl App {
     /// so pagers scroll; else the pane's own view. Only a pane that drives
     /// sends the program anything, and Shift+wheel always scrolls the view.
     pub(super) fn scroll_at(&mut self, x: f32, y: f32, rows: isize) {
+        if self.layout_in_transition() {
+            return;
+        }
         let cell = self.cell_there(x, y);
         let panel = &self.workspace.win().panel;
         if (panel.side_visible() || panel.browser.enlarged().is_some()) && self.over_panel(x, y) {
