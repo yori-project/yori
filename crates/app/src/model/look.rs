@@ -10,7 +10,7 @@ use colours::Colour;
 /// Maximum work described by one background, gradient or layout.
 pub(crate) const MAX_LAYERS: usize = 64;
 pub(crate) const MAX_STOPS: usize = 64;
-pub(crate) const MAX_FILES: usize = 64;
+pub(crate) const MAX_VARIANTS: usize = 64;
 
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct ByScheme<T> {
@@ -41,9 +41,9 @@ pub(crate) struct Look {
 }
 
 impl Look {
-    pub fn images(&self) -> impl Iterator<Item = &str> {
+    pub fn images(&self) -> impl Iterator<Item = &Source> {
         self.background.iter().chain(&self.panes).chain(&self.focused).flatten().filter_map(|layer| match layer {
-            Paint::Image(image) => Some(image.source.path.as_str()),
+            Paint::Image(image) => Some(&image.source),
             _ => None,
         })
     }
@@ -95,7 +95,7 @@ pub(crate) struct Source {
 }
 impl Source {
     pub fn new(path: String, blur: f32) -> Self {
-        Self { path, blur_bits: blur.to_bits() }
+        Self { path, blur_bits: blur.abs().to_bits() }
     }
     pub fn blur(&self) -> f32 {
         f32::from_bits(self.blur_bits)

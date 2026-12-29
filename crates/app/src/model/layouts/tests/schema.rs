@@ -299,3 +299,14 @@ fn s252_covers_every_look_field() {
     keys(&layout, &mut used, false);
     assert!(required.is_subset(&used), "missing {:?}", required.difference(&used));
 }
+
+#[test]
+fn theme_names_in_utf8() {
+    let validator = validator();
+    for (name, accepted) in [(format!("{}a", "あ".repeat(21)), true), ("あ".repeat(22), false)] {
+        let value = json!({"format":1,"root":{"type":"panes","look":{"theme":name}}});
+        assert!(validator.is_valid(&value));
+        assert_eq!(read(&value.to_string()).is_ok(), accepted);
+    }
+    assert!(SHIPPED.contains("64 UTF-8 bytes"));
+}

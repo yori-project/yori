@@ -13,7 +13,7 @@ fn s251_panics_and_stalled_readers_are_isolated() {
     let job = Job { key: key.clone(), side: 32, previous: None, reply: tx };
     let late = std::thread::spawn(move || {
         paused.recv().unwrap();
-        let answer = job.load();
+        let answer = job.load(&mut None);
         assert!(matches!(answer, Ok(Some(_))));
         job.reply.send(answer).is_err()
     });
@@ -59,7 +59,7 @@ pub(in crate::ui) fn upload(assets: &mut Assets, gpu: &Gpu, key: &Key) -> Arc<Te
     let (reply, rx) = mpsc::sync_channel(1);
     let job =
         Job { key: key.clone(), side: assets.side, previous: assets.previous(key).map(|t| t.stamp.clone()), reply };
-    std::thread::spawn(move || job.reply.send(job.load()).unwrap()).join().unwrap();
+    std::thread::spawn(move || job.reply.send(job.load(&mut None)).unwrap()).join().unwrap();
     let now = Instant::now();
     assets.active = Some(Active { key: key.clone(), side: assets.side, due: now + WAIT, stage: Stage::Reading(rx) });
     assert!(assets.received(now, |_| true, None).is_none());
@@ -105,4 +105,18 @@ fn three_large_pictures_keep_replacement_room_and_recover_after_eviction() {
     for key in &keys {
         remove(key);
     }
+}
+
+#[test]
+fn neighbouring_variants_share_one_read_and_decode_within_a_revision() {
+    let key = picture("variant");
+    let (reply, _) = mpsc::sync_channel(1);
+    let mut job = Job { key: key.clone(), side: 32, previous: None, reply };
+    let mut last = None;
+    assert!(job.load(&mut last).unwrap().is_some());
+    remove(&key);
+    job.key.source = Source::new(key.source.path, 0.1);
+    assert!(job.load(&mut last).unwrap().is_some());
+    job.key.revision += 1;
+    assert!(matches!(job.load(&mut last), Err(Failure::Missing)));
 }

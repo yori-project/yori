@@ -6,18 +6,24 @@ use super::{NodeFields, NoticeOf, Read, Reader, Theirs, Value, Wrong, fields, sa
 use crate::language::Message;
 use crate::model::blocks::Near;
 use crate::model::look::colours::{ColorRef, Colour, named};
-use crate::model::look::{ByScheme, Fit, Look, MAX_FILES, MAX_LAYERS, Paint, Picture};
+use crate::model::look::{ByScheme, Fit, Look, MAX_LAYERS, MAX_VARIANTS, Paint, Picture};
 use crate::model::theme::{Rgba, Scheme, Theme};
 use std::collections::HashSet;
 
 const LAYER_OPTIONS: &[&str] = &["opacity", "fit", "at", "scale", "blur", "angle", "stops", "from", "radius"];
 
 impl<'t> Reader<'t> {
-    pub(super) fn node_look(&mut self, at: Value<'t>, node: &str) -> Read<ByScheme<Look>> {
+    pub(super) fn node_look(
+        &mut self,
+        at: Value<'t>,
+        node: &str,
+        palette: Option<&'static str>,
+    ) -> Read<ByScheme<Look>> {
         let mut p = Reading {
             path: format!("{node}.look"),
             root: at,
             reader: self,
+            palette,
             scheme: Scheme::Dark,
             reported: HashSet::new(),
             theme: Theme::dark(),
@@ -26,8 +32,8 @@ impl<'t> Reader<'t> {
         p.scheme = Scheme::Light;
         let light = p.look(at)?;
         p.reader.has_look = true;
-        p.reader.images.extend(dark.images().chain(light.images()).map(str::to_owned));
-        if p.reader.images.len() > MAX_FILES {
+        p.reader.images.extend(dark.images().chain(light.images()).cloned());
+        if p.reader.images.len() > MAX_VARIANTS {
             return Err(p.invalid(at, says::takes_pictures()));
         }
         Ok(ByScheme { dark, light })
@@ -39,6 +45,7 @@ struct Reading<'a, 't> {
     root: Value<'t>,
     reader: &'a mut Reader<'t>,
     scheme: Scheme,
+    palette: Option<&'static str>,
     // Both passes meet a value outside a light. Report it only once.
     reported: HashSet<usize>,
     theme: Theme,

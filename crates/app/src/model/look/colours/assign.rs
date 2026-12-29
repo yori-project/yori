@@ -25,11 +25,10 @@ impl Changes {
         Ok(Self(sorted))
     }
 
-    pub fn apply(&self, theme: &mut Theme) {
+    pub fn apply(&self, theme: &mut Theme, mut incoming: Theme) {
         if self.0.is_empty() {
             return;
         }
-        let mut incoming = theme.clone();
         // Let the layout's UI win over inherited card colours before applying
         // any explicit card values, irrespective of dependency order.
         if let Some(chrome) = &mut theme.chrome {

@@ -1,5 +1,5 @@
 //! Layout colours use the theme reader's names and list lengths.
-use super::{NodeFields, NoticeOf, Read, Reading, Theirs, Value, named, says};
+use super::{ColorRef, NodeFields, NoticeOf, Read, Reading, Theirs, Value, named, says};
 use crate::model::look::colours::assign::{Assignment, Changes};
 use crate::model::theme_choice::ThemeChoice;
 
@@ -31,7 +31,14 @@ impl<'t> Reading<'_, 't> {
         let count = entries.len();
         let mut colors = Vec::new();
         for entry in entries {
-            if let Some(c) = self.colour(entry)? {
+            if let Some(mut c) = self.colour(entry)? {
+                // Resolve aliases before ordering so cycles through the regional palette count too.
+                if let (Some(region), ColorRef::Named(reference)) = (self.palette, &mut c.value)
+                    && reference != name
+                    && let Some(key) = reference.strip_prefix("ui.")
+                {
+                    *reference = format!("{region}.{key}");
+                }
                 colors.push(c)
             }
         }

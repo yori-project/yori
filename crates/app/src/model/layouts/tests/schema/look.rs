@@ -26,7 +26,7 @@ pub(super) fn add_to(defs: &mut Map<String, Value>) {
         .into_iter()
         .map(|k| (k.to_string(), number(0, crate::model::theme::MAX_SIZE as i32)))
         .collect();
-    let theme = json!({"type":"string","maxLength":64,"pattern":r"^[^./\\\u0000][^/\\\u0000]*$"});
+    let theme = json!({"type":"string","maxLength":64,"description":"At most 64 UTF-8 bytes. JSON Schema counts characters, so Yori also checks the encoded length.","pattern":r"^[^./\\\u0000][^/\\\u0000]*$"});
     let mut look = fields;
     look["theme"] = variant(theme);
     look["sizes"] = object(Value::Object(sizes), &[]);

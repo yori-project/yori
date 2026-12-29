@@ -53,7 +53,7 @@ For any one value, the first of these that says it:
 The sidebar and the tab strip have colours of their own in a theme; a layout's
 `ui.*` goes over those too (layout-look-fields.md, "`colors` and `sizes`").
 
-- **[P1] A nearer `theme` starts clean.** `colors` changed further out don't
+- **[P1] A nearer `theme` starts clean.** `colors` and `sizes` changed further out don't
   reach into a node that names a theme of its own: they were chosen for another
   theme.
 - **[P2] The person's size setting still counts.** A size in a layout is what it

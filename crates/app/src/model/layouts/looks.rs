@@ -50,17 +50,21 @@ impl Written {
         self.nodes().iter().chain(self.floats.iter().map(|f| &f.node))
     }
 
-    fn region(&self, theme: &Theme) -> Theme {
-        let Some(chrome) = &theme.chrome else { return theme.clone() };
+    pub(super) fn palette(&self) -> Option<&'static str> {
         if self.block() == Some(Block::Tabs) {
-            return theme.with_ui(&chrome.strip);
+            return Some("chrome.strip");
         }
-        if self.draws.card.unwrap_or_else(|| super::lower::is_a_card(self))
-            || self.block().is_some_and(|b| b.is_list() || b == Block::Account)
-        {
-            return theme.with_ui(&chrome.sidebar);
+        let sidebar = self.draws.card.unwrap_or_else(|| super::lower::is_a_card(self))
+            || self.block().is_some_and(|b| b.is_list() || b == Block::Account);
+        sidebar.then_some("chrome.sidebar")
+    }
+
+    fn region(&self, theme: &Theme) -> Theme {
+        match (&theme.chrome, self.palette()) {
+            (Some(c), Some("chrome.strip")) => theme.with_ui(&c.strip),
+            (Some(c), Some(_)) => theme.with_ui(&c.sidebar),
+            _ => theme.clone(),
         }
-        theme.clone()
     }
 
     fn follows_system(&self) -> bool {
@@ -83,12 +87,9 @@ impl Written {
         if let Some(v) = self.look.as_deref() {
             path.push(v);
             let look = v.in_scheme(scheme);
-            look.colors.apply(&mut theme);
-            // A fresh theme resets colours. Explicit spacing still cascades by name.
-            let start = if choice.is_some() { 0 } else { path.len() - 1 };
-            for ancestor in &path[start..] {
-                ancestor.in_scheme(scheme).apply_sizes(&mut theme);
-            }
+            let incoming = self.region(&theme);
+            look.colors.apply(&mut theme, incoming);
+            look.apply_sizes(&mut theme);
             backgrounds = look.resolve_node(&mut self.region(&theme));
         }
         let block = self.block();

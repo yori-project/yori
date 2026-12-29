@@ -57,7 +57,7 @@ SVG, told by being text whose root element is `svg`.
 | Its size in pixels | 16,384 a side, and 256 MiB as drawn (67 million pixels) | The viewer's, checked from the header before any pixel |
 | An SVG | 2 MiB, and the viewer's limits on its elements | The viewer's |
 | Kept on the GPU | 4,096 on the longer side, or what the GPU takes | Two pixels for each of a 2,048-point window |
-| In one layout | 64 files | |
+| In one layout | 64 distinct file and blur pairs | Bound the queue before scheduling any work |
 | All in use | 256 MiB on the GPU, smaller copies included | Includes room for the previous set during a swap; a wide one takes about half |
 | Time | 10 s each | A slow disk; a picture takes well under one |
 | Memory while one is read | 1 GiB over what Yori has | Below |

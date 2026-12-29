@@ -170,7 +170,7 @@ a theme change. Colour names and light or dark in them follow the pane's block.
 ```
 
 - `theme` takes `"dark"`, `"light"`, `"system"` (follows the system) or a
-  theme name of up to 64 bytes. Leave it out to use your usual theme.
+  theme name of up to 64 UTF-8 bytes. Leave it out to inherit the enclosing theme.
   Access decisions always use your own look.
 - `colors` changes theme colours by name. Use a colour like `"#204060"`,
   `"#20406080"` (alpha last), `"none"` (clear), a theme key such as
@@ -193,14 +193,16 @@ a theme change. Colour names and light or dark in them follow the pane's block.
   `fit` takes `"cover"` (default), `"contain"`, `"stretch"`, `"center"` or
   `"tile"`. Use `at` as for floats and `scale` from 0.01 to 100 (default 1)
   for centred or tiled pictures. Use up to 64 local pictures in the layout
-  folder. Use plain names of up to 64 characters, at most four parts
+  folder, counting each distinct blur of a file separately. Use plain names of up to 64 characters, at most four parts
   separated by `/`, with no links, hidden names or device names.
   **Save as layout** and **Duplicate layout** keep the picture references.
   Copy the pictures to the same paths in the new folder yourself.
 - A theme, a colour assignment, a layer, a whole background or
   `program-background` can vary by scheme as shown for `ui.pane`.
-  Either side can be left out. The theme choice follows your personal
-  scheme, then the chosen theme's scheme selects the other values.
+  Either side can be left out. The inherited scheme selects the theme,
+  starting with your personal scheme at the root. Inside a block with
+  `"theme":"light"`, a child with `"theme":{"light":"dark"}` chooses dark
+  even if your personal theme is dark. The chosen scheme selects other values.
 
 ### Boxes and spaces
 
@@ -254,7 +256,7 @@ Each of these fields can also go in `each-pane.focused`. The nearest
 focused value wins over every ordinary value, even one nearer the pane.
 Other fields keep their ordinary values.
 
-Use `sizes` to change the space things take. Each name inherits separately.
+Use `sizes` to change the space things take. Each name inherits separately up to the nearest `theme`.
 Set `pane.radius`, `pane.gap`, `pane.padding_x`, `pane.padding_y`,
 `pane.bar_height`, `chrome.inset` or `chrome.radius` from 0 to 10,000
 logical pixels. Changing the space for cells can resize a terminal.

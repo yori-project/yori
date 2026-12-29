@@ -8,6 +8,7 @@ use crate::model::viewer::{
 use image::{DynamicImage, GenericImageView, ImageDecoder, ImageReader, Limits, RgbaImage};
 use std::{io::Cursor, path::Path};
 
+#[derive(Clone)]
 pub(super) struct Pixels {
     pub original: [f32; 2],
     pub pixels: RgbaImage,

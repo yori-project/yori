@@ -856,6 +856,7 @@
             {
               "type": "string",
               "maxLength": 64,
+              "description": "At most 64 UTF-8 bytes. JSON Schema counts characters, so Yori also checks the encoded length.",
               "pattern": "^[^./\\\\\\u0000][^/\\\\\\u0000]*$"
             },
             {
@@ -864,11 +865,13 @@
                 "light": {
                   "type": "string",
                   "maxLength": 64,
+                  "description": "At most 64 UTF-8 bytes. JSON Schema counts characters, so Yori also checks the encoded length.",
                   "pattern": "^[^./\\\\\\u0000][^/\\\\\\u0000]*$"
                 },
                 "dark": {
                   "type": "string",
                   "maxLength": 64,
+                  "description": "At most 64 UTF-8 bytes. JSON Schema counts characters, so Yori also checks the encoded length.",
                   "pattern": "^[^./\\\\\\u0000][^/\\\\\\u0000]*$"
                 }
               },

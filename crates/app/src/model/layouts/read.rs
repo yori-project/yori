@@ -83,7 +83,7 @@ pub(super) fn read_placed(text: &str) -> Read<(Layout, Vec<Value<'_>>)> {
     let mut layout = Layout {
         text: text.into(),
         root,
-        images: reader.images,
+        images: reader.images.into_iter().map(|source| source.path).collect(),
         has_look: reader.has_look,
         notices: reader.notices,
         more_notices: reader.more,
@@ -159,7 +159,7 @@ struct Among {
 }
 
 struct Reader<'t> {
-    images: std::collections::BTreeSet<String>,
+    images: std::collections::BTreeSet<crate::model::look::Source>,
     has_look: bool,
     text: &'t str,
     nodes: usize,
@@ -223,8 +223,8 @@ impl<'t> Reader<'t> {
         let value = node.whole;
         let along = self.along(&mut node, site.within)?;
         let Some(draws) = self.draws(&mut node, &holds)? else { return Ok(None) };
-        let written = Written {
-            look: node.take("look").map(|v| self.node_look(v, &site.path).map(std::sync::Arc::new)).transpose()?,
+        let mut written = Written {
+            look: None,
             id: node.own_id().into(),
             padding: self.padding(&mut node, site.within)?,
             hidden: node.read("hidden", says::takes_switch, Value::switch)?,
@@ -234,6 +234,9 @@ impl<'t> Reader<'t> {
             holds,
             along,
         };
+        if let Some(v) = node.take("look") {
+            written.look = Some(self.node_look(v, &site.path, written.palette())?.into());
+        }
         self.rest_of(node)?;
         self.placed.push(value);
         Ok(Some(written))

@@ -64,7 +64,8 @@ use crate::model::theme::{Rgba, Scheme, Theme};
 fn changed(colors: &str, mut theme: Theme) -> Theme {
     let file = layout(&format!(r#"{{"colors":{{{colors}}}}}"#)).unwrap();
     assert_eq!(file.notices, []);
-    file.root.look.unwrap().in_scheme(theme.scheme()).colors.apply(&mut theme);
+    let incoming = theme.clone();
+    file.root.look.unwrap().in_scheme(theme.scheme()).colors.apply(&mut theme, incoming);
     theme
 }
 
@@ -186,7 +187,7 @@ fn three_levels_and_a_float_resolve_in_the_panes_light() {
 }
 
 #[test]
-fn explicit_sizes_reach_an_inner_theme_by_name_and_use_theme_limits() {
+fn sizes_stop_at_a_theme() {
     let layout = read(&file(
         r#"{"type":"column","look":{"sizes":{"pane.padding_x":84,"pane.gap":72,"chrome.inset":36}},
         "children":[{"type":"panes","look":{"theme":"light","sizes":{"pane.gap":64,"chrome.radius":67}}}]}"#,
@@ -194,6 +195,33 @@ fn explicit_sizes_reach_an_inner_theme_by_name_and_use_theme_limits() {
     .unwrap();
     let nodes = layout.resolve_looks(&Theme::dark(), |_| Theme::light());
     let mut expected = Theme::light();
-    assert!(expected.apply("[pane]\npadding_x=84\ngap=64\n[chrome]\ninset=36\nradius=67").is_empty());
+    assert!(expected.apply("[pane]\ngap=64\n[chrome]\nradius=67").is_empty());
     assert_eq!(nodes[&NodeId::from("panes")].theme, expected);
+}
+
+#[test]
+fn regional_references() {
+    for block in ["machines", "tabs"] {
+        let layout =
+            read(&file(&format!(r#"{{"type":"{block}","look":{{"colors":{{"ui.text":"ui.current"}}}}}}"#))).unwrap();
+        let mut theme = Theme::dark();
+        theme.apply("[chrome.sidebar]\ncurrent='#222222'\n[chrome.strip]\ncurrent='#333333'");
+        let nodes = layout.resolve_looks(&theme, |_| unreachable!());
+        let node = &nodes[&NodeId::from(block)];
+        let expected = if block == "machines" { 34 } else { 51 };
+        assert_eq!(node.theme.ui.text, Rgba::rgb(expected, expected, expected));
+    }
+}
+
+#[test]
+fn picture_variants_count_towards_the_limit() {
+    let layers = (0..64).map(|i| serde_json::json!({"image":"same","blur":i as f32 / 100.})).collect::<Vec<_>>();
+    let value = serde_json::json!({"background":layers,"each-pane":{"background":{"image":"same","blur":0.64}}});
+    assert!(layout(&value.to_string()).is_err());
+}
+
+#[test]
+fn signed_zero_is_one_picture() {
+    use crate::model::look::Source;
+    assert_eq!(Source::new("same".into(), 0.), Source::new("same".into(), -0.));
 }
