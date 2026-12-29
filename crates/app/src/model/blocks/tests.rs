@@ -1,5 +1,6 @@
 use super::*;
 use crate::model::layout::Rect;
+use crate::model::layouts::yoris_tree;
 
 const A: &str = "a";
 const B: &str = "b";
@@ -298,7 +299,7 @@ fn windows() -> Vec<Shown> {
 #[test]
 fn slots_tile_every_window_and_nothing_is_ever_less_than_nothing() {
     let look = LookNumbers::default();
-    let trees = [yori(&look), mirrored(&look), yori(&LookNumbers { inset: 17.0, gap: 5.0, strip: 36.0 })];
+    let trees = [yoris_tree(&look), mirrored(&look), yoris_tree(&LookNumbers { inset: 17.0, gap: 5.0, strip: 36.0 })];
     let windows = windows();
     let cases = trees.iter().flat_map(|tree| yoris_asks().into_iter().map(move |(what, asks)| (tree, what, asks)));
     for (tree, what, asks) in cases {
@@ -315,7 +316,7 @@ fn slots_tile_every_window_and_nothing_is_ever_less_than_nothing() {
 
 #[test]
 fn a_folded_columns_nodes_have_no_place_and_say_so() {
-    let tree = yori(&LookNumbers::default());
+    let tree = yoris_tree(&LookNumbers::default());
     let places = filled(&tree, &yoris_asks()[1].1, &some_listed(1440.0));
     let inside: Vec<_> = places.drawn.iter().skip(2).take(3).map(|p| (p.kind, p.spot, p.folded)).collect();
     assert_eq!(inside, [("machines", None, true), ("agents", None, true), ("account", None, true)]);
@@ -323,7 +324,7 @@ fn a_folded_columns_nodes_have_no_place_and_say_so() {
 
 #[test]
 fn yoris_blocks_are_where_the_shipped_look_puts_them() {
-    let tree = yori(&LookNumbers::default());
+    let tree = yoris_tree(&LookNumbers::default());
     let asks = yoris_asks();
     let places = |what: &str, width: f32| {
         let asks = &asks.iter().find(|(name, _)| *name == what).unwrap().1;
@@ -350,7 +351,7 @@ fn yoris_blocks_are_where_the_shipped_look_puts_them() {
 
 #[test]
 fn the_sidebar_claims_its_room_first_and_an_extension_before_the_chat() {
-    let tree = yori(&LookNumbers::default());
+    let tree = yoris_tree(&LookNumbers::default());
     let asks = yoris_asks();
     let places = |what: &str, width: f32| {
         arrange(&tree, (width, 900.0), &asks.iter().find(|(name, _)| *name == what).unwrap().1)

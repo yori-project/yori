@@ -90,8 +90,9 @@ impl WindowState {
         self.layout.asked = None;
         self.layout.told = None;
         self.tree = tree.map(Arc::new);
-        if self.layout.showing() != before {
-            let blocks = self.layout.others.remove(&self.layout.showing().to_string()).unwrap_or_default();
+        let now = self.layout.showing().to_string();
+        if now != before {
+            let blocks = self.layout.others.remove(&now).unwrap_or_default();
             let blocks = std::mem::replace(&mut self.blocks, blocks);
             self.layout.others.insert(before, blocks);
             self.close_layout_menus();

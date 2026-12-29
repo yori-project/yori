@@ -1,12 +1,6 @@
 //! The numbers of Yori's own tree that the app goes by too, and those a tree
 //! takes from the look.
 
-#[cfg(test)]
-mod built;
-
-#[cfg(test)]
-pub use built::{mirrored, yori};
-
 /// The sidebar's width range.
 pub const SIDEBAR_MIN: f32 = 200.0;
 /// See [`SIDEBAR_MIN`].

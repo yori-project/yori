@@ -22,7 +22,7 @@ fn card(id: &str, width: f32, nodes: Vec<Node>) -> Node {
 
 /// A window whose own layout is a row of `nodes`.
 fn showing(nodes: Vec<Node>) -> T {
-    let mut w = window(yori(&LookNumbers::default()));
+    let mut w = window(yoris_tree(&LookNumbers::default()));
     w.win_mut().tree = Some(Node::new("root", Holds::Row(nodes)).into());
     w
 }
@@ -53,7 +53,7 @@ fn two_lists_of_the_same_machines_scroll_and_are_pointed_at_apart() {
 
 #[test]
 fn files_has_the_folders_and_machines_without_them_the_terminals() {
-    let mut w = window(yori(&LookNumbers::default()));
+    let mut w = window(yoris_tree(&LookNumbers::default()));
     w.set_window(WINDOW, None);
     let rows = |block, without_folders| {
         let draws = Draws { without_folders, ..Draws::default() };
@@ -158,7 +158,7 @@ fn a_drag_in_a_narrow_window_is_kept_for_narrow_ones() {
 
 #[test]
 fn a_composer_nobody_sees_has_no_keys() {
-    let mut w = window(yori(&LookNumbers::default()));
+    let mut w = window(yoris_tree(&LookNumbers::default()));
     w.set_window((1440.0, 900.0), None);
     let session = sessions()[1].id.clone();
     w.chat_go(&MachineId::of(&fingerprint(1)), &session).unwrap();

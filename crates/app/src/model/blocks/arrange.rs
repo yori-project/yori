@@ -4,8 +4,6 @@
 mod along;
 mod lengths;
 #[cfg(test)]
-mod old_lengths;
-#[cfg(test)]
 mod tests;
 
 use super::{Ask, Asks, Float, Holds, Length, Near, Node, OwnParts, Place, Places, Sides, Spot, Stack};

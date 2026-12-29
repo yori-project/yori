@@ -4,9 +4,10 @@
 mod other_layouts;
 
 use super::*;
-use crate::model::blocks::{AGENTS, LookNumbers, MACHINES, Node, SIDEBAR, mirrored, yori};
+use crate::model::blocks::{AGENTS, LookNumbers, MACHINES, Node, SIDEBAR, mirrored};
 use crate::model::keymap::Platform;
 use crate::model::layout::Rect;
+use crate::model::layouts::yoris_tree;
 use crate::model::machines::{MachineId, tests_support::fingerprint};
 use crate::model::sidebar;
 use crate::model::theme::Theme;
@@ -69,7 +70,7 @@ fn working(n: usize) -> Agent {
 
 fn both_trees() -> [(&'static str, Node); 2] {
     let look = LookNumbers::default();
-    [("yori", yori(&look)), ("mirrored", mirrored(&look))]
+    [("yori", yoris_tree(&look)), ("mirrored", mirrored(&look))]
 }
 
 fn drawn(w: &mut T) -> Scene {
@@ -257,7 +258,7 @@ fn the_rails_chips_and_an_extensions_card_are_beside_the_same_edge_of_their_slot
 
 #[test]
 fn a_window_behind_another_resized_then_used_before_it_is_drawn_goes_by_what_it_shows() {
-    let mut w = window(yori(&LookNumbers::default()));
+    let mut w = window(yoris_tree(&LookNumbers::default()));
     let behind = w.layout.current();
     let shown = drawn(&mut w);
     let front = w.new_window().unwrap();
@@ -294,7 +295,7 @@ fn a_pointer_held_past_the_sidebars_own_side_is_still_over_it_and_past_the_other
 
 #[test]
 fn an_extensions_card_stays_in_a_window_narrower_than_the_sidebar_held_open_in_it() {
-    let mut w = window(yori(&LookNumbers::default()));
+    let mut w = window(yoris_tree(&LookNumbers::default()));
     w.set_window((120.0, 300.0), None);
     w.open_sidebar();
     w.win_mut().panel.run_sample();
@@ -305,7 +306,7 @@ fn an_extensions_card_stays_in_a_window_narrower_than_the_sidebar_held_open_in_i
 
 #[test]
 fn a_sidebar_as_wide_as_the_window_ends_where_the_window_does() {
-    let mut w = window(yori(&LookNumbers::default()));
+    let mut w = window(yoris_tree(&LookNumbers::default()));
     w.set_window((200.0, 300.0), None);
     w.open_sidebar();
     let s = drawn(&mut w);

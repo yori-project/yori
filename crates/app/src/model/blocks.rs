@@ -8,6 +8,8 @@
 
 mod arrange;
 mod asks;
+#[cfg(test)]
+mod mirrored;
 mod narrow;
 mod node;
 mod places;
@@ -18,13 +20,13 @@ mod yori;
 
 pub use arrange::arrange;
 pub use asks::{Ask, Asks, OwnParts};
+#[cfg(test)]
+pub use mirrored::mirrored;
 pub use narrow::Narrow;
 pub use node::{Block, Draws, HeadPiece, Holds, Node, NodeId, Stack, Switcher};
 pub use node::{Extent, Float, Folded, Length, Near, Side, Sides, WithoutRoom};
 pub use places::{Place, Places, Spot};
 pub use yori::{EXTENSION_WIDTH, LookNumbers, RAIL_CONTENT, SIDEBAR_DEFAULT, SIDEBAR_MAX, SIDEBAR_MIN};
-#[cfg(test)]
-pub use yori::{mirrored, yori};
 
 /// Nodes of Yori's own tree, by name.
 pub const SIDEBAR: &str = "sidebar";

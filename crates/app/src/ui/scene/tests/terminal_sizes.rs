@@ -2,7 +2,6 @@
 //! and nothing where none changes. In two windows at once, the first with
 //! two panes beside each other.
 
-use crate::model::blocks;
 use crate::model::commands::Command;
 use crate::model::layout::PaneId;
 use crate::model::theme::Theme;
@@ -96,7 +95,7 @@ fn two_windows() -> T {
 /// Every window arranged and measured in `theme`, as before each frame, and
 /// the terminals resized for it.
 fn resized(w: &mut T, theme: &Theme) -> Vec<(String, u16, u16)> {
-    w.layouts.yoris = blocks::yori(&chrome::look_numbers(theme)).into();
+    w.layouts.yoris = crate::model::layouts::yoris_tree(&chrome::look_numbers(theme)).into();
     let here = w.layout.current();
     for window in w.layout.windows().to_vec() {
         w.enter(window);
