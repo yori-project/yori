@@ -53,7 +53,9 @@ hits, keys and menus all go by that already.
   are never used again. Its attachment, the effects and the bridge go by it, and
   it stays when that pane goes and another shows it still. Effects name whatever
   pane something was done in, and are given their terminal's name in one place,
-  as they are taken (`effects_by_terminal`).
+  as they are taken (`effects_by_terminal`). When a session pane changes
+  terminals, it gets a fresh app pane id. A start reply shares any screen
+  already opened for that terminal on that machine.
 - **Scroll, selection and find are the terminal's**, so the same in each place.
   Q18 says the others show the same screen. A scroll for each would need a
   second screen fed the same bytes, for little.
@@ -67,7 +69,10 @@ hits, keys and menus all go by that already.
 or not. So does what a window's `terminal` blocks were given, whether its layout
 now has them or not: that is how a layout is switched and switched back with
 nothing attached again. It goes with its window, with "Show nothing here", and
-when another is picked in its place.
+when another is picked in its place. The bridge orders successive attachments
+by machine and terminal. A new pick can take over a pending attachment before
+it has sent any events. Closing a view during a paste ends the paste before
+releasing the terminal's held replies.
 
 **The size** is that of the pane used last, the one with the keyboard in the
 window used last; else of the first with a place. It is settled as the turn's
@@ -77,7 +82,8 @@ as now (D26).
 
 **Looking** is said once for the terminal: some place that shows it is looked at.
 
-**Drawing.** The frame is brought up to date once. Each place crops it by its
+**Drawing.** The frame is brought up to date once, shaping the rows visible in
+any of its places. Each place crops it by its
 own cells, with the cursor where it falls. A click is turned into a cell by the
 place it was in.
 
@@ -91,7 +97,14 @@ block.
 **The keyboard** is in a `terminal` block from a click there, or a pick, until a
 tab or a pane is chosen (`Layout::aside_in`). In a layout with no `panes`, it is
 in the first `terminal` that shows something. It never goes elsewhere because
-what it is in went out of sight: keys then go nowhere, as with panes.
+what it is in went out of sight. Keys then go nowhere, even if narrowing
+hides every `panes` block. A request to drive gets one card per terminal
+across all visible copies in the window.
+
+**New tabs and agents** use the chosen terminal's machine, session and folder.
+A tab opens after the chosen tab. From a terminal block it goes at the end
+of that session. If the destination changes while the menu is open, the
+action is refused.
 
 ## `terminal`
 
@@ -105,7 +118,8 @@ what it is in went out of sight: keys then go nowhere, as with panes.
   one of the two, everything opens there. With neither, the card.
   "Open in the panes", in the agent row's menu and in Jump anywhere, opens it
   there on purpose. If the terminal is in no tab, that adds one, as a click does
-  today.
+  today. A hidden block or one inside a hidden container keeps its choice
+  but cannot receive a pick. A fold or stack can open to show the pick.
 - **Choosing one:** an empty `chosen` block has a "Choose a terminal" button,
   which opens Jump anywhere with terminals alone. The command
   `block.choose-terminal` does the same for the block with the keyboard, or the
@@ -114,7 +128,8 @@ what it is in went out of sight: keys then go nowhere, as with panes.
   app. A machine's connection has 256 channels (`MAX_CHANNELS`), shared with
   chats, transfers and commands, and a file could ask for a thousand. Over that a
   block says "Too many terminals are shown". One attached for a tab costs nothing
-  more, and `attach_refused` still counts all.
+  more, and `attach_refused` still counts all. When the last tab goes,
+  any excess blocks keep their screens and wait for room again.
 - **With nothing to show** it says "Pick an agent" or has the button.
 
 ## More than one `panes`
@@ -125,14 +140,18 @@ that the other is one line: each `panes` node has a `shown_tab`, and
 
 - **The `panes` used last** is where a new tab, a picked tab and a tab's keys go.
 - **The strip** highlights that one's tab. A tab another `panes` shows has the
-  lighter mark that tabs have under the pointer, and a press on it moves the
-  keyboard there instead of showing it twice.
+  lighter mark that tabs have under the pointer. Pressing it moves the
+  keyboard to a visible copy, or opens it in a usable group when every
+  copy is hidden.
 - **At first** the second shows the same tab. So it does when its own tab closes.
 - **A tab nothing shows** is sized by the `panes` it was last in. One tab in two
   is sized as any terminal in two places.
 - **Zoom** is the block's. **Next pane** goes on into the next block.
 - **Saved** with the window by node. `selected` stays the last used one's, for
-  older versions.
+  older versions. Each group restores its own tab until the person chooses
+  another, even if the saved session comes online later. A stack remembers
+  its child with the file's default. Changing the default or removing the
+  child clears that turn.
 
 ## How it fails
 
@@ -175,8 +194,10 @@ that the other is one line: each `panes` node has a `shown_tab`, and
 - **S-242**, whole, with the Agents layout: picked agents show, no tab is added
   here or in a shared session, and the terminal is typed into.
 - **Each of Focus and Agents** narrowed step by step and widened (Q12), and S-246
-  again with both.
-- **The limit:** 65 `terminal` blocks, on 65 terminals.
+  again with both. S-246 reads a marker back from scrollback. The model
+  tests count attachment requests through those switches.
+- **The limit:** 65 `terminal` blocks on 65 terminals, including losing the
+  last tab for one of them and making room again.
 - **An ending** with a block looking on: the block keeps the last screen, and
   ⌘W there is refused.
 - **Several groups and stacks.** The `panes_in_a_stack` smoke check clicks the

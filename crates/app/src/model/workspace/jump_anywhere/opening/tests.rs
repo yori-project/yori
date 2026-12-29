@@ -42,8 +42,36 @@ fn the_chooser_only_lists_terminals_and_a_choice_survives_a_restart() {
         Command::PaneToTab,
         Command::PaneToPrivate,
     ] {
-        assert!(w.run(action, &[]).unwrap_err().in_english().contains("terminal block"));
+        assert_eq!(w.run(action, &[]).unwrap_err().in_english(), "Select a pane in a tab to use this action.");
     }
     w.show_nothing().unwrap();
     assert!(w.panes_in_blocks(w.win()).is_empty());
+}
+
+#[test]
+fn regression_hidden_blocks_are_not_opening_destinations() {
+    let mut w = connected(None, vec![terminal("a", TerminalState::Running)]);
+    show(
+        &mut w,
+        r#"{"format":1,"root":{"type":"row","children":[{"type":"agents"},{"type":"column","hidden":true,"children":[{"type":"terminal"},{"type":"terminal","shows":"chosen","id":"pin"}]}]}}"#,
+    );
+    assert!(w.choose_terminal(Some("pin")).is_err());
+    assert!(w.open_terminal(local().as_str(), "a", "a").is_err());
+    assert!(w.panes_in_blocks(w.win()).is_empty());
+}
+
+#[test]
+fn regression_narrowing_does_not_redirect_keys_from_a_tab_to_a_block() {
+    use crate::model::workspace::tests::structured;
+    let mut w = connected(None, vec![structured("pair", &["a", "b"], &[&["a"]])]);
+    let tab = w.keyboard_pane().unwrap();
+    w.win_mut().window.0 = 1200.;
+    show(&mut w, &BOTH.replace(r#""panes""#, r#""panes","narrow":[{"below":900,"hidden":true}]"#));
+    w.choose(&"pin".into(), (Place::new(local(), SessionId::new("pair")), TerminalId::new("b"))).unwrap();
+    w.focus(tab);
+    assert_eq!(w.keyboard_pane(), Some(tab));
+    w.win_mut().window.0 = 800.;
+    assert_eq!(w.keyboard_pane(), None);
+    w.win_mut().window.0 = 1200.;
+    assert_eq!(w.keyboard_pane(), Some(tab));
 }

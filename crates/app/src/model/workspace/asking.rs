@@ -24,22 +24,22 @@ impl Workspace {
         self.placement().panes_in_view(&insides).filter(has_room)
     }
 
-    /// The panes of the tab shown that someone asks to drive, but for those
-    /// behind a zoomed one, which wait until it is zoomed back.
+    /// One card per attachment, preferring a visible view with room.
     pub fn panes_asked_for(&self) -> Vec<PaneId> {
-        if self.several_groups() {
-            let mut asked = Vec::new();
-            for (pane, _) in self.pane_rects() {
-                if self.is_asked_for(pane) && !asked.contains(&pane) {
-                    asked.push(pane)
-                }
+        // Include drawn groups even when a float covers their cells.
+        // Their cards can still be answered in the middle of the window.
+        let mut asked = Vec::new();
+        for (pane, _) in self.all_group_rects() {
+            if !self.is_asked_for(pane) {
+                continue;
             }
-            return asked;
+            match asked.iter().position(|id| self.panes.are_one(*id, pane)) {
+                None => asked.push(pane),
+                Some(i) if self.room_to_ask_in(asked[i]).is_none() => asked[i] = pane,
+                Some(_) => {}
+            }
         }
-        let zoomed = self.zoomed_pane();
-        let mut panes = self.layout.active().map(|tab| tab.root.panes()).unwrap_or_default();
-        panes.retain(|pane| zoomed.is_none_or(|zoomed| zoomed == *pane) && self.is_asked_for(*pane));
-        panes
+        asked
     }
 
     /// The pane whose driver's card is in the middle of the window: the first

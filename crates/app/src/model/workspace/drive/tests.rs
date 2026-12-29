@@ -286,3 +286,20 @@ fn the_owners_window_on_the_machines_own_socket_is_you_not_another_person() {
     let handed: Vec<String> = w.may_be_handed(&w.panes[&pane]).iter().map(|m| m.name.clone()).collect();
     assert_eq!(handed, ["kai"]);
 }
+
+#[test]
+fn regression_one_driver_card_for_a_visible_block_even_without_tabs() {
+    let (mut w, tab, _, kai, _) = shared();
+    let p = &w.panes[&tab];
+    let (machine, session, terminal) = (p.machine.clone(), p.session.clone().unwrap(), p.terminal.clone().unwrap());
+    w.run(Command::SwitchLayout, &["agents".into()]).unwrap();
+    w.open_terminal(machine.as_str(), session.as_str(), terminal.as_str()).unwrap();
+    let block = w.keyboard_pane().unwrap();
+    w.on_pane_event(tab, Event::Asking(vec![kai]));
+    assert_eq!(w.panes_asked_for(), [block]);
+    super::super::layouts::tests::show(
+        &mut w,
+        r#"{"format":1,"root":{"type":"row","children":[{"type":"panes"},{"type":"panes"},{"type":"terminal"}]}}"#,
+    );
+    assert_eq!(w.panes_asked_for().len(), 1);
+}

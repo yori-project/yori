@@ -48,9 +48,21 @@ impl Workspace {
         }
     }
 
+    /// Stacks and folds can be opened. A hidden node anywhere on
+    /// the path makes a block ineligible without forgetting its choice.
+    fn eligible_terminal_blocks(&self) -> Vec<(NodeId, Shows)> {
+        let tree = self.tree();
+        let state = self.win();
+        let mut blocks = state.terminal_blocks(&tree);
+        blocks.retain(|(id, _)| {
+            tree.path_to(&|node| node.id == *id).iter().all(|node| !state.change_of(node).is_hidden(node))
+        });
+        blocks
+    }
+
     /// The block of the layout shown that has the agent picked.
     pub(super) fn picked_block(&self) -> Option<NodeId> {
-        let blocks = self.win().terminal_blocks(&self.tree());
+        let blocks = self.eligible_terminal_blocks();
         blocks.into_iter().find(|(_, shows)| *shows == Shows::Picked).map(|(node, _)| node)
     }
 
@@ -123,7 +135,7 @@ impl Workspace {
     /// `block.show-nothing`: the block [`Workspace::choose_terminal`] is about
     /// shows nothing again.
     pub(in super::super) fn show_nothing(&mut self) -> Result<(), Said> {
-        let blocks = self.win().terminal_blocks(&self.tree());
+        let blocks = self.eligible_terminal_blocks();
         let (_, shows) = self.focused_or_first(blocks).ok_or_else(refusals::no_terminal_block)?;
         self.give_block(self.layout.current(), &shows, None);
         self.relayout();
@@ -141,7 +153,7 @@ impl Workspace {
     }
 
     fn block_to_choose_for(&self, named: Option<&str>) -> Option<NodeId> {
-        let blocks = self.win().terminal_blocks(&self.tree());
+        let blocks = self.eligible_terminal_blocks();
         let mut chosen = blocks.into_iter().filter(|(_, shows)| *shows != Shows::Picked);
         if let Some(named) = named {
             return chosen.find(|(node, _)| node.as_str() == named).map(|(node, _)| node);

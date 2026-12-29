@@ -1490,7 +1490,7 @@ skip = "スキップ"
 start = "{agent}を起動"
 
 [refusals]
-terminal_block = "この操作にはタブ内のペインを選んでください。ターミナルブロックは表示専用です"
+terminal_block = "この操作を行うには、タブ内のペインを選択してください。"
 no_terminal_block = "このブロックにはターミナルがありません"
 no_block_to_choose_for = "このレイアウトにはターミナルを選べるブロックがありません"
 too_many_shown = "表示中のターミナルが多すぎます（上限 {limit}）"

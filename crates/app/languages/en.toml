@@ -1491,7 +1491,7 @@ skip = "Skip"
 start = "Start {agent}"
 
 [refusals]
-terminal_block = "select a pane in a tab for this action. A terminal block only shows the terminal"
+terminal_block = "Select a pane in a tab to use this action."
 no_terminal_block = "there's no terminal in this block"
 no_block_to_choose_for = "this layout has no block for a chosen terminal"
 too_many_shown = "Too many terminals are shown (limit {limit})"
