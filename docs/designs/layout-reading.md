@@ -163,8 +163,8 @@ Only for "Save as layout", "Duplicate layout" and T5x.5's editor.
 ## What is built
 
 Reading and checking, with every limit and refusal, on the three systems; the
-folder watched; names listed; a layout saved or duplicated. The config
-thread supplies the numbered schema and guide at launch. A duplicate keeps
+folder watched; names listed; a layout saved or duplicated. At launch Yori
+supplies the numbered schema and guide before watching the folder. A duplicate keeps
 the source text, including its schema reference if present. Yori's own
 layout names the current schema.
 

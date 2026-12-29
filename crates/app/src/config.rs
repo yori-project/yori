@@ -285,6 +285,8 @@ impl Config {
             let _ = std::fs::create_dir_all(paths.config.join(folder));
         }
         let (requests, rx) = mpsc::sync_channel(QUEUE);
+        // Files supplied at launch must not trigger a second settings read.
+        layouts::supply_references(&paths.config);
         let watcher = watch::Watcher::new(&paths.config)?;
         let waker = watcher.waker();
         let thread = std::thread::Builder::new().name("yori-app-config".into()).spawn(move || {

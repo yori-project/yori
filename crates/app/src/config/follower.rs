@@ -25,7 +25,6 @@ impl<N: Fn(Notice)> Follower<N> {
     /// Read the folder whenever it changes and do what is asked, until the
     /// app quits.
     pub fn run(mut self, requests: &mpsc::Receiver<Request>) {
-        layouts::supply_references(&self.paths.config);
         // Once at the start: the files to watch (kqueue watches each
         // file), and anything changed since the launch read them.
         self.reload();
