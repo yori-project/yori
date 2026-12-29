@@ -23,13 +23,7 @@ impl Fonts {
         let primary = self.face(face);
         let (scale, _) = self.ui_type(face);
         let size = size * scale;
-        let spacing = if matches!(face, Face::Mono | Face::Bound(_, super::font_set::Role::Mono))
-            || text.chars().all(has_a_case)
-        {
-            spacing
-        } else {
-            0.0
-        };
+        let spacing = letter_spacing(face, spacing, text);
         let key = (primary, scale.to_bits(), size.to_bits(), spacing.to_bits(), text.to_string());
         if let Some(s) = self.shaped.get(&key) {
             return s.clone();
@@ -344,4 +338,12 @@ pub(in crate::ui) fn clusters(text: &str) -> Vec<std::ops::Range<usize>> {
         joined = n == 0x200D;
     }
     out
+}
+
+fn letter_spacing(face: Face, spacing: f32, text: &str) -> f32 {
+    if matches!(face, Face::Mono | Face::Bound(_, super::font_set::Role::Mono)) || text.chars().all(has_a_case) {
+        spacing
+    } else {
+        0.
+    }
 }

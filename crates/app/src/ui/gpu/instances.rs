@@ -145,7 +145,7 @@ impl Gpu {
         let k = 1.0 / ATLAS as f32;
         out.push(Instance {
             rect: [x + p.left as f32, y - p.top as f32, p.w as f32, p.h as f32],
-            fill: if p.colour { Rgba { a: colour.a, ..Rgba::rgb(255, 255, 255) } } else { colour }.to_f32(),
+            fill: modulation(p, colour).to_f32(),
             border: [0.0; 4],
             extra: [p.u as f32 * k, p.v as f32 * k, (p.u + p.w) as f32 * k, (p.v + p.h) as f32 * k],
             params: [0.0, 0.0, if p.colour { 3.0 } else { 1.0 }, 0.0],
@@ -331,4 +331,16 @@ fn push_triangle(out: &mut Vec<Instance>, points: [(f32, f32); 3], colour: Rgba,
         params: [p[2].0, p[2].1, 4.0, 0.0],
         clip,
     });
+}
+
+fn modulation(mask: Placed, ink: Rgba) -> Rgba {
+    if mask.colour { Rgba { a: ink.a, ..Rgba::rgb(255, 255, 255) } } else { ink }
+}
+
+#[test]
+fn outline_ink_and_colour_masks_keep_their_own_rgb() {
+    let mask = Placed { left: 0, top: 0, w: 1, h: 1, u: 0, v: 0, colour: false };
+    let ink = Rgba { r: 4, g: 12, b: 100, a: 48 };
+    assert_eq!(modulation(mask, ink), ink);
+    assert_eq!(modulation(Placed { colour: true, ..mask }, ink), Rgba { a: ink.a, ..Rgba::rgb(255, 255, 255) });
 }

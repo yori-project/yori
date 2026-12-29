@@ -2,7 +2,14 @@
 use super::*;
 use crate::model::theme::Rgba;
 
-pub(super) fn span(c: &mut Canvas, piece: &str, (mut x, y, b): (f32, f32, f32), colour: Rgba) {
+pub(super) struct Origin {
+    pub x: f32,
+    pub y: f32,
+    pub baseline: f32,
+}
+
+pub(super) fn span(c: &mut Canvas, piece: &str, origin: Origin, colour: Rgba) {
+    let Origin { mut x, y, baseline: b } = origin;
     let (cw, ch) = c.look.cell;
     let size = c.look.mono_size;
     if c.fonts.set_id() == 0 {

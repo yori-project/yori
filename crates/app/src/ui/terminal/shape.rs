@@ -32,7 +32,7 @@ pub(super) fn shape(row: &RowView, fonts: &mut Fonts, m: Metrics) -> ShapedRow {
         if style.invisible {
             continue;
         }
-        decorations(&mut out, style, (col, cells), fg, alpha);
+        decorations(&mut out, style, col..col + cells, fg, alpha);
         let text = row.cell_text(cell);
         let Some(first) = text.chars().next().filter(|c| *c != ' ') else { continue };
         if boxdraw::draws(first) && text.chars().count() == 1 {
@@ -67,7 +67,7 @@ struct Run {
 
 fn finish(run: Run, out: &mut ShapedRow, fonts: &mut Fonts, m: Metrics) {
     let (font, glyphs) = fonts.shape_selected(run.font, m.size, &run.text);
-    let centre_glyphs = fonts.set_id() != 0 || !fonts.is_mono(font);
+    let centre_glyphs = !fonts.is_mono(font);
     if !out.fonts.contains(&font) {
         out.fonts.push(font);
     }
@@ -108,19 +108,13 @@ fn finish(run: Run, out: &mut ShapedRow, fonts: &mut Fonts, m: Metrics) {
     }
 }
 
-fn decorations(out: &mut ShapedRow, style: yori_vt::Style, (col, cells): (u16, u16), fg: Ink, alpha: f32) {
+fn decorations(out: &mut ShapedRow, style: yori_vt::Style, span: std::ops::Range<u16>, fg: Ink, alpha: f32) {
     let mut deco = |line: Line, ink: Ink| match out.lines.last_mut() {
-        Some(d) if d.cols.1 == col && d.line == line && d.ink == ink && d.alpha == alpha => d.cols.1 = col + cells,
-        _ => out.lines.push(Deco { cols: (col, col + cells), line, ink, alpha }),
+        Some(d) if d.cols.1 == span.start && d.line == line && d.ink == ink && d.alpha == alpha => d.cols.1 = span.end,
+        _ => out.lines.push(Deco { cols: (span.start, span.end), line, ink, alpha }),
     };
     if style.underline != Underline::None {
-        let ink = match style.underline_color {
-            Color::Default => fg,
-            Color::Rgb(c) => Ink::Rgb(c),
-            // The render state resolves a cell's colours, not its
-            // underline's: that is resolved against the palette when drawn.
-            Color::Palette(i) => Ink::Palette(i),
-        };
+        let ink = underline_ink(style.underline_color, fg);
         deco(Line::Under(style.underline), ink);
     }
     // A link (OSC 8) has no mark of its own; it is underlined while marked
@@ -130,5 +124,14 @@ fn decorations(out: &mut ShapedRow, style: yori_vt::Style, (col, cells): (u16, u
     }
     if style.overline {
         deco(Line::Over, fg);
+    }
+}
+
+fn underline_ink(color: Color, fg: Ink) -> Ink {
+    match color {
+        Color::Default => fg,
+        Color::Rgb(c) => Ink::Rgb(c),
+        // Only the drawing pass knows the current palette.
+        Color::Palette(i) => Ink::Palette(i),
     }
 }

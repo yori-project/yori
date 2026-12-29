@@ -318,7 +318,7 @@ fn text_line(s: &mut Scene, look: &Look, fonts: &mut Fonts, v: &Viewer, at: &Lin
         }
         let piece = &line[from..to];
         let x = at.tx + col as f32 * cw;
-        grid::span(&mut Canvas { s, look, fonts }, piece, (x, at.y, b), colour);
+        grid::span(&mut Canvas { s, look, fonts }, piece, grid::Origin { x, y: at.y, baseline: b }, colour);
         col += piece.chars().count();
     };
     for span in spans {
