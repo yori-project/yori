@@ -95,10 +95,10 @@ impl SurfaceStore {
 fn surface_usage() -> wgpu::TextureUsages {
     use wgpu::TextureUsages as Usage;
     let upload = Usage::TEXTURE_BINDING | Usage::COPY_DST;
-    if cfg!(any(windows, test)) { upload | Usage::COPY_SRC } else { upload }
+    if cfg!(any(windows, test, feature = "harness")) { upload | Usage::COPY_SRC } else { upload }
 }
 
-#[cfg(any(windows, test))]
+#[cfg(any(windows, test, feature = "harness"))]
 impl super::Gpu {
     /// Move the last frame of each viewer and web page, including idle ones
     /// that won't send another frame until their contents change.

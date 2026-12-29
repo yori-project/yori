@@ -16,7 +16,7 @@ pub(super) enum Reason {
     NoAlpha,
     NoBlur,
     WindowFailed,
-    #[cfg(windows)]
+    #[cfg(any(windows, feature = "harness"))]
     DeviceFailed,
 }
 
@@ -69,13 +69,20 @@ impl WindowRequest {
 }
 
 impl Grant {
+    pub(super) fn try_blur(self, request: WindowRequest, window: &winit::window::Window) -> Self {
+        if self.kind.behind == Behind::Blur && !desktop::blur(window, Behind::Blur) {
+            return request.resolve(Ok(Behind::SeeThrough));
+        }
+        self
+    }
+
     pub(super) fn notice(self) -> Option<Said> {
         let message = match self.reason? {
             Reason::NoBlur if self.kind.behind == Behind::SeeThrough => says::window_unblurred(),
             Reason::NoBlur => says::window_blur_solid(),
             Reason::NoCompositor | Reason::NoAlpha => says::window_opaque(),
             Reason::WindowFailed => says::window_failed(),
-            #[cfg(windows)]
+            #[cfg(any(windows, feature = "harness"))]
             Reason::DeviceFailed => says::window_device_failed(),
         };
         Some(message.into())
@@ -83,17 +90,35 @@ impl Grant {
 }
 
 impl super::windows::WinUi {
-    pub(super) fn drawing_kind(&self) -> WindowKind {
-        let kind = self.native.granted.kind;
-        if kind.behind != Behind::Solid && self.surface.as_ref().is_some_and(|s| s.window.fullscreen().is_some()) {
-            WindowKind { behind: Behind::Solid, ..kind }
-        } else {
-            kind
+    pub(super) fn drawing(&self, mut kind: WindowKind) -> super::scene::Drawing {
+        let fullscreen = self.surface.as_ref().is_some_and(|s| s.fullscreen());
+        if fullscreen {
+            kind.behind = Behind::Solid;
         }
+        let resize = !fullscreen && !self.surface.as_ref().is_some_and(|s| s.window.is_maximized());
+        super::scene::Drawing { kind, resize }
     }
 }
 
 impl App {
+    pub(super) fn window_moved(&mut self, position: winit::dpi::PhysicalPosition<i32>) {
+        self.ui_mut().cancel_move_click();
+        if let Some(surface) = self.ui_mut().surface.as_mut() {
+            surface.remember_bounds();
+        }
+        self.workspace.set_window(self.workspace.win().window, Some((position.x, position.y)));
+        self.measure_refresh();
+    }
+
+    pub(super) fn blur_capabilities_changed(&mut self) {
+        let native = &mut self.ui_mut().native;
+        if native.requested.kind.behind == Behind::Blur {
+            native.recheck = true;
+            // Even a protocol switch with the same grant needs a surface commit.
+            self.redraw_now();
+        }
+    }
+
     pub(super) fn sync_window_kind(&mut self, event_loop: &ActiveEventLoop, id: WindowId) {
         let Some(ui) = self.wins.get(&id) else { return };
         let Some(view) = self.workspace.view_of(id) else { return };
@@ -103,30 +128,25 @@ impl App {
         }
         let back = self.ui_current;
         self.enter_window(id);
-        let result = self.prepare_window(event_loop, request);
-        self.apply_window_kind(request, result);
+        self.measure();
+        if !self.ui().dressing.holds_frame() {
+            let result = self.prepare_window(event_loop, request);
+            self.apply_window_kind(request, result);
+        }
         self.enter_window(back);
     }
 
     pub(super) fn apply_window_kind(&mut self, request: WindowRequest, result: Result<Grant, Reason>) {
         let old = self.ui().native.granted;
-        let grant = result.unwrap_or_else(|reason| Grant {
-            kind: WindowKind { behind: Behind::Solid, ..request.kind },
-            reason: Some(reason),
-        });
+        let grant = result.unwrap_or_else(|reason| Grant { kind: old.kind, reason: Some(reason) });
         let Some(surface) = self.ui().surface.as_ref() else { return };
         let window = surface.window.clone();
-        let new_window = surface.previous.is_some();
-        if new_window || old.kind.bar != grant.kind.bar {
+        if old.kind.bar != grant.kind.bar {
             platform::title_bar(&window, grant.kind.bar);
             self.workspace.win_mut().window_buttons = match grant.kind.bar {
                 Bar::Shown => platform::window_buttons(&window),
                 Bar::Hidden => None,
             };
-        }
-        let was_blurred = !new_window && old.kind.behind == Behind::Blur;
-        if was_blurred != (grant.kind.behind == Behind::Blur) {
-            desktop::blur(&window, grant.kind.behind);
         }
         self.ui_mut().native = Native { requested: request, granted: grant, recheck: false };
         if old.reason != grant.reason || old.kind != grant.kind {
@@ -143,15 +163,31 @@ impl App {
         // An X11 visual or DXGI swap chain must exist before asking for its alpha modes.
         let available = Behind::possible(support, recreate || surface.alpha.is_some());
         let grant = request.resolve(available);
-        let transparent = grant.kind.behind != Behind::Solid;
-        if transparent != surface.transparent() {
-            if recreate {
-                self.replace_surface(event_loop, grant.kind)?;
-            } else {
-                self.set_live_alpha(grant.kind.behind)?;
-            }
+        let window = surface.window.clone();
+        let transparent = surface.transparent();
+        // A new visual must accept blur itself. Testing it on the old
+        // opaque window would change that window before the swap.
+        let grant = if recreate && !transparent { grant } else { grant.try_blur(request, &window) };
+        if recreate && transparent != (grant.kind.behind != Behind::Solid) {
+            return self.replace_surface(event_loop, request, grant);
         }
+        self.update_live_window(&window, grant.kind.behind)?;
         Ok(grant)
+    }
+
+    fn update_live_window(&mut self, window: &winit::window::Window, behind: Behind) -> Result<(), Reason> {
+        let old = self.ui().native.granted.kind.behind;
+        let surface = self.ui().surface.as_ref().ok_or(Reason::WindowFailed)?;
+        if surface.transparent() != (behind != Behind::Solid)
+            && let Err(reason) = self.set_live_alpha(behind)
+        {
+            desktop::blur(window, old);
+            return Err(reason);
+        }
+        if old == Behind::Blur && behind != Behind::Blur && !desktop::blur(window, behind) {
+            return Err(Reason::WindowFailed);
+        }
+        Ok(())
     }
 }
 

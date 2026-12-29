@@ -174,13 +174,6 @@ impl App {
         match event {
             // Its close button.
             WindowEvent::CloseRequested => self.close_requested(),
-            WindowEvent::Resized(size) => self.resized(size),
-            WindowEvent::Moved(position) => {
-                self.ui_mut().cancel_move_click();
-                self.workspace.set_window(self.workspace.win().window, Some((position.x, position.y)));
-                // Perhaps onto another display, of another refresh rate.
-                self.measure_refresh();
-            }
             WindowEvent::MouseWheel { delta, .. } if self.over_strip() => {
                 self.forget_panel_input();
                 // Over the strip, the wheel or trackpad scrolls it sideways,
@@ -200,15 +193,6 @@ impl App {
             WindowEvent::ScaleFactorChanged { scale_factor, .. } => self.scale_factor_changed(scale_factor),
             WindowEvent::ThemeChanged(theme) => self.system_appearance(Some(theme == winit::window::Theme::Dark)),
             WindowEvent::Focused(focused) => self.focused_changed(focused),
-            WindowEvent::Occluded(occluded) => {
-                self.ui_mut().occluded = occluded;
-                self.note_shown();
-                if occluded {
-                    self.workspace.win_mut().panel.cancel_paste();
-                } else {
-                    self.redraw();
-                }
-            }
             WindowEvent::ModifiersChanged(m) => self.modifiers_changed(&m),
             WindowEvent::KeyboardInput { event, is_synthetic: false, .. } => {
                 if event.state == ElementState::Pressed
@@ -271,7 +255,31 @@ impl App {
                     self.frame();
                 }
             }
+            other => self.desktop_event(other),
+        }
+    }
+
+    fn desktop_event(&mut self, event: WindowEvent) {
+        match event {
+            WindowEvent::Resized(size) => self.resized(size),
+            WindowEvent::Moved(position) => self.window_moved(position),
+            WindowEvent::DesktopStateChanged => self.redraw_now(),
+            WindowEvent::BlurCapabilitiesChanged => self.blur_capabilities_changed(),
+            WindowEvent::Occluded(occluded) => self.occluded_changed(occluded),
             other => self.os_file_event(other),
+        }
+    }
+
+    fn occluded_changed(&mut self, occluded: bool) {
+        if let Some(s) = self.ui_mut().surface.as_mut() {
+            s.mapped();
+        }
+        self.ui_mut().occluded = occluded;
+        self.note_shown();
+        if occluded {
+            self.workspace.win_mut().panel.cancel_paste();
+        } else {
+            self.redraw();
         }
     }
 
@@ -346,9 +354,8 @@ impl App {
     pub(super) fn resized(&mut self, size: winit::dpi::PhysicalSize<u32>) {
         let cur = self.ui_current;
         if let (Some(s), Some(gpu)) = (self.wins.get_mut(&cur).and_then(|u| u.surface.as_mut()), &self.gpu) {
-            s.config.width = size.width.max(1);
-            s.config.height = size.height.max(1);
-            s.surface.configure(&gpu.device, &s.config);
+            s.resize(gpu, size);
+            s.remember_bounds();
         }
         let logical = size.to_logical::<f64>(self.ui().scale);
         self.workspace.set_window((logical.width as f32, logical.height as f32), None);

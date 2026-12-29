@@ -74,7 +74,7 @@ pub(super) enum Failure {
 }
 
 impl Assets {
-    #[cfg(windows)]
+    #[cfg(any(windows, feature = "harness"))]
     pub(super) fn discard_textures(&mut self) {
         self.active = None;
         self.cache.clear();

@@ -31,7 +31,7 @@ use crate::model::workspace::{Geometry, Workspace};
 use crate::model::{chat, shells};
 pub(super) use frame::Frame;
 pub use frame::build;
-pub(super) use frame::build_at_scale;
+pub(super) use frame::{Drawing, build_at_scale};
 pub(super) use icons::{cog, globe, half_disc, magnifier, mark, note, rings, screen};
 pub use item::Item;
 pub(super) use layers::Layer;

@@ -220,7 +220,7 @@ impl Dressing {
         self.shown.as_ref().map(|d| &d.sizes)
     }
 
-    #[cfg(windows)]
+    #[cfg(any(windows, feature = "harness"))]
     pub(super) fn reload_pictures(&mut self) {
         if let Some(dressed) = &mut self.shown {
             dressed.pictures.clear();

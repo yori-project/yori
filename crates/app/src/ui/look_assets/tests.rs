@@ -55,7 +55,7 @@ pub(in crate::ui) fn remove(key: &Key) {
     std::fs::remove_file(std::env::temp_dir().join(&key.source.path)).unwrap();
 }
 
-pub(in crate::ui) fn upload(assets: &mut Assets, gpu: &Gpu, key: &Key) -> Arc<Texture> {
+fn begin_upload(assets: &mut Assets, key: &Key) -> Instant {
     let (reply, rx) = mpsc::sync_channel(1);
     let job =
         Job { key: key.clone(), side: assets.side, previous: assets.previous(key).map(|t| t.stamp.clone()), reply };
@@ -63,6 +63,31 @@ pub(in crate::ui) fn upload(assets: &mut Assets, gpu: &Gpu, key: &Key) -> Arc<Te
     let now = Instant::now();
     assets.active = Some(Active { key: key.clone(), side: assets.side, due: now + WAIT, stage: Stage::Reading(rx) });
     assert!(assets.received(now, |_| true, None).is_none());
+    now
+}
+
+#[test]
+#[ignore = "needs two graphics devices"]
+fn migration_drops_a_partly_uploaded_picture_and_restarts_it() {
+    let old = Gpu::new(wgpu::Instance::default(), None).unwrap();
+    let mut assets = Assets::default();
+    let key = picture("partial");
+    assets.plan(std::iter::once(&key), 2048);
+    let now = begin_upload(&mut assets, &key);
+    assert!(assets.received(now, |_| true, Some(&old)).is_none());
+    assert!(assets.uploading());
+    assets.discard_textures();
+    assert!(!assets.uploading());
+    assert!(assets.due().is_none());
+    drop(old);
+    let new = Gpu::new(wgpu::Instance::default(), None).unwrap();
+    let complete = upload(&mut assets, &new, &key);
+    assert_eq!(complete.view.texture().width(), 2048);
+    remove(&key);
+}
+
+pub(in crate::ui) fn upload(assets: &mut Assets, gpu: &Gpu, key: &Key) -> Arc<Texture> {
+    let now = begin_upload(assets, key);
     let mut frames = 0;
     loop {
         frames += 1;

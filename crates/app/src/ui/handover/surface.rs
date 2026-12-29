@@ -54,9 +54,7 @@ impl App {
 
     pub(super) fn review_resized(&mut self, review: ReviewId, size: winit::dpi::PhysicalSize<u32>) {
         if let (Some(win), Some(gpu)) = (self.reviews.get_mut(review), &self.gpu) {
-            win.surface.config.width = size.width.max(1);
-            win.surface.config.height = size.height.max(1);
-            win.surface.surface.configure(&gpu.device, &win.surface.config);
+            win.surface.resize(gpu, size);
             let logical = size.to_logical::<f64>(win.scale);
             win.size = (logical.width as f32, logical.height as f32);
             win.surface.window.request_redraw();
@@ -104,15 +102,7 @@ impl App {
         let (Some(win), Some(gpu)) = (self.reviews.get_mut(review), &mut self.gpu) else {
             return;
         };
-        let texture = match win.surface.surface.get_current_texture() {
-            wgpu::CurrentSurfaceTexture::Success(t) | wgpu::CurrentSurfaceTexture::Suboptimal(t) => t,
-            wgpu::CurrentSurfaceTexture::Outdated | wgpu::CurrentSurfaceTexture::Lost => {
-                win.surface.surface.configure(&gpu.device, &win.surface.config);
-                win.surface.window.request_redraw();
-                return;
-            }
-            _ => return,
-        };
+        let Some(texture) = win.surface.acquire(gpu) else { return };
         win.drawn = self.workspace.version;
         let view = texture.texture.create_view(&wgpu::TextureViewDescriptor::default());
         gpu.draw(
@@ -137,7 +127,7 @@ impl App {
     }
 }
 
-#[cfg(windows)]
+#[cfg(any(windows, feature = "harness"))]
 impl super::window::ReviewWindows {
     pub(in crate::ui) fn surfaces_mut(&mut self) -> impl Iterator<Item = &mut Surface> {
         self.by_review.values_mut().map(|review| &mut review.surface)

@@ -646,3 +646,65 @@ fn window_only_access_cards_hide_translucent_panes() {
         assert!(over(Rgba::rgb(255, 0, 0)) == over(Rgba::rgb(0, 255, 255)));
     }
 }
+
+#[test]
+#[ignore = "requires two graphics devices"]
+fn migration_rebuilds_pictures_and_marks_beside_idle_browser_and_viewer_frames() {
+    use crate::model::{icon, theme::Rgba};
+    use crate::ui::{
+        gpu::Gpu,
+        look_assets::tests::{picture, remove},
+        scene::Item,
+        text::Face,
+    };
+    let mut old = Gpu::new(wgpu::Instance::default(), None).unwrap();
+    let mut w = fixture::window();
+    let mut drawer = Drawer::new(crate::model::theme::Theme::dark(), &mut w);
+    let key = picture("migration");
+    let layout = include_str!("../../../../model/layouts/tests/every-look.json").replace("sky.png", &key.source.path);
+    select(&mut w, &layout);
+    drawer.resolve(&w);
+    let browser = 10;
+    let viewer = 11;
+    old.upload_surface(browser, 2, 2, &[0, 40, 210, 255].repeat(4));
+    old.upload_surface(viewer, 3, 2, &[210, 40, 0, 255].repeat(6));
+    let mut review = Scene { size: (300., 60.), ..Default::default() };
+    review.items.push(Item::Text {
+        x: 8.,
+        baseline: 36.,
+        face: Face::Ui,
+        size: 20.,
+        spacing: 0.,
+        colour: Rgba::rgb(255, 255, 255),
+        text: crate::language::Theirs::id("Review 😀").into(),
+    });
+    let mark = icon::Icon::parse("yori.svg", icon::bundled("yori.svg").unwrap()).unwrap();
+    review.items.push(Item::Svg { rect: Rect::new(240., 8., 40., 40.), svg: mark, dulled: false, alpha: 1. });
+    let mut draw = |gpu: &mut Gpu, drawer: &mut Drawer| {
+        drawer.dressing.load_pictures(gpu);
+        let mut scene = drawer.frame(&mut w, Pointed::default());
+        assert!(scene.items.iter().any(
+            |item| matches!(item,Item::Paint(p) if p.texture.as_ref().and_then(std::sync::Weak::upgrade).is_some())
+        ));
+        for (id, x) in [(browser, 10.), (viewer, 60.)] {
+            scene.items.push(Item::Surface { id, rect: Rect::new(x, 10., 40., 40.), radius: 0. });
+        }
+        let main = gpu.shot(&scene, &mut drawer.fonts, 1., None).finish().unwrap().0;
+        let pixels = image::load_from_memory(&main).unwrap().into_rgba8();
+        assert_eq!(pixels[(30, 30)].0, [210, 40, 0, 255]);
+        assert_eq!(pixels[(80, 30)].0, [0, 40, 210, 255]);
+        let second = gpu.shot(&review, &mut drawer.fonts, 1., None).finish().unwrap().0;
+        assert!(gpu.atlas_stats().0 > 0);
+        assert!(!gpu.paint_failed());
+        (main, second)
+    };
+    let before = draw(&mut old, &mut drawer);
+    let mut new = Gpu::new(wgpu::Instance::default(), None).unwrap();
+    new.remade(&old).unwrap();
+    drop(old);
+    drawer.dressing.reload_pictures();
+    let after = draw(&mut new, &mut drawer);
+    remove(&key);
+    assert!(before.0 == after.0, "layout or idle surfaces changed");
+    assert!(before.1 == after.1, "review text or marks changed");
+}

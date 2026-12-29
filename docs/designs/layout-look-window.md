@@ -160,7 +160,7 @@ a smoke check can tell "solid because asked" from "solid because it can't".
 
 | When | Then |
 |---|---|
-| The new window can't be made | The old one is closed only once the new one draws, so it stays, solid, with a notice |
+| The new window can't draw its first frame | Keep the old window and its previous configuration, and show a notice |
 | The device can't be made again (Windows) | The old instance is kept until the new one works; the same |
 | The compositor stops while Yori runs (X11) | Yori looks again each time the window gets the focus, and then makes it solid |
 | The person moves it to another screen | Nothing changes: none of this depends on the screen |
@@ -171,8 +171,10 @@ a smoke check can tell "solid because asked" from "solid because it can't".
 A replacement starts inactive, hidden, with its final frame style and the
 normal client bounds. The current window still receives events. Once fonts
 are ready Yori draws directly to the candidate before mapping it. Only a
-successful submission and presentation replaces the window, input producer
-and shared drawing device. Failure keeps the working window and reports a
+successful acquisition, submission and presentation replaces the window,
+input producer and shared drawing device. The graphics API reports errors
+through device scopes. It cannot confirm when the desktop shows the frame.
+Failure keeps the working window and reports a
 notice. A failed live change restores its previous configuration. If that
 fails, or a surface is lost, Yori creates a fresh surface.
 

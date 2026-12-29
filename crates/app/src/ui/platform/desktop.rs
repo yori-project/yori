@@ -61,32 +61,71 @@ pub(in crate::ui) fn transparent(attributes: WindowAttributes) -> WindowAttribut
     attributes.with_transparent(true)
 }
 
-pub(in crate::ui) fn blur(window: &Window, behind: Behind) {
+pub(in crate::ui) fn blur(window: &Window, behind: Behind) -> bool {
     let enabled = behind == Behind::Blur;
     #[cfg(target_os = "linux")]
     if let Some(id) = x11::id(window) {
+        #[cfg(feature = "harness")]
+        if enabled && crate::ui::surface::fault("blur") {
+            return false;
+        }
         if let Err(why) = x11::blur(id, enabled) {
             eprintln!("yori-app: setting window blur: {why}");
+            return false;
         }
-        return;
+        return true;
     }
     #[cfg(windows)]
     {
         use winit::platform::windows::{BackdropType, WindowExtWindows};
-        window.set_system_backdrop(if enabled { BackdropType::TransientWindow } else { BackdropType::Auto });
+        window.set_system_backdrop(if enabled { BackdropType::TransientWindow } else { BackdropType::Auto })
     }
-    #[cfg(not(windows))]
-    window.set_blur(enabled);
+    #[cfg(target_os = "linux")]
+    {
+        use winit::platform::wayland::WindowExtWayland;
+        window.try_set_blur(enabled)
+    }
+    #[cfg(target_os = "macos")]
+    {
+        window.set_blur(enabled);
+        true
+    }
+}
+
+#[cfg(target_os = "linux")]
+pub(in crate::ui) fn inactive(window: &Window) -> Result<(), Reason> {
+    if let Some(id) = x11::id(window) {
+        x11::inactive(id).map_err(|why| {
+            eprintln!("yori-app: preventing automatic activation: {why}");
+            Reason::WindowFailed
+        })?;
+    }
+    Ok(())
 }
 
 pub(in crate::ui) fn restore_focus(old: &Window, new: &Window) {
-    new.focus_window();
     #[cfg(target_os = "linux")]
-    if let (Some(before), Some(after)) = (x11::id(old), x11::id(new))
-        && let Err(why) = x11::transfer_focus(before, after)
-    {
-        eprintln!("yori-app: transferring window focus: {why}");
+    if let (Some(before), Some(after)) = (x11::id(old), x11::id(new)) {
+        if let Err(why) = x11::transfer_focus(before, after, new) {
+            eprintln!("yori-app: transferring window focus: {why}");
+        }
+        return;
     }
-    #[cfg(not(target_os = "linux"))]
-    let _ = old;
+    #[cfg(windows)]
+    if !foreground(old) {
+        return;
+    }
+    if old.has_focus() {
+        new.focus_window();
+    }
+}
+
+#[cfg(windows)]
+fn foreground(window: &Window) -> bool {
+    use winit::raw_window_handle::{HasWindowHandle, RawWindowHandle};
+    let Ok(handle) = window.window_handle() else { return false };
+    let RawWindowHandle::Win32(native) = handle.as_raw() else { return false };
+    // A focus change can precede its queued event during GPU initialization.
+    // SAFETY: only compares the foreground handle, never dereferences it.
+    unsafe { windows_sys::Win32::UI::WindowsAndMessaging::GetForegroundWindow() as isize == native.hwnd.get() }
 }

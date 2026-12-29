@@ -40,7 +40,12 @@ pub(in crate::ui) struct Frame<'a> {
 /// Build the frame for `w`.
 pub fn build(w: &Workspace, look: &Look, fonts: &mut Fonts) -> Scene {
     let kind = w.win().layout.shown.as_ref().map(|layout| layout.window.kind).unwrap_or_default();
-    build_at_scale(w, look, fonts, 1., kind)
+    build_at_scale(w, look, fonts, 1., Drawing { kind, resize: true })
+}
+
+pub(in crate::ui) struct Drawing {
+    pub kind: WindowKind,
+    pub resize: bool,
 }
 
 pub(in crate::ui) fn build_at_scale(
@@ -48,7 +53,7 @@ pub(in crate::ui) fn build_at_scale(
     look: &Look,
     fonts: &mut Fonts,
     device_scale: f32,
-    kind: WindowKind,
+    drawing: Drawing,
 ) -> Scene {
     let set = look.dressed.and_then(|at| at.window.root_set());
     let _guard = set.map(|set| fonts.enter(set.id));
@@ -59,7 +64,7 @@ pub(in crate::ui) fn build_at_scale(
     let mut s = Scene {
         window_id: Some(w.layout.current()),
         device_scale,
-        kind,
+        kind: drawing.kind,
         size: w.win().window,
         clear,
         places: places.clone(),
@@ -97,7 +102,9 @@ pub(in crate::ui) fn build_at_scale(
     }
     dialogs(&mut s, w, look, fonts);
     super::super::tooltip::draw(&mut s, w, look, fonts);
-    super::super::window_edges::add(&mut s, look.platform, kind.bar);
+    if drawing.resize {
+        super::super::window_edges::add(&mut s, look.platform, drawing.kind.bar);
+    }
     s
 }
 

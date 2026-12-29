@@ -57,14 +57,25 @@ pub(super) fn blur(window: u32, enabled: bool) -> Result<()> {
     Ok(())
 }
 
+// EWMH asks the manager to map without activating. A separate activation
+// request follows only if the original still owns keyboard focus.
+pub(super) fn inactive(window: u32) -> Result<()> {
+    let (conn, _) = x11rb::connect(None)?;
+    let atom = conn.intern_atom(false, b"_NET_WM_USER_TIME")?.reply()?.atom;
+    conn.change_property32(PropMode::REPLACE, window, atom, AtomEnum::CARDINAL, &[0])?.check()?;
+    Ok(())
+}
+
 // Without a window manager nobody answers winit's activation request.
 // Only move focus if this very window still owns it.
-pub(super) fn transfer_focus(before: u32, after: u32) -> Result<()> {
+pub(super) fn transfer_focus(before: u32, after: u32, new: &winit::window::Window) -> Result<()> {
     let (conn, screen) = x11rb::connect(None)?;
-    if selection_owned(&conn, &format!("WM_S{screen}"))? {
+    if conn.get_input_focus()?.reply()?.focus != before {
         return Ok(());
     }
-    if conn.get_input_focus()?.reply()?.focus == before {
+    if selection_owned(&conn, &format!("WM_S{screen}"))? {
+        new.focus_window();
+    } else {
         conn.set_input_focus(InputFocus::PARENT, after, x11rb::CURRENT_TIME)?.check()?;
     }
     Ok(())

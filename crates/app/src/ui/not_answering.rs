@@ -170,8 +170,7 @@ impl Notice {
     fn resized(&mut self) {
         if let Some((s, gpu)) = &mut self.open {
             let size = s.window.inner_size();
-            (s.config.width, s.config.height) = (size.width.max(1), size.height.max(1));
-            s.surface.configure(&gpu.device, &s.config);
+            s.resize(gpu, size);
             s.window.request_redraw();
         }
     }
@@ -182,11 +181,7 @@ impl Notice {
         let deferred = self.fonts.deferred();
         let scene = self.words();
         let Some((s, gpu)) = &mut self.open else { return };
-        let texture = match s.surface.get_current_texture() {
-            wgpu::CurrentSurfaceTexture::Success(t) | wgpu::CurrentSurfaceTexture::Suboptimal(t) => t,
-            wgpu::CurrentSurfaceTexture::Outdated | wgpu::CurrentSurfaceTexture::Lost => return self.resized(),
-            _ => return,
-        };
+        let Some(texture) = s.acquire(gpu) else { return };
         let view = texture.texture.create_view(&wgpu::TextureViewDescriptor::default());
         let size = (s.config.width, s.config.height);
         gpu.draw(&scene, &mut self.fonts, &view, s.config.format, size, scale as f32, (0.0, 0.0));

@@ -28,6 +28,10 @@ impl App {
 
     /// The scene for the model as it is now.
     pub(super) fn build(&mut self) -> Scene {
+        self.build_for(self.ui().native.granted.kind)
+    }
+
+    pub(super) fn build_for(&mut self, kind: crate::model::layouts::window::WindowKind) -> Scene {
         super::sidebar::note::measure(&mut self.workspace, self.settings.ui_font_size, &mut self.fonts);
         // The rows as laid out now: a pin kept at their top follows its row.
         self.workspace.settle_sidebar_anchor();
@@ -77,7 +81,7 @@ impl App {
             find: self.find_field(ui),
             link: ui.link.as_ref(),
         };
-        let scene = scene::build_at_scale(&self.workspace, &look, &mut self.fonts, ui.scale as f32, ui.drawing_kind());
+        let scene = scene::build_at_scale(&self.workspace, &look, &mut self.fonts, ui.scale as f32, ui.drawing(kind));
         self.check_text(&scene);
         self.note_paint_cost(&scene);
         self.keep_what_was_drawn(&scene);

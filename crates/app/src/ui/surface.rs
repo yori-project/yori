@@ -3,8 +3,10 @@
 //! kept for `state`, and the driving panes' sizes sent. Its own module as
 //! the window's side of drawing.
 
-#[cfg(windows)]
+#[cfg(any(windows, feature = "harness"))]
 mod composition;
+mod placement;
+mod recovery;
 mod replace;
 use super::{App, clipboard, gpu, locks, platform};
 use crate::language::Languages;
@@ -22,10 +24,16 @@ const KEYS_KEPT: usize = 512;
 
 pub(super) struct Surface {
     pub(super) window: Arc<Window>,
-    pub(super) surface: wgpu::Surface<'static>,
-    pub(super) previous: Option<Arc<Window>>,
+    surface: Option<wgpu::Surface<'static>>,
+    normal: placement::Bounds,
+    mapping: Option<placement::Placement>,
     pub(super) alpha: Option<wgpu::CompositeAlphaMode>,
     pub(super) config: wgpu::SurfaceConfiguration,
+}
+
+#[cfg(feature = "harness")]
+pub(super) fn fault(stage: &str) -> bool {
+    std::env::var("YORI_TEST_SURFACE_FAILURE").as_deref() == Ok(stage)
 }
 
 #[cfg(feature = "harness")]
@@ -39,16 +47,8 @@ pub(super) struct PictureFrames {
 
 #[cfg(feature = "harness")]
 impl PictureFrames {
-    fn acquire(
-        &mut self,
-        surface: &wgpu::Surface<'_>,
-        assets: &super::look_assets::Assets,
-    ) -> wgpu::CurrentSurfaceTexture {
-        if self.recover_on_upload && assets.uploading() {
-            self.recover_on_upload = false;
-            return wgpu::CurrentSurfaceTexture::Outdated;
-        }
-        surface.get_current_texture()
+    fn interrupt_upload(&mut self, assets: &super::look_assets::Assets) -> bool {
+        assets.uploading() && std::mem::take(&mut self.recover_on_upload)
     }
 
     fn presented(&mut self, scene: &super::scene::Scene, dressing: &super::dressed::Dressing) {
@@ -83,7 +83,6 @@ impl Surface {
         gpu.draw(scene, fonts, &view, self.config.format, size, scene.device_scale, (0., 0.));
         self.window.pre_present_notify();
         gpu.queue.present(texture);
-        self.reveal();
     }
 
     /// `surface`, of `window`, set to be drawn in by `gpu`.
@@ -93,7 +92,7 @@ impl Surface {
         gpu: &gpu::Gpu,
     ) -> Result<Surface, String> {
         let opened = Self::prepare(window, surface, gpu)?;
-        opened.surface.configure(&gpu.device, &opened.config);
+        opened.configure(gpu, &opened.config).map_err(|_| "configuring the drawing surface")?;
         Ok(opened)
     }
 
@@ -112,7 +111,8 @@ impl Surface {
         // Metal calls this PostMultiplied but only changes the layer's opacity flag.
         let preferred = if cfg!(target_os = "macos") { PostMultiplied } else { PreMultiplied };
         let alpha = [preferred, Inherit].into_iter().find(|m| caps.alpha_modes.contains(m));
-        Ok(Surface { window, surface, config, alpha, previous: None })
+        let normal = placement::Bounds::of(&window);
+        Ok(Surface { window, surface: Some(surface), config, alpha, normal, mapping: None })
     }
 }
 
@@ -242,24 +242,13 @@ impl App {
             return;
         };
         #[cfg(feature = "harness")]
-        let acquired = ui.picture_frames.acquire(&s.surface, &self.assets);
-        #[cfg(not(feature = "harness"))]
-        let acquired = s.surface.get_current_texture();
-        let texture = match acquired {
-            wgpu::CurrentSurfaceTexture::Success(t) | wgpu::CurrentSurfaceTexture::Suboptimal(t) => t,
-            wgpu::CurrentSurfaceTexture::Outdated | wgpu::CurrentSurfaceTexture::Lost => {
-                s.surface.configure(&gpu.device, &s.config);
-                s.window.request_redraw();
-                self.ui_mut().frame_asked = true;
-                self.because("the surface, out of date");
-                return;
-            }
-            _ if s.previous.is_some() => {
-                self.redraw();
-                return;
-            }
-            _ => return,
-        };
+        if ui.picture_frames.interrupt_upload(&self.assets) {
+            s.acquired(gpu, Ok(wgpu::CurrentSurfaceTexture::Lost));
+            ui.frame_asked = true;
+            self.because("the surface, out of date");
+            return;
+        }
+        let Some(texture) = s.acquire(gpu) else { return };
         s.draw(gpu, &scene, &mut self.fonts, texture);
         self.provisional |= self.fonts.deferred() != deferred;
         if gpu.paint_failed() {
