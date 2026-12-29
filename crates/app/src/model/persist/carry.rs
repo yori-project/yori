@@ -21,8 +21,8 @@
 //!   change is dropped silently.
 
 use super::{
-    CTab, Saved, SavedAppWindow, SavedFiles, SavedFocus, SavedGroup, SavedLayout, SavedPlace, SavedTabRef, SavedViewer,
-    SavedWindow,
+    CTab, Saved, SavedAppWindow, SavedClose, SavedFiles, SavedFocus, SavedGroup, SavedLayout, SavedPlace, SavedTabRef,
+    SavedViewer, SavedWindow,
 };
 use crate::model::cache::tab::CNode;
 use std::collections::HashMap;
@@ -44,6 +44,7 @@ pub(super) fn carried(mut new: Saved, last: &Saved) -> (Saved, Vec<String>) {
     new.focus = carry_refs(std::mem::take(&mut new.focus), &last.focus, &kept, &mut notes);
     carry_app_windows(&mut new.windows, &last.windows, &kept, &mut notes);
     carry_keyed(&mut new.browsers, &last.browsers, &mut notes);
+    carry_keyed(&mut new.closing, &last.closing, &mut notes);
     (new, notes)
 }
 
@@ -348,6 +349,16 @@ impl Keyed for SavedGroup {
 impl Keyed for SavedViewer {
     fn same_key(&self, other: &Self) -> bool {
         (&self.machine, &self.path) == (&other.machine, &other.path)
+    }
+
+    fn carry(&mut self, last: &Self, _: &mut Vec<String>) {
+        self.other = last.other.clone();
+    }
+}
+
+impl Keyed for SavedClose {
+    fn same_key(&self, other: &Self) -> bool {
+        (&self.machine, &self.terminal) == (&other.machine, &other.terminal)
     }
 
     fn carry(&mut self, last: &Self, _: &mut Vec<String>) {

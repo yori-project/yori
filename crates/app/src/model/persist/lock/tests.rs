@@ -9,27 +9,10 @@ use std::process::{Child, Command, Stdio};
 #[test]
 fn a_second_app_is_refused_while_the_first_has_the_folder() {
     let folder = Folder::new("lock");
-    let first = StateLock::take(&folder.0, Duration::ZERO).unwrap();
-    let refused = StateLock::take(&folder.0, Duration::from_millis(60)).unwrap_err();
-    assert_eq!(refused.to_string(), "Yori is already running");
+    let first = StateLock::take(&folder.0).unwrap();
+    assert!(StateLock::take(&folder.0).is_none());
     drop(first);
-    assert!(StateLock::take(&folder.0, Duration::ZERO).is_ok());
-}
-
-#[test]
-fn a_start_while_an_app_is_closing_waits_for_it() {
-    let folder = Folder::new("closing");
-    let closing = StateLock::take(&folder.0, Duration::ZERO).unwrap();
-    let still = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(true));
-    let held = still.clone();
-    let end = std::thread::spawn(move || {
-        std::thread::sleep(Duration::from_millis(200));
-        held.store(false, std::sync::atomic::Ordering::SeqCst);
-        drop(closing);
-    });
-    let lock = StateLock::take(&folder.0, Duration::from_secs(5));
-    assert!(lock.is_ok() && !still.load(std::sync::atomic::Ordering::SeqCst), "only once it has let go");
-    end.join().unwrap();
+    assert!(StateLock::take(&folder.0).is_some());
 }
 
 #[test]
@@ -37,11 +20,11 @@ fn a_folder_that_refuses_locks_doesnt_stop_the_app() {
     let folder = Folder::new("no-locks");
     let file = open(&folder.0.join(LOCK_FILE)).unwrap();
     let refuses = |_: &File| Err(TryLockError::Error(std::io::ErrorKind::Unsupported.into()));
-    assert!(StateLock::take_by(file, Duration::ZERO, refuses).is_ok());
+    assert!(StateLock::take_by(file, refuses).is_some());
     // Nor does one the file can't be made in.
     std::fs::remove_file(folder.0.join(LOCK_FILE)).unwrap();
     std::fs::create_dir(folder.0.join(LOCK_FILE)).unwrap();
-    assert!(StateLock::take(&folder.0, Duration::ZERO).is_ok());
+    assert!(StateLock::take(&folder.0).is_some());
 }
 
 /// Where a program started by [`of_two_programs_started_together_one_has_the_folder`]
@@ -67,8 +50,8 @@ fn program_that_locks(folder: &Path) -> Child {
 #[test]
 fn of_two_programs_started_together_one_has_the_folder() {
     if let Some(folder) = std::env::var_os(LOCKS) {
-        let lock = StateLock::take(Path::new(&folder), Duration::ZERO);
-        println!("\nlocked: {}", lock.is_ok());
+        let lock = StateLock::take(Path::new(&folder));
+        println!("\nlocked: {}", lock.is_some());
         let _ = std::io::stdin().read_line(&mut String::new());
         return;
     }
@@ -87,5 +70,5 @@ fn of_two_programs_started_together_one_has_the_folder() {
         drop(program.stdin.take());
         program.wait().unwrap();
     }
-    assert!(StateLock::take(&folder.0, Duration::ZERO).is_ok(), "the system lets go as they end");
+    assert!(StateLock::take(&folder.0).is_some(), "the system lets go as they end");
 }

@@ -55,6 +55,8 @@ impl App {
             hover_link: self.ui().link.clone(),
             links: self.links_done(),
             reopens: self.reopen.asked,
+            raises: self.raises,
+            raised: self.raised,
         }
     }
 
@@ -103,6 +105,7 @@ impl App {
                 }
                 json!({"ok": true})
             }
+            Some("raise") => self.raise_answer(body),
             Some("quit") => {
                 self.quit_asked = true;
                 json!({"ok": true})

@@ -30,12 +30,21 @@ impl Workspace {
                     sidebar_width: v.sidebar_width,
                     sidebar_visible: v.sidebar_visible,
                     layout: v.layout.to_save(),
-                    tabs: drawn.chain(self.awaited_tabs(w)).collect(),
+                    tabs: drawn.chain(self.closing_tabs(w)).chain(self.awaited_tabs(w)).collect(),
                     selected: self.saved_selected(w),
                     other: OtherKeys::default(),
                 })
             })
             .collect()
+    }
+
+    /// The tabs of `window` that aren't drawn while they close and that a
+    /// refusal brings back, at the next launch too: until then the window is
+    /// theirs.
+    fn closing_tabs(&self, window: WindowId) -> impl Iterator<Item = SavedTabRef> {
+        let tabs = self.strip.endings.returning_tabs().into_iter();
+        let hidden = tabs.filter(move |t| self.layout.tab(*t).is_none() && self.layout.window_of(*t) == Some(window));
+        hidden.filter_map(|t| self.saved_tab_ref(t))
     }
 
     /// Whether a tab of `machine` that isn't drawn may still be: until the
@@ -45,10 +54,12 @@ impl Workspace {
         !self.restored || self.machines.get(machine).map_or(!self.machines.listed, |m| !m.listed)
     }
 
-    /// The tabs `window` was saved with that aren't drawn yet: an app that
-    /// quits before their machine answers saves the window with them.
+    /// The tabs `window` was saved with that aren't drawn yet, as their
+    /// machine hasn't answered or a close of the last run isn't settled: an
+    /// app that quits before saves the window with them.
     pub(super) fn awaited_tabs(&self, window: WindowId) -> Vec<SavedTabRef> {
-        let here = self.strip.windows.iter().filter(|((place, _), w)| **w == window && self.awaits(&place.machine));
+        let awaited = |place: &Place, tab: STabId| self.awaits(&place.machine) || self.may_come_back(place, tab);
+        let here = self.strip.windows.iter().filter(|((place, tab), w)| **w == window && awaited(place, *tab));
         let mut tabs: Vec<SavedTabRef> = here.filter_map(|((place, tab), _)| tab_ref(place, *tab)).collect();
         tabs.sort_by(|a, b| (&a.machine, &a.session, &a.tab).cmp(&(&b.machine, &b.session, &b.tab)));
         tabs

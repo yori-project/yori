@@ -1725,6 +1725,11 @@ worktree_unlisted = "that worktree is no longer listed"
 worktrees_closed = "that worktrees tab has closed"
 you_dont_drive = "you don't drive this pane"
 
+[second_start]
+close = "Close"
+not_answering = "Yori is already running, but it isn't answering."
+what_to_do = "Look for its window, or quit it and open Yori again. Your terminals keep running."
+
 [settings]
 about_agents = "Which agent a pin starts, and how agents get your attention."
 about_appearance = "The window's colours and the interface's font."

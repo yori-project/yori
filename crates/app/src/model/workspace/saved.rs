@@ -54,6 +54,7 @@ impl Workspace {
             layouts: self.saved_layouts(),
             windows: self.saved_windows(),
             browsers: self.saved_browsers(),
+            closing: self.saved_closes(),
             other: OtherKeys::default(),
         };
         // A window without tabs is there at the next launch only if it is

@@ -81,6 +81,11 @@ impl Workspace {
         };
     }
 
+    /// Whether `machine`'s daemon checks an end before it ends a terminal.
+    pub(super) fn checks_ends(&self, machine: &MachineId) -> bool {
+        self.ended_news.checks_ends.contains(machine)
+    }
+
     /// A terminal was taken off `machine`'s list, told before the list
     /// without it.
     pub fn on_removed(&mut self, machine: &MachineId, removal: Removal) {
@@ -94,7 +99,7 @@ impl Workspace {
     /// so a pane's session is still named.
     pub(super) fn ended_lines(&mut self, machine: &MachineId, sessions: &[Session]) -> EndedLines {
         let removed = self.take_removed(machine, sessions);
-        let checks = self.ended_news.checks_ends.contains(machine);
+        let checks = self.checks_ends(machine);
         let mut lines = EndedLines { now: self.awaited_ends(machine, sessions, &removed), ..EndedLines::default() };
         for (pane, terminal) in self.panes_of(machine) {
             let (what, session) = self.what_and_session(pane);
@@ -145,7 +150,7 @@ impl Workspace {
         sessions: &[Session],
         removed: &[(TerminalId, Option<Person>)],
     ) -> Vec<Message> {
-        let checks = self.ended_news.checks_ends.contains(machine);
+        let checks = self.checks_ends(machine);
         let (here, elsewhere): (Vec<Shown>, Vec<Shown>) =
             std::mem::take(&mut self.ended_news.awaited).into_iter().partition(|a| &a.machine == machine);
         self.ended_news.awaited = elsewhere;

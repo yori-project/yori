@@ -256,11 +256,18 @@ pub(super) fn local() -> MachineId {
 }
 
 pub(crate) fn connected(saved: Option<Saved>, sessions: Vec<Session>) -> T {
+    let mut w = not_listed(saved);
+    w.w.on_sessions(sessions);
+    w
+}
+
+/// The model opened with `saved`, connected, its machine not having listed
+/// its sessions yet.
+pub(super) fn not_listed(saved: Option<Saved>) -> T {
     let mut w = Workspace::new(Keymap::defaults(Platform::Mac), saved, "box".into(), Some("/home/me".into()));
     w.set_geometry(geometry());
     w.on_this_machine(local(), "box".into());
     w.on_connected();
-    w.on_sessions(sessions);
     T { w, refuse: None, ends_terminals: false, looks: Vec::new(), looking: Vec::new() }
 }
 
@@ -1737,6 +1744,7 @@ fn a_part_1_layout_moves_into_the_sessions_structures_once() {
         layouts: Vec::new(),
         windows: Vec::new(),
         browsers: Vec::new(),
+        closing: Vec::new(),
         other: Default::default(),
     };
     let sessions = vec![structured("api", &["api-1", "api-2"], &[]), structured("docs", &["docs-1"], &[&["docs-1"]])];

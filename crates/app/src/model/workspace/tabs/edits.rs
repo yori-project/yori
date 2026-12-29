@@ -72,7 +72,7 @@ impl Workspace {
     }
 
     /// Draw `op` on `place` now and send it once it can go.
-    pub(super) fn push_op(&mut self, place: Place, op: Op) -> u64 {
+    pub(in super::super) fn push_op(&mut self, place: Place, op: Op) -> u64 {
         // A tab made here opens in the window it was asked from.
         for tab in op.new_tabs() {
             self.strip.windows.insert((place.clone(), tab), self.layout.current());
@@ -103,24 +103,9 @@ impl Workspace {
     /// every terminal it names has started (the daemon orders them).
     pub(in super::super) fn send_ops(&mut self) {
         self.keep_own_ops();
-        // A solo session's own edit waiting behind another, once the
-        // session is shared, is never sent: undone, saying why.
-        let stale: Vec<Pending> = self
-            .strip
-            .pending
-            .iter()
-            .filter(|p| p.op.local() && !is_provisional(&p.place) && self.machine_keeps(&p.place))
-            .cloned()
-            .collect();
-        if !stale.is_empty() {
-            self.strip.pending.retain(|p| !stale.iter().any(|s| s.id == p.id));
-            for done in &stale {
-                let why = self.stays_put(&done.place);
-                self.refused(done, why);
-            }
-            self.rebuild();
-        }
+        self.undo_stranded_own_ops();
         let mut busy: BTreeSet<Place> = self.strip.pending.iter().filter(|p| p.sent).map(|p| p.place.clone()).collect();
+        let mut closed: Vec<(Place, Op)> = Vec::new();
         for p in self.strip.pending.iter_mut() {
             if p.failed || busy.contains(&p.place) {
                 continue;
@@ -131,6 +116,9 @@ impl Workspace {
             }
             let Some(edit) = p.op.to_arrange() else { continue };
             p.sent = true;
+            if p.op.closes() {
+                closed.push((p.place.clone(), p.op.clone()));
+            }
             self.effects.push(Effect::Arrange {
                 machine: p.place.machine.clone(),
                 session: p.place.session.clone(),
@@ -138,6 +126,30 @@ impl Workspace {
                 edit,
             });
         }
+        for (place, op) in &closed {
+            self.close_in_own(place, op);
+        }
+    }
+
+    /// A solo session's own edit waiting behind another, once the session is
+    /// shared, is never sent: undone, saying why.
+    fn undo_stranded_own_ops(&mut self) {
+        let stale: Vec<Pending> = self
+            .strip
+            .pending
+            .iter()
+            .filter(|p| p.op.local() && !is_provisional(&p.place) && self.machine_keeps(&p.place))
+            .cloned()
+            .collect();
+        if stale.is_empty() {
+            return;
+        }
+        self.strip.pending.retain(|p| !stale.iter().any(|s| s.id == p.id));
+        for done in &stale {
+            let why = self.stays_put(&done.place);
+            self.refused(done, why);
+        }
+        self.rebuild();
     }
 
     /// A solo session's edits are this device's own: each
@@ -191,6 +203,9 @@ impl Workspace {
         let Some(i) = self.strip.pending.iter().position(|p| p.id == op) else { return };
         let done = self.strip.pending.remove(i);
         let ends_a_terminal = self.close_settled(op, result.is_ok());
+        if done.op.closes() && result.is_err() {
+            self.copy_shared_again(&done.place);
+        }
         self.rebuild();
         if let Err(why) = result {
             // A close after its terminal's end, of a pane already gone

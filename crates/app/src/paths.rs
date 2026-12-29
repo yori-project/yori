@@ -17,6 +17,10 @@ use std::path::{Path, PathBuf};
 /// the `yori` installed with the app. Only the app reads it.
 pub const APP_YORI: &str = "YORI_APP_YORI";
 
+/// What a desktop gives the program it starts to bring that one's window
+/// forward, on Wayland and on X11: never for what the program starts itself.
+pub const LAUNCH_TOKENS: [&str; 2] = ["XDG_ACTIVATION_TOKEN", "DESKTOP_STARTUP_ID"];
+
 /// Environment variable that forces remote-only (daemonless) mode on Unix for
 /// testing and scenarios. On Windows, remote-only mode is always the default.
 pub const REMOTE_ONLY_ENV: &str = "YORI_REMOTE_ONLY";
@@ -36,8 +40,9 @@ pub fn remote_only_mode() -> bool {
 /// `env`: the `yori` named by [`APP_YORI`], else by `YORI_BIN`, else a
 /// `yori` bundled beside this executable inside `Contents/MacOS/`
 /// (whichever is a file now; none: the client crate looks further), and
-/// `env` without those two variables for everything it starts; its dials
-/// of other machines saying and hearing what `dials` gives ([`app_dials`]).
+/// `env` without those two variables and [`LAUNCH_TOKENS`] for everything it
+/// starts; its dials of other machines saying and hearing what `dials` gives
+/// ([`app_dials`]).
 pub fn client_options(
     yori_home: &Path,
     env: impl IntoIterator<Item = (OsString, OsString)>,
@@ -59,7 +64,8 @@ fn client_options_with_exe(
     };
     let mut options = yori_client::Options::new(yori_home);
     options.yori = named(APP_YORI).or_else(|| named("YORI_BIN")).or_else(|| exe.and_then(bundled_yori));
-    options.env = Some(env.into_iter().filter(|(k, _)| k != APP_YORI && k != "YORI_BIN").collect());
+    let kept_back = |name: &OsString| [APP_YORI, "YORI_BIN"].iter().chain(&LAUNCH_TOKENS).any(|kept| name == kept);
+    options.env = Some(env.into_iter().filter(|(k, _)| !kept_back(k)).collect());
     options.dials = dials;
     options
 }
@@ -182,11 +188,16 @@ mod tests {
         let (installed, other) = (dir.join("installed-yori"), dir.join("other-yori"));
         std::fs::write(&installed, "").unwrap();
         std::fs::write(&other, "").unwrap();
-        let env = pairs(&[("PATH", Path::new("/usr/bin")), (APP_YORI, &installed), ("YORI_BIN", &other)]);
+        let mut env = pairs(&[("PATH", Path::new("/usr/bin")), (APP_YORI, &installed), ("YORI_BIN", &other)]);
+        env.extend(LAUNCH_TOKENS.map(|name| (name.into(), "one launch's".into())));
         let options = client_options(Path::new("/tmp/h"), env, yori_client::Dials::default());
         assert_eq!(options.yori.as_deref(), Some(installed.as_path()));
         let passed: Vec<OsString> = options.env.unwrap().into_iter().map(|(k, _)| k).collect();
-        assert_eq!(passed, [OsString::from("PATH")], "YORI_BIN and YORI_APP_YORI never reach the daemon");
+        assert_eq!(
+            passed,
+            [OsString::from("PATH")],
+            "neither YORI_BIN, YORI_APP_YORI nor a launch's token reaches the daemon"
+        );
 
         // YORI_BIN alone, and a name that isn't a file passed over.
         let env = pairs(&[(APP_YORI, &dir.join("missing")), ("YORI_BIN", &other)]);

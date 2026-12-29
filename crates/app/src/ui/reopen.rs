@@ -14,8 +14,8 @@
 //!
 //! It is started only once this app has saved its layout and closed its
 //! automation socket ([`Reopen::start_if_asked`], the last thing `run`
-//! does), since an app refuses to open while another answers there. It
-//! is started apart from this process, which then exits.
+//! does), since an app started while another answers there only brings
+//! that one's window forward and ends. It is started apart from this process, which then exits.
 //!
 //! A harness build starts nothing and doesn't quit: it counts the asks
 //! (`state`'s `reopens`).

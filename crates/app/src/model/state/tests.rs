@@ -68,6 +68,8 @@ const TOP_LEVEL_KEYS: &[&str] = &[
     "new_build",
     "update_pill",
     "reopens",
+    "raises",
+    "raised",
     "editor_opens",
     "hover",
     "hover_link",

@@ -47,6 +47,8 @@ impl Workspace {
             }
         }
         self.rebuild();
+        // An end one of them never answered now can't bring a tab back.
+        self.open_first_tab_if_due();
         self.keep_machines();
         self.refresh_jump();
     }

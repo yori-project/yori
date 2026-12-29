@@ -14,7 +14,8 @@ impl Workspace {
     /// Machine `machine` listed its sessions: what this
     /// device keeps of each follows what its daemon says.
     /// - A shared session's structure is copied as this device's own, so
-    ///   that once it goes solo nothing moves.
+    ///   that once it goes solo nothing moves. What this person closes leaves
+    ///   the copy as the close is sent, so it is never given back.
     /// - A solo session's own tabs lose the panes of terminals no longer
     ///   listed (as its machine's structure did), and each terminal new to
     ///   it gets a tab of its own at the end of its group; a helper stays in no
@@ -42,13 +43,11 @@ impl Workspace {
         self.strip.kept.retain(|p, _| &p.machine != machine || sessions.iter().any(|s| s.id == p.session));
         for s in &sessions {
             let place = Place::new(machine.clone(), s.id.clone());
-            let listed: BTreeSet<TerminalId> =
-                s.terminals.iter().filter(|t| t.state != TerminalState::Lost).map(|t| t.id.clone()).collect();
+            let listed = listed_terminals(s);
             match s.shared {
                 true if !s.structure.tabs.is_empty() => {
-                    let own = Own { tabs: st::tabs_of(&s.structure), known: listed, listed: true };
-                    self.adopt_viewed_terminals(&place, &own.tabs);
-                    self.strip.own.insert(place, own);
+                    self.adopt_viewed_terminals(&place, &st::tabs_of(&s.structure));
+                    self.copy_shared(&place, s, listed);
                 }
                 true => self.offer_own(&place, s),
                 false if self.role(&place) == Role::Owner => {
@@ -65,6 +64,44 @@ impl Workspace {
             && before_kept == self.strip.kept.len();
         if !same {
             self.layout_changed = true;
+        }
+    }
+
+    /// This device's copy of shared session `s` at `place`: its machine's
+    /// tabs, less what this person's closes on their way there take out.
+    fn copy_shared(&mut self, place: &Place, s: &SessionView, known: BTreeSet<TerminalId>) {
+        let mut tabs = st::tabs_of(&s.structure);
+        for p in self.strip.pending.iter().filter(|p| &p.place == place && p.sent && p.op.closes()) {
+            st::apply(&mut tabs, &p.op);
+        }
+        self.keep_own(place, Own { tabs, known, listed: true });
+    }
+
+    /// A close of a pane at `place` was refused, so it is in this device's
+    /// copy again.
+    pub(super) fn copy_shared_again(&mut self, place: &Place) {
+        let Some(s) = self.place_session(place).filter(|s| s.shared && !s.structure.tabs.is_empty()).cloned() else {
+            return;
+        };
+        self.copy_shared(place, &s, listed_terminals(&s));
+    }
+
+    /// This person closes what `op` does at `place`: it leaves this device's
+    /// layout of the session.
+    pub(super) fn close_in_own(&mut self, place: &Place, op: &Op) {
+        if let Some(mut own) = self.strip.own.remove(place) {
+            st::apply(&mut own.tabs, op);
+            self.keep_own(place, own);
+        }
+    }
+
+    /// Keep `own` as this device's layout of the session at `place`: none
+    /// once it has no tab.
+    fn keep_own(&mut self, place: &Place, own: Own) {
+        if own.tabs.is_empty() {
+            self.strip.own.remove(place);
+        } else {
+            self.strip.own.insert(place.clone(), own);
         }
     }
 
@@ -172,11 +209,7 @@ impl Workspace {
             }
             own.known = listed;
         }
-        if own.tabs.is_empty() {
-            self.strip.own.remove(place);
-        } else {
-            self.strip.own.insert(place.clone(), own);
-        }
+        self.keep_own(place, own);
     }
 
     /// Shared session `s` at `place` has no tabs yet: an Owner's device
@@ -223,4 +256,9 @@ impl Workspace {
             Pending { id, place: place.clone(), op: Op::Begin(tabs), sent: false, failed: false, held_by: None },
         );
     }
+}
+
+/// The terminals of `s` that are still there.
+fn listed_terminals(s: &SessionView) -> BTreeSet<TerminalId> {
+    s.terminals.iter().filter(|t| t.state != TerminalState::Lost).map(|t| t.id.clone()).collect()
 }

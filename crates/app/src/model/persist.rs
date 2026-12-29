@@ -30,6 +30,7 @@ use yori_proto::keeping::{OrUnknown, OtherKeys};
 
 mod aside;
 mod carry;
+mod closing;
 mod launch;
 mod lock;
 #[cfg(test)]
@@ -42,6 +43,7 @@ mod store;
 mod windows;
 mod words;
 
+pub use closing::SavedClose;
 pub use lock::{LOCK_FILE, StateLock};
 pub use saver::Saver;
 pub use store::{COPY_FILE, Opened, STATE_FILE, Saving, Store};
@@ -106,6 +108,10 @@ pub struct Saved {
     /// Device-local embedded Browser panes (`required: []`, ignored by older releases).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub browsers: Vec<super::browser::state::SavedBrowser>,
+    /// The closes asked for and not done yet, for the next launch to finish:
+    /// in `window-state.json` alone.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub closing: Vec<SavedClose>,
     /// The keys a later release added, written back as they were.
     #[serde(flatten)]
     pub other: OtherKeys,

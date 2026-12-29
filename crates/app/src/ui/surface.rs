@@ -24,6 +24,28 @@ pub(super) struct Surface {
     pub(super) config: wgpu::SurfaceConfiguration,
 }
 
+impl Surface {
+    /// `surface`, of `window`, set to be drawn in by `gpu`.
+    pub(super) fn configured(
+        window: Arc<Window>,
+        surface: wgpu::Surface<'static>,
+        gpu: &gpu::Gpu,
+    ) -> Result<Surface, String> {
+        let size = window.inner_size();
+        let mut config = surface
+            .get_default_config(&gpu.adapter, size.width.max(1), size.height.max(1))
+            .ok_or_else(|| "the window can't be drawn in".to_string())?;
+        let caps = surface.get_capabilities(&gpu.adapter);
+        // Colours blend as a browser blends them: in sRGB, not linear.
+        if let Some(f) = caps.formats.iter().find(|f| !f.is_srgb()) {
+            config.format = *f;
+        }
+        config.present_mode = wgpu::PresentMode::Fifo;
+        surface.configure(&gpu.device, &config);
+        Ok(Surface { window, surface, config })
+    }
+}
+
 impl App {
     /// Open the OS window with the current geometry, platform icon and theme.
     fn open_window(&self, event_loop: &ActiveEventLoop) -> Result<Arc<Window>, String> {
@@ -36,7 +58,10 @@ impl App {
         if let Some((x, y)) = self.workspace.win().window_position {
             attributes = attributes.with_position(winit::dpi::PhysicalPosition::new(x, y));
         }
-        let attributes = platform::window_attributes(attributes);
+        let mut attributes = platform::window_attributes(attributes);
+        if self.instance.is_none() {
+            attributes = platform::as_the_launcher_expects(attributes, event_loop);
+        }
         let window = Arc::new(event_loop.create_window(attributes).map_err(|e| format!("opening the window: {e}"))?);
         platform::window_created(&window);
         platform::set_window_theme(&window, self.theme.scheme() == crate::model::theme::Scheme::Dark);
@@ -61,16 +86,7 @@ impl App {
         }
         let Some(gpu) = &self.gpu else { return Err("the window can't be drawn in".into()) };
         let size = window.inner_size();
-        let mut config = surface
-            .get_default_config(&gpu.adapter, size.width.max(1), size.height.max(1))
-            .ok_or_else(|| "the window can't be drawn in".to_string())?;
-        let caps = surface.get_capabilities(&gpu.adapter);
-        // Colours blend as a browser blends them: in sRGB, not linear.
-        if let Some(f) = caps.formats.iter().find(|f| !f.is_srgb()) {
-            config.format = *f;
-        }
-        config.present_mode = wgpu::PresentMode::Fifo;
-        surface.configure(&gpu.device, &config);
+        let opened = Surface::configured(window.clone(), surface, gpu)?;
         // Input methods compose into the window while the focused pane
         // drives (`sync_ime`); the candidate window follows the
         // cursor cell, set after a frame that moved it.
@@ -90,7 +106,8 @@ impl App {
         self.instance = Some(instance);
         let dark = window.theme().map(|t| t == winit::window::Theme::Dark);
         self.winit_ids.insert(window.id(), self.ui_current);
-        self.ui_mut().surface = Some(Surface { window, surface, config });
+        self.ui_mut().surface = Some(opened);
+        self.show_second_starts();
         if first {
             self.workspace.layout_changed = false;
             // Option as Alt where the setting says (the Mac's): winit

@@ -136,7 +136,7 @@ impl Carrier {
         self.tasks.push(tokio::spawn(async move {
             let outcome = match c {
                 Some(c) => crate::bridge::ending::end_checked(&c, &terminal, &others).await,
-                None => EndOutcome::Failed(refusals::machine_not_connected().into()),
+                None => EndOutcome::NotAnswered(refusals::machine_not_connected().into()),
             };
             notify.send(Notice::EndChecked { ending, outcome }).await;
         }));

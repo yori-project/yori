@@ -1015,6 +1015,22 @@ impl Smoke {
         });
     }
 
+    /// Start the app again while this check's own runs, as a person opening
+    /// it a second time does: that start's process.
+    #[cfg(not(target_os = "macos"))]
+    fn start_again(&self) -> Child {
+        let log = std::fs::File::create(self.root.join("again.log")).unwrap();
+        Command::new(&self.binary)
+            .env_clear()
+            .envs(self.env.iter().map(|(k, v)| (k, v)))
+            .current_dir(&self.root)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(log)
+            .spawn()
+            .expect("starting yori-app again")
+    }
+
     fn socket(&self) -> PathBuf {
         self.app_home.join("app.sock")
     }
@@ -4023,6 +4039,223 @@ fn relaunch() {
     assert_eq!(app.daemon(), None, "nothing started a daemon");
 }
 
+/// The startup notices sent on `display` from now on, as a panel hears them.
+#[cfg(not(target_os = "macos"))]
+fn startup_notices(display: &str) -> std::sync::mpsc::Receiver<String> {
+    use x11rb::connection::Connection as _;
+    use x11rb::protocol::Event;
+    use x11rb::protocol::xproto::{ChangeWindowAttributesAux, ConnectionExt as _, EventMask};
+    let (conn, screen) = x11rb::connect(Some(display)).unwrap();
+    let root = conn.setup().roots[screen].root;
+    let hears = ChangeWindowAttributesAux::new().event_mask(EventMask::PROPERTY_CHANGE);
+    conn.change_window_attributes(root, &hears).unwrap().check().unwrap();
+    let (tx, notices) = std::sync::mpsc::channel();
+    // It ends with the display.
+    std::thread::spawn(move || {
+        let mut heard = Vec::new();
+        while let Ok(event) = conn.wait_for_event() {
+            let Event::ClientMessage(part) = event else { continue };
+            heard.extend(part.data.as_data8());
+            if let Some(end) = heard.iter().position(|b| *b == 0) {
+                let _ = tx.send(String::from_utf8_lossy(&heard[..end]).into_owned());
+                heard.clear();
+            }
+        }
+    });
+    notices
+}
+
+/// Yori opened while it runs: the running app is asked to come forward and
+/// the second start ends well; while it hangs, a window says so; while it is
+/// closing, the second start waits and opens.
+#[cfg(not(target_os = "macos"))]
+#[test]
+#[ignore = "needs a display server: just app-smoke"]
+fn second_start() {
+    let ended =
+        |mut again: Child| wait_until(PROCESS_WAIT, "the second start to end", || again.try_wait().unwrap().ok_or(()));
+    let mut app = Smoke::on_own_x11("second_start");
+    app.until_ready();
+    // Each time the window acted in last, of two.
+    let on_screen = |app: &Smoke| -> Vec<String> {
+        app.on_x("xdotool", &["search", "--sync", "--class", "yori"]).lines().map(String::from).collect()
+    };
+    let (first, first_on_screen) = (app.state()["window"]["id"].clone(), on_screen(&app)[0].clone());
+    app.run("window.new");
+    let s = app.until("a second window's terminal", |s| {
+        s["windows"].as_array().unwrap().len() == 2 && shown(s).iter().any(|p| p["state"] == "running")
+    });
+    let second = s["window"]["id"].clone();
+    assert_ne!(first, second);
+    let second_on_screen = on_screen(&app).into_iter().find(|w| *w != first_on_screen).unwrap();
+    app.env.push(("DESKTOP_STARTUP_ID".into(), "a launch \"again\"_TIME1".into()));
+    let notices = startup_notices(&app.own_x.as_ref().unwrap().1);
+    for (raises, front, on_screen) in [(1, &second, &second_on_screen), (2, &first, &first_on_screen)] {
+        app.on_x("xdotool", &["windowfocus", "--sync", on_screen]);
+        app.until("the window has the keyboard", |s| s["window"]["id"] == *front && s["window"]["focused"] == true);
+        assert!(ended(app.start_again()).success());
+        let s = app.state();
+        assert_eq!((&s["raises"], &s["raised"]), (&json!(raises), front));
+        assert_eq!(notices.recv_timeout(WAIT).unwrap(), "remove: ID=\"a launch \\\"again\\\"_TIME1\"");
+    }
+
+    let running = app.app.as_ref().unwrap().id() as i32;
+    // SAFETY: a plain signal to the app this check started.
+    unsafe { libc::kill(running, libc::SIGSTOP) };
+    let again = app.start_again();
+    let window = wait_until(WAIT, "the window that says it isn't answering", || {
+        let (_, display) = app.own_x.as_ref().unwrap();
+        let pid = again.id().to_string();
+        let found = Command::new("xdotool")
+            .args(["search", "--onlyvisible", "--all", "--pid", &pid, "--name", "^Yori$"])
+            .env_clear()
+            .env("DISPLAY", display)
+            .env("PATH", "/usr/bin:/bin")
+            .output()
+            .unwrap();
+        let found = String::from_utf8_lossy(&found.stdout).trim().to_string();
+        if found.is_empty() {
+            Err(Seen(std::fs::read_to_string(app.root.join("again.log")).unwrap()))
+        } else {
+            Ok(found)
+        }
+    });
+    app.on_x("xdotool", &["windowfocus", "--sync", &window]);
+    app.on_x("xdotool", &["key", "Escape"]);
+    assert_eq!(ended(again).code(), Some(1));
+    let said = std::fs::read_to_string(app.root.join("again.log")).unwrap();
+    assert!(said.contains("Yori is already running, but it isn't answering."), "{said}");
+    // SAFETY: as above.
+    unsafe { libc::kill(running, libc::SIGCONT) };
+    let s = app.state();
+
+    // It stays a while for the program that won't stop.
+    let before = shown(&s)[0]["terminal"].clone();
+    app.run("pane.split-down");
+    app.until("two panes running", |s| {
+        shown(s).len() == 2 && focused(s).is_some_and(|p| p["state"] == "running" && shows(p, "$"))
+    });
+    app.type_text("trap '' HUP TERM; echo stubborn-$((40+2)); while :; do sleep 0.2; done\n");
+    app.until("the program that won't stop", |s| focused(s).is_some_and(|p| shows_line(p, "stubborn-42")));
+    app.run("pane.close");
+    assert_eq!(app.ask(json!({"cmd": "quit"}))["ok"], true);
+    let r = app.ask(json!({"cmd": "raise"}));
+    assert_eq!((&r["ok"], &r["closing"]), (&json!(false), &json!(true)), "{r}");
+    let again = app.start_again();
+    std::fs::write(app.root.join("app.pid"), again.id().to_string()).unwrap();
+    let first = app.app.replace(again).unwrap();
+    assert!(ended(first).success());
+    wait_until(APP_START, "the second start's socket", || {
+        UnixStream::connect(app.socket()).map(|_| ()).map_err(|_| ())
+    });
+    let s = app.until("the second start's window", |s| shown(s).iter().any(|p| p["state"] == "running"));
+    assert_eq!((shown(&s).len(), &shown(&s)[0]["terminal"]), (1, &before));
+    assert_eq!(s["raises"], 0, "another app than the first");
+}
+
+/// A window's close leaves a shared session's terminal running that somebody
+/// else is on, and no pane on it: it stays closed, in this run and the next,
+/// and the terminal can be opened again from its session.
+#[test]
+#[ignore = "needs a display server: just app-smoke"]
+fn shared_session_closed() {
+    let mut app = Smoke::new("shared_session_closed");
+    app.until_ready();
+    let kept = shown(&app.state())[0]["terminal"].clone();
+    app.run("window.new");
+    let s = app.until("a second window's terminal", |s| {
+        s["windows"].as_array().unwrap().len() == 2
+            && focused(s).is_some_and(|p| p["state"] == "running" && shows(p, "$"))
+    });
+    let p = focused(&s).unwrap();
+    let (terminal, session) = (p["terminal"].as_str().unwrap().to_string(), p["session"].as_str().unwrap().to_string());
+    let shared = yori_client::SessionId::new(session.clone());
+    let (kai, here) = app.add_member_here("kai", &shared, yori_client::Role::Viewer);
+    let _watching = app.peers[kai].watch_on(&here, &TerminalId::new(&terminal), true);
+    app.until("the watcher", |s| focused(s).is_some_and(|p| p["others"] == 1));
+    let client = app.client();
+    let has_tabs =
+        |client: &Client| client.sessions_now().iter().find(|s| s.id == shared).map(|s| !s.structure.tabs.is_empty());
+    assert_eq!(has_tabs(&client), Some(true), "its machine keeps its tabs");
+    // A run that finds it shared, not the one that gave it its first tabs.
+    app.quit();
+    app.launch();
+    app.until("the second window again, in front", |s| {
+        s["windows"].as_array().unwrap().len() == 2
+            && focused(s).is_some_and(|p| p["terminal"] == terminal.as_str() && p["state"] == "running")
+    });
+
+    app.run("window.close");
+    wait_until(WAIT, "the session to have no tabs", || match has_tabs(&client) {
+        Some(false) => Ok(()),
+        other => Err(Seen(format!("{other:?}"))),
+    });
+    let only_the_first = |app: &Smoke, when: &str| {
+        let s = app.until_settled();
+        let terminals: Vec<&Value> = s["panes"].as_array().unwrap().iter().map(|p| &p["terminal"]).collect();
+        assert_eq!(terminals, [&kept], "{when}: {}", summary(&s));
+        assert_eq!(has_tabs(&client), Some(false), "{when}");
+    };
+    only_the_first(&app, "once closed");
+    app.still_runs(&terminal);
+
+    app.quit();
+    app.launch();
+    app.until("the first window again", |s| shown(s).iter().any(|p| p["state"] == "running"));
+    only_the_first(&app, "at the next launch");
+    let r = app.try_run("session.open", &[&session]);
+    assert_eq!(r["ok"], true, "{r}");
+    app.until("the terminal opened again", |s| {
+        focused(s).is_some_and(|p| p["terminal"] == terminal.as_str() && p["state"] == "running")
+    });
+}
+
+/// A close the app is killed in the middle of is finished at the next
+/// launch: the program, which won't stop when asked, still runs when the app
+/// dies, and its pane never comes back.
+#[test]
+#[ignore = "needs a display server: just app-smoke"]
+fn unfinished_close() {
+    let mut app = Smoke::new("unfinished_close");
+    app.until_ready();
+    app.run("pane.split-down");
+    let s = app.until("two panes running", |s| {
+        shown(s).len() == 2 && focused(s).is_some_and(|p| p["state"] == "running" && shows(p, "$"))
+    });
+    let closed = focused(&s).unwrap()["terminal"].as_str().unwrap().to_string();
+    app.type_text("trap '' HUP TERM; echo stubborn-$((40+2)); while :; do sleep 0.2; done\n");
+    app.until("the program that won't stop", |s| focused(s).is_some_and(|p| shows_line(p, "stubborn-42")));
+    app.run("pane.close");
+    let path = app.app_home.join("window-state.json");
+    let closing = || -> Value { serde_json::from_str::<Value>(&std::fs::read_to_string(&path).unwrap()).unwrap() };
+    wait_until(WAIT, "the close to be saved", || {
+        let saved = closing();
+        if saved["closing"][0]["terminal"] == closed.as_str() { Ok(()) } else { Err(Seen(saved.to_string())) }
+    });
+    let mut child = app.app.take().expect("the app runs");
+    child.kill().unwrap();
+    child.wait().unwrap();
+    let client = app.client();
+    let listed = |client: &Client| {
+        client.sessions_now().iter().flat_map(|s| s.terminals.iter()).any(|t| t.id.as_str() == closed)
+    };
+    assert!(listed(&client), "the app died before it was done");
+
+    app.launch();
+    let s = app.until("the pane that wasn't closed", |s| shown(s).iter().any(|p| p["state"] == "running"));
+    assert_eq!(shown(&s).len(), 1, "{}", summary(&s));
+    wait_until(WAIT, "the terminal to be ended and removed", || {
+        let s = app.state();
+        assert!(shown(&s).iter().all(|p| p["terminal"] != closed.as_str()), "{}", summary(&s));
+        if listed(&client) { Err(Seen(summary(&s))) } else { Ok(()) }
+    });
+    wait_until(WAIT, "the close to be forgotten", || {
+        let saved = closing();
+        if saved.get("closing").is_none() { Ok(()) } else { Err(Seen(saved.to_string())) }
+    });
+    assert_eq!(shown(&app.state()).len(), 1);
+}
+
 /// Focus: with the window focused the cursor blinks (the default setting),
 /// a frame each half-blink; it stops, on, once there's been no output or
 /// input for a while (30 s, on the short timers 2.5 s), and nothing more
@@ -4171,6 +4404,7 @@ fn assert_installed(root: &Path) {
             format!("Exec=env YORI_APP_YORI={} {}", bin.join("yori").display(), app.display()),
             format!("TryExec={}", app.display()),
             "Icon=yori".to_string(),
+            "StartupNotify=true".to_string(),
             "StartupWMClass=yori".to_string(),
         ] {
             assert!(desktop.lines().any(|l| l == line), "yori.desktop has no `{line}`:\n{desktop}");

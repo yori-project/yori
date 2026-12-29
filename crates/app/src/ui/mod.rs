@@ -79,6 +79,7 @@ mod mic_loop;
 pub(crate) mod mic_pill;
 mod model_effects;
 pub mod newtab;
+mod not_answering;
 mod notices;
 pub mod notify;
 mod pane_find;
@@ -106,6 +107,7 @@ mod run_command;
 pub mod scene;
 mod scene_build;
 mod scroll;
+mod second_start;
 mod section_label;
 mod settings_apply;
 pub mod share;
@@ -372,6 +374,9 @@ pub struct App {
     browser_host: browser_host::BrowserHost,
     /// Pointer press, hover, and multi-click state for embedded Browser viewports.
     browser_pointer: browser_input::BrowserPointerState,
+    /// The windows brought forward for second starts: how often, and the last.
+    raises: u64,
+    raised: Option<crate::model::layout::WindowId>,
     /// Viewer image/SVG surface texture IDs currently uploaded to `Gpu::surfaces`.
     viewer_surfaces: HashSet<u64>,
 }

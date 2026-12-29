@@ -28,12 +28,18 @@ second small write, at most once a second.
 
 | File | Holds |
 |---|---|
-| `window-state.json` | Format 3, the new fields on each window, `save` and `copies` |
-| `layout.json` | The same, with `save` and no `copies` |
+| `window-state.json` | Format 3, the new fields on each window, `closing`, `save` and `copies` |
+| `layout.json` | The same, with `save` and neither `copies` nor `closing` |
 | `window-state.lock` | Nothing. Locked while the app runs |
 | `window-state.<save>.json` | State replaced by a merge that had to guess. The newest three are kept |
 
 - **`save`** is a new random id for each save, the same in both files.
+- **`closing`** has the closes asked for and not done yet, for the next launch
+  to finish ([closing-a-watched-pane.md](closing-a-watched-pane.md)). One of a
+  window's close says `keeps_running`: its panes close even if the terminal
+  can't be ended. An older
+  version can't finish one and must not think it did, so its copy shows those
+  panes, as it always has.
 - **`copies`** has up to two entries, each the `save` and SHA-256 of a
   `layout.json`: the last known to be on the disk, and the one about to be
   written.
@@ -54,13 +60,22 @@ None between programs.
 before the socket, whose answer is all that stops a second app
 (`ui/event_loop.rs`, `automation.rs`); two started together can both pass, and
 on Windows `serve` does nothing. The app takes the file lock the extensions'
-store uses (`File::try_lock`, `panel/runtime/storage.rs`), says "Yori is
-already running" if it can't, and holds it to its end. The system lets go of
-it in a crash.
+store uses (`File::try_lock`, `panel/runtime/storage.rs`) and holds it to its
+end. The system lets go of it in a crash.
+
+- **An app that is running** is asked to bring its front window forward, and
+  the start ends (`ui/second_start.rs`). It is asked, rather than taken for
+  running because the lock is held, since a closing app holds it too. On Linux
+  and macOS it is asked over the automation socket. Windows has none, and a
+  start there finds the app by a property on its windows and raises one itself:
+  Windows gives that right to the program the person just started, not to the
+  one running. *Options were* a named pipe or an event with a listener thread:
+  more to hold open, and the running app would then need that right passed to
+  it. One that doesn't answer in 5 s is said in a window of the start's own.
 
 - **An app that is closing** still holds it, until everything of its own has
-  ended. So a start waits for it before it says so, as long as each wait on the
-  way takes at most, added up (`CLOSES_WITHIN`, `ui/shutdown.rs`): the closes
+  ended, and says it is closing. So a start waits for it, as long as each wait
+  on the way takes at most, added up (`CLOSES_WITHIN`, `ui/shutdown.rs`): the closes
   under way 2 s, its places at relays 3 s, its browser's helpers 0.4 s, its
   extensions 6 s, and 1 s for the rest, 12.4 s in all.
 - **"Reopen Yori"** starts the new app from the old one, after its window has
@@ -99,6 +114,7 @@ By window id, then by session.
 | Only in `layout.json` | Kept: opened there | Kept |
 | A session's tabs | From `layout.json` | `window-state.json`'s, and those only `layout.json` has added |
 | Pins, order, folds, the star | From `layout.json` | From `layout.json`, and pins only `window-state.json` has added |
+| Closes not finished | Dropped: the panes were there in the older version, and may be in use again | The same |
 | One tab in two windows | In `layout.json`'s | The same |
 
 A guess prefers too much to too little: a tab closed in the older version may
