@@ -12,6 +12,17 @@ impl Folder {
         Self(File::open(config)?).child(FOLDER)
     }
 
+    pub(super) fn existing(&self, name: &str) -> io::Result<Self> {
+        self.open(name, libc::O_RDONLY | libc::O_DIRECTORY).map(Self)
+    }
+    pub(super) fn exclusive(&self, name: &str) -> io::Result<File> {
+        let component = CString::new(name)?;
+        // SAFETY: the component is terminated and relative to this live directory.
+        if unsafe { libc::mkdirat(self.0.as_raw_fd(), component.as_ptr(), 0o755) } < 0 {
+            return Err(Error::last_os_error());
+        }
+        Ok(self.existing(name)?.0)
+    }
     pub(super) fn child(&self, name: &str) -> io::Result<Self> {
         let component = CString::new(name)?;
         // SAFETY: the descriptor is live and the component NUL-terminated.
@@ -50,10 +61,11 @@ impl Folder {
         if !same_file(owned, &self.read(name)?)? {
             return Err(ErrorKind::AlreadyExists.into());
         }
+        let flags = if owned.metadata()?.is_dir() { libc::AT_REMOVEDIR } else { 0 };
         let name = CString::new(name)?;
         // SAFETY: valid descriptor and a terminated component. unlinkat
         // never follows a link at the last component.
-        if unsafe { libc::unlinkat(self.0.as_raw_fd(), name.as_ptr(), 0) } < 0 {
+        if unsafe { libc::unlinkat(self.0.as_raw_fd(), name.as_ptr(), flags) } < 0 {
             return Err(Error::last_os_error());
         }
         Ok(())
@@ -65,13 +77,29 @@ fn same_file(a: &File, b: &File) -> io::Result<bool> {
     Ok((a.dev(), a.ino()) == (b.dev(), b.ino()))
 }
 
-impl Stage<'_> {
+impl Stage {
     pub(super) fn install(mut self, name: &str) -> io::Result<()> {
-        self.rename(name, Mode::Create)
+        self.publish(name)?;
+        self.cleanup = false;
+        Ok(())
     }
 
-    pub(super) fn replace(mut self, old: File, expected: &str) -> io::Result<Option<String>> {
+    pub(super) fn publish(&mut self, name: &str) -> io::Result<()> {
+        self.rename(name, Mode::Create)?;
+        self.name = name.into();
+        self.cleanup = true;
+        Ok(())
+    }
+
+    pub(super) fn replace(
+        mut self,
+        old: File,
+        expected: &str,
+        pending: super::assets::Pending,
+    ) -> io::Result<Option<String>> {
         self.rename(FILE, Mode::Exchange)?;
+        // A recovery copy can coexist with a successfully installed layout.
+        pending.commit();
         // The exchange keeps the exact entry displaced by this operation.
         // If it wasn't the one approved, leave it beside the new layout.
         let matches = self.folder.read(&self.name).is_ok_and(|displaced| {
@@ -122,7 +150,7 @@ enum Mode {
     Exchange,
 }
 
-impl Drop for Stage<'_> {
+impl Drop for Stage {
     fn drop(&mut self) {
         if self.cleanup
             && let Err(e) = self.folder.remove(&self.name, &self.file)

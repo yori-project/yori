@@ -16,8 +16,8 @@ pub enum Copying {
 pub struct NewFile {
     /// Unique in this app across windows and queue failures.
     pub id: u64,
-    /// Copy the bundled Scene assets along with its text.
-    pub scene: bool,
+    /// The open directory that supplied the accepted asset references.
+    pub(crate) source: Option<super::Folder>,
     /// The validated directory spelling.
     pub name: super::names::LayoutName,
     /// Source bytes from the last good layout.

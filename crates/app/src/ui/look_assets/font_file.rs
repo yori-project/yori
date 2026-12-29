@@ -1,15 +1,12 @@
 //! One bounded batch per layout. The worker owns the blocking reads and
 //! publishes all faces together, including failures.
 use super::{GpuProxy, UserEvent, event_loop};
-use crate::config::layout_files::{self, ReadPicture, Stamp};
+use crate::config::layout_files::{self, FONT_LIMIT as PER_FILE, FONT_TOTAL as TOTAL, ReadPicture, Stamp};
 use crate::language::{Said, Theirs, messages::layouts as says};
 use crate::model::layouts::{Folder, shown_word};
 use crate::ui::text::{self, Blob};
 use std::collections::HashMap;
 use std::sync::{Arc, OnceLock, Weak};
-
-const PER_FILE: u64 = 32 << 20;
-const TOTAL: u64 = 64 << 20;
 
 #[derive(Clone, Default)]
 pub(in crate::ui) struct Batch {

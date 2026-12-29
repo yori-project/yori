@@ -1,6 +1,7 @@
 //! Layout saves and reference installation. All names below the config
 //! folder are addressed relative to opened directories.
 
+mod assets;
 #[cfg(test)]
 mod tests;
 #[cfg(unix)]
@@ -18,8 +19,8 @@ use std::path::Path;
 
 struct Folder(File);
 
-struct Stage<'a> {
-    folder: &'a Folder,
+struct Stage {
+    folder: Folder,
     name: String,
     file: File,
     cleanup: bool,
@@ -32,7 +33,9 @@ pub(in crate::config) fn write(config: &Path, file: &NewFile) -> Result<CopyResu
     let path = Theirs::path(format!("{FOLDER}/{name}/{FILE}"));
     let cant = |e: Error| Said::from(config_says::cant_write(path.clone(), Theirs::error(e)));
     let wrong = |e: Wrong| Said::from(config_says::of_file(path.clone(), e.says));
-    let dir = Folder::layouts(config).and_then(|root| root.child(name)).map_err(cant)?;
+    let root = Folder::layouts(config).map_err(cant)?;
+    let mut pending = assets::Pending::default();
+    let dir = pending.destination(&root, name).map_err(cant)?;
     if let Over::Inspect = file.over
         && let Some(snapshot) = destination_snapshot(&dir, &path)?
     {
@@ -42,34 +45,19 @@ pub(in crate::config) fn write(config: &Path, file: &NewFile) -> Result<CopyResu
         WriteError::TooBig => wrong(Wrong::too_big()),
         WriteError::Verification => says::verification_failed().into(),
     })?;
-    install_layout(&dir, file, &saved.layout.text, path)?;
+    let temp = stage(&dir, saved.layout.text.as_bytes()).map_err(cant)?;
+    pending.prepare(&dir, file.source.as_ref(), &saved.layout).map_err(cant)?;
+    match &file.over {
+        Over::Inspect => {
+            pending.create(temp, name).map_err(cant)?;
+            pending.commit();
+        }
+        Over::Asked(expected) => {
+            replace(temp, name, expected, pending)?;
+        }
+    }
     let listed = super::names(&config.join(FOLDER), &mut Vec::new());
     if listed.iter().any(|entry| entry == name) { Ok(CopyResult::Written(saved)) } else { Ok(CopyResult::Unlisted) }
-}
-
-fn copy_scene(dir: &Folder) -> io::Result<()> {
-    use crate::model::layouts::scene;
-    for &(path, bytes) in scene::ASSETS {
-        let (folder, name) = path.split_once('/').expect("one subfolder per Scene asset");
-        let child = dir.child(folder)?;
-        install_asset(&child, name, bytes)?;
-    }
-    Ok(())
-}
-
-fn install_asset(dir: &Folder, name: &str, bytes: &[u8]) -> io::Result<()> {
-    use std::io::Read;
-    let conflict = match stage(dir, bytes)?.install(name) {
-        Err(e) if e.kind() == ErrorKind::AlreadyExists => e,
-        result => return result,
-    };
-    let old = dir.read(name)?;
-    if !old.metadata()?.is_file() {
-        return Err(conflict);
-    }
-    let mut existing = Vec::new();
-    old.take(bytes.len() as u64 + 1).read_to_end(&mut existing)?;
-    if existing == bytes { Ok(()) } else { Err(conflict) }
 }
 
 fn destination_snapshot(dir: &Folder, path: &Theirs) -> Result<Option<std::sync::Arc<str>>, Said> {
@@ -82,19 +70,7 @@ fn destination_snapshot(dir: &Folder, path: &Theirs) -> Result<Option<std::sync:
     Ok(Some(text.into()))
 }
 
-fn install_layout(dir: &Folder, file: &NewFile, text: &str, path: Theirs) -> Result<(), Said> {
-    let cant = |e: Error| Said::from(config_says::cant_write(path.clone(), Theirs::error(e)));
-    if file.scene {
-        copy_scene(dir).map_err(cant)?;
-    }
-    let temp = stage(dir, text).map_err(cant)?;
-    match &file.over {
-        Over::Inspect => temp.install(FILE).map_err(cant),
-        Over::Asked(expected) => replace(temp, file.name.as_str(), expected),
-    }
-}
-
-fn replace(temp: Stage, name: &str, expected: &str) -> Result<(), Said> {
+fn replace(temp: Stage, name: &str, expected: &str, mut pending: assets::Pending) -> Result<(), Said> {
     let changed = || Said::from(says::changed_since(Theirs::name(name)));
     let old = temp.folder.read(FILE).map_err(|_| changed())?;
     let at = |file: &str| Theirs::path(format!("{FOLDER}/{name}/{file}"));
@@ -109,15 +85,17 @@ fn replace(temp: Stage, name: &str, expected: &str) -> Result<(), Said> {
     if text != expected {
         return Err(changed());
     }
-    let conflict = temp.replace(old, expected).map_err(cant)?;
+    pending.publish_assets().map_err(cant)?;
+    let conflict = temp.replace(old, expected, pending).map_err(cant)?;
     if let Some(saved) = conflict {
         return Err(says::conflict(at(&saved)).into());
     }
     Ok(())
 }
 
-fn stage<'a>(folder: &'a Folder, text: impl AsRef<[u8]>) -> io::Result<Stage<'a>> {
+fn stage(folder: &Folder, text: impl AsRef<[u8]>) -> io::Result<Stage> {
     let name = super::super::files::temporary_name()?;
+    let folder = Folder(folder.0.try_clone()?);
     let file = folder.create(&name)?;
     let mut temp = Stage { folder, name, file, cleanup: true };
     temp.file.write_all(text.as_ref())?;

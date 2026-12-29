@@ -73,7 +73,10 @@ impl Workspace {
             Copying::AsWritten => Vec::new(),
         };
         let file = NewFile {
-            scene: view.layout.showing() == crate::model::layouts::scene::NAME,
+            source: match view.layout.showing() {
+                crate::model::layouts::scene::NAME => Some(crate::model::layouts::Folder::Scene),
+                name => self.layout_folder(name).cloned(),
+            },
             id: self.layouts.copies.next_id,
             name,
             text,

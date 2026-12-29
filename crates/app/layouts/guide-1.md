@@ -196,9 +196,9 @@ a theme change. Colour names and light or dark in them follow the pane's block.
   for centred or tiled pictures. Use up to 64 local pictures in the layout
   folder, counting each distinct blur of a file separately. Use plain names of up to 64 characters, at most four parts
   separated by `/`, with no links, hidden names or device names.
-  **Save as layout** and **Duplicate layout** keep the picture references.
-  Duplicate Scene to copy its pictures, fonts and licence. For your own layout,
-  copy the assets to the same paths in the new folder.
+  **Save as layout** and **Duplicate layout** copy the named pictures and
+  fonts, including the licence for Scene’s fonts. Existing assets must
+  match. Copy any other licences alongside the files.
 - A theme, a colour assignment, a layer, a whole background or
   `program-background` can vary by scheme as shown for `ui.pane`.
   Either side can be left out. The inherited scheme selects the theme,

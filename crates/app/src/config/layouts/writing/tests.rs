@@ -8,7 +8,7 @@ const NEW: &str = r#"{ "format": 1, "root": { "type": "agents" } }"#;
 fn file(over: Over) -> NewFile {
     NewFile {
         id: 1,
-        scene: false,
+        source: None,
         name: crate::model::layouts::names::new_name("work").unwrap(),
         text: NEW.into(),
         changes: Vec::new().into(),
@@ -178,7 +178,7 @@ fn an_edit_between_final_validation_and_exchange_is_preserved() {
     let temp = stage(&dir, NEW).unwrap();
     let old = dir.read(FILE).unwrap();
     std::fs::write(&path, "someone else's edit").unwrap();
-    let recovery = temp.replace(old, OLD).unwrap().unwrap();
+    let recovery = temp.replace(old, OLD, assets::Pending::default()).unwrap().unwrap();
     assert_eq!(there(&path.with_file_name(recovery)), "someone else's edit");
     assert_eq!(there(&path), NEW);
     std::fs::remove_dir_all(config).unwrap();
@@ -246,7 +246,7 @@ fn the_final_read_excludes_writers_and_directory_substitution() {
 fn scene_duplicate_includes_both_pictures_faces_and_licence() {
     let (dir, path) = folder("scene-copy");
     let mut request = file(Over::Inspect);
-    request.scene = true;
+    request.source = Some(crate::model::layouts::Folder::Scene);
     request.text = crate::model::layouts::shipped("scene").unwrap().1.into();
     write(&dir, &request).unwrap();
     for part in [
@@ -261,5 +261,61 @@ fn scene_duplicate_includes_both_pictures_faces_and_licence() {
         let original = Path::new(env!("CARGO_MANIFEST_DIR")).join("layouts/scene").join(part);
         assert_eq!(std::fs::read(path.parent().unwrap().join(part)).unwrap(), std::fs::read(original).unwrap());
     }
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn late_licence_conflict_or_changed_snapshot_leaves_no_assets() {
+    for changed in [false, true] {
+        let (dir, path) = folder(if changed { "scene-race" } else { "scene-conflict" });
+        let root = path.parent().unwrap();
+        std::fs::create_dir_all(root.join("fonts")).unwrap();
+        let mut request = file(if changed { Over::Asked(OLD.into()) } else { Over::Inspect });
+        request.source = Some(crate::model::layouts::Folder::Scene);
+        request.text = crate::model::layouts::shipped("scene").unwrap().1.into();
+        let old = if changed { path.clone() } else { root.join("fonts/IBMPlexMono-OFL.txt") };
+        std::fs::write(&old, "mine").unwrap();
+        assert!(write(&dir, &request).is_err());
+        assert_eq!(there(&old), "mine");
+        assert!(!root.join(crate::model::layouts::scene::FONTS[0]).exists());
+        assert!(!root.join("images/hills-night.svg").exists());
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+}
+
+#[test]
+fn a_second_generation_copy_preserves_local_assets() {
+    let (dir, path) = folder("second-copy");
+    let mut request = file(Over::Inspect);
+    request.source = Some(crate::model::layouts::Folder::Scene);
+    request.text = crate::model::layouts::shipped("scene").unwrap().1.into();
+    write(&dir, &request).unwrap();
+    let original = path.parent().unwrap();
+    request.source = Some(super::super::folder(original).unwrap());
+    request.name = crate::model::layouts::names::new_name("another").unwrap();
+    std::fs::write(original.join("images/hills-night.svg"), "<svg/>").unwrap();
+    write(&dir, &request).unwrap();
+    for (name, _) in crate::model::layouts::scene::ASSETS {
+        assert_eq!(
+            std::fs::read(original.join(name)).unwrap(),
+            std::fs::read(dir.join("layouts/another").join(name)).unwrap()
+        );
+    }
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn a_late_publish_failure_removes_only_files_we_created() {
+    let (dir, path) = folder("late-race");
+    let root = Folder::layouts(&dir).unwrap().child("work").unwrap();
+    let mut pending = assets::Pending::default();
+    let source = crate::model::layouts::Folder::Scene;
+    let layout = crate::model::layouts::read(crate::model::layouts::shipped("scene").unwrap().1).unwrap();
+    pending.prepare(&root, Some(&source), &layout).unwrap();
+    std::fs::write(&path, OLD).unwrap();
+    assert!(pending.create(stage(&root, NEW).unwrap(), "work").is_err());
+    drop(pending);
+    assert_eq!(there(&path), OLD);
+    assert_eq!(std::fs::read_dir(path.parent().unwrap()).unwrap().count(), 1);
     std::fs::remove_dir_all(dir).unwrap();
 }

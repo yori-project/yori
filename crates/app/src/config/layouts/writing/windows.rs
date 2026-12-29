@@ -21,6 +21,12 @@ impl Folder {
         Self(root).child(FOLDER)
     }
 
+    pub(super) fn existing(&self, name: &str) -> io::Result<Self> {
+        self.open(name, nt::FILE_OPEN, nt::FILE_DIRECTORY_FILE, FILE_GENERIC_READ).map(Self)
+    }
+    pub(super) fn exclusive(&self, name: &str) -> io::Result<File> {
+        self.open(name, nt::FILE_CREATE, nt::FILE_DIRECTORY_FILE, FILE_GENERIC_READ | DELETE)
+    }
     pub(super) fn child(&self, name: &str) -> io::Result<Self> {
         self.open(name, nt::FILE_OPEN_IF, nt::FILE_DIRECTORY_FILE, FILE_GENERIC_READ).map(Self)
     }
@@ -46,7 +52,11 @@ impl Folder {
         };
         let mut handle = null_mut();
         let options = kind | nt::FILE_OPEN_REPARSE_POINT | nt::FILE_SYNCHRONOUS_IO_NONALERT;
-        let share = if kind == nt::FILE_DIRECTORY_FILE { FILE_SHARE_READ | FILE_SHARE_WRITE } else { FILE_SHARE_READ };
+        let share = if kind == nt::FILE_DIRECTORY_FILE {
+            FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE
+        } else {
+            FILE_SHARE_READ
+        };
         // SAFETY: the directory, counted string and out parameters live
         // through this synchronous call. No extended attributes.
         check(unsafe {
@@ -99,18 +109,29 @@ impl Folder {
     }
 }
 
-impl Stage<'_> {
+impl Stage {
+    pub(super) fn publish(&mut self, name: &str) -> io::Result<()> {
+        self.folder.rename(&self.file, name)?;
+        self.name = name.into();
+        Ok(())
+    }
+
     pub(super) fn install(mut self, name: &str) -> io::Result<()> {
         self.folder.rename(&self.file, name)?;
         self.cleanup = false;
         Ok(())
     }
 
-    pub(super) fn replace(self, old: File, _expected: &str) -> io::Result<Option<String>> {
+    pub(super) fn replace(
+        self,
+        old: File,
+        _expected: &str,
+        pending: super::assets::Pending,
+    ) -> io::Result<Option<String>> {
         // The approved file is locked against writes and deletion. Move
         // that handle alone. A competing creation at either name wins.
         let backup = super::super::super::files::temporary_name()?;
-        let dir = self.folder;
+        let dir = Folder(self.folder.0.try_clone()?);
         dir.rename(&old, &backup)?;
         if let Err(error) = self.install(FILE) {
             if dir.rename(&old, FILE).is_err() {
@@ -118,6 +139,7 @@ impl Stage<'_> {
             }
             return Err(error);
         }
+        pending.commit();
         Ok(remove(&old).err().map(|_| backup))
     }
 }
@@ -144,7 +166,7 @@ fn remove(file: &File) -> io::Result<()> {
     })
 }
 
-impl Drop for Stage<'_> {
+impl Drop for Stage {
     fn drop(&mut self) {
         if self.cleanup
             && let Err(error) = remove(&self.file)

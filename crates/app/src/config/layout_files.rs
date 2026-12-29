@@ -6,6 +6,8 @@ use std::fs::File;
 use std::io::Read;
 use std::time::SystemTime;
 
+pub(crate) const FONT_LIMIT: u64 = 32 << 20;
+pub(crate) const FONT_TOTAL: u64 = 64 << 20;
 pub(crate) const MAX_BYTES: u64 = 64 << 20;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
