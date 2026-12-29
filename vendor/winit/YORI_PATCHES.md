@@ -1,7 +1,7 @@
 # Yori patches on `winit` 0.30.13
 
-This vendored copy of `winit` 0.30.13 (Apache-2.0) carries five surgical,
-upstreamable fixes: 1 to 4 required by Gate M10e (B3/B4/B6), 5 by Gate M5w (Q12):
+This vendored copy of `winit` 0.30.13 (Apache-2.0) carries six surgical,
+upstreamable fixes: 1 to 4 required by Gate M10e (B3/B4/B6), 5 by Gate M5w (Q12), 6 by Gate M5x (Q6):
 
 1. **Creation-lifetime `WindowId` on all four desktop backends** (`src/window.rs`,
    `platform_impl/linux/x11/`, `platform_impl/linux/wayland/`,
@@ -46,3 +46,11 @@ upstreamable fixes: 1 to 4 required by Gate M10e (B3/B4/B6), 5 by Gate M5w (Q12)
    - Not covered: Wayland. Its backend has no file drops at all in 0.30
      (`wl_data_device` isn't bound), so neither the files nor a position
      arrive; that is a feature of its own.
+6. **Wayland background blur** (`platform/wayland.rs` and
+   `platform_impl/linux/wayland/`). Bind `ext-background-effect-v1` from
+   the existing staging protocols (wayland-protocols 0.32.13). The startup
+   round trip supplies its capabilities. `WindowExtWayland::blur_supported`
+   reads the latest flags and also accepts the existing
+   `org_kde_kwin_blur_manager` fallback. Prefer the common protocol for
+   `set_blur`, cover the surface even after resize, and destroy the effect
+   when disabled or the window closes.

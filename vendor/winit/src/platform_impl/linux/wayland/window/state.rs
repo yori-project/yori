@@ -35,6 +35,8 @@ use crate::dpi::{LogicalPosition, LogicalSize, PhysicalPosition, PhysicalSize, S
 use crate::error::{ExternalError, NotSupportedError};
 use crate::platform_impl::wayland::logical_to_physical_rounded;
 use crate::platform_impl::wayland::types::cursor::{CustomCursor, SelectedCursor};
+use crate::platform_impl::wayland::types::background_effect::Effects;
+use sctk::reexports::protocols::ext::background_effect::v1::client::ext_background_effect_surface_v1::ExtBackgroundEffectSurfaceV1;
 use crate::platform_impl::wayland::types::kwin_blur::KWinBlurManager;
 use crate::platform_impl::{PlatformCustomCursor, WindowId};
 use crate::window::{CursorGrabMode, CursorIcon, ImePurpose, ResizeDirection, Theme};
@@ -145,6 +147,8 @@ pub struct WindowState {
     fractional_scale: Option<WpFractionalScaleV1>,
     blur: Option<OrgKdeKwinBlur>,
     blur_manager: Option<KWinBlurManager>,
+    effects: Option<Effects>,
+    effect: Option<ExtBackgroundEffectSurfaceV1>,
 
     /// Whether the client side decorations have pending move operations.
     ///
@@ -186,6 +190,8 @@ impl WindowState {
         Self {
             blur: None,
             blur_manager: winit_state.kwin_blur_manager.clone(),
+            effects: winit_state.background_effects.clone(),
+            effect: None,
             compositor,
             connection,
             csd_fails: false,
@@ -1077,9 +1083,27 @@ impl WindowState {
         }
     }
 
+    pub fn blur_supported(&self) -> bool {
+        self.effects.as_ref().is_some_and(Effects::supports_blur) || self.blur_manager.is_some()
+    }
+
     /// Make window background blurred
     #[inline]
     pub fn set_blur(&mut self, blurred: bool) {
+        if !blurred {
+            if let Some(effect) = self.effect.take() {
+                effect.destroy();
+            }
+        } else if self.effect.is_some() {
+            return;
+        } else if self.blur.is_none() {
+            if let Some(effects) = self.effects.as_ref().filter(|e| e.supports_blur()) {
+                self.effect = effects.blur(&self.compositor, self.window.wl_surface(), &self.queue_handle);
+                if self.effect.is_some() {
+                    return;
+                }
+            }
+        }
         if blurred && self.blur.is_none() {
             if let Some(blur_manager) = self.blur_manager.as_ref() {
                 let blur = blur_manager.blur(self.window.wl_surface(), &self.queue_handle);
@@ -1149,6 +1173,9 @@ impl WindowState {
 
 impl Drop for WindowState {
     fn drop(&mut self) {
+        if let Some(effect) = self.effect.take() {
+            effect.destroy();
+        }
         if let Some(blur) = self.blur.take() {
             blur.release();
         }
