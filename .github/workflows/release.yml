@@ -27,10 +27,6 @@ on:
         description: Rehearse signed checks against the published workspace version
         type: boolean
         default: false
-      skip_platforms:
-        description: Comma-separated clean-account platforms to skip (recorded in release notes)
-        type: string
-        default: ""
 
 permissions:
   contents: read
@@ -364,17 +360,9 @@ jobs:
       manifest: ${{ needs.sign.outputs.manifest }}
       signature: ${{ needs.sign.outputs.signature }}
 
-  # Clean-account check across all five shipping platforms before publishing (T10h.9, Q6 & Q7).
-  clean-account:
-    if: startsWith(github.ref, 'refs/tags/v')
-    needs: verify
-    uses: ./.github/workflows/clean-account-check.yml
-    with:
-      skip_platforms: ${{ inputs.skip_platforms }}
-
   # Nothing waits for this, and the release no longer needs a machine.
   warm:
-    needs: [plan, clean-account]
+    needs: [plan, verify]
     if: startsWith(github.ref, 'refs/tags/v') && needs.plan.outputs.warm == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 5

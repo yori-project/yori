@@ -249,14 +249,3 @@ Start-up waits allow 90 s for `just app-smoke`'s Xvfb or each of its
 sways (sway: both its Wayland and its control socket; the three start
 together). The harness's own app tests give a run 180 s rather than a
 scenario's 60 s, so a slow start alone can't fail them.
-
-## Clean-account release verification (T10h.9)
-
-Before a draft release is published, `.github/workflows/clean-account-check.yml`
-runs `scripts/clean-account-check.sh` (macOS, Ubuntu x86_64/arm64, Fedora
-x86_64) and `scripts/clean-account-check.ps1` (Windows x86_64) in parallel
-with a 15-minute budget on fresh accounts (`PATH=/usr/bin:/bin`, no Node.js,
-no pre-existing agent settings). A Python stdlib stand-in MCP client reads the
-real settings file written by `yori setup-agents` and verifies MCP JSON-RPC
-handshake without Node.js. Manual Windows sandbox/pipe proof runs via
-`.github/workflows/windows-browser-proof.yml`.

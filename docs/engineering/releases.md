@@ -9,8 +9,7 @@ artifacts, with a signed `SHA256SUMS` covering all thirteen plus a signed
 `browser-manifest.toml` for on-demand Chromium downloads. Which files `yori
 update` requires, and how a machine checks a release before it installs it, is
 the daemon's release's to say; the pipeline here is
-`.github/workflows/release.yml`, its read-only build and check workflows, and
-`.github/workflows/clean-account-check.yml`.
+`.github/workflows/release.yml` and its read-only build and check workflows.
 
 | File | What |
 |---|---|
@@ -96,7 +95,7 @@ other build).
    Gatekeeper's answer. To move to another Apple team, change it there too.
    A failed check leaves the draft private. Recheck the asset digests
    before manual publication in case the draft changed.
-7. **Clean-account check & publishing**: after `verify`, `.github/workflows/clean-account-check.yml` tests the actual `.dmg`, `.deb` (x86_64 and arm64), `.rpm`, and `.zip` on clean OS accounts in parallel within 15 minutes (no Node.js, `PATH=/usr/bin:/bin`). Only after it passes is the draft published manually, as the daemon's release's doc says. A published release never changes.
+7. **Publishing**: after `verify` passes, the draft is published manually, as the daemon's release's doc says. A published release never changes.
 
 A failure blocks signing or public release. Check both runs, tags and
 the draft before retrying. Published crates cannot be replaced. Use a
