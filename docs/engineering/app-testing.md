@@ -15,6 +15,24 @@ follows, which are [testing.md](testing.md)'s.
 | App UI | scenarios with app people, `just scenarios app` | seconds | What a person sees and can do, via the automation socket, across the run's machines and network: S-050…S-059, all of which run, since every task they waited for is built. The actor itself is proven by harness tests (`crates/app-scenarios/tests/app.rs`), with a pane scrolling back to what was printed before it attached: an app person at studio opens, from the sidebar, a session started on studio from the laptop's command line through the run's link, each sees what the other types across it, the app takes control, splits and quits cleanly; a failed run keeps the app's `shot.png`, last `state` and log in its report; one person's apps on two devices are driven each on its own; an app whose daemon died starts none of its own; and the stories' machines keep git's host settings out, one `without("git")` having none. On Linux they run in `cargo test`, so `just check`, each run on an Xvfb of its own (the machine needs Xvfb, lavapipe and the libraries winit opens). On the Mac an app's window would open on the logged-in display (and the app can reach the real pasteboard), so `just check` skips them, saying so, and `just app-actor` runs them (`YORI_TEST_APP_WINDOWS=1`), as the owner does on purpose. `tests/watchdog.rs`: a killed run with an app person leaves no app, display server (nor its socket in `/tmp/.X11-unix`), daemon, holder or folder behind; on the Mac with `YORI_TEST_APP_WINDOWS=1` too. |
 | Performance | `criterion` benches + scenario timings | minutes | Budgets in client.md hold. |
 
+## Layout windows
+
+Run `just app-smoke x11 1 layout_files layouts` for window replacement.
+On its private Xvfb, `layout_window_survives_compositor_changes` takes and
+releases the compositor selection and moves keyboard focus away and back.
+It checks native focus, the terminal identity, a command typed across the
+switches, PNG alpha and the normal frame after reset. There is no desktop
+image to composite on this server. On Wayland the same check exercises live
+transparency and frame changes under the headless compositor.
+
+In automation `state`, `window.requested` and `window.granted` each have
+`behind` and `title-bar`. A successful request has a null `window.reason`.
+Possible fallbacks are `no-compositor`, `no-alpha`, `no-blur`, `window-failed`
+and, on Windows, `device-failed`. Full screen keeps the grant and draws solid.
+A transparent window's `shot` contains straight RGBA without the desktop.
+S-252 checks the blur request with a solid fallback, hides the bar and
+compares the entire reset frame with the original.
+
 ## Safety
 
 - **The app's smoke checks** set `YORI_HOME`,

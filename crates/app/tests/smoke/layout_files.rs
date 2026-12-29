@@ -382,3 +382,100 @@ fn check_pointer_cells(app: &Smoke, width: f64, height: f64) {
     app.until("first ten cells selected", |s| focused(s).is_some_and(|p| p["selection"] == "alpha beta"));
     app.input(json!([{"type":"pointer","action":"click","x":x,"y":y}]));
 }
+
+#[cfg(target_os = "linux")]
+#[test]
+#[ignore = "needs a display server: just app-smoke"]
+fn layout_window_survives_compositor_changes() {
+    use x11rb::connection::Connection;
+    use x11rb::protocol::xproto::ConnectionExt;
+    if std::env::var_os("YORI_SMOKE_WAYLAND").is_some() {
+        return wayland_window();
+    }
+    let app = Smoke::on_own_x11("layout-window");
+    let before = app.until_ready();
+    let terminal = focused(&before).unwrap()["terminal"].clone();
+    let (_, display) = app.own_x.as_ref().unwrap();
+    let (conn, screen) = x11rb::connect(Some(display)).unwrap();
+    let root = conn.setup().roots[screen].root;
+    let selection = conn.intern_atom(false, format!("_NET_WM_CM_S{screen}").as_bytes()).unwrap().reply().unwrap().atom;
+    let native = || app.on_x("xdotool", &["search", "--sync", "--onlyvisible", "--class", "yori"]);
+    let original = native();
+    app.on_x("xdotool", &["windowfocus", "--sync", &original]);
+    app.until("the window has the keyboard", |s| s["window"]["focused"] == true);
+    app.type_text("echo preserved-$((40");
+    app.until("half typed", |s| focused(s).is_some_and(|p| shows(p, "$ echo preserved-")));
+    let state = choose_glass(&app);
+    assert_eq!(state["window"]["requested"]["behind"], "see-through");
+    assert_eq!(state["window"]["granted"]["behind"], "solid");
+    assert_eq!(state["window"]["reason"], "no-compositor");
+
+    // Stand in for the compositor's selection on this check's private Xvfb.
+    let replaced = |window: &str| {
+        wait_until(WAIT, "native focus transferred", || {
+            let focus = conn.get_input_focus().unwrap().reply().unwrap().focus;
+            if focus != root && focus > 1 && focus.to_string() != window { Ok(focus.to_string()) } else { Err(focus) }
+        })
+    };
+    let change = |owner, window: &str, expected: &str| {
+        conn.set_selection_owner(owner, selection, x11rb::CURRENT_TIME).unwrap().check().unwrap();
+        app.on_x("xdotool", &["windowfocus", "--sync", &root.to_string()]);
+        app.until("focus left", |s| s["window"]["focused"] == false);
+        app.on_x("xdotool", &["windowfocus", "--sync", window]);
+        let state = app.until("replacement focused", |s| {
+            s["window"]["focused"] == true && s["window"]["granted"]["behind"] == expected
+        });
+        assert_eq!(state["window"]["granted"]["title-bar"], "hidden");
+        assert_eq!(focused(&state).unwrap()["terminal"], terminal);
+        replaced(window)
+    };
+    let glass = change(root, &original, "see-through");
+    let visual = conn.get_geometry(glass.parse::<u32>().unwrap()).unwrap().reply().unwrap();
+    assert_eq!(visual.depth, 32);
+    let shot = |label| image::open(app.shot(label).unwrap()).unwrap().into_rgba8()[(1, 1)].0[3];
+    assert_eq!(shot("clear"), 0);
+    let solid = change(x11rb::NONE, &glass, "solid");
+    let glass = change(root, &solid, "see-through");
+    assert_eq!(app.try_run("layout.reset", &[])["ok"], true);
+    let reset = app.until("solid and framed", |s| {
+        s["window"]["granted"]["title-bar"] == "shown" && s["window"]["focused"] == true
+    });
+    assert_eq!(reset["window"]["granted"]["behind"], "solid");
+    assert!(reset["window"]["reason"].is_null());
+    replaced(&glass);
+    assert_eq!(shot("solid"), 255);
+    app.on_x("xdotool", &["type", "+2))"]);
+    app.on_x("xdotool", &["key", "Return"]);
+    app.until("the same command completed", |s| {
+        focused(s).is_some_and(|p| p["terminal"] == terminal && shows(p, "preserved-42"))
+    });
+}
+
+#[cfg(target_os = "linux")]
+fn choose_glass(app: &Smoke) -> Value {
+    let folder = app.config.join("layouts/glass");
+    std::fs::create_dir_all(&folder).unwrap();
+    let file = folder.join("layout.json");
+    let layout =
+        r#"{"format":1,"window":{"behind":"see-through","title-bar":"hidden"},"root":{"type":"panes","padding":24}}"#;
+    std::fs::write(&file, layout).unwrap();
+    app.until("glass listed", |s| s["window"]["layout"]["names"].as_array().unwrap().contains(&json!("glass")));
+    assert_eq!(app.try_run("layout.switch", &["glass"])["ok"], true);
+    app.until("glass picked", |s| shows_layout(s, "glass"))
+}
+
+#[cfg(target_os = "linux")]
+fn wayland_window() {
+    let app = Smoke::new("layout-window");
+    let before = app.until_ready();
+    let terminal = focused(&before).unwrap()["terminal"].clone();
+    let state = choose_glass(&app);
+    assert_eq!(state["window"]["granted"]["behind"], "see-through");
+    assert_eq!(state["window"]["granted"]["title-bar"], "hidden");
+    assert_eq!(focused(&state).unwrap()["terminal"], terminal);
+    assert_eq!(image::open(app.shot("clear").unwrap()).unwrap().into_rgba8()[(1, 1)].0[3], 0);
+    assert_eq!(app.try_run("layout.reset", &[])["ok"], true);
+    let reset = app.until("solid and framed", |s| s["window"]["granted"]["title-bar"] == "shown");
+    assert_eq!(reset["window"]["granted"]["behind"], "solid");
+    assert_eq!(focused(&reset).unwrap()["terminal"], terminal);
+}

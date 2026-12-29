@@ -43,6 +43,14 @@ async fn every_look_field_and_back(w: &mut World) -> Result<()> {
     alice.saves_layout("hills", layout).await?;
     let before = alice.layout_frame().await?;
     let image = frame_in(&alice, "hills").await?;
+    alice
+        .sees_that("sees a frameless window with blur or its solid fallback", |s| {
+            let window = &s["window"];
+            window["requested"]["behind"] == "blur"
+                && window["granted"]["title-bar"] == "hidden"
+                && matches!(window["granted"]["behind"].as_str(), Some("blur" | "solid"))
+        })
+        .await?;
     check_edges(&image)?;
     check_picture(&alice, layout, &image).await?;
     check_reset(&alice, &before).await
