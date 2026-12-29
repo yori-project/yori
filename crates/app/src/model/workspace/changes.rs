@@ -201,13 +201,7 @@ impl Workspace {
         if new.read.is_some() || new.busy() || !new.message.is_empty() || new.editing {
             return false;
         }
-        let Some((&existing, _)) = self
-            .changes
-            .iter()
-            .find(|(id, v)| **id != pane && v.machine == new.machine && v.root().is_some_and(|r| r == root))
-        else {
-            return false;
-        };
+        let Some(existing) = self.other_checkout(pane, &new.machine, root) else { return false };
         // Resolving a subfolder must not redirect this new view into
         // another window where the existing checkout cannot be shown.
         if self.check_viewer(existing).is_err() {
@@ -222,6 +216,12 @@ impl Workspace {
         self.changes.get_mut(&existing).expect("established view").set_target(target, defer);
         self.read_view(existing);
         true
+    }
+
+    fn other_checkout(&self, pane: PaneId, machine: &MachineId, root: &std::path::Path) -> Option<PaneId> {
+        self.changes.iter().find_map(|(&id, view)| {
+            (id != pane && &view.machine == machine && view.root().is_some_and(|path| path == root)).then_some(id)
+        })
     }
 
     /// Read `pane`'s view again.

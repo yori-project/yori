@@ -36,7 +36,7 @@ pub use find::FindSteps;
 pub use forwards::{ForwardSteps, WebServerInPane};
 pub use git_menu::GitMenuSteps;
 pub use languages::LanguageSteps;
-pub use layouts::LayoutSteps;
+pub use layouts::{DrivingPane, LayoutSteps};
 pub use links::LinkSteps;
 pub use pointing::PointingSteps;
 pub use quick_actions::QuickActionSteps;

@@ -1,3 +1,5 @@
+mod visibility;
+
 use super::super::Effect;
 use super::super::tests::{T, connected, terminal};
 use super::*;
@@ -327,21 +329,6 @@ fn overwrite(command: Command, remaining: usize) {
 }
 
 #[test]
-fn picking_a_layout_that_hides_presence_says_so_once_even_across_launches() {
-    let mut w = window();
-    pick(&mut w, "work", &[("work", WORK)]);
-    assert!(w.win().layout_notice.as_ref().unwrap().in_english().contains("microphone"));
-    w.reset_layout();
-    pick(&mut w, "work", &[("work", WORK)]);
-    assert_eq!(w.win().layout_notice, None);
-    let mut w = launched_again(&w);
-    pick(&mut w, "work", &[("work", WORK)]);
-    assert_eq!(w.win().layout_notice, None);
-    pick(&mut w, "lists", &[("lists", LISTS)]);
-    assert!(w.win().layout_notice.as_ref().unwrap().in_english().contains("driving"));
-}
-
-#[test]
 fn yoris_hidden_blocks_survive_a_launch_until_reset() {
     let mut w = window();
     w.run(Command::HideBlock, &["sidebar".into()]).unwrap();
@@ -349,43 +336,6 @@ fn yoris_hidden_blocks_survive_a_launch_until_reset() {
     assert!(!shown(&w).contains(&"sidebar".into()));
     w.reset_layout();
     assert!(shown(&w).contains(&"sidebar".into()));
-}
-
-#[test]
-fn window_buttons_clear_the_pane_header_even_below_a_short_sibling() {
-    use crate::model::{layout::Rect, sidebar_top};
-    for root in [
-        r#"{"type":"panes"}"#,
-        r#"{"type":"column","padding":10,"children":[{"type":"panes"}]}"#,
-        r#"{"type":"column","padding":0,"children":[{"type":"tabs","size":24},{"type":"panes","gap":0}]}"#,
-    ] {
-        let mut w = window();
-        show(&mut w, &format!(r#"{{"format":1,"root":{root}}}"#));
-        let before = w.outside().spot("panes").unwrap();
-        w.win_mut().window_buttons = Some(Rect::new(18.0, 21.0, 68.0, 14.0));
-        let room = sidebar_top::buttons_room(w.win()).unwrap();
-        let after = w.outside().spot("panes").unwrap();
-        assert_eq!(after.slot, before.slot);
-        assert_eq!(after.content.bottom(), before.content.bottom());
-        assert_eq!(after.content.y, before.content.y.max(room.bottom()), "{root}");
-        w.win_mut().window_buttons = None;
-        assert_eq!(w.outside().spot("panes"), Some(before));
-    }
-}
-
-#[test]
-fn window_buttons_leave_yoris_panes_in_place_with_the_sidebar_open_or_folded() {
-    use crate::model::layout::Rect;
-    let check = |w: &mut Workspace| {
-        let panes = w.outside().spot("panes").unwrap();
-        w.win_mut().window_buttons = Some(Rect::new(18.0, 21.0, 68.0, 14.0));
-        assert_eq!(w.outside().spot("panes"), Some(panes));
-        w.win_mut().window_buttons = None;
-    };
-    let mut w = window();
-    check(&mut w);
-    w.close_sidebar();
-    check(&mut w);
 }
 
 #[test]
@@ -413,56 +363,4 @@ fn explicit_false_overrules_a_saved_hide() {
         hear(view, &[("test", &visible)]);
         assert!(view.places().spot("list").is_some());
     }
-}
-
-const STACKED: &str = r#"{"format":1,"root":{"type":"stack","switcher":"top","children":[{"type":"agents"},{"type":"tabs"},{"type":"panes"}]}}"#;
-
-#[test]
-fn inactive_stack_entries_do_not_show_presence() {
-    let mut w = window();
-    show(&mut w, STACKED);
-    assert!(w.win().layout_notice.as_ref().unwrap().in_english().contains("driving"));
-}
-
-#[test]
-fn hidden_stack_children_leave_the_switcher() {
-    for id in ["agents", "tabs"] {
-        let mut w = window();
-        show(&mut w, STACKED);
-        w.run(Command::HideBlock, &[id.into()]).unwrap();
-        let places = w.places();
-        let stack = places.get("stack").unwrap();
-        assert_eq!(places.nodes_of(stack).count(), 2);
-        assert!(places.get(id).is_none());
-        assert!(places.get("panes").is_some());
-    }
-}
-
-#[test]
-fn top_controls_start_beside_the_window_buttons() {
-    for inset in [0., 10.] {
-        for text in [STACKED, r#"{"format":1,"root":{"type":"tabs"}}"#] {
-            let mut w = window();
-            w.use_look(LookNumbers { inset, ..Default::default() });
-            show(&mut w, text);
-            w.win_mut().window_buttons = Some(crate::model::layout::Rect::new(10., 6., 75., 16.));
-            let places = w.outside();
-            let first = &places.drawn[0];
-            let band = first.switcher.unwrap_or(first.spot.unwrap().content);
-            assert!(band.x >= 85., "{band:?}");
-        }
-    }
-}
-
-#[test]
-fn fully_covered_tabs_do_not_show_the_microphone() {
-    let mut w = window();
-    show(
-        &mut w,
-        r#"{"format":1,"root":{"type":"column","children":[
-        {"type":"tabs","floats":[{"type":"agents","width":{"share":1},"height":{"share":1}}]},
-        {"type":"panes"}
-    ]}}"#,
-    );
-    assert!(w.win().layout_notice.as_ref().unwrap().in_english().contains("microphone"));
 }

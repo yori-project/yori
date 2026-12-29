@@ -50,15 +50,7 @@ impl Workspace {
         file: OpenFile,
         origin: Origin,
     ) -> Result<(), Said> {
-        if origin.requested_by == RequestedBy::Person {
-            self.place_for(Asked::file())?;
-        }
-        if let Some(why) = self.refused_on(machine) {
-            return Err(why);
-        }
-        if file.path.is_empty() {
-            return Err(refusals::is_a_folder().into());
-        }
+        self.check_file_request(machine, &file.path, origin.requested_by)?;
         let existing = self.viewer_for(machine, &file.path);
         let (pane, cursor) = match existing {
             Some(pane) => {
@@ -78,6 +70,19 @@ impl Workspace {
         }
         self.present_pane(pane, origin.focus);
         self.refresh_visible(Some(pane));
+        Ok(())
+    }
+
+    fn check_file_request(&mut self, machine: &MachineId, path: &str, requested_by: RequestedBy) -> Result<(), Said> {
+        if requested_by == RequestedBy::Person {
+            self.place_for(Asked::file())?;
+        }
+        if let Some(why) = self.refused_on(machine) {
+            return Err(why);
+        }
+        if path.is_empty() {
+            return Err(refusals::is_a_folder().into());
+        }
         Ok(())
     }
 

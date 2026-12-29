@@ -33,24 +33,37 @@ pub(in crate::config) fn write(config: &Path, file: &NewFile) -> Result<CopyResu
     let cant = |e: Error| Said::from(config_says::cant_write(path.clone(), Theirs::error(e)));
     let wrong = |e: Wrong| Said::from(config_says::of_file(path.clone(), e.says));
     let dir = Folder::layouts(config).and_then(|root| root.child(name)).map_err(cant)?;
-    if let Over::Inspect = file.over {
-        match dir.read(FILE) {
-            Ok(old) => return Ok(CopyResult::Confirm(read_text(old).map_err(wrong)?.into())),
-            Err(e) if e.kind() == ErrorKind::NotFound => {}
-            Err(e) => return Err(cant(e)),
-        }
+    if let Over::Inspect = file.over
+        && let Some(snapshot) = destination_snapshot(&dir, &path)?
+    {
+        return Ok(CopyResult::Confirm(snapshot));
     }
     let saved = with_changes(&file.text, &file.changes).map_err(|e| match e {
         WriteError::TooBig => wrong(Wrong::too_big()),
         WriteError::Verification => says::verification_failed().into(),
     })?;
-    let temp = stage(&dir, &saved.layout.text).map_err(cant)?;
-    match &file.over {
-        Over::Inspect => temp.install(FILE).map_err(cant)?,
-        Over::Asked(expected) => replace(temp, name, expected)?,
-    }
+    install_layout(&dir, file, &saved.layout.text, path)?;
     let listed = super::names(&config.join(FOLDER), &mut Vec::new());
     if listed.iter().any(|entry| entry == name) { Ok(CopyResult::Written(saved)) } else { Ok(CopyResult::Unlisted) }
+}
+
+fn destination_snapshot(dir: &Folder, path: &Theirs) -> Result<Option<std::sync::Arc<str>>, Said> {
+    let old = match dir.read(FILE) {
+        Ok(old) => old,
+        Err(e) if e.kind() == ErrorKind::NotFound => return Ok(None),
+        Err(e) => return Err(config_says::cant_write(path.clone(), Theirs::error(e)).into()),
+    };
+    let text = read_text(old).map_err(|e| config_says::of_file(path.clone(), e.says))?;
+    Ok(Some(text.into()))
+}
+
+fn install_layout(dir: &Folder, file: &NewFile, text: &str, path: Theirs) -> Result<(), Said> {
+    let cant = |e: Error| Said::from(config_says::cant_write(path.clone(), Theirs::error(e)));
+    let temp = stage(dir, text).map_err(cant)?;
+    match &file.over {
+        Over::Inspect => temp.install(FILE).map_err(cant),
+        Over::Asked(expected) => replace(temp, file.name.as_str(), expected),
+    }
 }
 
 fn replace(temp: Stage, name: &str, expected: &str) -> Result<(), Said> {

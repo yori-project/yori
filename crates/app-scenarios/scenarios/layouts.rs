@@ -32,19 +32,27 @@ async fn no_place_for_a_file_or_terminal(w: &mut World) -> Result<()> {
     alice.saves_layout("lists", LISTS).await?;
     pick(&alice, "lists").await?;
     alice.presses("escape").await?;
+    refuses_file_opens(&alice).await?;
+    refuses_new_terminal(&alice).await?;
+    alice.sees_windows(&before).await
+}
+
+async fn refuses_file_opens(alice: &Person) -> Result<()> {
     alice.is_refused_doing("file.open", &["laptop", "private.txt"], "nowhere to show a file").await?;
     alice.sees_button("Copy for agent").await?;
     alice.presses("escape").await?;
     alice.is_refused_doing("file.open", &["laptop", "private.txt", "--background"], "nowhere to show a file").await?;
-    alice.presses("escape").await?;
+    alice.presses("escape").await
+}
+
+async fn refuses_new_terminal(alice: &Person) -> Result<()> {
     alice.is_refused_doing("tab.new", &[], "nowhere to show a terminal").await?;
     alice
         .sees_that("sees which block is missing", |s| {
             let card = &s["window"]["layout"]["card"];
             card["layout"] == "lists" && card["sentence"].as_str().is_some_and(|t| t.contains("panes"))
         })
-        .await?;
-    alice.sees_windows(&before).await
+        .await
 }
 
 /// S-243: a window with only panes can still answer a join request while someone else drives.
@@ -165,6 +173,17 @@ async fn each_window_keeps_its_own_drags(w: &mut World) -> Result<()> {
 #[scenario(id = "S-246", tags = ["app","network"])]
 async fn switch_while_a_watched_terminal_prints(w: &mut World) -> Result<()> {
     let (_, api, alice, kai) = kai_edits_api(w).await?;
+    leave_only_watched_pane(&alice).await?;
+    let initial = alice.sees_size_settle(&api, 0).await?;
+    let watching = kai.watching_attachments(&api, initial.size).await?;
+    ensure!(initial.attachments > 0 && watching > 0, "both people must be attached");
+    alice.types(&api, "i=0; while :; do i=$((i+1)); echo count-$i-end; sleep 0.1; done\r").await?;
+    watch_switches(&api, &alice, &kai, initial, watching).await?;
+    alice.presses("ctrl-c").await?;
+    kai.is_watching(&api).await
+}
+
+async fn leave_only_watched_pane(alice: &Person) -> Result<()> {
     alice.saves_layout("bare", BARE).await?;
     // The resize counter covers every tab, including the local one opened at launch.
     alice.does("tab.previous", &[]).await?;
@@ -173,32 +192,41 @@ async fn switch_while_a_watched_terminal_prints(w: &mut World) -> Result<()> {
         .sees_that("only the watched pane remains", |s| {
             s["panes"].as_array().is_some_and(|panes| panes.len() == 1 && panes[0]["focused"] == true)
         })
-        .await?;
-    let initial = alice.sees_size_settle(&api, 0).await?;
-    let watching = kai.watching_attachments(&api, initial.size).await?;
-    ensure!(initial.attachments > 0 && watching > 0, "both people must be attached");
-    alice.types(&api, "i=0; while :; do i=$((i+1)); echo count-$i-end; sleep 0.1; done\r").await?;
+        .await
+}
+
+async fn watch_switches(
+    api: &Terminal,
+    alice: &Person,
+    kai: &Person,
+    initial: DrivingPane,
+    watching: u64,
+) -> Result<()> {
     let mut previous = [0, 0];
     for i in 0..=10 {
         if i > 0 {
-            pick(&alice, if i % 2 == 1 { "bare" } else { "yori" }).await?;
+            pick(alice, if i % 2 == 1 { "bare" } else { "yori" }).await?;
         }
-        for (person, last) in [&alice, &kai].into_iter().zip(&mut previous) {
-            let lines = person.sees_counter(&api, *last).await?;
-            ensure!(
-                lines.contains(&(*last + 1)) && lines.windows(2).all(|pair| pair[1] == pair[0] + 1),
-                "interrupted output at switch {i} after {last}: {lines:?}"
-            );
-            *last = lines[lines.len() - 1];
-        }
+        check_output(api, [alice, kai], &mut previous, i).await?;
         // Each switch changes dimensions. Wait for this frame, then
         // require exactly one resize and agreement at the watching end.
-        let current = alice.sees_size_settle(&api, initial.sent + i).await?;
+        let current = alice.sees_size_settle(api, initial.sent + i).await?;
         ensure!(current.identity == initial.identity, "the watched pane changed at switch {i}");
-        let observed = kai.watching_attachments(&api, current.size).await?;
+        let observed = kai.watching_attachments(api, current.size).await?;
         ensure!(current.attachments == initial.attachments && observed == watching, "reattached at switch {i}");
         ensure!(current.sent == initial.sent + i, "{} resizes in {i} switches", current.sent - initial.sent);
     }
-    alice.presses("ctrl-c").await?;
-    kai.is_watching(&api).await
+    Ok(())
+}
+
+async fn check_output(api: &Terminal, people: [&Person; 2], previous: &mut [u64; 2], i: u64) -> Result<()> {
+    for (person, last) in people.into_iter().zip(previous) {
+        let lines = person.sees_counter(api, *last).await?;
+        ensure!(
+            lines.contains(&(*last + 1)) && lines.windows(2).all(|pair| pair[1] == pair[0] + 1),
+            "interrupted output at switch {i} after {last}: {lines:?}"
+        );
+        *last = lines[lines.len() - 1];
+    }
+    Ok(())
 }
