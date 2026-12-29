@@ -272,9 +272,7 @@ impl Workspace {
             return Err(refusals::no_tab().into());
         };
         let next = &groups[(i as isize + step).rem_euclid(groups.len() as isize) as usize];
-        self.layout.show(next.tabs[0]);
-        self.relayout();
-        self.layout_changed = true;
+        self.show_tab(next.tabs[0]);
         Ok(())
     }
 }

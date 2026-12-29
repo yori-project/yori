@@ -93,3 +93,198 @@ fn a_tab_closing_in_the_other_block_leaves_both_on_the_selected_tab() {
     assert_eq!(w.tab_shown_by(&NodeId::from("right")), Some(other));
     assert_eq!(w.pane_rects().len(), 2);
 }
+
+const STACKED: &str = r#"{"format":1,"root":{"type":"row","children":[
+    {"type":"panes","id":"left"},{"type":"stack","id":"stack","children":[
+    {"type":"panes","id":"right"},{"type":"agents","id":"list"}]}
+]}}"#;
+
+#[test]
+fn regression_selecting_a_tab_in_a_concealed_group_uses_a_visible_copy() {
+    let mut w = connected(None, vec![structured("pair", &["a", "b"], &[&["a"], &["b"]])]);
+    show(&mut w, STACKED);
+    let (a, b) = (w.layout.tabs()[0].id, w.layout.tabs()[1].id);
+    w.show_tab(a);
+    w.focus_group(&"right".into());
+    w.show_tab(b);
+    w.turn_stack("stack".into(), "list".into());
+    w.focus_group(&"left".into());
+    w.show_tab(b);
+    assert_eq!(w.keyboard_pane(), Some(w.layout.tab(b).unwrap().stored_focus()));
+    assert_eq!(w.tab_shown_by(&"left".into()), Some(b));
+}
+
+#[test]
+fn regression_the_initial_group_is_visible() {
+    let mut w = connected(None, vec![structured("pair", &["a"], &[&["a"]])]);
+    show(
+        &mut w,
+        r#"{"format":1,"root":{"type":"stack","first":"right","children":[{"type":"panes","id":"left"},{"type":"panes","id":"right"}]}}"#,
+    );
+    assert!(w.keyboard_pane().is_some());
+}
+
+#[test]
+fn regression_zoom_belongs_to_one_copy_of_a_split() {
+    let mut w = connected(None, vec![structured("pair", &["a", "b"], &[&["a", "b"]])]);
+    show(&mut w, SIDE);
+    let [a, b] = w.layout.all_panes()[..] else { panic!() };
+    w.toggle_zoom(Some(a)).unwrap();
+    w.focus_group(&"right".into());
+    w.focus(b);
+    assert_eq!(w.keyboard_pane(), Some(b));
+    assert_eq!(w.pane_rects().len(), 3);
+    w.focus_group(&"left".into());
+    assert_eq!(w.keyboard_pane(), Some(a));
+    assert_eq!(w.zoomed_pane(), Some(a));
+}
+
+#[test]
+fn regression_sizing_prefers_the_last_used_of_several_visible_copies() {
+    let mut w = connected(None, vec![structured("pair", &["a", "b"], &[&["a"], &["b"]])]);
+    w.win_mut().window.0 = 1400.;
+    show(
+        &mut w,
+        r#"{"format":1,"root":{"type":"row","children":[{"type":"panes","id":"left","size":240},{"type":"panes","id":"middle","size":420},{"type":"panes","id":"right"}]}}"#,
+    );
+    let (a, b) = (w.layout.tabs()[0].id, w.layout.tabs()[1].id);
+    w.show_tab(a);
+    w.focus_group(&"right".into());
+    w.show_tab(b);
+    w.focus_group(&"middle".into());
+    let pane = w.keyboard_pane().unwrap();
+    let cells = w.panes[&pane].cells;
+    w.show_tab(b);
+    assert_eq!(w.panes[&pane].cells, cells);
+}
+
+#[test]
+fn regression_hiding_the_only_copy_does_not_size_it_from_an_unrelated_group() {
+    let mut w = connected(None, vec![structured("pair", &["a", "b"], &[&["a"], &["b"]])]);
+    show(&mut w, &STACKED.replace(r#""id":"left""#, r#""id":"left","size":250"#));
+    let (a, b) = (w.layout.tabs()[0].id, w.layout.tabs()[1].id);
+    w.show_tab(a);
+    w.focus_group(&"right".into());
+    w.show_tab(b);
+    let pane = w.keyboard_pane().unwrap();
+    let cells = w.panes[&pane].cells;
+    w.turn_stack("stack".into(), "list".into());
+    w.focus_group(&"left".into());
+    assert_eq!(w.panes[&pane].cells, cells);
+}
+
+#[test]
+fn regression_returning_restores_both_selections_including_the_active_one() {
+    let mut w = connected(None, vec![structured("pair", &["a", "b", "c"], &[&["a"], &["b"], &["c"]])]);
+    show(&mut w, SIDE);
+    let (a, b, c) = (w.layout.tabs()[0].id, w.layout.tabs()[1].id, w.layout.tabs()[2].id);
+    w.show_tab(a);
+    w.focus_group(&"right".into());
+    w.show_tab(b);
+    w.switch_layout("focus").unwrap();
+    w.show_tab(c);
+    show(&mut w, SIDE);
+    assert_eq!(w.tab_shown_by(&"left".into()), Some(a));
+    assert_eq!(w.tab_shown_by(&"right".into()), Some(b));
+    assert_eq!(w.layout.active().unwrap().id, b);
+}
+
+#[test]
+fn regression_explicit_choice_cancels_a_deferred_selection() {
+    let mut w = connected(None, vec![structured("pair", &["a", "b", "c"], &[&["a"], &["b"], &["c"]])]);
+    show(&mut w, SIDE);
+    let (a, b, c) = (w.layout.tabs()[0].id, w.layout.tabs()[1].id, w.layout.tabs()[2].id);
+    w.show_tab(a);
+    let window = w.layout.current();
+    let mut saved = w.saved_tab_ref(c).unwrap();
+    saved.session = "later".into();
+    w.switch_layout("focus").unwrap();
+    w.win_mut().layout.panes[0].shown.insert("right".into(), saved);
+    show(&mut w, SIDE);
+    w.focus_group(&"right".into());
+    w.show_tab(b);
+    w.focus_group(&"left".into());
+    assert_eq!(
+        w.saved_windows().iter().find(|s| s.id == window.to_string()).unwrap().block_tabs[0].shown["right"],
+        w.saved_tab_ref(b).unwrap()
+    );
+}
+
+#[test]
+fn regression_moving_a_tab_clears_destination_block_focus() {
+    use super::super::tests::local;
+    let mut w = connected(None, vec![structured("pair", &["a", "b"], &[&["a"], &["b"]])]);
+    let dest = w.layout.current();
+    let tab = w.layout.tabs()[1].id;
+    let other = w.new_window().unwrap();
+    w.move_tab_to(tab, other).unwrap();
+    w.enter(dest);
+    show(
+        &mut w,
+        r#"{"format":1,"root":{"type":"row","children":[{"type":"panes"},{"type":"terminal","id":"pin","shows":"chosen"}]}}"#,
+    );
+    let place = w.place_of_tab(w.layout.tabs()[0].id).unwrap().clone();
+    assert_eq!(place.machine, local());
+    w.choose(&"pin".into(), (place, yori_client::TerminalId::new("a"))).unwrap();
+    assert!(w.chose_a_block());
+    w.move_tab_to(tab, dest).unwrap();
+    assert_eq!(w.placement_of(dest).unwrap().keyboard(), Some(w.layout.tab(tab).unwrap().stored_focus()));
+}
+
+const TURN: &str = r#"{"format":1,"root":{"type":"stack","id":"work","first":"a","children":[{"type":"agents","id":"a"},{"type":"panes","id":"b"},{"type":"account","id":"c"}]}}"#;
+
+#[test]
+fn regression_stack_turn_survives_saving_while_another_layout_is_shown() {
+    let session = structured("pair", &["a"], &[&["a"]]);
+    let mut w = connected(None, vec![session.clone()]);
+    show(&mut w, TURN);
+    w.turn_stack("work".into(), "b".into());
+    w.switch_layout("focus").unwrap();
+    let saved = serde_json::from_value(serde_json::to_value(w.saved()).unwrap()).unwrap();
+    let mut w = connected(Some(saved), vec![session]);
+    show(&mut w, TURN);
+    assert!(w.outside().spot("b").is_some());
+}
+
+#[test]
+fn regression_editing_first_discards_a_stack_turn() {
+    let mut w = connected(None, vec![structured("pair", &["a"], &[&["a"]])]);
+    show(&mut w, TURN);
+    w.turn_stack("work".into(), "b".into());
+    super::tests::hear(&mut w, &[("test", &TURN.replace(r#""first":"a""#, r#""first":"c""#))]);
+    assert!(w.outside().spot("c").is_some());
+}
+
+#[test]
+fn regression_a_tab_command_supersedes_the_pending_window_selection() {
+    let mut w = connected(None, vec![structured("pair", &["a", "b"], &[&["a"], &["b"]])]);
+    show(&mut w, SIDE);
+    let (a, b) = (w.layout.tabs()[0].id, w.layout.tabs()[1].id);
+    let (place, tab) = w.strip.tab_keys[&a].clone();
+    let window = w.layout.current();
+    w.strip.window_selected.push((window, place, tab));
+    w.run(Command::SelectTab(2), &[]).unwrap();
+    w.rebuild();
+    assert_eq!(w.layout.active().unwrap().id, b);
+}
+
+#[test]
+fn removing_a_stack_child_discards_the_saved_turn_even_if_it_returns() {
+    let mut w = connected(None, vec![structured("pair", &["a"], &[&["a"]])]);
+    show(&mut w, TURN);
+    w.turn_stack("work".into(), "b".into());
+    super::tests::hear(&mut w, &[("test", &TURN.replace(r#""id":"b""#, r#""id":"replacement""#))]);
+    super::tests::hear(&mut w, &[("test", TURN)]);
+    assert!(w.outside().spot("a").is_some());
+}
+
+#[test]
+fn regression_first_visible_group_is_chosen_before_the_first_listing() {
+    let mut w = super::super::tests::not_listed(None);
+    show(
+        &mut w,
+        r#"{"format":1,"root":{"type":"stack","first":"right","children":[{"type":"panes","id":"left"},{"type":"panes","id":"right"}]}}"#,
+    );
+    w.on_sessions(vec![structured("work", &["a"], &[&["a"]])]);
+    assert!(w.keyboard_pane().is_some());
+}

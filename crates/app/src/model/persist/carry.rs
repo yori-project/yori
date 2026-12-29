@@ -137,6 +137,7 @@ fn carry_app_windows(new: &mut [SavedAppWindow], last: &[SavedAppWindow], kept: 
         window.other = old.other.clone();
         carry_keyed(&mut window.block_terminals, &old.block_terminals, notes);
         carry_keyed(&mut window.block_tabs, &old.block_tabs, notes);
+        carry_keyed(&mut window.stack_turns, &old.stack_turns, notes);
         window.tabs = carry_refs(std::mem::take(&mut window.tabs), &old.tabs, kept, notes);
         let what = format!("the tab window {} shows", window.id);
         carry_selected(&mut window.selected, &old.selected, kept, &what, notes);

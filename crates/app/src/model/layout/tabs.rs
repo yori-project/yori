@@ -225,19 +225,27 @@ impl Layout {
 
     /// Focus `pane`, showing its tab in its window.
     pub fn focus(&mut self, pane: PaneId) -> bool {
-        let Some(tab) = self.tabs.iter_mut().find(|t| t.root.contains(pane)) else { return false };
-        tab.focus = pane;
-        let id = tab.id;
+        let Some(index) = self.tabs.iter().position(|t| t.root.contains(pane)) else { return false };
+        let id = self.tabs[index].id;
         if let Some(w) = self.window_of(id) {
             self.choose(w, id);
+            if let Some(groups) = self.groups.get_mut(&w)
+                && groups.zoom.get(&groups.active).is_some_and(|(_, zoom)| *zoom != pane)
+            {
+                groups.zoom.remove(&groups.active);
+            }
             self.want(w);
         }
+        self.tabs[index].focus_on(pane);
         true
     }
 
     /// The person chose `tab`, of `window`.
-    fn choose(&mut self, window: WindowId, tab: TabId) {
+    pub(super) fn choose(&mut self, window: WindowId, tab: TabId) {
         self.choose_group(window, tab);
+        if let Some(groups) = self.groups.get_mut(&window) {
+            groups.chosen.insert(groups.active.clone());
+        }
         self.active.insert(window, tab);
         self.aside.remove(&window);
     }

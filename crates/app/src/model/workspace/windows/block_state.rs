@@ -3,7 +3,9 @@
 //! hidden or turned to.
 
 use super::WindowState;
+use crate::model::blocks::Holds;
 use crate::model::blocks::{Ask, Length, Node, NodeId, SIDEBAR, SIDEBAR_DEFAULT};
+use crate::model::persist::SavedTurn;
 use std::collections::HashMap;
 
 /// A window's changes to the blocks of the layout it shows.
@@ -11,7 +13,22 @@ use std::collections::HashMap;
 pub struct BlockState {
     scrolls: HashMap<NodeId, f32>,
     changes: HashMap<(NodeId, Narrowed), Change>,
-    turned: HashMap<NodeId, NodeId>,
+    turned: HashMap<NodeId, Turn>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+struct Turn {
+    first: NodeId,
+    child: NodeId,
+}
+
+fn default_child(tree: &Node, stack: &NodeId, child: &NodeId) -> Option<NodeId> {
+    let node = tree.walk().find(|n| n.id == *stack)?;
+    let Holds::Stack(stack) = &node.holds else { return None };
+    if !stack.nodes.iter().any(|n| n.id == *child) {
+        return None;
+    }
+    Some(stack.first.as_ref().unwrap_or(&stack.nodes.first()?.id).clone())
 }
 
 /// The window width a change was made under, where the node is something else
@@ -83,9 +100,34 @@ fn said_of(node: &Node, narrowed: Narrowed) -> (Option<Length>, Option<bool>, Op
 }
 
 impl BlockState {
+    pub(in super::super) fn restore_turn(&mut self, saved: &SavedTurn) {
+        self.turned.insert(
+            saved.stack.as_str().into(),
+            Turn { first: saved.first.as_str().into(), child: saved.child.as_str().into() },
+        );
+    }
+
+    pub(in super::super) fn saved_turns(&self, layout: &str) -> Vec<SavedTurn> {
+        self.turned
+            .iter()
+            .map(|(stack, turn)| SavedTurn {
+                layout: layout.to_owned(),
+                stack: stack.as_str().into(),
+                first: turn.first.as_str().into(),
+                child: turn.child.as_str().into(),
+                other: Default::default(),
+            })
+            .collect()
+    }
+
+    pub(in super::super) fn validate_turns(&mut self, tree: &Node) {
+        self.turned.retain(|stack, turn| default_child(tree, stack, &turn.child).as_ref() == Some(&turn.first));
+    }
+
     /// The layout's file was edited, from `before` to `after`: what it says
     /// anew goes before what the person changed.
     pub(in super::super) fn forget_edited(&mut self, before: &Node, after: &Node) {
+        self.validate_turns(after);
         for ((id, narrowed), change) in &mut self.changes {
             let node = |tree: &Node| tree.walk().find(|node| node.id == *id).map(|node| said_of(node, *narrowed));
             let (Some(before), Some(after)) = (node(before), node(after)) else { continue };
@@ -119,12 +161,17 @@ impl WindowState {
 
     /// Each stack that was turned, and the node it shows.
     pub(in super::super) fn blocks_turned(&self) -> impl Iterator<Item = (&NodeId, &NodeId)> {
-        self.blocks.turned.iter()
+        self.blocks.turned.iter().map(|(id, turn)| (id, &turn.child))
     }
 
     /// `stack` shows its `node`.
     pub fn turn(&mut self, stack: NodeId, node: NodeId) {
-        self.blocks.turned.insert(stack, node);
+        let Some(first) = self.tree.as_ref().and_then(|tree| default_child(tree, &stack, &node)) else { return };
+        if first == node {
+            self.blocks.turned.remove(&stack);
+        } else {
+            self.blocks.turned.insert(stack, Turn { first, child: node });
+        }
     }
 
     /// What the person changed about `node`.

@@ -31,3 +31,19 @@ pub struct SavedPanes {
     #[serde(flatten)]
     pub other: yori_proto::keeping::OtherKeys,
 }
+
+/// A stack choice is valid only against the default that it replaced.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SavedTurn {
+    /// Layout name on this device.
+    pub layout: String,
+    /// The stack's node id.
+    pub stack: String,
+    /// The first child according to the file.
+    pub first: String,
+    /// The child the person selected.
+    pub child: String,
+    /// Fields from a later release.
+    #[serde(flatten)]
+    pub other: yori_proto::keeping::OtherKeys,
+}

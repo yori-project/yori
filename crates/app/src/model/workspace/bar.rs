@@ -19,9 +19,7 @@ impl Workspace {
     /// The pane filling its tab, if one does: zoomed and still focused in
     /// the tab shown (focusing another pane ends it).
     pub fn zoomed_pane(&self) -> Option<PaneId> {
-        let zoomed = self.group_zoom(self.layout.current())?;
-        let tab = self.layout.active()?;
-        (self.layout.stored_focus() == Some(zoomed) && tab.root.contains(zoomed)).then_some(zoomed)
+        self.group_zoom(self.layout.current())
     }
 
     /// The zoomed pane's rectangle: the whole pane area.
@@ -55,7 +53,7 @@ impl Workspace {
     /// What to read goes out as effects. When the next turn is due for a
     /// read waiting on its time, if one is: never while nothing happens.
     pub fn bar_turn(&mut self, now: Instant) -> Option<Instant> {
-        if self.group_zoom(self.layout.current()).is_some() && self.zoomed_pane().is_none() {
+        if !self.several_groups() && self.win().zoomed.is_some() && self.zoomed_pane().is_none() {
             self.zoom_group(None);
             self.relayout();
         }

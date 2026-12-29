@@ -2,7 +2,7 @@
 //! window resized, and keys, selections and scrolling for the focused pane.
 
 use super::super::commands::Command;
-use super::super::layout::{Axis, PaneId, TabId};
+use super::super::layout::{Axis, PaneId, TabId, WindowId};
 use super::super::predict::Key;
 use super::Workspace;
 use crate::language::Said;
@@ -22,8 +22,21 @@ impl Workspace {
         }
     }
 
+    /// A deliberate selection supersedes any window selection that is
+    /// still waiting for its machine's first listing.
+    pub(super) fn prepare_tab_choice(&mut self, window: WindowId) {
+        if window == self.layout.current() && self.win().tree.is_some() {
+            self.reveal_stacked(crate::model::blocks::Block::Panes);
+        }
+        self.prepare_groups(window);
+        self.strip.window_selected.retain(|(w, ..)| *w != window);
+    }
+
     /// Show tab `tab` (it was clicked).
     pub fn show_tab(&mut self, tab: TabId) {
+        if let Some(window) = self.layout.window_of(tab) {
+            self.prepare_tab_choice(window);
+        }
         if self.layout.show(tab) {
             self.relayout();
             self.layout_changed = true;

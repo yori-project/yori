@@ -14,7 +14,7 @@ impl Workspace {
     }
 
     pub(crate) fn several_groups(&self) -> bool {
-        !self.layout.groups.is_empty() && self.layout.groups.contains_key(&self.layout.current())
+        self.layout.groups.contains_key(&self.layout.current())
     }
 
     pub(crate) fn shown_in_another_group(&self, tab: TabId) -> bool {
@@ -42,13 +42,35 @@ impl Workspace {
         if nodes.len() < 2 {
             return;
         }
+        let saved = self.view_of(window).and_then(|s| s.layout.panes.iter().find(|p| p.layout == name));
+        let active = saved.map(|s| NodeId::from(s.active.as_str())).filter(|id| nodes.contains(id));
+        // Before any tabs arrive the placement still knows which node
+        // the stack exposes, even though there are no copies to draw.
         let mut groups = Groups::new(name, nodes);
-        let saved = self.view_of(window).and_then(|s| s.layout.panes.iter().find(|p| p.layout == groups.name));
-        if let Some(active) = saved.map(|s| NodeId::from(s.active.as_str())).filter(|id| groups.nodes.contains(id)) {
-            groups.active = active;
+        let first = || self.placement_of(window)?.views().tab.as_ref().map(|view| view.node().clone());
+        if let Some(node) = active.or_else(first) {
+            groups.active = node;
         }
         self.layout.groups.insert(window, groups);
         self.restore_groups();
+    }
+
+    /// Refresh the candidates at the point of an explicit selection.
+    /// Visibility alone must never change the active node.
+    pub(in super::super) fn prepare_groups(&mut self, window: WindowId) {
+        if !self.layout.groups.contains_key(&window) {
+            return;
+        }
+        let Some(placement) = self.placement_of(window) else { return };
+        let insides = self
+            .view_of(window)
+            .and_then(|w| w.geometry)
+            .map_or(crate::model::placement::PaneInsides::UNMEASURED, |g| g.insides());
+        let shown =
+            placement.views().groups().filter(|v| v.shows(v.area(), &insides)).map(|v| v.node().clone()).collect();
+        if let Some(groups) = self.layout.groups.get_mut(&window) {
+            groups.visible = shown;
+        }
     }
 
     pub(super) fn saved_groups(&self, window: WindowId, state: &WindowState) -> Vec<SavedPanes> {
@@ -62,7 +84,10 @@ impl Workspace {
                 other: Default::default(),
             });
         here.active = groups.active.as_str().to_owned();
-        here.shown.retain(|node, _| groups.nodes.contains(&NodeId::from(node.as_str())));
+        here.shown.retain(|node, _| {
+            let node = NodeId::from(node.as_str());
+            groups.nodes.contains(&node) && !groups.chosen.contains(&node)
+        });
         for node in &groups.nodes {
             if let Some(tab) = self.layout.tab_shown_in(window, node).and_then(|id| self.saved_tab_ref(id)) {
                 here.shown.entry(node.as_str().into()).or_insert(tab);
@@ -74,19 +99,31 @@ impl Workspace {
 
     /// A layout file can arrive before or after its sessions do.
     pub(in super::super) fn restore_groups(&mut self) {
-        for (window, groups) in &mut self.layout.groups {
-            let Some(state) = self.windows.get_mut(window) else { continue };
+        for window in self.layout.groups.keys().copied().collect::<Vec<_>>() {
+            let tabs: Vec<_> = self.layout.tabs_in(window).iter().map(|t| t.id).collect();
+            let groups = self.layout.groups.get_mut(&window).expect("registered group");
+            let Some(state) = self.windows.get_mut(&window) else { continue };
             let Some(saved) = state.layout.panes.iter_mut().find(|p| p.layout == groups.name) else { continue };
+            let mut active = None;
             saved.shown.retain(|name, tab| {
                 let node = NodeId::from(name.as_str());
-                if node == groups.active || !groups.nodes.contains(&node) {
+                if groups.chosen.contains(&node) || !groups.nodes.contains(&node) {
                     return false;
                 }
                 let Some(key) = tab_key(tab) else { return false };
                 let Some(id) = self.strip.tab_ids.get(&key) else { return true };
+                if !tabs.contains(id) {
+                    return false;
+                }
+                if node == groups.active {
+                    active = Some(*id)
+                }
                 groups.shown.insert(node, *id);
                 false
             });
+            if let Some(id) = active {
+                self.layout.select(window, id);
+            }
         }
     }
 
@@ -99,7 +136,7 @@ impl Workspace {
             .filter_map(|node| {
                 let id = self.layout.tab_shown_in(window, node)?;
                 let tab = self.layout.tab(id)?;
-                let zoomed = groups.zoom.get(node).copied().filter(|p| *p == tab.stored_focus());
+                let zoomed = groups.zoomed(node, tab);
                 Some(TabView { node: node.clone(), id, root: tab.root.clone(), zoomed })
             })
             .collect()
@@ -107,17 +144,21 @@ impl Workspace {
 
     pub(in super::super) fn group_zoom(&self, window: WindowId) -> Option<PaneId> {
         match self.layout.groups.get(&window) {
-            Some(groups) => groups.zoom.get(&groups.active).copied(),
-            None => self.view_of(window)?.zoomed,
+            Some(groups) => groups.zoomed(&groups.active, self.layout.active_in(window)?),
+            None => {
+                let tab = self.layout.active_in(window)?;
+                self.view_of(window)?.zoomed.filter(|pane| tab.stored_focus() == *pane && tab.root.contains(*pane))
+            }
         }
     }
 
     pub(in super::super) fn zoom_group(&mut self, pane: Option<PaneId>) {
         let window = self.layout.current();
+        let tab = self.layout.active().map(|t| t.id);
         if let Some(groups) = self.layout.groups.get_mut(&window) {
             groups.zoom.remove(&groups.active);
-            if let Some(pane) = pane {
-                groups.zoom.insert(groups.active.clone(), pane);
+            if let (Some(tab), Some(pane)) = (tab, pane) {
+                groups.zoom.insert(groups.active.clone(), (tab, pane));
             }
         } else {
             self.win_mut().zoomed = pane;

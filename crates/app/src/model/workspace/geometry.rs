@@ -140,6 +140,7 @@ impl Workspace {
     /// waited for a place it has now attaches.
     pub(super) fn relayout(&mut self) {
         self.version += 1;
+        self.prepare_groups(self.layout.current());
         // Each window's tabs at that window's size, its zoomed pane filling
         // its tab.
         let sized: Vec<(PaneId, Size)> = self.sizings().iter().flat_map(|sizing| self.sized_in(sizing)).collect();
@@ -226,10 +227,7 @@ impl Workspace {
     /// The pane zoomed in `window` and the area it fills, while it is the one
     /// focused there.
     fn zoomed_in(&self, window: WindowId, geometry: &Geometry) -> Option<(PaneId, Rect)> {
-        let zoomed = self.group_zoom(window)?;
-        let tab = self.layout.active_in(window)?;
-        let fills = tab.stored_focus() == zoomed && tab.root.contains(zoomed);
-        Some((zoomed, geometry.pane_area.filter(|_| fills)?))
+        Some((self.group_zoom(window)?, geometry.pane_area?))
     }
 
     /// Whether a person could see `pane`, were its tab shown, or its window

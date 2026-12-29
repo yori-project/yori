@@ -27,3 +27,13 @@ impl Keyed for SavedPanes {
         }
     }
 }
+
+impl Keyed for super::super::SavedTurn {
+    fn same_key(&self, other: &Self) -> bool {
+        self.layout == other.layout && self.stack == other.stack
+    }
+
+    fn carry(&mut self, last: &Self, _: &mut Vec<String>) {
+        self.other.clone_from(&last.other);
+    }
+}

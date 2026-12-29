@@ -156,8 +156,7 @@ impl Layout {
                 self.active.insert(from, t);
             }
         }
-        self.choose_group(to, tab);
-        self.active.insert(to, tab);
+        self.choose(to, tab);
         self.forget_absent_tabs();
         true
     }

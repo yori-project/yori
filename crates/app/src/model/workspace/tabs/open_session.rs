@@ -28,9 +28,7 @@ impl Workspace {
             self.layout_changed = true;
         }
         if let Some(tab) = self.layout.tabs().iter().find(|t| self.place_of_tab(t.id) == Some(&place)).map(|t| t.id) {
-            self.layout.show(tab);
-            self.relayout();
-            self.layout_changed = true;
+            self.show_tab(tab);
             return Ok(());
         }
         self.room_for_a_tab()?;
@@ -47,8 +45,7 @@ impl Workspace {
             self.rebuild();
             if let Some(tab) = self.layout.tabs().iter().find(|t| self.place_of_tab(t.id) == Some(&place)).map(|t| t.id)
             {
-                self.layout.show(tab);
-                self.relayout();
+                self.show_tab(tab);
             }
             self.layout_changed = true;
             return Ok(());

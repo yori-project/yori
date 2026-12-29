@@ -15,11 +15,13 @@ impl Workspace {
     }
 
     pub(crate) fn zoom_in_group(&self, view: &PanesView, tab: &Tab) -> Option<PaneId> {
-        let groups = self.layout.groups.get(&self.layout.current())?;
-        groups.zoom.get(view.node()).copied().filter(|p| tab.stored_focus() == *p)
+        match self.layout.groups.get(&self.layout.current()) {
+            Some(groups) => groups.zoomed(view.node(), tab),
+            None => self.zoomed_pane(),
+        }
     }
 
-    pub(super) fn all_group_rects(&self) -> Vec<(PaneId, Rect)> {
+    pub(in super::super) fn all_group_rects(&self) -> Vec<(PaneId, Rect)> {
         let placement = self.placement();
         let views = placement.views();
         let mut rects = Vec::new();
@@ -36,19 +38,18 @@ impl Workspace {
     pub(super) fn group_sizes(&self, sizing: &Sizing, tab: &Tab) -> Vec<(PaneId, Size)> {
         let Sizing { window, views, geometry: g, .. } = sizing;
         let groups = &self.layout.groups[window];
-        let active = self.layout.active_in(*window).map(|t| t.id) == Some(tab.id);
-        let other = views.others.iter().find(|(t, _)| t.id == tab.id).map(|(_, v)| v);
-        let last =
-            groups.last_used(tab.id).and_then(|n| views.others.iter().find(|(_, v)| v.node() == n)).map(|(_, v)| v);
-        let first = views.tab.as_ref().filter(|_| active);
-        let view = first.or(other).or(last).or(views.tab.as_ref()).or_else(|| views.others.first().map(|(_, v)| v));
-        let Some(view) = view else { return Vec::new() };
-        let zoom = groups.zoom.get(view.node()).filter(|p| **p == tab.stored_focus());
+        let visible = || views.groups().filter(|v| v.shows(v.area(), &g.insides()));
+        let shows = |view: &PanesView| self.layout.tab_shown_in(*window, view.node()) == Some(tab.id);
+        let focused = views.tab.as_ref().filter(|v| shows(v) && v.shows(v.area(), &g.insides()));
+        let last = groups.last_used(tab.id).and_then(|n| visible().find(|v| v.node() == n));
+        let copy = last.filter(|v| shows(v)).or_else(|| visible().find(|v| shows(v)));
+        let Some(view) = focused.or(copy).or(last) else { return Vec::new() };
+        let zoom = groups.zoomed(view.node(), tab);
         tab.root
             .rects(view.area(), g.gap)
             .into_iter()
             .filter_map(|(pane, rect)| {
-                let rect = if zoom == Some(&pane) { view.area() } else { rect };
+                let rect = if zoom == Some(pane) { view.area() } else { rect };
                 view.shows(rect, &g.insides()).then_some((pane, g.cells(rect)))
             })
             .collect()

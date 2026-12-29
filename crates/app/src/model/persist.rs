@@ -32,7 +32,7 @@ mod aside;
 mod block_views;
 mod carry;
 mod closing;
-pub use block_views::{SavedPanes, SavedTerminal};
+pub use block_views::{SavedPanes, SavedTerminal, SavedTurn};
 mod launch;
 mod lock;
 #[cfg(test)]
@@ -150,6 +150,9 @@ pub struct SavedAppWindow {
     /// Tab choices by layout and node.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub block_tabs: Vec<SavedPanes>,
+    /// Stack choices by layout and node.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub stack_turns: Vec<SavedTurn>,
     /// The sessions' tabs it holds.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub tabs: Vec<SavedTabRef>,

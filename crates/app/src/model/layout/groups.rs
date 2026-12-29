@@ -1,9 +1,9 @@
 //! A window with several groups of panes. The active group's tab always
 //! comes from the strip, including when a tab closes or moves away.
 
-use super::{Layout, PaneId, TabId, WindowId};
+use super::{Layout, PaneId, Tab, TabId, WindowId};
 use crate::model::blocks::NodeId;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 #[derive(Debug, Clone)]
 pub(crate) struct Groups {
@@ -11,7 +11,10 @@ pub(crate) struct Groups {
     pub nodes: Vec<NodeId>,
     pub active: NodeId,
     pub shown: HashMap<NodeId, TabId>,
-    pub zoom: HashMap<NodeId, PaneId>,
+    pub visible: Vec<NodeId>,
+    pub chosen: HashSet<NodeId>,
+    pub zoom: HashMap<NodeId, (TabId, PaneId)>,
+    focus: HashMap<NodeId, PaneId>,
     last: HashMap<TabId, NodeId>,
 }
 
@@ -22,7 +25,10 @@ impl Groups {
             active: nodes[0].clone(),
             nodes,
             shown: HashMap::new(),
+            visible: Vec::new(),
+            chosen: HashSet::new(),
             zoom: HashMap::new(),
+            focus: HashMap::new(),
             last: HashMap::new(),
         }
     }
@@ -30,6 +36,11 @@ impl Groups {
     /// Which group sizes a tab while another is shown in its place.
     pub fn last_used(&self, tab: TabId) -> Option<&NodeId> {
         self.last.get(&tab)
+    }
+
+    pub fn zoomed(&self, node: &NodeId, tab: &Tab) -> Option<PaneId> {
+        let &(id, pane) = self.zoom.get(node)?;
+        (id == tab.id && tab.root.contains(pane)).then_some(pane)
     }
 
     fn pick(&mut self, node: NodeId, tab: TabId, before: Option<TabId>) {
@@ -42,6 +53,7 @@ impl Groups {
         }
         if self.shown.insert(node.clone(), tab) != Some(tab) {
             self.zoom.remove(&node);
+            self.focus.remove(&node);
         }
         self.active = node;
         self.last.insert(tab, self.active.clone());
@@ -71,15 +83,26 @@ impl Layout {
 
     pub(super) fn choose_group(&mut self, window: WindowId, tab: TabId) {
         let Some(groups) = self.groups.get(&window) else { return };
-        let already = groups.nodes.iter().find(|n| self.tab_shown_in(window, n) == Some(tab));
-        let same = self.active.get(&window) == Some(&tab);
-        let node = already.filter(|_| !same).unwrap_or(&groups.active);
+        let visible = &groups.visible;
+        let already = visible.iter().find(|n| self.tab_shown_in(window, n) == Some(tab));
+        let current = visible.iter().find(|n| **n == groups.active);
+        let node = already.or(current).or_else(|| visible.first()).unwrap_or(&groups.active);
         self.pick_in(window, node.clone(), tab);
     }
 
     fn pick_in(&mut self, window: WindowId, node: NodeId, tab: TabId) {
+        let before = self.active_in(window).map(|tab| (tab.id, tab.stored_focus()));
         let groups = self.groups.get_mut(&window).expect("several groups");
-        groups.pick(node, tab, self.active.get(&window).copied());
+        if let Some((_, pane)) = before {
+            groups.focus.insert(groups.active.clone(), pane);
+        }
+        groups.pick(node.clone(), tab, before.map(|(id, _)| id));
+        if let Some(target) = self.tabs.iter_mut().find(|t| t.id == tab)
+            && let Some(pane) = groups.zoomed(&node, target).or_else(|| groups.focus.get(&node).copied())
+            && target.root.contains(pane)
+        {
+            target.focus_on(pane);
+        }
     }
 
     pub(super) fn forget_absent_tabs(&mut self) {
@@ -87,7 +110,11 @@ impl Layout {
             let here = |tab: &TabId| self.window_of.get(tab) == Some(window);
             groups.shown.retain(|_, tab| here(tab));
             groups.last.retain(|tab, _| here(tab));
-            groups.zoom.retain(|node, _| groups.shown.contains_key(node));
+            groups.focus.retain(|node, _| groups.shown.contains_key(node));
+            groups.zoom.retain(|node, (id, pane)| {
+                let selected = if *node == groups.active { self.active.get(window) } else { groups.shown.get(node) };
+                selected == Some(id) && self.tabs.iter().any(|tab| tab.id == *id && tab.root.contains(*pane))
+            });
         }
     }
 }

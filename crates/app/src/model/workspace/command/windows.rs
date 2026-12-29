@@ -158,15 +158,18 @@ impl Workspace {
                 _ => Err(refusals::usage(Theirs::code("agent.start <catalog id>")).into()),
             },
             Command::SelectTab(n) => {
-                if self.layout.show_index(usize::from(n.saturating_sub(1))) {
-                    self.relayout();
-                    self.layout_changed = true;
-                    Ok(())
-                } else {
-                    Err(refusals::no_tab_numbered(Theirs::number(n)).into())
-                }
+                let index = usize::from(n.saturating_sub(1));
+                let Some(tab) = self.layout.window_tabs().get(index).map(|tab| tab.id) else {
+                    return Err(refusals::no_tab_numbered(Theirs::number(n)).into());
+                };
+                self.show_tab(tab);
+                Ok(())
             }
             Command::NextTab | Command::PreviousTab => {
+                if self.layout.window_tabs().len() < 2 {
+                    return Ok(());
+                }
+                self.prepare_tab_choice(self.layout.current());
                 self.layout.step_tab(if command == Command::NextTab { 1 } else { -1 });
                 self.relayout();
                 self.layout_changed = true;

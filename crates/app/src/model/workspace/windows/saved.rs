@@ -34,6 +34,7 @@ impl Workspace {
                     layout: v.layout.to_save(),
                     block_terminals: self.saved_terminals(v),
                     block_tabs: self.saved_groups(w, v),
+                    stack_turns: v.saved_turns(),
                     tabs: drawn.chain(self.closing_tabs(w)).chain(self.awaited_tabs(w)).collect(),
                     selected: self.saved_selected(w),
                     other: OtherKeys::default(),
@@ -233,6 +234,7 @@ fn state_as_saved(base: &WindowState, saved: &SavedAppWindow) -> WindowState {
     state.full_screen = saved.full_screen;
     state.layout = Picked::saved(saved.layout.as_deref());
     state.layout.panes = saved.block_tabs.clone();
+    state.layout.restore_turns(&saved.stack_turns);
     state
 }
 

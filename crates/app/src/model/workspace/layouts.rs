@@ -9,6 +9,7 @@ use super::Workspace;
 use super::windows::{BlockState, WindowState};
 use crate::language::messages::layouts as says;
 use crate::language::{Said, Theirs};
+use crate::model::persist::SavedTurn;
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -76,6 +77,12 @@ impl Picked {
         (self.name != YORI).then(|| self.name.clone())
     }
 
+    pub(super) fn restore_turns(&mut self, turns: &[SavedTurn]) {
+        for turn in turns {
+            self.others.entry(turn.layout.clone()).or_default().restore_turn(turn);
+        }
+    }
+
     /// `name` as it was saved.
     pub(super) fn saved(name: Option<&str>) -> Picked {
         Picked { name: name.unwrap_or(YORI).into(), ..Picked::default() }
@@ -83,6 +90,15 @@ impl Picked {
 }
 
 impl WindowState {
+    pub(super) fn saved_turns(&self) -> Vec<SavedTurn> {
+        let mut turns = self.blocks.saved_turns(self.layout.showing());
+        for (layout, blocks) in &self.layout.others {
+            turns.extend(blocks.saved_turns(layout));
+        }
+        turns.sort_by(|a, b| (&a.layout, &a.stack).cmp(&(&b.layout, &b.stack)));
+        turns
+    }
+
     /// Show the layout `name`, which is `layout` and `tree` in the look's
     /// numbers, with what the person changed about its blocks; or Yori's own.
     fn show_layout(&mut self, name: &str, shown: Option<(Arc<Layout>, Node)>) {
@@ -92,13 +108,18 @@ impl WindowState {
         self.layout.shown = layout;
         self.layout.asked = None;
         self.layout.told = None;
-        self.tree = tree.map(Arc::new);
+        let previous = std::mem::replace(&mut self.tree, tree.map(Arc::new));
         let now = self.layout.showing().to_string();
         if now != before {
             let blocks = self.layout.others.remove(&now).unwrap_or_default();
             let blocks = std::mem::replace(&mut self.blocks, blocks);
             self.layout.others.insert(before, blocks);
             self.close_layout_menus();
+            if let Some(tree) = &self.tree {
+                self.blocks.validate_turns(tree);
+            }
+        } else if let (Some(previous), Some(tree)) = (previous, &self.tree) {
+            self.blocks.forget_edited(&previous, tree);
         }
     }
 
@@ -247,9 +268,6 @@ impl Workspace {
             let look = self.layouts.look;
             let tree = layout.tree(&look);
             self.change_view(window, |view| {
-                if let Some(before) = &picked.shown {
-                    view.blocks.forget_edited(&before.tree(&look), &tree);
-                }
                 view.show_layout(&picked.name, Some((layout.clone(), tree)));
             });
             self.layout_shown(window);
@@ -273,6 +291,7 @@ impl Workspace {
     /// with it, and measured again with its next frame.
     fn layout_shown(&mut self, window: WindowId) {
         self.arrange_groups(window);
+        self.prepare_groups(window);
         self.version += 1;
         self.layout_changed = true;
         self.change_view(window, |view| view.strip_scroll = 0.0);

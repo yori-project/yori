@@ -171,6 +171,7 @@ impl Workspace {
         if self.win().zoomed.is_some_and(|z| self.layout.tab(tab).is_some_and(|t| t.root.contains(z))) {
             self.win_mut().zoomed = None;
         }
+        self.prepare_tab_choice(to);
         self.layout.move_to_window(tab, to);
         self.settle_terminal_windows();
         self.enter(to);
