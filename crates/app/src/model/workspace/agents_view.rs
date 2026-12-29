@@ -17,6 +17,7 @@ use super::super::machines::MachineId;
 use super::{Effect, Workspace};
 use crate::language::Said;
 use crate::language::messages::refusals;
+use crate::model::layout_card::Asked;
 use yori_client::{SessionId, TerminalId};
 
 /// How long after its button an Agents view row's Take or Ask to drive
@@ -56,6 +57,9 @@ impl Workspace {
     /// Go to the Agents view's tab, opening it at the strip's end, after
     /// every session's group: one per window.
     pub(super) fn open_agents_view(&mut self) {
+        if self.place_for(Asked::view()).is_err() {
+            return;
+        }
         if let Some(pane) = self.agents_view.pane
             && self.layout.focus(pane)
         {

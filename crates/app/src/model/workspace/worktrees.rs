@@ -22,6 +22,7 @@ use super::{Daemon, Effect, Workspace};
 use crate::language::messages::refusals;
 use crate::language::{Said, Theirs};
 use crate::model::commands::Command;
+use crate::model::layout_card::Asked;
 use std::path::PathBuf;
 
 impl Workspace {
@@ -146,6 +147,7 @@ impl Workspace {
     /// Open `machine`'s worktrees tab, or go to the one open (one per
     /// machine), and ask for its list.
     pub fn open_worktrees(&mut self, machine: &MachineId) -> Result<(), Said> {
+        self.place_for(Asked::view())?;
         if let Some(why) = self.worktrees_refused(machine) {
             return Err(why);
         }

@@ -17,6 +17,7 @@ use crate::language::messages::refusals;
 use crate::language::{Said, Theirs};
 use crate::model::changes::{GitJob, View};
 use crate::model::layout::{Node, PaneId, Tab, TabId};
+use crate::model::layout_card::Asked;
 use crate::model::machines::{MachineId, Place};
 use std::path::PathBuf;
 
@@ -157,6 +158,9 @@ impl Workspace {
         origin: Origin,
         target_file: Option<String>,
     ) -> Result<(), Said> {
+        if origin.focus == Focus::User {
+            self.place_for(Asked::view())?;
+        }
         if let Some(why) = self.refused_on(machine) {
             return Err(why);
         }

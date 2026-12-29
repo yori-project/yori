@@ -13,6 +13,7 @@ use crate::language::Said;
 use crate::language::Theirs;
 use crate::language::messages::panes;
 use crate::language::messages::refusals;
+use crate::model::layout_card::Asked;
 use std::path::PathBuf;
 use yori_client::{Axis as SAxis, PaneId as SPaneId, SessionId, StartTerminal, Started, TabId as STabId, TerminalId};
 
@@ -112,6 +113,7 @@ impl Workspace {
 
     /// Ask once, using the new pane's size even when the source is split.
     pub(in super::super) fn fork_conversation(&mut self, machine: MachineId, terminal: TerminalId) -> Result<(), Said> {
+        self.place_for(Asked::conversation())?;
         let pane = self.provisional_tab(&machine, true)?;
         let size = self.panes[&pane].cells;
         let keep = self.keep_terminals;
@@ -161,6 +163,9 @@ impl Workspace {
 
     /// Reserve the new session's place before asking its machine to start it.
     pub(in super::super) fn provisional_tab(&mut self, machine: &MachineId, show: bool) -> Result<PaneId, Said> {
+        if show {
+            self.place_for(Asked::terminal())?;
+        }
         self.reachable(machine)?;
         self.room_for_a_terminal(machine)?;
         self.room_for_a_tab()?;
@@ -203,6 +208,7 @@ impl Workspace {
         shown: Option<STabId>,
         run: Run,
     ) -> Result<PaneId, Said> {
+        self.place_for(Asked::terminal())?;
         self.editable(&place)?;
         // Its new terminal starts on its machine, solo session or not.
         self.reachable(&place.machine)?;
@@ -270,6 +276,7 @@ impl Workspace {
     /// A new terminal beside the focused pane running `run` (a plain shell, a
     /// catalog agent, or a snippet command).
     pub(in super::super) fn split_running(&mut self, axis: Axis, run: Run) -> Result<(), Said> {
+        self.place_for(Asked::terminal())?;
         let (place, sp) = self.split_check(axis)?;
         let folder = self.focused_folder();
         let (split, new) = (yori_client::SplitId::fresh(), SPaneId::fresh());

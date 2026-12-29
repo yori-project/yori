@@ -14,6 +14,7 @@ use crate::model::commands::Command;
 use crate::model::forwards::loopback::LoopbackLink;
 use crate::model::forwards::{Asker, ForwardsEffect, ForwardsNotice, Hit, page_here, port_number};
 use crate::model::layout::PaneId;
+use crate::model::layout_card::Asked;
 use crate::model::link::is_file_url;
 use crate::model::machines::MachineId;
 use crate::model::settings::LinkBrowser;
@@ -109,8 +110,15 @@ impl Workspace {
         if self.open_links_in != LinkBrowser::Yori || !url_allowed(target) {
             return false;
         }
-        self.open_url_in_browser(from_pane, target.to_string());
+        self.show_page(from_pane, target.to_string());
         true
+    }
+
+    /// Show the page at `url` in Yori's browser, from `pane` if given.
+    fn show_page(&mut self, pane: Option<PaneId>, url: String) {
+        if self.place_for(Asked::page(Some(&url))).is_ok() {
+            self.open_url_in_browser(pane, url);
+        }
     }
 
     /// A card's "Forward a port of build…", or `forward.open build`: the
@@ -126,7 +134,7 @@ impl Workspace {
         let local = self.machines.forwards.of(machine, port).ok_or_else(refusals::forward_stopped)?.local;
         let url = page_here(local);
         if self.open_links_in == LinkBrowser::Yori {
-            self.open_url_in_browser(None, url);
+            self.show_page(None, url);
         } else {
             self.browse(url);
         }
@@ -199,7 +207,7 @@ impl Workspace {
             Asker::Link(pane, link) => {
                 let url = link.through(local);
                 if self.open_links_in == LinkBrowser::Yori {
-                    self.open_url_in_browser(Some(pane), url);
+                    self.show_page(Some(pane), url);
                 } else {
                     self.browse(url);
                 }

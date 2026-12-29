@@ -10,6 +10,7 @@ use crate::language::messages::jump as says;
 use crate::language::messages::layouts;
 use crate::language::messages::words::joined;
 use crate::language::{Message, Said, Theirs};
+use crate::model::layout_card::Asked;
 use crate::model::layouts::YORI;
 use crate::model::sidebar;
 
@@ -303,6 +304,7 @@ impl Workspace {
     /// Go to the pane showing `terminal`, or open its session and go
     /// to the pane it got.
     pub fn open_terminal(&mut self, machine: &str, session: &str, terminal: &str) -> Result<(), Said> {
+        self.place_for(Asked::terminal())?;
         let machine = MachineId::new(machine);
         let shows = |w: &Workspace| {
             w.panes

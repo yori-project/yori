@@ -7,6 +7,7 @@ use super::super::super::run::Run;
 use super::super::Workspace;
 use crate::language::messages::refusals;
 use crate::language::{Said, Theirs};
+use crate::model::layout_card::Asked;
 
 impl Workspace {
     /// The app's windows and the views it opens: Jump anywhere, Settings,
@@ -14,7 +15,12 @@ impl Workspace {
     /// windows.
     pub(super) fn window_command(&mut self, command: Command, args: &[String]) -> Result<(), Said> {
         match command {
-            Command::Jump | Command::Settings | Command::AgentsView | Command::QuickStart | Command::NewBrowser => {
+            Command::NewBrowser => {
+                self.place_for(Asked::page(None))?;
+                self.open_browser_tab(None);
+                Ok(())
+            }
+            Command::Jump | Command::Settings | Command::AgentsView | Command::QuickStart => {
                 self.open_view_or_browser(command);
                 Ok(())
             }
@@ -50,9 +56,6 @@ impl Workspace {
             Command::Settings => self.open_settings(),
             Command::AgentsView => self.open_agents_view(),
             Command::QuickStart => self.open_quick_start(),
-            Command::NewBrowser => {
-                self.open_browser_tab(None);
-            }
             _ => {}
         }
     }
@@ -80,6 +83,7 @@ impl Workspace {
     }
 
     fn show_extension(&mut self) -> Result<(), Said> {
+        self.place_for(Asked::extension())?;
         let panel = &mut self.win_mut().panel;
         let browsing = panel.browser.open;
         if browsing {

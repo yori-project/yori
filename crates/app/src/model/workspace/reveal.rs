@@ -6,6 +6,7 @@ use super::super::machines::MachineId;
 use super::super::sidebar::{self, Row};
 use super::Workspace;
 use crate::model::blocks::{Block, Holds, Node, NodeId};
+use crate::model::layout_card::Asked;
 use crate::model::sidebar::Section;
 use yori_client::PinId;
 
@@ -127,7 +128,10 @@ impl Workspace {
     /// Unfold the first of `lists`, and turn to it what it is stacked in: its
     /// node, if the window's layout has one that isn't hidden.
     fn bring_out(&mut self, lists: &[Block]) -> Option<NodeId> {
-        let list = self.list_ids(lists).into_iter().next()?;
+        let Some(list) = self.list_ids(lists).into_iter().next() else {
+            let _ = self.place_for(Asked::machine());
+            return None;
+        };
         let tree = self.tree();
         let path: Vec<&Node> = tree.path_to(&|node| node.id == list);
         for (at, node) in path.iter().enumerate() {

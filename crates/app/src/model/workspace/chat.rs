@@ -26,6 +26,7 @@ use super::super::machines::MachineId;
 use super::{Effect, Workspace};
 use crate::language::messages::{chat as says, refusals};
 use crate::language::{Said, Theirs};
+use crate::model::layout_card::Asked;
 use yori_client::{Role, SessionId};
 
 impl Workspace {
@@ -78,6 +79,9 @@ impl Workspace {
     /// the keyboard, opening its chat if the app hadn't: a person opened
     /// it, so it is always watched.
     pub(super) fn show_chat(&mut self, key: &ChatKey, shows: Shows) {
+        if self.place_for(Asked::chat()).is_err() {
+            return;
+        }
         self.close_shells_in_window();
         self.chats.by_person.insert(key.clone());
         self.open_chat(key);

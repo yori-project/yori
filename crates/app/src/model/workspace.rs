@@ -45,6 +45,7 @@ mod layouts;
 mod looking;
 mod machine_settings;
 mod mic;
+mod no_place;
 mod notify;
 mod pane_events;
 mod pane_menu;

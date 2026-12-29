@@ -10,6 +10,7 @@ use super::Workspace;
 use super::windows::{Change, WindowState};
 use crate::model::blocks::{Node, NodeId, WithoutRoom};
 pub use crate::model::blocks::{SIDEBAR_DEFAULT, SIDEBAR_MAX, SIDEBAR_MIN};
+use crate::model::layout_card::Asked;
 use std::sync::Arc;
 
 /// Dragged to less than this share of its least, a node that folds is folded.
@@ -67,7 +68,7 @@ impl Workspace {
         match self.sidebar_shown() {
             ShownSidebar::Full(_) => self.close_sidebar(),
             ShownSidebar::Rail => self.open_sidebar(),
-            ShownSidebar::Absent => {}
+            ShownSidebar::Absent => drop(self.place_for(Asked::sidebar())),
         }
     }
 

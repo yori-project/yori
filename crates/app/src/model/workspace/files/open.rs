@@ -2,6 +2,7 @@
 use super::super::agent_tools::{Focus, Origin};
 use super::{MachineId, PaneId, Said, Theirs, Workspace, refusals};
 use crate::language::messages::files;
+use crate::model::layout_card::Asked;
 use crate::model::viewer::markdown::{LinkTarget, link_target};
 use crate::model::viewer::{Cursor, MAX_VIEWERS, ReadMode, Viewer};
 use yori_client::{OpenFile, OpenPlacement};
@@ -49,6 +50,9 @@ impl Workspace {
         file: OpenFile,
         origin: Origin,
     ) -> Result<(), Said> {
+        if origin.focus == Focus::User {
+            self.place_for(Asked::file())?;
+        }
         if let Some(why) = self.refused_on(machine) {
             return Err(why);
         }

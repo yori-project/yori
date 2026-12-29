@@ -26,7 +26,7 @@ fn folder(w: &Workspace, files: &[(&str, &str)]) -> Found {
 }
 
 /// The folder has `files` now, and is read.
-fn hear(w: &mut Workspace, files: &[(&str, &str)]) {
+pub(in crate::model::workspace) fn hear(w: &mut Workspace, files: &[(&str, &str)]) {
     let found = folder(w, files);
     w.layouts_read(found);
 }

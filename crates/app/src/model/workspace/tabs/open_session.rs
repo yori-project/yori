@@ -8,6 +8,7 @@ use super::super::Workspace;
 use crate::language::Said;
 use crate::language::Theirs;
 use crate::language::messages::refusals;
+use crate::model::layout_card::Asked;
 use crate::model::machines::SessionView;
 use yori_client::{Axis as SAxis, PaneId as SPaneId, Role, TabId as STabId, TerminalId, TerminalState};
 
@@ -16,6 +17,7 @@ impl Workspace {
     /// its own, side by side (a session with no structure gets one
     /// tab the first time it's opened).
     pub(in super::super) fn open_session(&mut self, id: &str, machine: Option<&MachineId>) -> Result<(), Said> {
+        self.place_for(Asked::terminal())?;
         // A machine forgotten: nothing of it is opened.
         if let Some(why) = machine.and_then(|m| self.removed(m)) {
             return Err(why);

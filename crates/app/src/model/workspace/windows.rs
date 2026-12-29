@@ -22,6 +22,7 @@ use super::*;
 use crate::language::messages::panes;
 use crate::language::messages::refusals;
 use crate::language::{Said, Theirs};
+use crate::model::layout_card;
 pub(super) use block_state::BlockState;
 pub use block_state::Change;
 pub use window_state::WindowState;
@@ -110,6 +111,7 @@ impl Workspace {
     pub fn new_window(&mut self) -> Result<WindowId, Said> {
         // Refused as a new session is, before any window opens.
         self.machines.starred_now()?;
+        self.place_for(layout_card::Asked::terminal())?;
         let from = self.layout.current();
         let id = self.open_view()?;
         self.enter(id);
@@ -139,6 +141,7 @@ impl Workspace {
             return Err(refusals::only_tab().into());
         }
         self.enter(from);
+        self.place_for(layout_card::Asked::tab())?;
         let id = self.open_view()?;
         if let Some(p) = position {
             self.change_view(id, |v| v.window_position = Some(p));
@@ -159,6 +162,7 @@ impl Workspace {
         if from == to {
             return Ok(());
         }
+        self.place_in(to, layout_card::Asked::tab())?;
         if self.win().zoomed.is_some_and(|z| self.layout.tab(tab).is_some_and(|t| t.root.contains(z))) {
             self.win_mut().zoomed = None;
         }

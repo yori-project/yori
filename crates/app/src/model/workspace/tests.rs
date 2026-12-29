@@ -251,7 +251,7 @@ fn op_of(edit: &Arrange) -> Op {
 }
 
 /// This machine, by its key, as its daemon says it at connecting.
-fn local() -> MachineId {
+pub(super) fn local() -> MachineId {
     MachineId::of(&fp(1))
 }
 

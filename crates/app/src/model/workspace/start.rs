@@ -2,6 +2,7 @@
 //! the strip and the files at once, a session's tabs once this machine has
 //! listed its sessions.
 
+use super::super::blocks::Block;
 use super::super::connect::Connect;
 use super::super::keymap::Keymap;
 use super::super::layout::{Layout, WindowId};
@@ -186,7 +187,11 @@ impl Workspace {
         }
         self.rebuild();
         self.send_ops();
-        if !self.machines.remote_only && self.layout.tabs().iter().all(|t| self.is_own_tab(t.stored_focus())) {
+        let has_panes = self.has_block(self.layout.current(), Block::Panes);
+        if has_panes
+            && !self.machines.remote_only
+            && self.layout.tabs().iter().all(|t| self.is_own_tab(t.stored_focus()))
+        {
             let _ = self.new_session(Run::Shell);
         }
         self.settle_kept_selections();

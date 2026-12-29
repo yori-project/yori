@@ -7,6 +7,7 @@ use crate::language::messages::{refusals, sidebar};
 use crate::language::{Message, Said, Theirs};
 use crate::model::catalog::conversation::{self, Form};
 use crate::model::catalog::{self, Entry, Kind};
+use crate::model::layout_card::Asked;
 use crate::model::machines::{Kind as MachineKind, MachineId};
 use crate::model::run::Run;
 use std::time::Instant;
@@ -214,6 +215,7 @@ impl Workspace {
         if self.win_mut().new_tab_menu.take().is_some() {
             return Ok(());
         }
+        self.place_for(Asked::terminal())?;
         let Some(machine) = self.new_tab_machine() else { return Err(refusals::no_machine_for_tab().into()) };
         // A machine reached but never looked at (a look that failed): try now.
         if self.installs.of(&machine).is_none() && !self.installs.looking(&machine) {
@@ -256,6 +258,7 @@ impl Workspace {
     /// focused), through that machine's login shell. Refused, saying why,
     /// when the catalog has no such agent or it isn't installed there.
     pub(super) fn start_agent(&mut self, id: &str) -> Result<(), Said> {
+        self.place_for(Asked::agent())?;
         let Some(entry) = self.catalog.get(id).filter(|e| e.kind == Kind::Agent).cloned() else {
             return Err(refusals::no_such_agent(Theirs::code(id)).into());
         };

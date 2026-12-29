@@ -28,6 +28,13 @@ impl Default for Layouts {
     }
 }
 
+impl Layouts {
+    /// The text of the file of the layout `name`, if it was read.
+    pub(super) fn text_of(&self, name: &str) -> Option<Arc<str>> {
+        self.found.file(name).and_then(|file| file.text.clone())
+    }
+}
+
 /// The layout a window shows.
 #[derive(Debug, Clone)]
 pub struct Picked {

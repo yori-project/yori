@@ -2,11 +2,15 @@
 
 use super::super::layout::PaneId;
 use super::Workspace;
+use crate::model::layout_card::Asked;
 
 impl Workspace {
     /// Go to the settings tab, opening it at the strip's end: it is no
     /// session's, so it sits after every group.
     pub(super) fn open_settings(&mut self) {
+        if self.place_for(Asked::view()).is_err() {
+            return;
+        }
         if let Some(pane) = self.settings_tab
             && self.layout.focus(pane)
         {

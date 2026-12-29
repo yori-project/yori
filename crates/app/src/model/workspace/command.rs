@@ -33,7 +33,7 @@ impl Workspace {
         let result = action(self);
         match &result {
             Ok(()) => self.win_mut().message = None,
-            Err(why) => self.win_mut().message = Some(why.clone()),
+            Err(why) => self.win_mut().message = (!self.is_on_the_card(why)).then(|| why.clone()),
         }
         self.win_mut().message_about = result.as_ref().err().and_then(|why| self.refusal_about(why));
         result

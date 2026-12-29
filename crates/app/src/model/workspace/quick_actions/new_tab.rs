@@ -332,8 +332,7 @@ impl Workspace {
                 self.run(Command::NewTab, &[]).map_err(|why| self.languages.show(&why).text().to_owned())
             }
             NewTabRowKind::Browser => {
-                self.open_browser_tab(None);
-                Ok(())
+                self.run(Command::NewBrowser, &[]).map_err(|why| self.languages.show(&why).text().to_owned())
             }
             NewTabRowKind::Agent(e) => {
                 let res = self.start_agent(&e.id);

@@ -13,6 +13,7 @@ use super::{Effect, Workspace};
 use crate::language::Said;
 use crate::language::Theirs;
 use crate::language::messages::refusals;
+use crate::model::layout_card::Asked;
 use yori_client::{Fingerprint, HistoryNews, SessionId};
 
 /// The member colour `face` is drawn in, from [`Workspace::history_colours`].
@@ -122,6 +123,7 @@ impl Workspace {
     /// Open the history tab of `session` on `machine`, or go to the one
     /// open (one per session).
     pub fn open_history(&mut self, machine: &MachineId, session: &SessionId) -> Result<(), Said> {
+        self.place_for(Asked::view())?;
         if let Some(why) = self.history_refused(machine) {
             return Err(why);
         }

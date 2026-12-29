@@ -21,6 +21,11 @@ const WORK: &str = r#"{
 }
 "#;
 
+/// Lists alone.
+const LISTS: &str = r#"{ "format": 1, "root": { "type": "row", "children": [
+  { "type": "machines", "size": "rest" }, { "type": "agents", "size": "rest" }
+] } }"#;
+
 fn block(s: &Value, id: &str) -> Option<Value> {
     s["blocks"].as_array().unwrap().iter().find(|b| b["id"] == id).cloned()
 }
@@ -83,8 +88,19 @@ fn layout_files() {
     app.launch();
     app.until("the layout back", |s| shows_layout(s, "work") && width_of(s, "right") == Some(before));
 
-    // The reset key works from under what has the keyboard.
+    // With nowhere to show a terminal, none is started, and the card says so.
     app.until_ready();
+    std::fs::write(&file, LISTS).unwrap();
+    app.until("the panes gone", |s| block(s, "panes").is_none());
+    let terminals = |s: &Value| s["sessions"].to_string().matches("\"command\"").count();
+    let running = terminals(&app.state());
+    assert_eq!(app.try_run("tab.new", &[])["ok"], false);
+    let s = app.until("the card", |s| s["window"]["layout"]["card"].is_object());
+    assert!(s["window"]["layout"]["card"]["sentence"].as_str().unwrap().contains("`panes`"));
+    app.keep_shot("no-panes");
+    assert_eq!(terminals(&app.until_settled()), running);
+
+    // The reset key works from under what has the keyboard.
     app.run("jump");
     app.type_text("sw");
     app.input(json!([{"type": "key", "key": "ctrl-alt-shift-escape"}]));

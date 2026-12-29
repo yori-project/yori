@@ -7,6 +7,7 @@ use crate::language::messages::{refusals, sidebar, words};
 use crate::language::{Message, Said, Theirs};
 use crate::model::agent_picker::AgentPicker;
 use crate::model::catalog::Entry;
+use crate::model::layout_card::Asked;
 use crate::model::machines::MachineId;
 use crate::model::quick_start::{QuickStart, Step};
 use yori_client::Pinned;
@@ -177,6 +178,7 @@ impl Workspace {
 
     /// Open the preferred agent picker for `folder` on `machine`.
     pub fn open_agent_picker(&mut self, machine: &MachineId, folder: std::path::PathBuf) -> Result<(), Said> {
+        self.place_for(Asked::agent())?;
         let pin_name = crate::model::files::pin_name(&folder);
         let machine_name = self.machines.get(machine).map(|m| m.name.clone()).unwrap_or_default();
         self.win_mut().person_card = None;
