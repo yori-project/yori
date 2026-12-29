@@ -133,9 +133,29 @@ fn dialogs(compare: &mut Compare) {
     w.run(Command::ConnectMachine, &[]).unwrap();
     unchanged(&w, &base, compare);
 }
-fn drawn(d: Option<&Dressed>, paint: impl FnOnce(&mut crate::ui::canvas::Canvas)) -> Vec<Item> {
-    with_look(d, |look, fonts| {
+fn with_hostile<R>(d: Option<&mut Dressed>, draw: impl FnOnce(&Look, &mut Fonts) -> R) -> R {
+    with_look(None, |plain, fonts| {
+        let Some(d) = d else { return draw(plain, fonts) };
+        let layout = d;
+        let mut faces = crate::model::look::fonts::Faces::default();
+        faces.ui.source = Some(crate::model::look::fonts::Source::Family("IBM Plex Mono".into()));
+        faces.heading = faces.ui.clone();
+        let set = fonts.install(&faces, &Default::default(), 13., &mut vec![]);
+        layout.active = Some((fonts.active(), fonts.personal(13.)));
+        layout.sizes = crate::ui::chrome::node_sizes(&layout.nodes);
+        for size in Arc::make_mut(&mut layout.sizes).values_mut() {
+            size.font = Some(set);
+        }
+        let mut look = plain.for_region(&layout.theme);
+        look.dressed = Some(layout.root());
+        let _active = fonts.enter(set.id);
+        draw(&look, fonts)
+    })
+}
+fn drawn(d: Option<&mut Dressed>, paint: impl FnOnce(&mut crate::ui::canvas::Canvas)) -> Vec<Item> {
+    with_hostile(d, |look, fonts| {
         let mut scene = Scene { size: (1200., 800.), ..Default::default() };
+        scene.items.active = Some(fonts.active());
         paint(&mut crate::ui::canvas::Canvas { s: &mut scene, look, fonts });
         scene.items.list
     })
@@ -144,10 +164,10 @@ fn assert_personal(compare: &mut Compare, paint: impl Fn(&mut crate::ui::canvas:
     let normal = drawn(None, &paint);
     assert!(normal.len() > 5);
     let mut look = hostile();
-    let opaque = drawn(Some(&look), &paint);
+    let opaque = drawn(Some(&mut look), &paint);
     assert_eq!(normal, opaque[opaque.len() - normal.len()..]);
     look.person.ui.pane.a = 32;
-    let dressed = drawn(Some(&look), paint);
+    let dressed = drawn(Some(&mut look), paint);
     compare(&normal, &dressed);
 }
 
@@ -262,12 +282,12 @@ fn visible_control(scene: &Scene, matches: impl Fn(&Target) -> bool) {
             .any(|i| matches!(i,Item::Rect{rect,fill,..} if fill.a==255 && rect.contains(x,y))),
         "button hidden by the float"
     );
-    assert!(scene.items[cover + 1..].iter().any(|i| matches!(i,Item::Text{text,..} if text.text()==hit.label.text())));
+    assert!(scene.items[cover + 1..].iter().any(|i| matches!(i,Item::Text{text,face,..} if text.text()==hit.label.text() && !matches!(face,crate::ui::text::Face::Bound(..)))));
 }
 
 #[test]
 fn browser_consent_above_a_hostile_float() {
-    let (mut w, look) = under_hostile_float();
+    let (mut w, mut look) = under_hostile_float();
     let pane = w.open_browser_tab(None);
     w.browsers.panes.get_mut(&pane).unwrap().agent = crate::model::browser::agent::AgentConsent::Pending {
         machine: crate::model::machines::MachineId::new("aaaa"),
@@ -276,21 +296,21 @@ fn browser_consent_above_a_hostile_float() {
         created_for_ask: true,
         queue: vec![],
     };
-    let scene = scene_in(&w, Some(&look));
+    let scene = with_hostile(Some(&mut look), |look, fonts| build(&w, look, fonts));
     visible_control(&scene, |t| matches!(t, Target::Browser(crate::model::browser::Hit::AgentAllow(_))));
 }
 
 #[test]
 fn extension_review_above_a_hostile_float() {
     use crate::panel::{Panel, package};
-    let (mut w, dressed) = under_hostile_float();
+    let (mut w, mut dressed) = under_hostile_float();
     w.run(Command::Settings, &[]).unwrap();
     w.settings_section = crate::model::workspace::Section::Extensions;
     let mut package = (*package::fixtures().remove(0)).clone();
     package.approval = package::Approval::Approved;
     w.win_mut().panel = Panel::reviewing(Arc::new(package));
     let settings = crate::model::settings::Settings::default();
-    let scene = with_look(Some(&dressed), |look, fonts| {
+    let scene = with_hostile(Some(&mut dressed), |look, fonts| {
         let mut own = look.for_region(look.theme);
         own.form = Some(crate::ui::form::Form {
             settings: &settings,
@@ -309,4 +329,23 @@ fn extension_review_above_a_hostile_float() {
     visible_control(&scene, |t| {
         matches!(t, Target::Panel(_, crate::panel::Hit::Scope(_) | crate::panel::Hit::Install))
     });
+}
+
+#[test]
+fn handover_result_is_personal_for_both_selection_and_pointer() {
+    use crate::model::jump::{Jump, Target as Pick};
+    let (mut w, _) = asked::asked(r#"{"type":"panes"}"#);
+    let mut jump = Jump::new(w.jump_items(), &[], &Default::default());
+    jump.type_text("kai", &[]);
+    let i = (0..jump.results.len()).find(|&i| matches!(jump.result(i).unwrap().target, Pick::HandOver(_))).unwrap();
+    w.win_mut().jump = Some(jump);
+    for selected in [None, Some(i)] {
+        w.win_mut().jump.as_mut().unwrap().selected = selected;
+        let normal = scene(&w);
+        let nasty = hostile_frame(&w);
+        let row = nasty.hits.iter().find(|h| h.target == Target::JumpItem(i)).unwrap().rect;
+        assert_eq!(at(&nasty, row.x + 5., row.y + 5.), Some(Target::JumpItem(i)));
+        let start = normal.items.iter().rposition(|it| matches!(it,Item::Rect{rect,..} if rect.w==640.)).unwrap();
+        assert_eq!(normal.items[start..], nasty.items[start..]);
+    }
 }

@@ -67,17 +67,23 @@ fn text(
 /// top: a click on a result picks it, a click outside closes it. `does` is
 /// what Enter does with the one selected.
 pub fn draw(s: &mut Scene, jump: &Jump, does: Message, look: &Look, fonts: &mut Fonts) {
+    // Enter and a click grant control directly. Keep the action, recipient
+    // and keyboard hint together in the person's own type.
+    let rows = shown(jump);
+    let grant =
+        rows.iter().any(|r| jump.result(r.result).is_some_and(|item| matches!(item.target, JumpTarget::HandOver(_))));
+    let own = grant.then(|| look.person_look());
+    let look = own.as_deref().unwrap_or(look);
     let ui = &look.theme.ui;
     let (w, h) = s.size;
     s.rect(Rect::new(0.0, 0.0, w, h), ui.window.with_alpha(0.55), 0.0);
     s.unnamed_area(Rect::new(0.0, 0.0, w, h), Target::JumpOutside);
     let width = (w - 48.0).clamp(240.0, 640.0);
-    let rows = shown(jump);
     let list = if rows.is_empty() { ROW } else { rows.iter().map(|r| r.height()).sum() };
     let preview = snippet::preview_height(jump);
     let height = INSET + FIELD + 6.0 + list + preview + 6.0 + 1.0 + FOOTER;
     let card = Rect::new(((w - width) / 2.0).round(), (h * 0.12).clamp(16.0, 96.0).round(), width, height);
-    s.rect(card, ui.dialog, RADIUS);
+    s.rect(card, if grant { Rgba { a: 255, ..ui.dialog } } else { ui.dialog }, RADIUS);
     s.unnamed_area(card, Target::JumpCard);
     field(s, look, fonts, jump, Rect::new(card.x + INSET, card.y + INSET, card.w - 2.0 * INSET, FIELD));
     let mut y = card.y + INSET + FIELD + 6.0;

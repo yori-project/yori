@@ -182,6 +182,7 @@ card and inline questions have an opaque personal backing. All of it, as the cod
 
 | What | Where it is drawn |
 |---|---|
+| Jump anywhere offers to hand over control | `ui/jump.rs` |
 | Someone asks to drive a terminal | `ui/scene/driver_card.rs` |
 | A person's card, including the role choice | `ui/person_card.rs` |
 | Share: letting someone in, roles, codes and keys | `ui/share.rs` |
