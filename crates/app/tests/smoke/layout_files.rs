@@ -138,8 +138,9 @@ fn panes_in_a_stack() {
     app.click_rect(&block(&state, "right").unwrap()["content"]);
     app.until("second copy selected", |s| block(s, "right").is_some_and(|b| b["keyboard"] == true));
     app.key("cmd-t");
-    let s =
-        app.until("two different tabs", |s| shown(s).len() == 2 && shown(s).iter().all(|p| p["state"] == "running"));
+    let s = app.until("two different tabs at their prompts", |s| {
+        shown(s).len() == 2 && shown(s).iter().all(|p| p["state"] == "running" && shows(p, "$"))
+    });
     let second = focused(&s).unwrap()["terminal"].clone();
     assert_ne!(first, second);
     app.type_text("echo second-$((6*7))\n");
