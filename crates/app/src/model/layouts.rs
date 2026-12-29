@@ -10,6 +10,7 @@ mod copy;
 mod fields;
 mod found;
 mod json;
+mod kept;
 mod lower;
 mod mistake;
 pub mod names;
@@ -20,13 +21,14 @@ mod write;
 
 pub use copy::{Copying, NewFile, Over};
 pub use found::{FileRead, Found};
+pub use kept::Kept;
 pub use mistake::{At, Mistake, Notice, NoticeOf, Step, Wrong, is_unseen, shown_word, spelled};
 pub use read::read;
 pub use write::{Changed, Says, with_changes};
 
-use crate::model::blocks::{
-    Block, Extent, HeadPiece, Length, LookNumbers, Narrow, Near, Node, NodeId, Side, WithoutRoom,
-};
+use crate::model::blocks::{Block, Extent, HeadPiece, Length, Narrow, Near, NodeId, Side, WithoutRoom};
+#[cfg(test)]
+use crate::model::blocks::{LookNumbers, Node};
 use std::sync::Arc;
 
 /// The most blocks, rows, columns and stacks in one layout.
@@ -44,9 +46,15 @@ pub const FILE: &str = "layout.json";
 pub const YORIS_FILE: &str = include_str!("../../layouts/yori/layout.json");
 
 /// The tree of Yori's own layout, in a look of `look`.
+#[cfg(test)]
 pub fn yoris_tree(look: &LookNumbers) -> Node {
+    yoris().tree(look)
+}
+
+/// Yori's own layout.
+pub fn yoris() -> Layout {
     match read(YORIS_FILE) {
-        Ok(layout) => layout.tree(look),
+        Ok(layout) => layout,
         Err(mistake) => unreachable!("the app is built with a layout that reads: {mistake:?}"),
     }
 }

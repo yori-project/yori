@@ -30,7 +30,7 @@ pub enum Says {
     /// Hidden, or shown.
     Hidden(bool),
     /// A stack that shows this one of its nodes.
-    First(NodeId),
+    First(String),
 }
 
 /// `text`, a layout's file, with `changes` written in it. One its layout has
@@ -55,7 +55,7 @@ fn with_change(text: &str, change: &Changed) -> Option<String> {
     }];
     // `first` goes by the name a node has in the file.
     if let Says::First(shown) = &change.says {
-        edits.push(edit(text, place(shown)?, "id", &quoted(shown))?);
+        edits.push(edit(text, place(&shown.as_str().into())?, "id", &quoted(shown))?);
     }
     let mut written = text.to_string();
     edits.sort_by_key(|(at, _)| std::cmp::Reverse(at.start));
@@ -125,7 +125,9 @@ impl Written {
             }
             (Says::Hidden(is), None) => anew(&mut self.hidden, *is).then(|| ("hidden", is.to_string())),
             (Says::First(node), _) => match &mut self.holds {
-                WrittenHolds::Stack { first, .. } => anew(first, Some(node.clone())).then(|| ("first", quoted(node))),
+                WrittenHolds::Stack { first, .. } => {
+                    anew(first, Some(node.as_str().into())).then(|| ("first", quoted(node)))
+                }
                 _ => None,
             },
         }
@@ -137,6 +139,6 @@ fn anew<T: PartialEq>(field: &mut T, is: T) -> bool {
     std::mem::replace(field, is) != *field
 }
 
-fn quoted(id: &NodeId) -> String {
-    format!("\"{}\"", id.as_str())
+fn quoted(id: &str) -> String {
+    format!("\"{id}\"")
 }

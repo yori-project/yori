@@ -1,14 +1,15 @@
 //! What `window-state.json` keeps of the windows, and taking it back in.
 
 use super::super::super::layout::{MAX_WINDOWS, TabId, WindowId};
+use super::super::super::layouts::Layout;
 use super::super::super::machines::{MachineId, Place};
-use super::super::super::persist::{Saved, SavedAppWindow, SavedTabRef};
+use super::super::super::persist::{Saved, SavedAppWindow, SavedLayoutChange, SavedTabRef};
 use super::super::layouts::Picked;
 use super::super::tabs::is_provisional;
 use super::super::{SIDEBAR_MAX, SIDEBAR_MIN, Workspace};
 use super::window_state::WindowState;
 use yori_client::{SessionId, TabId as STabId};
-use yori_proto::keeping::OtherKeys;
+use yori_proto::keeping::{OrUnknown, OtherKeys};
 
 impl Workspace {
     /// Every window as `window-state.json` keeps it, back to front.
@@ -30,6 +31,7 @@ impl Workspace {
                     sidebar_width: v.sidebar_width,
                     sidebar_visible: v.sidebar_visible,
                     layout: v.layout.to_save(),
+                    layout_changes: saved_changes(v, &self.layouts.yoris_layout),
                     tabs: drawn.chain(self.closing_tabs(w)).chain(self.awaited_tabs(w)).collect(),
                     selected: self.saved_selected(w),
                     other: OtherKeys::default(),
@@ -182,6 +184,12 @@ impl Workspace {
     }
 }
 
+/// What the person changed in the layouts `window` showed.
+fn saved_changes(window: &WindowState, yoris: &Layout) -> Vec<OrUnknown<SavedLayoutChange>> {
+    let changes = window.layout_changes(yoris).into_iter();
+    changes.map(SavedLayoutChange::of).map(OrUnknown::Known).collect()
+}
+
 /// A window of its size, place and sidebar as `saved` has them, and the rest
 /// as `base` has it.
 fn state_as_saved(base: &WindowState, saved: &SavedAppWindow) -> WindowState {
@@ -191,7 +199,8 @@ fn state_as_saved(base: &WindowState, saved: &SavedAppWindow) -> WindowState {
     state.sidebar_visible = saved.sidebar_visible;
     state.sidebar_width = saved.sidebar_width.clamp(SIDEBAR_MIN, SIDEBAR_MAX);
     state.full_screen = saved.full_screen;
-    state.layout = Picked::saved(saved.layout.as_deref());
+    let changes = saved.layout_changes.iter().filter_map(OrUnknown::known).map(SavedLayoutChange::kept);
+    state.layout = Picked::saved(saved.layout.as_deref(), changes.collect());
     state
 }
 

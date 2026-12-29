@@ -4,10 +4,10 @@
 use super::super::jump::Jump;
 use super::super::layout::WindowId;
 use super::super::layouts::names::{NameRefused, new_name, same};
-use super::super::layouts::{Copying, NewFile, Over, YORIS_FILE, with_changes};
+use super::super::layouts::{Copying, Kept, Layout, NewFile, Over, with_changes};
 use super::Workspace;
 use super::prompt::{Asked, Prompt};
-use super::windows::{BlockState, WindowState};
+use super::windows::WindowState;
 use crate::language::messages::{layouts as says, refusals};
 use crate::language::{Said, Theirs};
 
@@ -17,7 +17,7 @@ pub struct Copy {
     file: NewFile,
     window: WindowId,
     /// What the person changed that the file doesn't say.
-    blocks: BlockState,
+    changes: Vec<Kept>,
 }
 
 /// The copies on their way to the disk.
@@ -37,11 +37,11 @@ impl Copies {
 impl WindowState {
     /// What the layout it shows is copied as, and what the person changed
     /// that the copy's file doesn't say.
-    fn copied(&self, copying: Copying) -> (String, BlockState) {
-        let text = self.layout.text().unwrap_or(YORIS_FILE);
+    fn copied(&self, copying: Copying, yoris: &Layout) -> (String, Vec<Kept>) {
+        let layout = self.layout.shown().unwrap_or(yoris);
         match copying {
-            Copying::AsShown => (with_changes(text, &self.changed()), BlockState::default()),
-            Copying::AsWritten => (text.to_string(), self.blocks_elsewhere()),
+            Copying::AsShown => (with_changes(&layout.text, &self.changed()), Vec::new()),
+            Copying::AsWritten => (layout.text.to_string(), layout.kept(self.changed())),
         }
     }
 }
@@ -78,10 +78,10 @@ impl Workspace {
         })?;
         let there = self.layouts.found.names.iter().find(|there| same(there, name)).cloned();
         let read = there.as_ref().and_then(|there| self.layouts.text_of(there));
-        let (text, blocks) = self.win().copied(copying);
+        let (text, changes) = self.win().copied(copying, &self.layouts.yoris_layout);
         let over = if there.is_some() { Over::Asked(read) } else { Over::Nothing };
         let file = NewFile { name: there.clone().unwrap_or_else(|| name.into()), text, over };
-        let copy = Copy { file, window: self.layout.current(), blocks };
+        let copy = Copy { file, window: self.layout.current(), changes };
         match there {
             None => self.write_copy(copy),
             Some(there) => {
@@ -107,11 +107,11 @@ impl Workspace {
     pub fn on_layout_copied(&mut self, name: &str, result: Result<(), Said>) {
         let writing = &mut self.layouts.copies.writing;
         let Some(at) = writing.iter().position(|copy| copy.file.name == name) else { return };
-        let Copy { window, blocks, .. } = writing.remove(at);
+        let Copy { window, changes, .. } = writing.remove(at);
         if let Err(why) = result {
             return self.say_in(window, why);
         }
-        self.show_copy(window, name, blocks);
+        self.show_copy(window, name, changes);
         self.say_in(window, says::copied(Theirs::name(name)));
     }
 }

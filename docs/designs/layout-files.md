@@ -43,10 +43,11 @@ Each part's design has its own. Those of the whole:
 | A layout as last read, with its text's places | memory, for each name in use | the config thread | when no window uses it |
 | The layout a window shows, and the last tree that worked | the window's state | applying | with the window |
 | A window's layout name | its `layout` in `window-state.json`; none for `yori` | the saver | with the window |
-| Its changes: layout, node, field, `narrow` entry, value, and the file's value then | the same, `layout_changes` | drags, hiding, folding, a stack's turn | when the file's value differs, or once saved to it |
+| Its changes: layout, node, field, `narrow` entry, value, and the file's value then | the same, `layout_changes` | drags, hiding, folding, a stack's turn | when the file's value differs, the node has gone from the file, or once saved to it |
 | Which layouts have had their one notice (question 8) | the same file, by name | the notice | never |
 
-At most 1,000 changes are kept for a window, the oldest going first. Yori's own
+At most 1,000 changes are kept for a window, those of the layout it showed
+longest ago going first. Yori's own
 sidebar keeps its width and fold in `sidebar_width` and `sidebar_visible`, which
 older versions read, and not a second time in `layout_changes`.
 
@@ -260,14 +261,12 @@ Parts a and b, and the first slice of c: a person's layouts are read, applied
 as they are saved, switched for each window with `layout.switch` or in Jump
 anywhere, and got away from with the reset key or `layout.reset`; a wrong file
 keeps the last tree that worked and shows the card. The layout shown is saved
-or duplicated under a name of the person's.
+or duplicated under a name of the person's. What a person changed in each
+layout is saved with the window.
 
 **Left of c:**
 
 - `block.hide` and `block.show`.
-- `layout_changes`: the person's drags in a layout of their own are kept for
-  each window and layout while Yori runs, and not across launches. In Yori's
-  own layout they are saved as before.
 - The winit patch that gives Yori the reset key before an input method. Until
   then an input method that takes the key keeps it.
 - The line said once when a layout hides who drives or the microphone

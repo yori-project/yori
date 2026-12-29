@@ -4270,7 +4270,9 @@ the tabs, and the lists on the right:
 ```
 
 - **Picked** in Jump anywhere, a row for each, for the window it is picked in.
-  The window has it again at the next launch.
+  The window has it again at the next launch, with the sizes you dragged there
+  and what you folded. They are the window's own: your file isn't written, and
+  where you edit the same size in it, the file has the say.
 - **Saved, it applies at once.** A file with a mistake changes nothing: a card
   says what is wrong and where, and copies it for an agent.
 - **"Save as layout…"** in Jump anywhere makes what the window shows, sizes

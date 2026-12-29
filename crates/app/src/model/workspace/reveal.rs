@@ -162,7 +162,7 @@ impl Workspace {
                 self.unfold(&node.id);
             }
             if let (Holds::Stack(_), Some(shown)) = (&node.holds, path.get(at + 1)) {
-                self.win_mut().turn(node.id.clone(), shown.id.clone());
+                self.turn_stack(node.id.clone(), shown.id.clone());
             }
         }
         Some(list)

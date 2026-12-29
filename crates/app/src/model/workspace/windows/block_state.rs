@@ -4,7 +4,7 @@
 
 use super::WindowState;
 use crate::model::blocks::{Ask, Length, Node, NodeId, SIDEBAR, SIDEBAR_DEFAULT};
-use crate::model::layouts::{Changed, Says};
+use crate::model::layouts::{Changed, Layout, Says};
 use std::collections::HashMap;
 
 /// A window's changes to the blocks of the layout it shows.
@@ -72,32 +72,38 @@ impl BlockState {
     }
 }
 
-/// What `node` is said to be where `narrowed` holds: how long, and whether
-/// it is folded or hidden.
-fn said_of(node: &Node, narrowed: Narrowed) -> (Option<Length>, Option<bool>, Option<bool>) {
-    let entry = narrowed.and_then(|below| node.narrow.iter().find(|entry| entry.below.to_bits() == below));
-    match (narrowed, entry) {
-        (None, _) => (Some(node.size), Some(node.starts_folded), Some(node.hidden)),
-        (Some(_), Some(entry)) => (entry.size, entry.folded, entry.hidden),
-        (Some(_), None) => (None, None, None),
-    }
-}
-
 impl BlockState {
+    /// `changes` made to a layout's blocks, whose lists are scrolled so far.
+    pub(in super::super) fn of<'c>(
+        changes: impl Iterator<Item = &'c Changed>,
+        scrolls: HashMap<NodeId, f32>,
+    ) -> BlockState {
+        let mut state = BlockState { scrolls, ..BlockState::default() };
+        for Changed { node, below, says } in changes {
+            let change = state.changes.entry((node.clone(), below.map(f32::to_bits)));
+            match says {
+                Says::Size(len) => change.or_default().len = Some(*len),
+                Says::Folded(is) => change.or_default().folded = Some(*is),
+                Says::Hidden(is) => change.or_default().hidden = Some(*is),
+                Says::First(shown) => drop(state.turned.insert(node.clone(), shown.as_str().into())),
+            }
+        }
+        state
+    }
+
     /// The layout's file was edited, from `before` to `after`: what it says
     /// anew goes before what the person changed.
-    pub(in super::super) fn forget_edited(&mut self, before: &Node, after: &Node) {
-        for ((id, narrowed), change) in &mut self.changes {
-            let node = |tree: &Node| tree.walk().find(|node| node.id == *id).map(|node| said_of(node, *narrowed));
-            let (Some(before), Some(after)) = (node(before), node(after)) else { continue };
-            change.len = change.len.filter(|_| before.0 == after.0);
-            change.folded = change.folded.filter(|_| before.1 == after.1);
-            change.hidden = change.hidden.filter(|_| before.2 == after.2);
+    pub(in super::super) fn forget_edited(&mut self, before: &Layout, after: &Layout) {
+        let kept = before.kept(self.changed());
+        let mut now = BlockState::of(after.still(&kept), std::mem::take(&mut self.scrolls));
+        for (at, change) in self.changes.drain().filter(|(_, change)| change.held) {
+            now.changes.entry(at).or_default().held = change.held;
         }
+        *self = now;
     }
 
     /// All of it a layout's file can say, by the nodes' names.
-    fn changed(&self) -> Vec<Changed> {
+    pub(in super::super) fn changed(&self) -> Vec<Changed> {
         let mut changes: Vec<_> = self.changes.iter().collect();
         changes.sort_by_key(|((node, narrowed), _)| (node.as_str(), *narrowed));
         let each = changes.into_iter().flat_map(|((node, narrowed), change)| {
@@ -111,7 +117,7 @@ impl BlockState {
         let turned = turned.into_iter().map(|(stack, node)| Changed {
             node: stack.clone(),
             below: None,
-            says: Says::First(node.clone()),
+            says: Says::First(node.as_str().into()),
         });
         each.chain(turned).collect()
     }
@@ -189,22 +195,16 @@ impl WindowState {
         change(self.blocks.changes.entry((node.id.clone(), narrowed)).or_default());
     }
 
-    /// What the person changed about the layout it shows, as a file says it.
+    /// What the person changed about the layout it shows: the sidebar of
+    /// Yori's own too, which isn't kept with the other blocks.
     pub(in super::super) fn changed(&self) -> Vec<Changed> {
-        self.blocks_elsewhere().changed()
-    }
-
-    /// What the person changed about the blocks of the layout it shows, for
-    /// another layout with the same nodes: of Yori's own too, whose sidebar's
-    /// changes aren't kept with the others.
-    pub(in super::super) fn blocks_elsewhere(&self) -> BlockState {
-        let mut blocks = self.blocks.opened_again();
+        let mut changed = self.blocks.changed();
         if self.tree.is_none() {
-            let sidebar =
-                Change { folded: Some(!self.sidebar_visible), len: Some(self.sidebar_width), ..Change::default() };
-            blocks.changes.insert((SIDEBAR.into(), None), sidebar);
+            let sidebar = |says| Changed { node: SIDEBAR.into(), below: None, says };
+            changed.push(sidebar(Says::Size(self.sidebar_width)));
+            changed.push(sidebar(Says::Folded(!self.sidebar_visible)));
         }
-        blocks
+        changed
     }
 
     /// Whether `node` is the sidebar of Yori's own layout, whose width and

@@ -133,6 +133,10 @@ fn carry_app_windows(new: &mut [SavedAppWindow], last: &[SavedAppWindow], kept: 
     for window in new {
         let Some(old) = last.iter().find(|old| old.id == window.id) else { continue };
         window.other = old.other.clone();
+        // A change only a later release can read.
+        let unread = old.layout_changes.iter().filter(|change| matches!(change, OrUnknown::Unknown(_)));
+        let missing: Vec<_> = unread.filter(|change| !window.layout_changes.contains(change)).cloned().collect();
+        window.layout_changes.extend(missing);
         window.tabs = carry_refs(std::mem::take(&mut window.tabs), &old.tabs, kept, notes);
         let what = format!("the tab window {} shows", window.id);
         carry_selected(&mut window.selected, &old.selected, kept, &what, notes);
@@ -376,5 +380,7 @@ impl Keyed for crate::model::browser::state::SavedBrowser {
     }
 }
 
+#[cfg(test)]
+mod changes;
 #[cfg(test)]
 mod tests;

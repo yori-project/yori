@@ -200,3 +200,97 @@ fn every_layout_has_its_row_in_jump_anywhere() {
     assert_eq!(rows, ["yori", "work", "home"]);
     assert!(w.jump_items().iter().any(|item| item.target.id() == "layout.reset"));
 }
+
+/// The current window of `w` alone, as the next launch reads it from the disk.
+fn launched_again(w: &Workspace) -> T {
+    let mut saved = w.saved();
+    saved.windows.retain(|window| window.id == w.layout.current().to_string());
+    let saved = serde_json::from_str(&serde_json::to_string(&saved).unwrap()).unwrap();
+    connected(Some(saved), vec![terminal("a", TerminalState::Running)])
+}
+
+fn length(w: &Workspace) -> f32 {
+    w.places().spot("list").unwrap().slot.w
+}
+
+#[test]
+fn a_drag_is_there_at_the_next_launch_unless_the_file_says_otherwise_then() {
+    let mut w = window();
+    pick(&mut w, "work", &[("work", WORK)]);
+    let at_first = length(&w);
+    w.size_node(&"list".into(), 350.0);
+    w.layout_changed = false;
+    w.fold(&"list".into());
+    assert!(w.layout_changed, "so that it is saved");
+    w.unfold(&"list".into());
+    let dragged = length(&w);
+
+    let mut again = launched_again(&w);
+    hear(&mut again, &[("work", WORK)]);
+    assert_eq!(length(&again), dragged);
+    // Edited while Yori wasn't running: that goes before the drag.
+    let mut edited = launched_again(&again);
+    hear(&mut edited, &[("work", &WORK.replace("300", "320"))]);
+    assert_eq!(length(&edited), at_first + 20.0);
+    // As the file was, the drag is no more.
+    hear(&mut edited, &[("work", WORK)]);
+    assert_eq!(length(&edited), at_first);
+}
+
+#[test]
+fn the_changes_to_each_layout_come_back_in_their_own_window() {
+    const STACK: &str = r#"{ "format": 1, "root": { "type": "row", "children": [
+        { "type": "stack", "id": "lists", "size": 300, "drag-edge": "right", "narrow": [{ "below": 2000, "size": 240 }],
+          "children": [{ "type": "machines" }, { "type": "agents" }] },
+        { "type": "panes" }
+    ] } }"#;
+    let files = [("work", WORK), ("stack", STACK)];
+    let mut w = window();
+    pick(&mut w, "work", &files);
+    w.size_node(&"list".into(), 350.0);
+    pick(&mut w, "stack", &files);
+    w.size_node(&"lists".into(), 280.0);
+    w.turn_stack("lists".into(), "agents".into());
+    let lists = |w: &Workspace| w.places().spot("lists").unwrap().slot.w;
+    let (at_first, mut first) = (lists(&w), launched_again(&w));
+    w.run(Command::NewWindow, &[]).unwrap();
+    w.size_node(&"lists".into(), 250.0);
+    let then = lists(&w);
+    assert_ne!(then, at_first);
+    w.run(Command::ResetLayout, &[]).unwrap();
+    let mut second = launched_again(&w);
+
+    hear(&mut first, &files);
+    assert_eq!((lists(&first), first.places().spot("agents").is_some()), (at_first, true));
+    pick(&mut first, "work", &files);
+    assert_eq!(first.win().change_of(&first.tree().nodes()[1].clone()).len, Some(350.0));
+    hear(&mut second, &files);
+    assert_eq!(second.win().layout.showing(), "yori");
+    pick(&mut second, "stack", &files);
+    assert_eq!(lists(&second), then);
+}
+
+#[test]
+fn so_many_changes_are_kept_and_the_layout_shown_longest_ago_goes_first() {
+    let layout = |n: usize| {
+        let nodes =
+            (0..n).map(|i| format!(r#"{{ "type": "agents", "id": "n{i}", "size": 100, "drag-edge": "right" }}"#));
+        let nodes: Vec<String> = nodes.collect();
+        format!(
+            r#"{{ "format": 1, "root": {{ "type": "row", "children": [{}, {{ "type": "panes" }}] }} }}"#,
+            nodes.join(",")
+        )
+    };
+    let (old, new) = (layout(300), layout(900));
+    let files = [("old", old.as_str()), ("new", new.as_str())];
+    let mut w = window();
+    for (name, _) in files {
+        pick(&mut w, name, &files);
+        for node in w.tree().nodes().to_vec() {
+            w.win_mut().change(&node, |change| change.len = Some(170.0));
+        }
+    }
+    let kept = w.win().layout_changes(&w.layouts.yoris_layout);
+    let of = |name: &str| kept.iter().filter(|(layout, _)| layout == name).count();
+    assert_eq!((of("old"), of("new")), (99, 901));
+}

@@ -32,6 +32,7 @@ mod aside;
 mod carry;
 mod closing;
 mod launch;
+mod layout_change;
 mod lock;
 #[cfg(test)]
 mod made;
@@ -44,6 +45,7 @@ mod windows;
 mod words;
 
 pub use closing::SavedClose;
+pub use layout_change::{SavedLayoutChange, SavedSays};
 pub use lock::{LOCK_FILE, StateLock};
 pub use saver::Saver;
 pub use store::{COPY_FILE, Opened, STATE_FILE, Saving, Store};
@@ -142,6 +144,9 @@ pub struct SavedAppWindow {
     /// The layout picked for it, where that isn't Yori's own.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub layout: Option<String>,
+    /// What the person changed in the layouts it showed, by the layout.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub layout_changes: Vec<OrUnknown<SavedLayoutChange>>,
     /// The sessions' tabs it holds.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub tabs: Vec<SavedTabRef>,
