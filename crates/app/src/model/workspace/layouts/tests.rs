@@ -346,3 +346,40 @@ fn yoris_hidden_blocks_survive_a_launch_until_reset() {
     w.reset_layout();
     assert!(shown(&w).contains(&"sidebar".into()));
 }
+
+#[test]
+fn window_buttons_clear_the_pane_header_even_below_a_short_sibling() {
+    use crate::model::{layout::Rect, sidebar_top};
+    for root in [
+        r#"{"type":"panes"}"#,
+        r#"{"type":"column","padding":10,"children":[{"type":"panes"}]}"#,
+        r#"{"type":"column","padding":0,"children":[{"type":"tabs","size":24},{"type":"panes","gap":0}]}"#,
+    ] {
+        let mut w = window();
+        show(&mut w, &format!(r#"{{"format":1,"root":{root}}}"#));
+        let before = w.outside().spot("panes").unwrap();
+        w.win_mut().window_buttons = Some(Rect::new(18.0, 21.0, 68.0, 14.0));
+        let room = sidebar_top::buttons_room(w.win()).unwrap();
+        let after = w.outside().spot("panes").unwrap();
+        assert_eq!(after.slot, before.slot);
+        assert_eq!(after.content.bottom(), before.content.bottom());
+        assert_eq!(after.content.y, before.content.y.max(room.bottom()), "{root}");
+        w.win_mut().window_buttons = None;
+        assert_eq!(w.outside().spot("panes"), Some(before));
+    }
+}
+
+#[test]
+fn window_buttons_leave_yoris_panes_in_place_with_the_sidebar_open_or_folded() {
+    use crate::model::layout::Rect;
+    let check = |w: &mut Workspace| {
+        let panes = w.outside().spot("panes").unwrap();
+        w.win_mut().window_buttons = Some(Rect::new(18.0, 21.0, 68.0, 14.0));
+        assert_eq!(w.outside().spot("panes"), Some(panes));
+        w.win_mut().window_buttons = None;
+    };
+    let mut w = window();
+    check(&mut w);
+    w.close_sidebar();
+    check(&mut w);
+}

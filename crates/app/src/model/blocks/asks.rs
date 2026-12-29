@@ -59,9 +59,8 @@ impl Asks {
         self.own.insert(column, parts);
     }
 
-    /// No block draws under `buttons`, which are over the window's top left:
-    /// one at the window's top starts below them. A strip of tabs starts
-    /// beside them, which it sees to itself.
+    /// A block that meets the window's buttons starts below them.
+    /// The tab strip makes room beside them itself.
     pub fn keep_clear_of(&mut self, buttons: Rect) {
         self.keep_clear = Some(buttons);
     }
@@ -81,8 +80,12 @@ impl Asks {
     }
 
     /// Where a `block` at `spot` draws, clear of the window's own buttons.
-    pub(super) fn cleared(&self, block: Block, Spot { slot, content }: Spot) -> Rect {
-        let under = |b: &Rect| slot.y <= 0.0 && content.x < b.right() && content.y < b.bottom();
+    pub(super) fn cleared(&self, block: Block, Spot { content, .. }: Spot) -> Rect {
+        // A short sibling can leave the next block partly under the buttons.
+        let under = |buttons: &Rect| {
+            let overlap = content.shared(*buttons);
+            overlap.w > 0.0 && overlap.h > 0.0
+        };
         match self.keep_clear.filter(under) {
             Some(buttons) if block != Block::Tabs => {
                 Rect { y: buttons.bottom(), h: (content.bottom() - buttons.bottom()).max(0.0), ..content }

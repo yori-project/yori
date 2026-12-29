@@ -78,8 +78,9 @@ an extension, which can't shrink or fold, chat is still the first to close.
   other an icon with its name. A press unfolds it. Yori's sidebar gives what
   `ui/sidebar/rail.rs` draws now. Floats over a folded or hidden node aren't
   drawn.
-- **Under macOS's window buttons**, a block whose slot meets them starts below
-  them, and the band beside them moves the window. `tabs` starts to their right.
+- **Under macOS's window buttons**, a block whose content meets the measured
+  room for them starts below it, even after a short sibling. Its slot stays
+  put. The band beside the buttons moves the window. `tabs` starts to their right.
 - **The extension's card** is drawn from the window's sides (`ui/panel/
   surface.rs`, `draw`: 54 px down). It moves into its slot, so in Yori's layout
   its top goes down 2 px, level with the panes' at 56. **It is the one visible
