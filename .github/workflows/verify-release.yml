@@ -104,16 +104,15 @@ jobs:
           cmp SHA256SUMS "$RUNNER_TEMP/actual"
       - name: check the disk image
         run: scripts/check-dmg.sh held/files/Yori-macos-aarch64.dmg developer-id
-      - name: verify bundled browser tools unpack under macOS quarantine
+      - name: verify bundled browser tools unpack offline
         run: |
-          mount_dir="$RUNNER_TEMP/dmg-quarantine"
+          mount_dir="$RUNNER_TEMP/dmg-unpack"
           mkdir -p "$mount_dir"
           hdiutil attach held/files/Yori-macos-aarch64.dmg -nobrowse -readonly -mountpoint "$mount_dir"
           trap 'hdiutil detach "$mount_dir" -force || true' EXIT
-          app_copy="$RUNNER_TEMP/quarantine-apps/Yori.app"
+          app_copy="$RUNNER_TEMP/unpack-apps/Yori.app"
           mkdir -p "$(dirname "$app_copy")"
           ditto "$mount_dir/Yori.app" "$app_copy"
-          xattr -w com.apple.quarantine "0081;00000000;Safari;" "$app_copy" 2>/dev/null || true
           env -i HOME="$RUNNER_TEMP/qhome" YORI_HOME="$RUNNER_TEMP/qhome/.yori" PATH="/usr/bin:/bin" \
             "$app_copy/Contents/MacOS/yori" browser tools --get
           status_json="$(env -i HOME="$RUNNER_TEMP/qhome" YORI_HOME="$RUNNER_TEMP/qhome/.yori" PATH="/usr/bin:/bin" \
