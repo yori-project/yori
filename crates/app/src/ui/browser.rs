@@ -63,7 +63,11 @@ pub(super) fn draw(c: &mut Canvas, w: &Workspace, pane: PaneId, rect: Rect, focu
     let mut body_y = bar.bottom() + 1.0;
     if !is_remote && matches!(b.agent, AgentConsent::Pending { .. }) {
         let banner = Rect::new(rect.x + 1.0, body_y, inner_w, AGENT_BANNER_H);
-        draw_consent_banner(c, b, banner);
+        let Canvas { s, look, fonts } = c;
+        s.trusted(banner, |s| {
+            s.unnamed_area(banner, Target::Pane(pane));
+            draw_consent_banner(&mut Canvas { s, look, fonts }, b, banner);
+        });
         body_y += AGENT_BANNER_H;
     }
 

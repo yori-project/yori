@@ -190,6 +190,8 @@ card and inline questions have an opaque personal backing. All of it, as the cod
 Each is drawn through one function, `person_look()`, so that the list and the
 answer can change in one place. The banner and the review lie inside a pane:
 they get a solid ground of the person's `ui.pane`, whatever is behind the pane.
+Their pixels and hit targets go above every layout float, together with
+the extension access page. A later question cancels actions it covers.
 
 They already open over any layout (Q7). A layout could otherwise paint "Allow"
 as "Deny", or hide the words over it by making both one colour, and a layout may

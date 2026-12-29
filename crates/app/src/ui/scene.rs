@@ -3,6 +3,7 @@
 //! each clickable thing is. No GPU here, so layout is tested without a
 //! window; `gpu` turns a scene into pixels, for the window and for `shot`.
 
+mod access;
 mod background;
 pub(super) use background::Ink;
 pub use background::Painted;
@@ -69,6 +70,7 @@ pub struct Hit {
 /// One frame.
 #[derive(Debug, Clone, Default)]
 pub struct Scene {
+    pub(super) access: access::Access,
     pub(super) window_id: Option<crate::model::layout::WindowId>,
     pub(super) painted: f64,
     pub(super) paint_commands: usize,

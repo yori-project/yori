@@ -10,7 +10,7 @@ use super::pane_card::{Place, empty, pane_card};
 use super::pane_overlays::prompt_card;
 use super::tab_strip::tab_strip;
 use super::{Look, Scene, Target, geometry};
-use crate::model::blocks::{Block, Side, Spot};
+use crate::model::blocks::{Block, Side};
 use crate::model::layout::{PaneId, Rect};
 use crate::model::sidebar::ListRows;
 use crate::model::sidebar_top;
@@ -73,12 +73,9 @@ pub(in crate::ui) fn build_at_scale(w: &Workspace, look: &Look, fonts: &mut Font
             lifted_pane(&mut s, w, look, fonts, &rects);
             lifted_tab_out(&mut s, w, look, fonts);
         }
-        if let Some((node, extension)) = layer.open(Block::Extension) {
-            let look = &look.in_node(&node.id);
-            let card = in_the_window(extension, chrome::look_numbers(look.theme).inset);
-            super::super::panel::draw(&mut s, &w.win().panel, card, look, fonts);
-        }
+        s.extension_layer(layer, &frame, fonts);
     }
+    s.finish_access();
     super::super::panel::warning(&mut s, look, fonts, w.win().message.as_ref());
     over_panes(&mut s, fonts, &frame, &rects);
     super::super::panel::extensions::enlarged(&mut s, &w.win().panel, look, fonts);
@@ -90,17 +87,6 @@ pub(in crate::ui) fn build_at_scale(w: &Workspace, look: &Look, fonts: &mut Font
     dialogs(&mut s, w, look, fonts);
     super::super::tooltip::draw(&mut s, w, look, fonts);
     s
-}
-
-/// A card whose part of the window ends before it does, back in the window,
-/// `inset` from its side.
-fn in_the_window(spot: Spot, inset: f32) -> Rect {
-    let end = spot.slot.right();
-    if spot.content.x + spot.content.w <= end {
-        return spot.content;
-    }
-    let w = spot.content.w.min(end - inset).max(0.0);
-    Rect { x: end - inset - w, w, ..spot.content }
 }
 
 /// The blocks of one layer: over those of the layers before, and an extension

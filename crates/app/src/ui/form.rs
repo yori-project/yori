@@ -171,7 +171,14 @@ fn section(s: &mut Scene, page: sections::Page, fonts: &mut Fonts, rect: Rect, c
         super::machines::draw(ink, area, column.x, column.w);
         return;
     }
-    rows(s, fonts, page, area, column);
+    if page.w.settings_section == Section::Extensions && page.w.win().panel.setting_up() {
+        s.trusted(area, |s| {
+            s.unnamed_area(area, Target::SettingsPage);
+            rows(s, fonts, page, area, column);
+        });
+    } else {
+        rows(s, fonts, page, area, column);
+    }
 }
 
 /// The page's whole width, the sections' column and the widest section,

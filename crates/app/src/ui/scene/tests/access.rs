@@ -201,3 +201,79 @@ fn translucent_prompts_hide_the_layout_under_their_content() {
         assert!(over(Rgba::rgb(255, 0, 0)) == over(Rgba::rgb(0, 255, 255)));
     });
 }
+
+fn under_hostile_float() -> (T, Dressed) {
+    let root = r##"{"type":"row","children":[{"type":"panes","look":{"colors":{"ui.accent":"#111111"}}}],
+    "floats":[{"type":"empty","width":1440,"height":850,"at":"top","look":{"background":"#FE0102"}}]}"##;
+    let mut w = showing(root);
+    w.win_mut().quick_start = None;
+    let layout = read(&format!(r#"{{"format":1,"root":{root}}}"#)).unwrap();
+    let mut look = hostile();
+    look.root_id = Some(layout.root_id().clone());
+    look.nodes = layout.resolve_looks(&look.theme, |_| unreachable!());
+    (w, look)
+}
+
+fn visible_control(scene: &Scene, matches: impl Fn(&Target) -> bool) {
+    let hit = scene.hits.iter().find(|h| matches(&h.target) && h.rect.h > 0.).expect("missing control");
+    let (x, y) = (hit.rect.x + hit.rect.w / 2., hit.rect.y + hit.rect.h / 2.);
+    assert_eq!(scene.hit(x, y), Some(hit));
+    let cover = scene
+        .items
+        .iter()
+        .rposition(|i| matches!(i,Item::Rect{rect,fill,..} if *fill==Rgba::rgb(254,1,2)&&rect.contains(x,y)))
+        .expect("float must cover the button");
+    assert!(
+        scene.items[cover + 1..]
+            .iter()
+            .any(|i| matches!(i,Item::Rect{rect,fill,..} if fill.a==255 && rect.contains(x,y))),
+        "button hidden by the float"
+    );
+    assert!(scene.items[cover + 1..].iter().any(|i| matches!(i,Item::Text{text,..} if text.text()==hit.label.text())));
+}
+
+#[test]
+fn browser_consent_above_a_hostile_float() {
+    let (mut w, look) = under_hostile_float();
+    let pane = w.open_browser_tab(None);
+    w.browsers.panes.get_mut(&pane).unwrap().agent = crate::model::browser::agent::AgentConsent::Pending {
+        machine: crate::model::machines::MachineId::new("aaaa"),
+        session: yori_client::SessionId::new("a"),
+        caller_terminal: "study".into(),
+        created_for_ask: true,
+        queue: vec![],
+    };
+    let scene = scene_in(&w, Some(&look));
+    visible_control(&scene, |t| matches!(t, Target::Browser(crate::model::browser::Hit::AgentAllow(_))));
+}
+
+#[test]
+fn extension_review_above_a_hostile_float() {
+    use crate::panel::{Panel, package};
+    let (mut w, dressed) = under_hostile_float();
+    w.run(Command::Settings, &[]).unwrap();
+    w.settings_section = crate::model::workspace::Section::Extensions;
+    let mut package = (*package::fixtures().remove(0)).clone();
+    package.approval = package::Approval::Approved;
+    w.win_mut().panel = Panel::reviewing(Arc::new(package));
+    let settings = crate::model::settings::Settings::default();
+    let scene = with_look(Some(&dressed), |look, fonts| {
+        let mut own = look.for_region(look.theme);
+        own.form = Some(crate::ui::form::Form {
+            settings: &settings,
+            themes: &[],
+            status: None,
+            saving: false,
+            editing: None,
+            file: "",
+            problems: &[],
+            agents: vec![],
+            voices: &[],
+            quick_drag: None,
+        });
+        build(&w, &own, fonts)
+    });
+    visible_control(&scene, |t| {
+        matches!(t, Target::Panel(_, crate::panel::Hit::Scope(_) | crate::panel::Hit::Install))
+    });
+}
