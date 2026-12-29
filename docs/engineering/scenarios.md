@@ -1004,6 +1004,11 @@ milestone M4.
 | S-239 | A file and a folder dragged onto a folder of the sidebar move there, never over another or into themselves | app | M5w |
 | S-240 | Files dropped from the system open in the window, or go into the sidebar's folder, leaving what is there | app | M5w |
 | S-241 | A path a program prints opens beside its terminal at its line, for an owner only | app | M5w |
+| S-242 | A file and a new terminal with nowhere to go get a card and start nothing | app | M5x |
+| S-243 | A window with only panes can still answer a join request while someone else drives | app, cli | M5x |
+| S-244 | A broken layout keeps the last good view, falls back on relaunch and can be mended and reset | app | M5x |
+| S-245 | Two windows keep separate layouts and drags until the file changes | app | M5x |
+| S-246 | A watched terminal keeps printing through ten layout switches | app | M5x |
 | S-250 | Windows, tabs and splits survive an older release of the app and this one, turn about, also while the older one's copy of them couldn't be written | app | M5x |
 | S-060 | Who is here, and where they look | app, cli | M6 |
 | S-061 | Sharing a server's session from the laptop | app, cli | M6 |

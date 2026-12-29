@@ -258,21 +258,26 @@ has answered before the app acts, and there is no message back.
 
 ## What is built
 
-Parts a and b, and the first slice of c: a person's layouts are read, applied
-as they are saved, switched for each window with `layout.switch` or in Jump
-anywhere, and got away from with the reset key or `layout.reset`; a wrong file
-keeps the last tree that worked and shows the card. The layout shown is saved
-or duplicated under a name of the person's. What a person changed in each
-layout is saved with the window.
+Parts a, b and c read a person's layouts as they are saved. A window can
+switch with `layout.switch` or Jump anywhere, hide and show blocks by id,
+save or duplicate its layout, and reset with the key or `layout.reset`.
+A wrong file keeps the last tree that worked and shows the card. The
+person's changes stay with the window. The guide and schema live beside
+the layout folders.
 
-**Left of c:**
+S-242 covers the missing block card. The smoke check `layout_files` also
+checks the clipboard and the terminal count. S-243 answers a join request
+with only panes showing. The pane bar still says who drives. S-244 tries
+the reset key in a dialog, a browser tab and Jump anywhere with every
+block hidden. S-245 checks two windows across a relaunch and a file edit.
+S-246 switches ten times with one watched terminal and counts resizes.
 
-- The winit patch that gives Yori the reset key before an input method. Until
-  then an input method that takes the key keeps it.
+**Still open**
+
+- An input method that takes the key keeps it until the winit change above.
+  Injected keys cannot prove the composing cases.
 - The exceptions in [what has no place](layout-no-place.md).
-- Scenarios S-242 to S-246. The smoke check `layout_files` covers their middle
-  in one window: picked, edited, broken, mended, launched again, and reset with
-  Jump anywhere open.
+- A window without tabs and the rest of S-242 need part d.
 
 **Settled:** a drag under way isn't ended by a switch; a layout's notices join
 the problems the footer counts.

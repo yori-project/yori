@@ -17,6 +17,7 @@ mod find;
 mod forwards;
 mod git_actions;
 mod languages;
+mod layouts;
 mod links;
 mod mic;
 mod native_fork;
@@ -127,6 +128,7 @@ fn later() -> Vec<&'static Scenario> {
         &forwards::A_FORWARD_OPENED_IN_THE_APP_OUTLIVES_IT,
     ];
     all.extend(files_in_the_sidebar_and_the_viewer());
+    all.extend(layouts_and_windows());
     all.extend(snippets_and_actions());
     all
 }
@@ -142,6 +144,16 @@ fn files_in_the_sidebar_and_the_viewer() -> Vec<&'static Scenario> {
         &sidebar_drags::A_ROW_DRAGGED_ONTO_A_FOLDER_MOVES_THERE,
         &sidebar_drags::FILES_DROPPED_FROM_THE_OS_OPEN_OR_GO_INTO_A_FOLDER,
         &terminal_files::A_PATH_IN_A_TERMINAL_OPENS_BESIDE_IT_AT_ITS_LINE,
+    ]
+}
+
+fn layouts_and_windows() -> Vec<&'static Scenario> {
+    vec![
+        &layouts::NO_PLACE_FOR_A_FILE_OR_TERMINAL,
+        &layouts::ONLY_PANES_AND_A_JOIN_REQUEST,
+        &layouts::BREAK_MEND_AND_RESET_A_LAYOUT,
+        &layouts::EACH_WINDOW_KEEPS_ITS_OWN_DRAGS,
+        &layouts::SWITCH_WHILE_A_WATCHED_TERMINAL_PRINTS,
         &saved_windows::WINDOWS_AND_TABS_SURVIVE_AN_OLDER_RELEASE_AND_THIS_ONE_TURN_ABOUT,
     ]
 }

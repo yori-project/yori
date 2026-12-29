@@ -21,6 +21,16 @@ impl App {
         Ok(())
     }
 
+    /// Save a layout in this app person's config folder.
+    pub fn write_layout(&self, name: &str, text: &str) -> Result<()> {
+        if std::path::Path::new(name).file_name() != Some(name.as_ref()) {
+            bail!("expected a layout folder name");
+        }
+        let folder = self.dir.join("config/layouts").join(name);
+        std::fs::create_dir_all(&folder)?;
+        std::fs::write(folder.join("layout.json"), text).context("saving the layout")
+    }
+
     /// Write `settings.toml` afresh, with `more` after what it starts with.
     pub fn writes_settings(&self, more: &str) -> Result<()> {
         let file = self.dir.join("config/settings.toml");

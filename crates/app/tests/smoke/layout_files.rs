@@ -43,6 +43,7 @@ fn shows_layout(s: &Value, name: &str) -> bool {
 fn layout_files() {
     let mut app = Smoke::new("layout-files");
     let s = app.until_ready();
+    let machine = app.local_name();
     let terminal = focused(&s).unwrap()["terminal"].clone();
     let folder = app.config.join("layouts/work");
     std::fs::create_dir_all(&folder).unwrap();
@@ -96,6 +97,17 @@ fn layout_files() {
     app.until("the panes gone", |s| block(s, "panes").is_none());
     let terminals = |s: &Value| s["sessions"].to_string().matches("\"command\"").count();
     let running = terminals(&app.state());
+    assert_eq!(app.try_run("file.open", &[&machine, "private.txt"])["ok"], false);
+    app.until("the file card", |s| s["window"]["layout"]["card"].is_object());
+    app.click("Copy for agent");
+    let copied = clipboard_text(&app);
+    assert!(copied.contains("Block needed: panes") && copied.contains("layout.json"), "{copied}");
+    assert!(
+        copied.contains("folder: work") && !copied.contains("private.txt") && !copied.contains("in-42"),
+        "{copied}"
+    );
+    app.key("escape");
+    app.until("the file card closed", |s| s["window"]["layout"]["card"].is_null());
     assert_eq!(app.try_run("tab.new", &[])["ok"], false);
     let s = app.until("the card", |s| s["window"]["layout"]["card"].is_object());
     assert!(s["window"]["layout"]["card"]["sentence"].as_str().unwrap().contains("`panes`"));
