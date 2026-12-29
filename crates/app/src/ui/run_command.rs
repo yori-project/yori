@@ -36,7 +36,7 @@ impl App {
             _ => self.run_in_model(command, args),
         };
         if let Err(why) = &result {
-            self.workspace.say(why.clone());
+            self.workspace.refuse(why.clone());
         }
         self.close_find_without_text();
         // "Copy path": onto the clipboard.
@@ -189,7 +189,7 @@ impl App {
     /// What a click did: why not in the footer, where it was refused.
     pub(super) fn say_refused(&mut self, done: Result<(), Said>) {
         if let Err(why) = done {
-            self.workspace.say(why);
+            self.workspace.refuse(why);
         }
         self.redraw();
     }

@@ -46,6 +46,11 @@ fn is_refused(text: &str, block: Block, what: &str, ask: impl FnOnce(&mut T)) {
 #[test]
 fn whatever_needs_panes_starts_nothing_in_a_layout_without_them() {
     for command in [
+        Command::SelectTab(1),
+        Command::NextTab,
+        Command::PreviousTab,
+        Command::NextSession,
+        Command::PreviousSession,
         Command::NewTab,
         Command::NewBrowser,
         Command::NewTabMenu,
@@ -137,4 +142,30 @@ fn a_launch_without_panes_starts_no_terminal() {
     w.on_sessions(Vec::new());
     assert!(!w.take_effects().iter().any(|effect| matches!(effect, Effect::Start { .. })));
     assert_eq!(missing(&w), None);
+}
+
+#[test]
+fn a_refusal_without_an_account_still_shows_but_news_does_not() {
+    let mut w = window(PANES);
+    w.win_mut().layout_notice = None;
+    w.say("news");
+    assert_eq!(w.win().layout_notice, None);
+    let why = w.run(Command::SelectTab(9), &[]).unwrap_err();
+    assert_eq!(w.win().layout_notice.as_ref(), Some(&why));
+    assert!(w.win().layout_card.is_none());
+    w.reset_layout();
+    w.run(Command::SelectTab(9), &[]).unwrap_err();
+    assert_eq!(w.win().layout_notice, None);
+    assert_eq!(w.footer(), Some(why));
+}
+
+#[test]
+fn stepping_tabs_only_needs_panes() {
+    let mut w = window(PANES);
+    w.run(Command::OpenSession, &["b".into()]).unwrap();
+    let before = w.layout.stored_focus();
+    w.run(Command::PreviousTab, &[]).unwrap();
+    assert_ne!(w.layout.stored_focus(), before);
+    w.run(Command::NextTab, &[]).unwrap();
+    assert_eq!(w.layout.stored_focus(), before);
 }

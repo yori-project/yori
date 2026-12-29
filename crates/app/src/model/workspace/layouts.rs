@@ -27,6 +27,8 @@ pub struct Layouts {
     pub(super) found: Found,
     /// The copies being made.
     pub copies: Copies,
+    /// Layout names already warned about, across windows and launches.
+    pub(super) warned: Vec<String>,
 }
 
 impl Default for Layouts {
@@ -39,6 +41,7 @@ impl Default for Layouts {
             look,
             found: Found::default(),
             copies: Copies::default(),
+            warned: Vec::new(),
         }
     }
 }
@@ -263,6 +266,7 @@ impl Workspace {
     fn show_yoris_layout(&mut self) {
         let yoris = self.layouts.yoris_layout.clone();
         self.win_mut().show_layout(YORI, None, &yoris);
+        self.win_mut().layout_notice = None;
         self.layout_shown(self.layout.current());
     }
 
@@ -280,12 +284,31 @@ impl Workspace {
                     view.layout_card = None;
                 });
                 self.layout_shown(window);
+                self.warn_on_pick(window, &name);
             }
             Err(mistake) => {
                 self.change_view(window, |view| view.layout.asked = None);
                 self.tell_of_file(window, &file, mistake);
             }
         }
+    }
+
+    /// Only a deliberate pick gets this line, never a reload or a launch.
+    fn warn_on_pick(&mut self, window: WindowId, name: &str) {
+        use crate::model::blocks::Block;
+        let line = if self.layouts.warned.iter().any(|old| names::same(old, name)) {
+            None
+        } else if !self.has_block(window, Block::Panes) {
+            Some(says::hidden_presence())
+        } else if !self.has_block(window, Block::Tabs) {
+            Some(says::hidden_mic())
+        } else {
+            None
+        };
+        if line.is_some() {
+            self.layouts.warned.push(name.into());
+        }
+        self.change_view(window, |view| view.layout_notice = line.map(Into::into));
     }
 
     /// `window` goes by the file of the layout it shows, as it is now; while

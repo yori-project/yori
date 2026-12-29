@@ -52,6 +52,8 @@ pub struct WindowState {
     /// What it has no place for, or what is wrong with a layout's file, until
     /// it is closed.
     pub layout_card: Option<LayoutCard>,
+    /// A short notice without a layout trace, dismissed by click or Escape.
+    pub layout_notice: Option<Said>,
     /// What the person changed about the blocks of that layout.
     pub(in super::super) blocks: BlockState,
     /// How long the lists that share their room with other blocks were when
@@ -146,6 +148,7 @@ impl WindowState {
             tree: None,
             layout: Picked::default(),
             layout_card: None,
+            layout_notice: None,
             blocks: BlockState::default(),
             list_lengths: Vec::new(),
             sidebar_fields: 0.0,
@@ -198,6 +201,7 @@ impl WindowState {
             tree: from.tree.clone(),
             layout: from.layout.opened_again(),
             layout_card: None,
+            layout_notice: None,
             blocks: from.blocks.opened_again(),
             list_lengths: Vec::new(),
             sidebar_fields: 0.0,

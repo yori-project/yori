@@ -23,6 +23,7 @@ impl Workspace {
         }
         let caller = asked.terminal_id.map(|id| TerminalId::new(yori_proto::id_address(id)));
         let mut origin = self.origin_of(machine, caller.as_ref());
+        let Some(window) = self.place_unasked(&mut origin) else { return };
         let requested = match &asked.target {
             OpenInApp::File(f) => f.focus,
             OpenInApp::Changes(c) => c.focus,
@@ -30,14 +31,37 @@ impl Workspace {
         if requested != Some(true) {
             origin.focus = Focus::Background;
         }
+        let before = self.layout.current();
+        self.enter(window);
         let result = match asked.target {
             OpenInApp::File(file) => self.present_file(machine, file, origin),
             // Changes always has its own tab. Only file viewers can split a terminal.
             OpenInApp::Changes(changes) => self.open_changes_of(machine, changes.folder.into(), origin, changes.file),
         };
+        self.enter(before);
         if let Err(why) = result {
-            self.say(why);
+            self.say_in(window, why);
         }
+    }
+
+    /// A caller may split only its own pane. In another window the request
+    /// can open a background tab, never take the keyboard.
+    fn place_unasked(&mut self, origin: &mut Origin) -> Option<WindowId> {
+        use crate::model::blocks::Block;
+        let host = origin.host.and_then(|p| self.layout.window_of_pane(p));
+        let preferred = host.unwrap_or_else(|| self.front_window());
+        if self.has_block(preferred, Block::Panes) {
+            return Some(preferred);
+        }
+        origin.host = None;
+        origin.focus = Focus::Background;
+        let room = self.layout.recent().iter().copied().find(|w| self.has_block(*w, Block::Panes));
+        if room.is_none() {
+            let why = crate::language::messages::layouts::agent_no_panes();
+            self.change_view(preferred, |view| view.layout_notice = Some(why.into()));
+            self.version += 1;
+        }
+        room
     }
 
     fn origin_of(&self, machine: &MachineId, caller: Option<&TerminalId>) -> Origin {

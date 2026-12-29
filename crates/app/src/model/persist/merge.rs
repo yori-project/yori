@@ -51,6 +51,7 @@ pub(super) fn merged(state: &Saved, copy: Saved, used: UsedOn) -> Merged {
         }
         UsedOn::AStale => put_back(state, copy),
     };
+    new.window.warned_layouts.clone_from(&state.window.warned_layouts);
     let files = new.files.viewers.len().saturating_sub(MAX_VIEWERS);
     new.files.viewers.truncate(MAX_VIEWERS);
     let without_tabs = |id: &str| state.windows.iter().any(|w| w.id == id && !state.holds_tabs(w));

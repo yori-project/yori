@@ -321,3 +321,18 @@ fn overwrite(command: Command, remaining: usize) {
     assert_eq!(w.win().changed().len(), remaining);
     assert_eq!(w.places().spot("list").unwrap().slot, before);
 }
+
+#[test]
+fn picking_a_layout_that_hides_presence_says_so_once_even_across_launches() {
+    let mut w = window();
+    pick(&mut w, "work", &[("work", WORK)]);
+    assert!(w.win().layout_notice.as_ref().unwrap().in_english().contains("microphone"));
+    w.reset_layout();
+    pick(&mut w, "work", &[("work", WORK)]);
+    assert_eq!(w.win().layout_notice, None);
+    let mut w = launched_again(&w);
+    pick(&mut w, "work", &[("work", WORK)]);
+    assert_eq!(w.win().layout_notice, None);
+    pick(&mut w, "lists", &[("lists", LISTS)]);
+    assert!(w.win().layout_notice.as_ref().unwrap().in_english().contains("driving"));
+}

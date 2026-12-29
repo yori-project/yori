@@ -1132,6 +1132,9 @@ theme = "テーマ"
 theme_named = "テーマ：{theme}"
 
 [layouts]
+agent_no_panes = "エージェントから開くように求められましたが、どのウインドウにもペインがありません"
+hidden_presence = "このレイアウトでは操作中の人とマイクの状態が表示されません"
+hidden_mic = "このレイアウトではタブバーのマイクの状態が表示されません"
 at_file = "{file}"
 at_place = "{file} {line} 行 {column} 文字目"
 bad_file = "レイアウト {name} に間違いがあります"

@@ -29,6 +29,19 @@ impl Workspace {
         }
     }
 
+    /// A command needs a visible answer even with the footer folded away.
+    pub fn refuse(&mut self, why: Said) {
+        if self.is_on_the_card(&why) {
+            self.win_mut().message = None;
+            self.win_mut().message_about = None;
+            return;
+        }
+        if self.outside().first(crate::model::blocks::Block::Account).is_none() {
+            self.win_mut().layout_notice = Some(why.clone());
+        }
+        self.say(why);
+    }
+
     /// Say `why` in the footer (a refusal, a failure): until the next
     /// command runs, or, when it says a machine can't be reached now,
     /// until that machine's state changes. The window says every refusal

@@ -1133,6 +1133,9 @@ theme = "theme"
 theme_named = "Theme: {theme}"
 
 [layouts]
+agent_no_panes = "An agent asked to open something, but no window has panes"
+hidden_presence = "This layout hides who is driving and the microphone indicator"
+hidden_mic = "This layout hides the microphone indicator on the tab strip"
 at_file = "{file}"
 at_place = "{file}, line {line}, column {column}"
 bad_file = "Your layout {name} has a mistake"

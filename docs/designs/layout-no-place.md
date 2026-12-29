@@ -136,16 +136,16 @@ resuming, files, web pages, Yori's own views, moving a tab, the chat, the helper
 shells, an extension, a machine, and ⌘B. The first terminal of a launch isn't
 started without `panes`.
 
+Agent requests prefer the caller's window, then a recent window with panes,
+with a quiet line if none has room. A first pick that hides presence gets a
+line too, remembered across launches by layout name. A command refusal with
+no visible account gets a dismissible line without copy or reset actions.
+Tab and session keys require panes even if the tab strip is present.
+
 **Not as the table says yet:**
 
 - **⌘N** from a layout without `panes` is refused with the card, and opens no
   window: one without tabs would close at once.
-- **What an agent asks to open** makes its tab in the caller's window, undrawn,
-  with no card and no notice. The answer to question 7 (another window with
-  room, else a quiet notice) is to come.
-- **Tabs by key** change the tab though nothing shows it.
-- **A refusal for another reason** (no room, a machine that isn't answering) is
-  still said in the footer alone, so not at all without an `account`.
 - **Add a machine's remote step** starts in a tab behind its card as before.
 
 **The footer doesn't repeat the card.** Escape goes to a focused browser page

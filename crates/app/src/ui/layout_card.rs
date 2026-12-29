@@ -47,6 +47,21 @@ pub enum Hit {
     Close,
 }
 
+/// A quiet line has no trace or layout actions. It takes no focus.
+pub(super) fn notice(s: &mut Scene, line: &Said, look: &Look, fonts: &mut Fonts) {
+    let width = (s.size.0 - 2.0 * FROM_EDGE).clamp(0.0, WIDTH);
+    let height = look.ui_size + 2.0 * PAD;
+    let area = Rect::new((s.size.0 - width) / 2.0, s.size.1 - height - FROM_EDGE, width, height);
+    let ui = &look.theme.ui;
+    s.boxed(area, ui.dialog, ui.dialog_border, 1.0, 12.0);
+    s.hit_area(area, Target::LayoutCard(Hit::Close), look.show(says::close()));
+    let mut c = Canvas { s, look, fonts };
+    let text = Type { face: Face::Ui, size: look.ui_size, colour: ui.text };
+    let room = Rect::new(area.x + PAD, area.y, (width - 3.0 * PAD).max(0.0), height);
+    c.fitted_shown(room, text, look.show(line.clone()));
+    c.text(Rect { x: room.right(), w: PAD, ..room }, text, crate::language::Theirs::code("×"));
+}
+
 /// Draw `card` over the window's foot.
 pub(super) fn draw(s: &mut Scene, card: &LayoutCard, look: &Look, fonts: &mut Fonts) {
     let width = (s.size.0 - 2.0 * FROM_EDGE).clamp(0.0, WIDTH);
@@ -119,7 +134,9 @@ impl App {
         self.redraw();
         match hit {
             Hit::Card => {}
-            Hit::Close => self.workspace.win_mut().layout_card = None,
+            Hit::Close => {
+                self.dismiss_layout_message();
+            }
             Hit::Reset => self.workspace.reset_layout(),
             Hit::OpenOutside => {
                 let card = self.workspace.win_mut().layout_card.take();
@@ -139,10 +156,15 @@ impl App {
         }
     }
 
+    fn dismiss_layout_message(&mut self) -> bool {
+        let view = self.workspace.win_mut();
+        view.layout_card.take().is_some() || view.layout_notice.take().is_some()
+    }
+
     /// Escape closes the card, once nothing that has the keyboard took it.
     pub(super) fn layout_card_took_key(&mut self, press: &KeyPress) -> bool {
         let closes = press.action == KeyAction::Press && press.chord_key() == Some("escape");
-        if !closes || self.workspace.win_mut().layout_card.take().is_none() {
+        if !closes || !self.dismiss_layout_message() {
             return false;
         }
         self.app_keys.insert(press.code);

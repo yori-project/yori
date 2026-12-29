@@ -144,6 +144,30 @@ impl Workspace {
                 [id] => self.start_agent(id),
                 _ => Err(refusals::usage(Theirs::code("agent.start <catalog id>")).into()),
             },
+            Command::SelectTab(_)
+            | Command::NextTab
+            | Command::PreviousTab
+            | Command::NextSession
+            | Command::PreviousSession => self.switch_tab(command),
+            Command::ToggleSidebar => {
+                self.toggle_sidebar();
+                Ok(())
+            }
+            Command::OpenSession => match args {
+                [id] => self.open_session(id, None),
+                [id, machine, ..] => {
+                    let machine = self.machines.find(machine)?.id.clone();
+                    self.open_session(id, Some(&machine))
+                }
+                [] => Err(refusals::usage(Theirs::code("session.open <session> [machine]")).into()),
+            },
+            other => unreachable!("`{}` is another group's", other.id()),
+        }
+    }
+
+    fn switch_tab(&mut self, command: Command) -> Result<(), Said> {
+        self.place_for(Asked::tab())?;
+        match command {
             Command::SelectTab(n) => {
                 if self.layout.show_index(usize::from(n.saturating_sub(1))) {
                     self.relayout();
@@ -162,19 +186,7 @@ impl Workspace {
             Command::NextSession | Command::PreviousSession => {
                 self.step_group(if command == Command::NextSession { 1 } else { -1 })
             }
-            Command::ToggleSidebar => {
-                self.toggle_sidebar();
-                Ok(())
-            }
-            Command::OpenSession => match args {
-                [id] => self.open_session(id, None),
-                [id, machine, ..] => {
-                    let machine = self.machines.find(machine)?.id.clone();
-                    self.open_session(id, Some(&machine))
-                }
-                [] => Err(refusals::usage(Theirs::code("session.open <session> [machine]")).into()),
-            },
-            other => unreachable!("`{}` is another group's", other.id()),
+            _ => unreachable!("only tab and session navigation"),
         }
     }
 }

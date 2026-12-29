@@ -109,9 +109,9 @@ take the new file. A name Yori keeps for its own is refused. T5x.5 gives the
 buttons. Over the layout already shown, saving clears the window's changes
 and duplicating keeps them. Neither leaves a second copy in the saved state.
 
-**A layout that hides who drives or the microphone** is question 8. The
-recommended line is asked for by one function, `hides_quietly(tree)`, at a pick
-and nowhere else.
+**A layout that hides who drives or the microphone** gets a line at the
+first pick that hides them. `warned_layouts` in the saved window settings
+remembers the names across windows and launches.
 
 ## The reset key
 
@@ -270,9 +270,7 @@ layout is saved with the window.
 - `block.hide` and `block.show`.
 - The winit patch that gives Yori the reset key before an input method. Until
   then an input method that takes the key keeps it.
-- The line said once when a layout hides who drives or the microphone
-  (question 8).
-- The schema and the guide, and what the designs of its parts list.
+- The exceptions in [what has no place](layout-no-place.md).
 - Scenarios S-242 to S-246. The smoke check `layout_files` covers their middle
   in one window: picked, edited, broken, mended, launched again, and reset with
   Jump anywhere open.

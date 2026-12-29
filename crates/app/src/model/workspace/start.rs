@@ -137,6 +137,7 @@ impl Workspace {
     fn restore_saved(&mut self, saved: &Saved) {
         self.restore_strip(saved);
         self.restore_closes(saved);
+        self.layouts.warned.clone_from(&saved.window.warned_layouts);
         self.restore_windows(saved);
         self.restore_files(saved);
         self.restore_browsers(saved);

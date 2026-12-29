@@ -296,6 +296,9 @@ pub struct SavedWindow {
     /// agent for pin quick actions.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub preferred_agent_asked: bool,
+    /// Layouts whose missing driver or microphone indicator was pointed out.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub warned_layouts: Vec<String>,
     /// The keys a later release added, written back as they were.
     #[serde(flatten)]
     pub other: OtherKeys,

@@ -51,6 +51,7 @@ fn layout_json(w: &Workspace) -> Value {
     json!({
         "name": layout.name,
         "showing": layout.showing(),
+        "notice": w.win().layout_notice.as_ref().map(words),
         "names": w.layout_names().collect::<Vec<_>>(),
         "card": w.win().layout_card.as_ref().map(|card| json!({
             "layout": card.layout,

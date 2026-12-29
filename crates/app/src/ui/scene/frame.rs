@@ -68,6 +68,8 @@ pub fn build(w: &Workspace, look: &Look, fonts: &mut Fonts) -> Scene {
     super::super::panel::extensions::enlarged(&mut s, &w.win().panel, look, fonts);
     if let Some(card) = &w.win().layout_card {
         super::super::layout_card::draw(&mut s, card, look, fonts);
+    } else if let Some(line) = &w.win().layout_notice {
+        super::super::layout_card::notice(&mut s, line, look, fonts);
     }
     dialogs(&mut s, w, look, fonts);
     super::super::tooltip::draw(&mut s, w, look, fonts);
