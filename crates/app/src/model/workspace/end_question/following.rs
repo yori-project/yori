@@ -107,10 +107,11 @@ impl Workspace {
     }
 
     /// Whether what `scope` asks about is in front of the person: its pane
-    /// focused, or its tab shown, in this window.
+    /// focused, or its tab shown, in this window. A pane nobody can see is
+    /// too, as its question is in the middle of the window.
     fn in_front(&self, scope: &Scope) -> bool {
         match scope {
-            Scope::Pane(p) | Scope::End(p) => self.keyboard_pane() == Some(*p),
+            Scope::Pane(p) | Scope::End(p) => self.layout.stored_focus() == Some(*p),
             Scope::Tab { tab, .. } => self.layout.active().map(|t| t.id) == Some(*tab),
             Scope::Shell { .. } => true,
         }

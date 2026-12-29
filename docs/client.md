@@ -1152,7 +1152,8 @@ the app asks and words what happened, guessing none of it.
   hands over to the first asker of the focused pane, saying "nobody asks
   to drive this pane" with none. The askers come in the order the daemon
   keeps their asks, one per person (`Present`'s `ask_order`). The card goes
-  when the ask ends.
+  when the ask ends. Over a terminal nobody can see in this layout, it is in the
+  middle of the window.
   `panes[].card`. An ask on a pane not shown: its tab's label shows the
   asker's avatar in place of its icon (`tabs[].asker`) and the footer says
   "mia asks to drive api/1".
@@ -4271,6 +4272,10 @@ the tabs, and the lists on the right:
   says what is wrong and where, and copies it for an agent.
 - **Ctrl+Alt+Shift+Escape** shows Yori's own layout again, whatever is open or
   has the keyboard. Jump anywhere and the card have "Reset layout" too.
+- **A terminal is typed into only while some of it can be seen.** One that a
+  layout leaves no size, puts past the window's edge or covers with a float has
+  no keyboard and keeps its size. A question about it is asked in the middle of
+  the window.
 - **Something the layout has no block for** starts nothing, and the card names
   the block.
 

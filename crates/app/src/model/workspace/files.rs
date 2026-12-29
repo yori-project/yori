@@ -24,11 +24,12 @@ pub use ops::{DropOutcome, FileOpEffect, FileOpError, FileOpNotice};
 pub use sidebar_menu::{SidebarMenu, SidebarMenuAction, SidebarMenuItem, SidebarMenuTarget};
 
 use super::super::files::{self as f, Ask, Asker, Purpose, Refusal, Top};
+use super::reveal::ScrolledList;
 use super::*;
 use crate::language::Said;
 use crate::language::Theirs;
 use crate::language::messages::refusals;
-use crate::model::blocks::{Block, NodeId};
+use crate::model::blocks::Block;
 use std::path::Path;
 pub(super) use viewer_tabs::give_read;
 pub use viewer_work::{ViewerJob, ViewerMade, ViewerWork, ViewerWorkDone};
@@ -220,7 +221,7 @@ impl Workspace {
     /// folder, and the folder a note row speaks for.
     fn folders_on_screen(&self) -> BTreeMap<MachineId, BTreeSet<String>> {
         let mut out: BTreeMap<MachineId, BTreeSet<String>> = BTreeMap::new();
-        for list in self.list_ids(&[Block::Machines, Block::Files]) {
+        for list in self.scrolled_lists(&self.list_ids(&[Block::Machines, Block::Files])) {
             for (machine, folders) in self.folders_in_view(&list) {
                 out.entry(machine).or_default().extend(folders);
             }
@@ -229,14 +230,13 @@ impl Workspace {
     }
 
     /// Those of [`Workspace::folders_on_screen`] in the list `list`.
-    fn folders_in_view(&self, list: &NodeId) -> BTreeMap<MachineId, BTreeSet<String>> {
+    fn folders_in_view(&self, list: &ScrolledList) -> BTreeMap<MachineId, BTreeSet<String>> {
         use super::super::sidebar::Row;
-        let (rows, _) = self.rows_of(list);
-        let view = self.rows_view(list);
-        let (top, bottom) = (self.win().scroll_of(list), self.win().scroll_of(list) + view);
+        let top = self.win().scroll_of(&list.id);
+        let bottom = top + list.view;
         let parent = |path: &str| Path::new(path).parent().map(|p| p.display().to_string()).unwrap_or_default();
         let mut out: BTreeMap<MachineId, BTreeSet<String>> = BTreeMap::new();
-        for p in rows.iter().filter(|p| p.y + p.h > top && p.y < bottom) {
+        for p in list.rows.placed.iter().filter(|p| p.y + p.h > top && p.y < bottom) {
             let (machine, folders) = match &p.row {
                 Row::Entry { machine, path, folder: true, expanded: true, .. } => {
                     (machine, vec![path.clone(), parent(path)])

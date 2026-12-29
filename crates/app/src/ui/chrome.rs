@@ -4,13 +4,14 @@
 //! without `[chrome]` has the same arrangement (`model::blocks`) with no
 //! inset: no cards are drawn, and the tabs fill their strip.
 
-use super::scene::{Item, Look, Scene, size};
+use super::scene::{Item, Layer, Look, Scene, size};
 use super::text::Fonts;
 use crate::language::messages::panes;
 use crate::language::{Said, Shown, Theirs};
 use crate::model::blocks::{Block, LookNumbers, NodeId, Places};
 use crate::model::layout::{Rect, TabId};
 use crate::model::machines::Place;
+use crate::model::sidebar::ListRows;
 use crate::model::strip_names::{Named, strip_names};
 use crate::model::theme::{Rgba, Theme};
 use crate::model::workspace::{Group, Workspace};
@@ -142,21 +143,22 @@ impl<'a> Look<'a> {
 
 /// The lists in `layer`, and what is folded there: floating, each card in the
 /// sidebar's own colours (`[chrome.sidebar]`).
-pub(super) fn lists(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fonts, layer: u16) {
+pub(super) fn lists(s: &mut Scene, rows: &ListRows, look: &Look, fonts: &mut Fonts, layer: &Layer) {
+    let w = rows.workspace();
     let theme = look.theme.chrome.as_ref().map(|c| look.theme.with_ui(&c.sidebar));
     let own = theme.as_ref().map(|t| look.for_region(t));
     let side = own.as_ref().unwrap_or(look);
     let places = s.places.clone();
-    for place in places.drawn.iter().filter(|place| place.layer == layer && place.spot.is_some()) {
+    for place in layer.nodes.iter().filter(|place| place.spot.is_some()) {
         s.drawing = Some(place.id.clone());
         let side = &side.pointed_in(&place.id);
         // What is folded has no card of its own: each of its icons is a chip.
         if place.folded {
             super::sidebar::strip(s, w, side, fonts, place);
         } else if place.draws.card || !place.draws.head.is_empty() {
-            super::list_cards::draw_card(s, w, side, fonts, place);
+            super::list_cards::draw_card(s, rows, side, fonts, place);
         } else if place.block.is_some_and(|b| b.is_list() || b == Block::Account) && !places.is_on_card(place) {
-            super::list_cards::draw_alone(s, w, side, fonts, place);
+            super::list_cards::draw_alone(s, rows, side, fonts, place);
         }
         if place.switcher.is_some() {
             super::switcher_row::draw(s, side, fonts, &places, place);

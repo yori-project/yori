@@ -3,7 +3,7 @@
 
 use super::*;
 use crate::model::blocks::{Block, Draws, Extent, Float, Holds, Length, Narrow, Near, NodeId, Side, Stack, Switcher};
-use crate::model::sidebar::{Row, list_rows};
+use crate::model::sidebar::{ListRows, Row};
 
 fn block(id: &str, block: Block) -> Node {
     Node::new(id, Holds::Block(block))
@@ -57,7 +57,7 @@ fn files_has_the_folders_and_machines_without_them_the_terminals() {
     w.set_window(WINDOW, None);
     let rows = |block, without_folders| {
         let draws = Draws { without_folders, ..Draws::default() };
-        list_rows(&w, block, &draws).0.into_iter().map(|placed| placed.row).collect::<Vec<_>>()
+        ListRows::of(&w).get(block, &draws).placed.iter().map(|placed| placed.row.clone()).collect::<Vec<_>>()
     };
     let is_terminal = |row: &Row| matches!(row, Row::Terminal { .. });
     let machines = |rows: &[Row]| rows.iter().filter(|row| matches!(row, Row::Machine(_))).count();

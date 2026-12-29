@@ -18,7 +18,7 @@ pub(super) fn draw(s: &mut Scene, look: &Look, fonts: &mut Fonts, places: &Place
     let ui = &look.theme.ui;
     let size = text_size(look);
     let mut x = row.x;
-    for place in places.drawn.iter().filter(|place| places.is_in(place, stack)) {
+    for place in places.nodes_of(stack) {
         let name = look.show(name(place));
         let left = row.right() - x;
         if left < 2.0 * PADDING {

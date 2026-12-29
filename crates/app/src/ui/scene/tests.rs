@@ -1,9 +1,15 @@
+mod asked;
 mod terminal_sizes;
+mod worst_layout;
 
 use super::*;
+use crate::model::blocks::LookNumbers;
 use crate::model::files::InTree;
 use crate::model::keymap::Keymap;
+use crate::model::layouts::read;
 use crate::model::strip;
+use crate::model::workspace::tests::{T, connected, terminal};
+use yori_client::TerminalState;
 
 fn workspace(sidebar: bool) -> Workspace {
     let mut w = Workspace::new(Keymap::defaults(Platform::Mac), None, "box".into(), None);
@@ -150,6 +156,19 @@ fn a_question_longer_than_its_box_is_drawn_whole() {
         _ => None,
     });
     assert_eq!(drawn.collect::<Vec<_>>().join(" "), question);
+}
+
+/// A window with two terminals, measured, whose layout is the file's with
+/// `root`.
+fn showing(root: &str) -> T {
+    let mut w = connected(None, vec![terminal("a", TerminalState::Running), terminal("b", TerminalState::Running)]);
+    let layout = read(&format!(r#"{{ "format": 1, "root": {root} }}"#)).expect(root);
+    w.layouts.yoris = layout.tree(&LookNumbers::default()).into();
+    w.set_window((1440.0, 900.0), None);
+    let measured = geometry(&w, &Theme::dark(), (8.0, 20.0));
+    w.set_geometry(measured);
+    w.take_effects();
+    w
 }
 
 fn scene(w: &Workspace) -> Scene {

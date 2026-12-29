@@ -35,9 +35,8 @@ pub(super) fn wheel(w: &mut Workspace, places: &Places, at: (f32, f32), by: f32)
 /// the head is the first's, the note and the account the last's.
 fn nearest_list<'a>(places: &'a Places, card: &Place, y: f32) -> Option<&'a Place> {
     let mut lists: Vec<_> = places
-        .drawn
-        .iter()
-        .filter(|place| place.block.is_some_and(Block::is_list) && places.is_in(place, card))
+        .nodes_of(card)
+        .filter(|place| place.block.is_some_and(Block::is_list))
         .filter_map(|place| Some((place, place.open()?.slot)))
         .collect();
     lists.sort_by(|(_, a), (_, b)| a.y.total_cmp(&b.y));

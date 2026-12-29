@@ -312,16 +312,16 @@ impl Workspace {
         self.raise.take()
     }
 
-    /// Whether window `window` draws its tab shown.
+    /// Whether anything of window `window`'s tab shown is in view there.
     fn draws_its_tab(&self, window: WindowId) -> bool {
-        self.placement_of(window).is_some_and(|placement| placement.draws_panes())
+        self.placement_of(window).is_some_and(|placement| !placement.in_view().is_empty())
     }
 
-    /// The panes of every window's tab shown, where that is drawn, whether or
-    /// not the window can be seen.
+    /// The panes of every window's tab shown that are in view there, whether
+    /// or not the window can be seen.
     pub fn shown_panes(&self) -> Vec<PaneId> {
-        let drawn = self.layout.windows().iter().filter(|w| self.draws_its_tab(**w));
-        drawn.filter_map(|w| self.layout.active_in(*w)).flat_map(|t| t.root.panes()).collect()
+        let placements = self.layout.windows().iter().filter_map(|w| self.placement_of(*w));
+        placements.flat_map(|placement| placement.in_view().to_vec()).collect()
     }
 
     /// Each window's tab shown, while it is drawn and can be seen: the tabs viewed

@@ -15,6 +15,8 @@ use lengths::{Given, lengths};
 /// long as their content ([`Length::Content`]) is placed once `asks` says how
 /// long that is, and has no place until then. A hidden tree has no places.
 pub fn arrange(tree: &Node, size: (f32, f32), asks: &Asks) -> Places {
+    #[cfg(test)]
+    crate::model::counted::count(|costs| &mut costs.arranged);
     let whole = Rect::new(0.0, 0.0, size.0.max(0.0), size.1.max(0.0));
     let mut arranging = Arranging { asks, places: Places::default(), layer: 0, layers: 0 };
     if asks.of(&tree.id) != Some(Ask::Closed) {
@@ -35,8 +37,9 @@ struct Arranging<'a> {
 
 impl Arranging<'_> {
     fn draw(&mut self, node: &Node, spot: Option<Spot>, parent: Option<usize>) -> usize {
-        self.places.drawn.push(Place::of(node, spot, parent, self.layer));
-        self.places.drawn.len() - 1
+        let at = self.places.drawn.len();
+        self.places.drawn.push(Place { at, parent, layer: self.layer, ..Place::of(node, spot) });
+        at
     }
 
     fn place(&mut self, node: &Node, spot: Spot, parent: Option<usize>) {

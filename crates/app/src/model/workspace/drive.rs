@@ -154,9 +154,10 @@ impl Workspace {
         out
     }
 
-    /// Whether `pane` is shown now: in the tab shown, where that is drawn.
+    /// Whether `pane` is shown now: in the tab shown, where a person can see
+    /// it.
     pub fn is_shown(&self, pane: PaneId) -> bool {
-        self.placement().draws_panes() && self.layout.active().is_some_and(|t| t.root.panes().contains(&pane))
+        self.placement().in_view().contains(&pane)
     }
 
     /// Whom `tab`'s label shows asking to drive: the first

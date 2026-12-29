@@ -12,16 +12,17 @@ use super::files::{Top, Tree};
 use super::folder_rows::{Shows, Walked, walk};
 use super::machines::{KeptUnseen, MAX_SESSION_ROWS, MachineId, MachineView};
 use super::workspace::Workspace;
-use crate::model::blocks::{Block, Draws};
 use crate::model::machines::SessionView;
 use yori_client::{GroupId, PinId, Pinned, TerminalId};
 
 mod agents_panel;
+mod list_rows;
 mod row;
 mod row_words;
 
 use agents_panel::rows_of_agents;
 pub use agents_panel::{agent_rows, agents};
+pub use list_rows::{ListRows, Rows};
 pub use row::{Row, Section};
 pub use row_words::{
     Meta, SessionLook, address, clean_title, heading, is_spinner, machine_two_lines, session_look, session_meta,
@@ -103,19 +104,6 @@ pub const FOOTER_BOX: f32 = 48.0;
 /// would be empty aren't drawn.
 pub fn rows(w: &Workspace) -> (Vec<Placed>, f32) {
     machine_rows(w, Under::ALL)
-}
-
-/// The rows of the list `block`, drawn as `draws` says, and the height of
-/// them all: none for a block that is no list.
-pub fn list_rows(w: &Workspace, block: Block, draws: &Draws) -> (Vec<Placed>, f32) {
-    match block {
-        Block::Machines if draws.without_folders => machine_rows(w, Under { folders: false, sessions: true }),
-        Block::Machines => rows(w),
-        Block::Files => machine_rows(w, Under { folders: true, sessions: false }),
-        Block::Agents if draws.every_agent => rows_of_agents(&super::agent_list::unhidden(w)),
-        Block::Agents => agent_rows(w),
-        _ => (Vec::new(), 0.0),
-    }
 }
 
 /// What a list has under each machine.

@@ -1,5 +1,7 @@
 //! What is typed, pasted, run or said reaches a terminal on screen or none.
 
+mod unseen;
+
 use super::super::effect::Effect;
 use super::super::paste::{PASTE_END, PASTE_PIECE};
 use super::super::tests::{T, bracketed, connected, driving, geometry, inputs, started};

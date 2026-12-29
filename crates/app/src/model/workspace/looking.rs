@@ -17,10 +17,7 @@ impl Workspace {
 
     /// The pane looked at in window `window`, shown or not.
     fn looked_at_in(&self, window: super::super::layout::WindowId, shown: bool) -> Option<PaneId> {
-        let pane = self.layout.active_in(window).map(|t| t.stored_focus()).filter(|_| shown)?;
-        if !self.placement_of(window)?.draws_panes() {
-            return None;
-        }
+        let pane = self.placement_of(window)?.keyboard().filter(|_| shown)?;
         // Its attachment asked for: before that there's nothing to tell.
         let terminal = self.panes.get(&pane).is_some_and(|p| p.terminal.is_some() && p.attach_sent);
         let other = self.is_own_tab(pane)

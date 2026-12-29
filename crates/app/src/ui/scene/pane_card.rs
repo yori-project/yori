@@ -3,7 +3,7 @@
 //! pane is drawn in.
 
 use super::item::Item;
-use super::pane_overlays::{ask_card, note_card, prompt_card};
+use super::pane_overlays::note_card;
 use super::target::Target;
 use super::{Frame, Look, Scene, baseline, over, size};
 use crate::language::messages::{commands, footer, panes};
@@ -108,7 +108,7 @@ pub(super) struct Place {
 }
 
 /// `pane`'s card at `place`: its border and bar, its terminal, its find
-/// field, and the notes, asks and questions over it.
+/// field, and the note over it.
 pub(super) fn pane_card(s: &mut Scene, fonts: &mut Fonts, f: &Frame, pane: &Pane, place: Place) {
     let (theme, rect) = (f.look.theme, place.rect);
     let ui = &theme.ui;
@@ -179,18 +179,11 @@ fn marked(s: &mut Scene, fonts: &mut Fonts, look: &Look, text: String, fill: Rec
 
 /// Over `pane`'s terminal at `inner`: a change of control, an ask's end,
 /// or keys going nowhere, as a note at its bottom for 3 s (the needs-you
-/// note in the needs-you colour); then the driver's card, over it; then
-/// a question asked of the pane.
+/// note in the needs-you colour).
 fn over_terminal(s: &mut Scene, fonts: &mut Fonts, f: &Frame, pane: &Pane, inner: Rect) {
     let look = f.look;
     if let Some(note) = pane.announcement() {
         let lines = note_card(s, look, fonts, inner, note);
         s.notes.push((pane.id, lines));
-    }
-    if !pane.askers().is_empty() {
-        ask_card(s, f.w, look, fonts, pane, inner);
-    }
-    if let Some(prompt) = f.w.win().prompt.as_ref().filter(|p| p.pane == Some(pane.id)) {
-        prompt_card(s, look, fonts, inner, prompt);
     }
 }

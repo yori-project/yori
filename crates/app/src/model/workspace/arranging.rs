@@ -4,13 +4,14 @@
 
 use super::Workspace;
 use super::windows::{Change, WindowState};
-use crate::model::blocks::{self, Ask, Asks, Block, Holds, Length, Node, OwnParts, Places, WithoutRoom};
+use crate::model::blocks::{self, Ask, Asks, Block, Holds, Length, Node, NodeId, OwnParts, Places, WithoutRoom};
 use crate::model::chat::panel::Shows;
 use crate::model::layout::{PaneId, WindowId};
-use crate::model::placement::{Given, Placement};
-use crate::model::sidebar::{self, CARD_PADDING};
+use crate::model::placement::{Given, PaneInsides, Placement};
+use crate::model::sidebar::{self, CARD_PADDING, ListRows};
 use crate::model::{sidebar_note, sidebar_top};
 use std::borrow::Cow;
+use std::collections::HashSet;
 use std::sync::Arc;
 
 impl Workspace {
@@ -41,23 +42,30 @@ impl Workspace {
 
     /// The whole window, its lists by the rows they have now.
     pub fn places(&self) -> Places {
-        let tree = self.tree();
-        let asks = self.asks_in(self.layout.current(), self.win(), &tree);
-        self.with_lists(&tree, asks)
+        ListRows::of(self).places()
     }
 
-    /// As [`Workspace::places`], with the blocks from the window down to
-    /// `wanted` as they open: a list keeps its scroll while it is folded.
-    pub(super) fn places_unfolded(&self, wanted: &str) -> Places {
+    /// As [`Workspace::places`], with the blocks from the window down to each
+    /// of `wanted` as they open: a list keeps its scroll while it is folded.
+    pub(super) fn places_unfolded(&self, rows: &ListRows, wanted: &HashSet<&NodeId>) -> Places {
         let tree = self.tree();
         let mut asks = self.asks_in(self.layout.current(), self.win(), &tree);
-        for node in tree.path_to(&|node| node.id.as_str() == wanted) {
-            if asks.of(&node.id) == Some(Ask::Folded) || node.without_room == WithoutRoom::Fold {
-                let change = self.win().change_of(node);
-                asks.ask(node.id.clone(), change.unfolded(node));
-            }
+        self.unfold_down_to(&tree, wanted, &mut asks);
+        self.with_lists(&tree, asks, rows)
+    }
+
+    /// Whether any of `wanted` is `node` or in it, all from there down to it
+    /// asked unfolded.
+    fn unfold_down_to(&self, node: &Node, wanted: &HashSet<&NodeId>, asks: &mut Asks) -> bool {
+        let inner = node.nodes().iter().chain(node.floats.iter().map(|float| &float.node));
+        let holds = inner.fold(wanted.contains(&node.id), |holds, inner| {
+            // Every one is gone through, whatever was found before it.
+            self.unfold_down_to(inner, wanted, asks) || holds
+        });
+        if holds && (asks.of(&node.id) == Some(Ask::Folded) || node.without_room == WithoutRoom::Fold) {
+            asks.ask(node.id.clone(), self.win().change_of(node).unfolded(node));
         }
-        self.with_lists(&tree, asks)
+        holds
     }
 
     /// The tree of the current window, at its width.
@@ -73,11 +81,7 @@ impl Workspace {
 
     /// As [`Workspace::first_block`], in `state`'s window.
     pub(super) fn first_block_in(&self, state: &WindowState, block: Block) -> Option<Node> {
-        let tree = self.tree_in(state);
-        let is_hidden = |node: &&Node| state.change_of(node).is_hidden(node);
-        let found =
-            |node: &&Node| node.block() == Some(block) && !tree.path_to(&|n| n.id == node.id).iter().any(is_hidden);
-        tree.walk().find(found).cloned()
+        first_shown(&self.tree_in(state), state, block).cloned()
     }
 
     /// The tree `state`'s window shows, at its width.
@@ -101,13 +105,14 @@ impl Workspace {
     fn given_in(&self, window: WindowId, state: &WindowState) -> Given {
         let tab = self.layout.active_in(window);
         let focus = tab.map(|tab| tab.stored_focus());
-        let zoomed = focus.filter(|pane| state.zoomed == Some(*pane));
         let tree = self.tree_in(state);
         Given {
             size: state.window,
             asks: self.asks_in(window, state, &tree),
             tree,
-            panes: zoomed.map_or_else(|| tab.map(|tab| tab.root.panes()).unwrap_or_default(), |pane| vec![pane]),
+            insides: state.geometry.map_or(PaneInsides::UNMEASURED, |geometry| geometry.insides()),
+            tab: tab.map(|tab| tab.root.clone()),
+            zoomed: focus.filter(|pane| state.zoomed == Some(*pane)),
             focus,
         }
     }
@@ -115,6 +120,8 @@ impl Workspace {
     /// What the nodes of `tree` ask for in `window`, a list for the length it
     /// was last measured at: none yet where only lists go by it.
     fn asks_in(&self, window: WindowId, state: &WindowState, tree: &Node) -> Asks {
+        #[cfg(test)]
+        crate::model::counted::count(|costs| &mut costs.gathered);
         let chat = self.chat_shown_in(window).map(|(_, panel)| match panel.shows {
             Shows::Open => Ask::Usual,
             Shows::Expanded => Ask::Expanded,
@@ -146,8 +153,8 @@ impl Workspace {
     }
 
     /// The current window, its lists as long as their rows are now.
-    fn with_lists(&self, tree: &Node, mut asks: Asks) -> Places {
-        for (id, ask) in self.list_asks(tree) {
+    fn with_lists(&self, tree: &Node, mut asks: Asks, rows: &ListRows) -> Places {
+        for (id, ask) in self.list_asks(tree, rows) {
             if matches!(asks.of(&id), None | Some(Ask::Content(_))) {
                 asks.ask(id, ask);
             }
@@ -156,13 +163,13 @@ impl Workspace {
     }
 
     /// What each list in a column of `tree` asks for by its rows.
-    fn list_asks(&self, tree: &Node) -> Vec<(blocks::NodeId, Ask)> {
+    fn list_asks(&self, tree: &Node, rows: &ListRows) -> Vec<(NodeId, Ask)> {
         let columns = tree.walk().filter(|node| matches!(node.holds, Holds::Column(_)));
         let lists = columns.flat_map(|column| column.nodes().iter().map(move |list| (column, list)));
-        lists.filter_map(|(column, list)| Some((list.id.clone(), self.list_ask(list, column)?))).collect()
+        lists.filter_map(|(column, list)| Some((list.id.clone(), self.list_ask(list, column, rows)?))).collect()
     }
 
-    fn list_ask(&self, list: &Node, column: &Node) -> Option<Ask> {
+    fn list_ask(&self, list: &Node, column: &Node, rows: &ListRows) -> Option<Ask> {
         let by_rows = matches!(list.size, Length::Content { .. });
         let own_card = if column.draws.card { 0.0 } else { 2.0 * CARD_PADDING };
         match list.block()? {
@@ -172,10 +179,10 @@ impl Workspace {
                 usual.or(by_rows.then_some(Ask::Content(height)))
             }
             block if block.is_list() => {
-                let (rows, height) = sidebar::list_rows(self, block, &list.draws);
+                let rows = rows.get(block, &list.draws);
                 // One that takes what the others leave says its length too:
                 // the others give way by it.
-                Some(if by_rows && rows.is_empty() { Ask::Closed } else { Ask::Content(height + own_card) })
+                Some(if by_rows && rows.placed.is_empty() { Ask::Closed } else { Ask::Content(rows.height + own_card) })
             }
             _ => None,
         }
@@ -184,17 +191,18 @@ impl Workspace {
     /// Lay out the lists that share their room with blocks that are no list,
     /// whose places the terminals' sizes go by.
     pub fn measure_lists(&mut self) {
-        let tree = self.tree();
+        let (tree, rows) = (self.tree(), ListRows::of(self));
         let shares = |column: &&Node| {
             let lists = |node: &Node| node.block().is_some_and(|b| b.is_list() || b == Block::Account);
             matches!(column.holds, Holds::Column(_)) && !column.nodes().iter().all(lists)
         };
         let shared = tree.walk().filter(shares).flat_map(|column| column.nodes().iter().map(move |n| (column, n)));
-        let lengths = shared.filter_map(|(column, list)| match self.list_ask(list, column)? {
+        let lengths = shared.filter_map(|(column, list)| match self.list_ask(list, column, &rows)? {
             Ask::Content(length) => Some((list.id.clone(), length)),
             _ => None,
         });
-        self.win_mut().list_lengths = lengths.collect();
+        let lengths = lengths.collect();
+        self.win_mut().list_lengths = lengths;
     }
 
     /// The room each column on a card keeps for itself: its head, or the
@@ -215,6 +223,29 @@ impl Workspace {
             asks.keep(column.id.clone(), OwnParts { top, bottom });
         }
     }
+}
+
+impl ListRows<'_> {
+    /// The current window as [`Workspace::places`] has it, by these rows.
+    pub fn places(&self) -> Places {
+        let w = self.workspace();
+        let tree = w.tree();
+        let asks = w.asks_in(w.layout.current(), w.win(), &tree);
+        w.with_lists(&tree, asks, self)
+    }
+}
+
+/// The first `block` in `node`, in reading order, with nothing hidden from
+/// there down to it.
+fn first_shown<'n>(node: &'n Node, state: &WindowState, block: Block) -> Option<&'n Node> {
+    if state.change_of(node).is_hidden(node) {
+        return None;
+    }
+    if node.block() == Some(block) {
+        return Some(node);
+    }
+    let mut inner = node.nodes().iter().chain(node.floats.iter().map(|float| &float.node));
+    inner.find_map(|inner| first_shown(inner, state, block))
 }
 
 /// What is open beside a window's panes.

@@ -3,20 +3,27 @@
 //! question, the menus, the branch switcher) and the dialogs over
 //! everything. Its own module as the order a frame is drawn in.
 
+use super::layers::{Layer, layers};
 use super::lifted::{lifted_pane, lifted_tab_out};
 use super::pane_card::{Place, empty, pane_card};
-use super::pane_overlays::prompt_card;
+use super::pane_overlays::{ask_card, prompt_card};
 use super::tab_strip::tab_strip;
 use super::{Look, Scene, Target, geometry};
 use crate::model::blocks::{Block, Side, Spot};
 use crate::model::layout::{PaneId, Rect};
+use crate::model::placement::Placement;
+use crate::model::sidebar::ListRows;
 use crate::model::sidebar_top;
-use crate::model::workspace::{Geometry, Prompt, Workspace};
+use crate::model::workspace::{Geometry, Workspace};
 use crate::ui::chrome;
 use crate::ui::text::Fonts;
+use std::sync::Arc;
 
 /// How far each side of the sidebar's edge it is held.
 const EDGE_REACH: f32 = 3.0;
+
+/// The room for the driver's card of a pane nobody can see.
+const UNSEEN_ASK: f32 = 296.0;
 
 /// A frame being built: the model, how it looks, and where everything
 /// goes.
@@ -24,29 +31,35 @@ pub(in crate::ui) struct Frame<'a> {
     pub(in crate::ui) w: &'a Workspace,
     pub(in crate::ui) look: &'a Look<'a>,
     pub(in crate::ui) g: &'a Geometry,
+    /// Where the panes are, and which are in view.
+    placement: &'a Placement,
+    rows: &'a ListRows<'a>,
 }
 
 /// Build the frame for `w`.
 pub fn build(w: &Workspace, look: &Look, fonts: &mut Fonts) -> Scene {
     let ui = &look.theme.ui;
     let clear = look.theme.chrome.as_ref().map_or(ui.window, |c| c.desk);
-    let mut s = Scene { size: w.win().window, clear, places: w.places(), ..Scene::default() };
+    let (rows, placement) = (ListRows::of(w), w.placement());
+    let places = Arc::new(rows.places());
+    let keyboard = placement.keyboard();
+    let mut s = Scene { size: w.win().window, clear, places: places.clone(), keyboard, ..Scene::default() };
     let g = match w.win().geometry {
         Some(g) => g,
         None => geometry(w, look.theme, look.cell),
     };
     moves_by_its_top(&mut s, w);
     let rects = w.pane_rects();
-    let frame = Frame { w, look, g: &g };
-    let last = s.places.drawn.iter().map(|place| place.layer).max().unwrap_or(0);
-    for layer in 0..=last {
+    let frame = Frame { w, look, g: &g, placement: &placement, rows: &rows };
+    let layers = layers(&places);
+    for (at, layer) in layers.iter().enumerate() {
         blocks_in_layer(&mut s, fonts, &frame, &rects, layer);
         // What is held is over every block but an extension beside it.
-        if layer == last {
+        if at + 1 == layers.len() {
             lifted_pane(&mut s, w, look, fonts, &rects);
             lifted_tab_out(&mut s, w, look, fonts);
         }
-        if let Some(extension) = in_layer(&s, Block::Extension, layer) {
+        if let Some(extension) = layer.spot(Block::Extension) {
             let card = in_the_window(extension, chrome::look_numbers(look.theme).inset);
             super::super::panel::draw(&mut s, &w.win().panel, card, look, fonts);
         }
@@ -62,11 +75,6 @@ pub fn build(w: &Workspace, look: &Look, fonts: &mut Fonts) -> Scene {
     s
 }
 
-/// Where the first `block` shown is, if that is in `layer`.
-fn in_layer(s: &Scene, block: Block, layer: u16) -> Option<Spot> {
-    s.places.open(block).next().filter(|(place, _)| place.layer == layer).map(|(_, spot)| spot)
-}
-
 /// A card whose part of the window ends before it does, back in the window,
 /// `inset` from its side.
 fn in_the_window(spot: Spot, inset: f32) -> Rect {
@@ -80,24 +88,24 @@ fn in_the_window(spot: Spot, inset: f32) -> Rect {
 
 /// The blocks of one layer: over those of the layers before, and an extension
 /// over them all.
-fn blocks_in_layer(s: &mut Scene, fonts: &mut Fonts, f: &Frame, rects: &[(PaneId, Rect)], layer: u16) {
+fn blocks_in_layer(s: &mut Scene, fonts: &mut Fonts, f: &Frame, rects: &[(PaneId, Rect)], layer: &Layer) {
     let (w, look) = (f.w, f.look);
-    chrome::lists(s, w, look, fonts, layer);
-    if in_layer(s, Block::Tabs, layer).is_some() {
+    chrome::lists(s, f.rows, look, fonts, layer);
+    if layer.spot(Block::Tabs).is_some() {
         chrome::in_strip_look(look, |strip_look| tab_strip(s, w, strip_look, fonts));
     }
-    let panes = in_layer(s, Block::Panes, layer).is_some();
+    let panes = layer.spot(Block::Panes).is_some();
     if let Some(area) = f.g.pane_area.filter(|_| panes && rects.is_empty()) {
         empty(s, w, look, fonts, area);
     }
     for (id, rect) in rects.iter().filter(|_| panes) {
-        let place = Place { rect: *rect, focused: w.keyboard_pane() == Some(*id) };
+        let place = Place { rect: *rect, focused: s.keyboard == Some(*id) };
         pane(s, fonts, f, *id, place);
     }
-    if in_layer(s, Block::Chat, layer).is_some() {
+    if layer.spot(Block::Chat).is_some() {
         super::super::chat::draw(s, w, look, fonts);
     }
-    if in_layer(s, Block::Shells, layer).is_some() {
+    if layer.spot(Block::Shells).is_some() {
         super::super::shells::draw(s, w, look, fonts);
     }
     // A zoomed pane has no dividers beside it.
@@ -112,9 +120,8 @@ fn blocks_in_layer(s: &mut Scene, fonts: &mut Fonts, f: &Frame, rects: &[(PaneId
 
 /// The sides of `layer`'s nodes that are dragged to size them. Each crosses
 /// into the slot beside it, so it is easy to hold.
-fn edges(s: &mut Scene, layer: u16) {
-    let places = s.places.clone();
-    for place in places.drawn.iter().filter(|place| place.layer == layer) {
+fn edges(s: &mut Scene, layer: &Layer) {
+    for place in &layer.nodes {
         let Some((side, slot)) = place.edge() else { continue };
         let (at, across) = match side {
             Side::Left => (slot.x, true),
@@ -165,13 +172,14 @@ fn pane(s: &mut Scene, fonts: &mut Fonts, f: &Frame, id: PaneId, place: Place) {
     }
 }
 
-/// What goes over the panes: a question asked from the sidebar or a
-/// non-terminal view, the new-tab menu, a drop-down list, the pane menu
+/// What goes over the panes, and over every float: who asks to drive one, the
+/// open question, the new-tab menu, a drop-down list, the pane menu
 /// or the git menu, the branch switcher, and a person card or "+N"'s list.
 fn over_panes(s: &mut Scene, fonts: &mut Fonts, f: &Frame, rects: &[(PaneId, Rect)]) {
     let (w, look) = (f.w, f.look);
-    if let Some((prompt, area)) = prompt_place(w, f.g, rects) {
-        prompt_card(s, look, fonts, area, prompt);
+    asks(s, fonts, f, rects);
+    if let Some(prompt) = &w.win().prompt {
+        prompt_card(s, look, fonts, prompt_place(f, rects, prompt.pane), prompt);
     }
     // The new-tab menu under the strip's `+`.
     if let Some(menu) = &w.win().new_tab_menu {
@@ -225,18 +233,36 @@ fn modal_dialog_open(w: &Workspace) -> bool {
         || win.jump.is_some()
 }
 
-/// The open question and where it is drawn: over the panes when asked
-/// from the sidebar, at the foot of the view it was asked in; none here
-/// for a terminal's, which its card draws.
-fn prompt_place<'a>(w: &'a Workspace, g: &Geometry, rects: &[(PaneId, Rect)]) -> Option<(&'a Prompt, Rect)> {
-    let prompt = w.win().prompt.as_ref()?;
-    let area = match prompt.pane {
-        None => g.pane_area.unwrap_or(middle(w.win().window)),
-        Some(p) if g.pane_area.is_none() && w.layout.tab_of(p).is_some() => middle(w.win().window),
-        Some(p) if w.panes.contains_key(&p) => return None,
-        Some(p) => rects.iter().find(|(id, _)| *id == p)?.1,
-    };
-    Some((prompt, area))
+/// The driver's card of each pane someone asks to drive: over its cells, and
+/// of those nobody can see, the first one's in the middle of the window.
+fn asks(s: &mut Scene, fonts: &mut Fonts, f: &Frame, rects: &[(PaneId, Rect)]) {
+    let asked = |id: &PaneId| f.w.panes.get(id).filter(|pane| !pane.askers().is_empty());
+    for (pane, rect) in rects.iter().filter_map(|(id, rect)| Some((asked(id)?, rect))) {
+        if let Some(cells) = f.placement.cells_in_view(pane.id, *rect, &f.g.insides()) {
+            ask_card(s, f.w, f.look, fonts, pane, cells);
+        }
+    }
+    let tab = f.w.layout.active().map(|tab| tab.root.panes()).unwrap_or_default();
+    if let Some(pane) = tab.iter().filter(|id| !f.placement.in_view().contains(id)).find_map(asked) {
+        let middle = middle(s.size);
+        let width = middle.w.min(UNSEEN_ASK);
+        ask_card(s, f.w, f.look, fonts, pane, Rect { x: (middle.w - width) / 2.0, w: width, ..middle });
+    }
+}
+
+/// Where a question asked in `pane` is: over a terminal's cells, at the foot
+/// of another view, over the panes when asked from the sidebar, and in the
+/// middle of the window where a person can't see any of those.
+fn prompt_place(f: &Frame, rects: &[(PaneId, Rect)], pane: Option<PaneId>) -> Rect {
+    let window = f.w.win().window;
+    let Some(pane) = pane else { return f.g.pane_area.unwrap_or(middle(window)) };
+    let rect = rects.iter().find(|(id, _)| *id == pane).map(|(_, rect)| *rect);
+    let cells = rect.and_then(|rect| f.placement.cells_in_view(pane, rect, &f.g.insides()));
+    match cells {
+        Some(cells) if f.w.panes.contains_key(&pane) => cells,
+        Some(_) => rect.unwrap_or(middle(window)),
+        None => middle(window),
+    }
 }
 
 /// Where the branch switcher of `pane` opens: under its branch's pill,

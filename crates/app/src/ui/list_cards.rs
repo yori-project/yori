@@ -10,17 +10,16 @@ use super::sidebar_card;
 use super::text::Fonts;
 use crate::model::blocks::{Block, Holds, Place, Places, Spot};
 use crate::model::layout::Rect;
-use crate::model::sidebar::{AGENTS_LABEL, Placed, list_rows};
+use crate::model::sidebar::{AGENTS_LABEL, ListRows, Rows};
 use crate::model::workspace::Workspace;
+use std::rc::Rc;
 use std::time::SystemTime;
 
 /// A list where it is drawn.
 struct List<'a> {
     place: &'a Place,
     block: Block,
-    rows: Vec<Placed>,
-    /// The height of them all.
-    total: f32,
+    rows: Rc<Rows>,
     /// Where they scroll, under the agents' label.
     view: Rect,
     /// Their left and right edges.
@@ -28,29 +27,28 @@ struct List<'a> {
 }
 
 impl<'a> List<'a> {
-    fn of(w: &Workspace, places: &Places, place: &'a Place) -> Option<List<'a>> {
+    fn of(rows: &ListRows, places: &Places, place: &'a Place) -> Option<List<'a>> {
         let (block, spot) = (place.block.filter(|b| b.is_list())?, place.open()?);
-        let (rows, total) = list_rows(w, block, &place.draws);
+        let rows = rows.get(block, &place.draws);
         let view = places.list_view(place, spot);
         let label = if block == Block::Agents { AGENTS_LABEL } else { 0.0 };
         let view = Rect { y: view.y + label, h: (view.h - label).max(0.0), ..view };
-        Some(List { place, block, rows, total, view, span: sidebar_card::rows_span(spot.content) })
+        Some(List { place, block, rows, view, span: sidebar_card::rows_span(spot.content) })
     }
 }
 
 /// The card `card`, a row or column of the layout: its fill, the lists in it,
 /// its head and its account.
-pub(super) fn draw_card(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fonts, card: &Place) {
+pub(super) fn draw_card(s: &mut Scene, rows: &ListRows, look: &Look, fonts: &mut Fonts, card: &Place) {
     let Some(spot) = card.open() else { return };
     if let Some(chrome) = &look.theme.chrome
         && card.draws.card
     {
         s.rect(spot.content, look.theme.ui.window, chrome.radius);
     }
-    let places = s.places.clone();
-    let inside = || places.drawn.iter().filter(|place| place.layer == card.layer && places.is_in(place, card));
+    let (w, places) = (rows.workspace(), s.places.clone());
     // The rows of machines under the agents', wherever each is.
-    let mut lists: Vec<List> = inside().filter_map(|place| List::of(w, &places, place)).collect();
+    let mut lists: Vec<List> = places.nodes_of(card).filter_map(|place| List::of(rows, &places, place)).collect();
     lists.sort_by_key(|list| list.block == Block::Agents);
     draw_lists(&mut Canvas { s, look, fonts }, w, &lists, Card { place: card, spot });
     // Where a pin or group dragged would go between rows.
@@ -59,21 +57,22 @@ pub(super) fn draw_card(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut F
     }
     s.drawing = Some(card.id.clone());
     draw_head(s, w, look, fonts, card);
-    for account in inside().filter(|place| place.block == Some(Block::Account)) {
+    for account in places.nodes_of(card).filter(|place| place.block == Some(Block::Account)) {
         draw_account(s, w, look, fonts, account);
     }
 }
 
 /// The list or the account `place`, in no card but its own.
-pub(super) fn draw_alone(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fonts, place: &Place) {
+pub(super) fn draw_alone(s: &mut Scene, rows: &ListRows, look: &Look, fonts: &mut Fonts, place: &Place) {
     let Some(spot) = place.open() else { return };
+    let w = rows.workspace();
     if place.block == Some(Block::Account) {
         return draw_account(s, w, look, fonts, place);
     }
     if let Some(chrome) = &look.theme.chrome {
         s.rect(spot.content, look.theme.ui.window, chrome.radius);
     }
-    let lists: Vec<List> = List::of(w, &s.places, place).into_iter().collect();
+    let lists: Vec<List> = List::of(rows, &s.places, place).into_iter().collect();
     draw_lists(&mut Canvas { s, look, fonts }, w, &lists, Card { place, spot });
 }
 
@@ -111,7 +110,7 @@ fn draw_lists(c: &mut Canvas, w: &Workspace, lists: &[List], card: Card) {
         sidebar_card::cover_scrolled_out(c.s, c.look, card.spot, &bands(lists, card.spot.slot));
     }
     for list in lists.iter().filter(|list| list.block == Block::Agents) {
-        if let Some(label) = list.rows.first() {
+        if let Some(label) = list.rows.placed.first() {
             let slot = list.place.spot.map_or(list.view, |spot| spot.slot);
             c.s.drawing = Some(list.place.id.clone());
             let look = c.look.pointed_in(&list.place.id);
@@ -128,12 +127,12 @@ fn draw_rows(c: &mut Canvas, w: &Workspace, list: &List) {
     let listed = ListedRows { view, span, now: SystemTime::now() };
     let scroll = w.win().scroll_of(&list.place.id);
     if list.block == Block::Agents {
-        let scroll = scroll.clamp(0.0, (list.total - AGENTS_LABEL - view.h).max(0.0));
-        for p in list.rows.iter().skip(1) {
+        let scroll = scroll.clamp(0.0, (list.rows.height - AGENTS_LABEL - view.h).max(0.0));
+        for p in list.rows.placed.iter().skip(1) {
             sidebar::draw_row(c, w, p, view.y + p.y - AGENTS_LABEL - scroll, &listed);
         }
     } else {
-        sidebar::draw_machine_rows(c, w, (&list.rows, list.total), scroll, &listed);
+        sidebar::draw_machine_rows(c, w, (&list.rows.placed, list.rows.height), scroll, &listed);
     }
     sidebar::clip_hits(&mut c.s.hits[first..], view);
 }

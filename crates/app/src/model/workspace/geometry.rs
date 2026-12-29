@@ -3,7 +3,10 @@
 
 use super::super::layout::{Node, PaneId, Rect, WindowId};
 use super::effect::Effect;
+use super::windows::WindowState;
 use super::{MIN_COLS, MIN_ROWS, Workspace};
+use crate::model::blocks::Sides;
+use crate::model::placement::{PaneInsides, PanesView};
 use yori_client::Size;
 
 /// Where panes go and how big a cell is, which the UI measures.
@@ -33,6 +36,15 @@ pub struct Geometry {
     pub shells: Option<super::super::shells::PanelPlace>,
 }
 
+/// What a window's panes are sized by.
+struct Sizing {
+    window: WindowId,
+    geometry: Geometry,
+    view: PanesView,
+    /// The pane that fills its tab, and where that is.
+    zoomed: Option<(PaneId, Rect)>,
+}
+
 impl Geometry {
     /// Where the panes of `root` go: nowhere without a place for them.
     pub fn pane_rects(&self, root: &Node) -> Vec<(PaneId, Rect)> {
@@ -41,12 +53,14 @@ impl Geometry {
 
     /// The rectangle a pane's terminal is drawn in.
     pub fn terminal_rect(&self, pane: Rect) -> Rect {
-        pane.inset(
-            self.border + self.bar + self.pad_y,
-            self.border + self.pad_x,
-            self.border + self.pad_y,
-            self.border + self.pad_x,
-        )
+        self.insides().cells_of(pane)
+    }
+
+    /// What each pane has round its cells.
+    pub fn insides(&self) -> PaneInsides {
+        let (side, end) = (self.border + self.pad_x, self.border + self.pad_y);
+        let around = Sides { left: side, top: end + self.bar, right: side, bottom: end };
+        PaneInsides { around, cell: (self.cell_w, self.cell_h), gap: self.gap }
     }
 
     /// How many cells fit in a pane of `rect`.
@@ -68,16 +82,19 @@ impl Workspace {
             self.shells_without_room();
         }
         let before = self.win().geometry;
-        if before == Some(geometry) {
+        let view = self.placement().view().cloned();
+        let same_view = self.win().sized_in == view;
+        if before == Some(geometry) && same_view {
             return;
         }
         self.win_mut().geometry = Some(geometry);
+        self.win_mut().sized_in = view;
         // Wide again, the section list is back: its menu is gone.
         if !self.settings_narrow() {
             self.section_menu_left();
         }
         self.relayout();
-        if before.is_some_and(|before| before.pane_area.is_none()) {
+        if before.is_some_and(|before| before.pane_area.is_none() || !same_view) {
             self.attach_waiting_panes(None);
         }
         self.restore_if_ready();
@@ -98,18 +115,13 @@ impl Workspace {
 
     /// Size every pane of every tab from the geometry; a driving pane
     /// whose size changed tells the daemon. Effects stay in order; the
-    /// app sends each pane's latest size at most once a frame.
+    /// app sends each pane's latest size at most once a frame. One nobody
+    /// could see, were its tab shown, keeps the size it has.
     pub(super) fn relayout(&mut self) {
         self.version += 1;
         // Each window's tabs at that window's size, its zoomed pane filling
         // its tab.
-        type Sizing = (WindowId, Option<Geometry>, Option<(PaneId, Rect)>);
-        let windows: Vec<Sizing> = self
-            .windows()
-            .map(|(w, v)| (w, v.geometry, v.zoomed.zip(v.geometry).and_then(|(z, g)| self.zoomed_in(w, z, &g))))
-            .collect();
-        for (window, geometry, zoomed) in windows {
-            let Some(g) = geometry else { continue };
+        for Sizing { window, geometry: g, view, zoomed } in self.sizings() {
             let tabs: Vec<Node> = self.layout.tabs_in(window).iter().map(|t| t.root.clone()).collect();
             for root in tabs {
                 for (pane, rect) in g.pane_rects(&root) {
@@ -117,7 +129,8 @@ impl Workspace {
                         Some((z, area)) if z == pane => area,
                         _ => rect,
                     };
-                    if let Some(p) = self.panes.get_mut(&pane)
+                    if view.shows(rect, &g.insides())
+                        && let Some(p) = self.panes.get_mut(&pane)
                         && let Some(size) = p.set_cells(g.cells(rect))
                     {
                         self.effects.push(Effect::Resize { pane, size });
@@ -135,20 +148,41 @@ impl Workspace {
         self.note_used();
     }
 
-    /// The pane `zoomed` in `window` and the area it fills, while it is the
-    /// one focused there.
-    fn zoomed_in(&self, window: WindowId, zoomed: PaneId, geometry: &Geometry) -> Option<(PaneId, Rect)> {
+    /// What each window that is measured and draws its panes sizes them by.
+    fn sizings(&self) -> Vec<Sizing> {
+        let sizing = |(window, state): (WindowId, &WindowState)| {
+            let geometry = state.geometry?;
+            let view = self.placement_of(window)?.view()?.clone();
+            let zoomed = self.zoomed_in(window, &geometry);
+            Some(Sizing { window, geometry, view, zoomed })
+        };
+        self.windows().filter_map(sizing).collect()
+    }
+
+    /// The pane zoomed in `window` and the area it fills, while it is the one
+    /// focused there.
+    fn zoomed_in(&self, window: WindowId, geometry: &Geometry) -> Option<(PaneId, Rect)> {
+        let zoomed = self.view_of(window)?.zoomed?;
         let tab = self.layout.active_in(window)?;
         let fills = tab.stored_focus() == zoomed && tab.root.contains(zoomed);
         Some((zoomed, geometry.pane_area.filter(|_| fills)?))
     }
 
-    /// Whether `pane`'s window has a place for its panes, or hasn't been
-    /// measured yet. A terminal that has none isn't attached: an attachment
-    /// carries a size, which one nobody drives takes.
+    /// Whether a person could see `pane`, were its tab shown, or its window
+    /// hasn't been measured yet. A terminal nobody could see isn't attached:
+    /// an attachment carries a size, which one nobody drives takes.
     pub(super) fn has_a_place(&self, pane: PaneId) -> bool {
-        let geometry = self.layout.window_of_pane(pane).and_then(|w| self.view_of(w)?.geometry);
-        geometry.is_none_or(|g| g.pane_area.is_some())
+        let measured = |window| Some((window, self.view_of(window)?.geometry?));
+        let Some((window, geometry)) = self.layout.window_of_pane(pane).and_then(measured) else { return true };
+        let zoomed = self.zoomed_in(window, &geometry).filter(|(id, _)| *id == pane);
+        let split = || {
+            let rects = geometry.pane_rects(&self.layout.tab_of(pane)?.root);
+            rects.into_iter().find(|(id, _)| *id == pane)
+        };
+        let Some((_, rect)) = zoomed.or_else(split) else { return false };
+        let placement = self.placement_of(window);
+        let view = placement.as_ref().and_then(|placement| placement.view());
+        view.is_some_and(|view| view.shows(rect, &geometry.insides()))
     }
 
     /// Whether every pane of `root` would be at least the smallest size.

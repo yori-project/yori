@@ -69,6 +69,8 @@ pub struct WindowState {
     pub strip_scroll: f32,
     /// What the UI measured; `None` until the window exists.
     pub geometry: Option<Geometry>,
+    /// What its panes were in view of when they were last sized.
+    pub(in crate::model::workspace) sized_in: Option<crate::model::placement::PanesView>,
     /// The pane zoomed to fill its tab, while it stays focused: this
     /// device's own, never in a structure.
     pub zoomed: Option<PaneId>,
@@ -150,6 +152,7 @@ impl WindowState {
             sidebar_anchor: None,
             strip_scroll: 0.0,
             geometry: None,
+            sized_in: None,
             zoomed: None,
             window_focused: false,
             window_shown: true,
@@ -201,6 +204,7 @@ impl WindowState {
             sidebar_anchor: None,
             strip_scroll: 0.0,
             geometry: from.geometry,
+            sized_in: None,
             zoomed: None,
             window_focused: false,
             window_shown: true,

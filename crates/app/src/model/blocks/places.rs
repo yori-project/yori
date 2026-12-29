@@ -20,6 +20,8 @@ pub struct Spot {
 pub struct Place {
     /// The node.
     pub id: NodeId,
+    /// Where in [`Places::drawn`] this is.
+    pub at: usize,
     /// What it draws, unless it holds other nodes.
     pub block: Option<Block>,
     /// Its kind's name in automation's `state`.
@@ -54,15 +56,16 @@ pub struct Places {
 }
 
 impl Place {
-    pub(super) fn of(node: &Node, spot: Option<Spot>, parent: Option<usize>, layer: u16) -> Place {
+    pub(super) fn of(node: &Node, spot: Option<Spot>) -> Place {
         Place {
             id: node.id.clone(),
+            at: 0,
             block: node.block(),
             kind: node.kind(),
             spot,
             folded: false,
-            parent,
-            layer,
+            parent: None,
+            layer: 0,
             switcher: None,
             folds: node.without_room == WithoutRoom::Fold,
             draws: node.draws.clone(),
@@ -72,6 +75,15 @@ impl Place {
     /// Where it is, while it is shown and not folded.
     pub fn open(&self) -> Option<Spot> {
         self.spot.filter(|_| !self.folded)
+    }
+
+    /// Whether what it draws goes over `other`, which it isn't in: a later
+    /// float's does, and so does a panel's beside it that covers its
+    /// neighbour.
+    pub fn hides(&self, other: &Place) -> bool {
+        let is_panel = matches!(self.block, Some(Block::Chat | Block::Shells | Block::Extension));
+        let is_drawn = self.draws.card || self.block.is_some_and(|block| block != Block::Empty);
+        is_drawn && (self.layer > other.layer || (self.layer == other.layer && is_panel && self.id != other.id))
     }
 
     /// The side of it that is dragged to size it.
@@ -153,15 +165,22 @@ impl Places {
         std::iter::successors(Some(place), |inner| self.drawn.get(inner.parent?))
     }
 
-    /// The blocks in `outer`, or over it, in reading order.
-    pub fn blocks_in(&self, outer: &Place) -> Vec<Block> {
-        let within = |place: &&Place| self.around(place).any(|around| around.id == outer.id);
-        self.drawn.iter().filter(within).filter_map(|place| place.block).collect()
+    /// What is in `outer`, or over it, in reading order.
+    fn under(&self, outer: &Place) -> impl Iterator<Item = &Place> {
+        let inner = self.drawn.iter().skip(outer.at + 1);
+        let outer = outer.at;
+        inner.take_while(move |place| place.parent.is_some_and(|parent| parent >= outer))
     }
 
-    /// Whether `place` is one of `outer`'s own nodes.
-    pub fn is_in(&self, place: &Place, outer: &Place) -> bool {
-        place.parent.and_then(|parent| self.drawn.get(parent)).is_some_and(|parent| parent.id == outer.id)
+    /// The blocks in `outer`, or over it, in reading order.
+    pub fn blocks_in(&self, outer: &Place) -> Vec<Block> {
+        outer.block.into_iter().chain(self.under(outer).filter_map(|place| place.block)).collect()
+    }
+
+    /// The nodes `outer` holds itself, without its floats.
+    pub fn nodes_of(&self, outer: &Place) -> impl Iterator<Item = &Place> {
+        let (parent, layer) = (outer.at, outer.layer);
+        self.under(outer).filter(move |place| place.parent == Some(parent) && place.layer == layer)
     }
 
     /// Whether `place` is drawn on the card of what it is in, and has none of

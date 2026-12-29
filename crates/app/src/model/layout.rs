@@ -98,6 +98,13 @@ impl Rect {
         Rect::new(self.x + left, self.y + top, (self.w - left - right).max(0.0), (self.h - top - bottom).max(0.0))
     }
 
+    /// The part of it in `outer`: of no size where it is all outside.
+    pub fn shared(&self, outer: Rect) -> Rect {
+        let (x, y) = (self.x.max(outer.x), self.y.max(outer.y));
+        let (right, bottom) = (self.right().min(outer.right()), self.bottom().min(outer.bottom()));
+        Rect::new(x, y, (right - x).max(0.0), (bottom - y).max(0.0))
+    }
+
     /// The right edge.
     pub fn right(&self) -> f32 {
         self.x + self.w

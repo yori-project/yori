@@ -167,6 +167,22 @@ functions of their own that take no text from outside.
 
 ## What is shown
 
+**A pane is on screen when a person can see it**, which `Placement` decides from
+its rectangle and nothing else does. Of its cells, the part that is inside the
+window, and inside the slot of every node its block is in, must have a piece
+free of all that is drawn over it, at least 4 columns by 1 row. Drawn over it is
+every block of a later float but `empty`, every card of one, and a `chat`,
+`shells` or `extension` that covers its neighbour. A theme can make those see-through; they count all the same,
+so one layout works alike in every theme.
+
+- **It is asked of each pane**, so of two beside each other a float can hide one.
+- **What isn't on screen** has no keyboard, takes nothing typed, pasted or said,
+  isn't attached and isn't resized. One in a tab behind is sized as if its tab
+  were shown, by the same rule.
+- **What is asked about a terminal** (whether to end it, who asks to drive it)
+  is drawn over every float: in the terminal, or in the middle of the window
+  where the terminal isn't on screen.
+
 `shown_panes()` and `viewed_panes()` come from placements, not from active
 tabs, so an agent in a tab nothing shows still notifies, and `looked_at` says
 nobody looks. `Geometry::pane_area` becomes optional. Today a missing `panes`
@@ -250,6 +266,12 @@ Yori's tree outside `model/blocks/` and tests.
 
 ## What building it settled
 
+- **A pass over the lists costs the same however many there are.** A file may
+  have near 1,000 of them. Each kind's rows are built once for a frame, for a
+  change of focus and for scrolling to a row, and shared by all the lists of that
+  kind; the window is arranged once in a pass, and once more where a list is
+  folded. The tests count both for the largest layouts, and no time. Drawing
+  still takes as long as what is in view.
 - **A placement is kept by comparing all it was made from**, not by a list of
   what might change it.
 - **Yori's sidebar keeps its two saved fields**, its width and its fold, which

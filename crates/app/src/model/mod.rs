@@ -16,6 +16,8 @@ pub mod chrome;
 pub mod columns;
 pub mod commands;
 pub mod connect;
+#[cfg(test)]
+pub(crate) mod counted;
 pub mod dates;
 pub mod entry_id;
 pub mod files;

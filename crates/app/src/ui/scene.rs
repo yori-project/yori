@@ -7,6 +7,7 @@ mod draggable;
 mod frame;
 mod icons;
 mod item;
+mod layers;
 mod lifted;
 mod pane_card;
 mod pane_overlays;
@@ -26,6 +27,8 @@ pub(super) use frame::Frame;
 pub use frame::build;
 pub(super) use icons::{cog, globe, half_disc, magnifier, mark, note, rings, screen};
 pub use item::Item;
+pub(super) use layers::Layer;
+use std::sync::Arc;
 pub use strip_drag::{StripDrag, StripDrop};
 pub use target::Target;
 
@@ -67,11 +70,13 @@ pub struct Scene {
     pub clear: Rgba,
     /// Where each block was drawn: what the pointer goes by, as it does by
     /// `hits`, whatever the model has come to since.
-    pub places: Places,
+    pub places: Arc<Places>,
     /// What to draw, back to front.
     pub items: Vec<Item>,
     /// What can be clicked, later ones on top.
     pub hits: Vec<Hit>,
+    /// The pane that has the keyboard, whose row is lit in every list.
+    pub(super) keyboard: Option<PaneId>,
     /// The node being drawn, which the hits then added are in.
     pub(super) drawing: Option<NodeId>,
     /// Terminal rows drawn.
@@ -227,7 +232,8 @@ pub mod size {
 /// Where everything goes for a window of `window` logical pixels: the
 /// pane area and a pane's insides, for the model.
 pub fn geometry(w: &Workspace, theme: &Theme, cell: (f32, f32)) -> Geometry {
-    let places = w.outside();
+    let placement = w.placement();
+    let places = placement.places();
     let content = |block| places.first(block).map(|spot| spot.content);
     // Closed for want of room, or in none of the layout's blocks.
     let closed = |block| {
@@ -242,8 +248,8 @@ pub fn geometry(w: &Workspace, theme: &Theme, cell: (f32, f32)) -> Geometry {
         Some(rect) => Some(shells::PanelPlace::Beside(rect)),
         None => (w.shells_shown().is_some() && closed(Block::Shells)).then_some(shells::PanelPlace::NoRoom),
     };
-    Geometry {
-        pane_area: content(Block::Panes),
+    let measured = Geometry {
+        pane_area: None,
         chat,
         shells,
         cell_w: cell.0,
@@ -253,7 +259,8 @@ pub fn geometry(w: &Workspace, theme: &Theme, cell: (f32, f32)) -> Geometry {
         bar: theme.pane.bar_height + 1.0,
         pad_y: theme.pane.padding_y,
         pad_x: theme.pane.padding_x,
-    }
+    };
+    Geometry { pane_area: placement.pane_area(&measured.insides()), ..measured }
 }
 
 /// Everything the scene needs besides the model.

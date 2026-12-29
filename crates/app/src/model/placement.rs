@@ -3,8 +3,12 @@
 //! what is open ([`Given`]), none of which reads it back, so arranging the
 //! window can't change what it is arranged from.
 
-use super::blocks::{self, Asks, Block, Node, NodeId, Places};
-use super::layout::PaneId;
+mod in_view;
+
+pub use in_view::{PaneInsides, PanesView};
+
+use super::blocks::{self, Asks, Node, NodeId, Places};
+use super::layout::{self, PaneId, Rect};
 use std::sync::{Arc, Mutex, PoisonError};
 
 /// All that a window's placement is made from.
@@ -17,8 +21,12 @@ pub struct Given {
     /// What each node asks for: the person's changes, what is open, and how
     /// long the contents are.
     pub asks: Asks,
-    /// The panes its tab draws: all of the tab's, or the zoomed one.
-    pub panes: Vec<PaneId>,
+    /// What a pane has round its cells there.
+    pub insides: PaneInsides,
+    /// The panes of the tab it shows.
+    pub tab: Option<layout::Node>,
+    /// The one of them that fills the tab, and is drawn alone.
+    pub zoomed: Option<PaneId>,
     /// The pane the person last chose.
     pub focus: Option<PaneId>,
 }
@@ -27,8 +35,9 @@ impl PartialEq for Given {
     fn eq(&self, other: &Given) -> bool {
         // A tree narrowed to the window is made anew each time it is asked for.
         (Arc::ptr_eq(&self.tree, &other.tree) || self.tree == other.tree)
-            && (self.size, self.focus) == (other.size, other.focus)
-            && self.panes == other.panes
+            && (self.size, self.zoomed, self.focus) == (other.size, other.zoomed, other.focus)
+            && self.insides == other.insides
+            && self.tab == other.tab
             && self.asks == other.asks
     }
 }
@@ -37,17 +46,30 @@ impl PartialEq for Given {
 #[derive(Debug)]
 pub struct Placement {
     places: Arc<Places>,
-    /// The node that draws the tab shown, while one does.
-    draws_panes: Option<NodeId>,
-    panes: Vec<PaneId>,
+    /// Where the panes are drawn, while they are.
+    view: Option<PanesView>,
+    /// The panes of its tab a person can see, those behind a zoomed one too.
+    in_view: Vec<PaneId>,
+    zoomed: Option<PaneId>,
     focus: Option<PaneId>,
 }
 
 impl Placement {
     fn of(given: &Given) -> Placement {
         let places = blocks::arrange(&given.tree, given.size, &given.asks);
-        let draws_panes = places.open(Block::Panes).next().map(|(place, _)| place.id.clone());
-        Placement { places: Arc::new(places), draws_panes, panes: given.panes.clone(), focus: given.focus }
+        let view = PanesView::of(&places);
+        let in_view = view.as_ref().zip(given.tab.as_ref()).map(|(view, tab)| {
+            let mut rects = tab.rects(view.area, given.insides.gap);
+            rects.iter_mut().filter(|(pane, _)| given.zoomed == Some(*pane)).for_each(|(_, rect)| *rect = view.area);
+            rects.into_iter().filter(|(_, rect)| view.shows(*rect, &given.insides)).map(|(pane, _)| pane).collect()
+        });
+        Placement {
+            places: Arc::new(places),
+            view,
+            in_view: in_view.unwrap_or_default(),
+            zoomed: given.zoomed,
+            focus: given.focus,
+        }
     }
 
     /// Where its blocks are.
@@ -55,21 +77,43 @@ impl Placement {
         self.places.clone()
     }
 
-    /// Whether the tab shown is drawn.
-    pub fn draws_panes(&self) -> bool {
-        self.draws_panes.is_some()
+    /// Where its panes are drawn, while they are, though none may be in view.
+    pub fn view(&self) -> Option<&PanesView> {
+        self.view.as_ref()
+    }
+
+    /// Where its panes go, while a person could see one that fills it.
+    pub fn pane_area(&self, insides: &PaneInsides) -> Option<Rect> {
+        self.view.as_ref().filter(|view| view.shows(view.area, insides)).map(|view| view.area)
+    }
+
+    /// The panes of the tab shown that a person can see, but for a zoomed one
+    /// over them.
+    pub fn in_view(&self) -> &[PaneId] {
+        &self.in_view
+    }
+
+    /// Where the cells of `pane`, which is drawn in `rect`, are in the window:
+    /// none unless a person can see it.
+    pub fn cells_in_view(&self, pane: PaneId, rect: Rect, insides: &PaneInsides) -> Option<Rect> {
+        let view = self.view.as_ref().filter(|_| self.is_on_screen(pane))?;
+        Some(insides.cells_of(rect).shared(view.within))
     }
 
     /// The pane that has the keyboard: the one the person last chose, while
     /// it is on screen.
     pub fn keyboard(&self) -> Option<PaneId> {
-        self.focus.filter(|pane| self.draws_panes() && self.panes.contains(pane))
+        self.focus.filter(|pane| self.is_on_screen(*pane))
     }
 
     /// `pane`, if it is on screen.
     pub fn shown(self: &Arc<Placement>, pane: PaneId) -> Option<ShownPane> {
-        let node = self.draws_panes.clone().filter(|_| self.panes.contains(&pane))?;
+        let node = self.view.as_ref().filter(|_| self.is_on_screen(pane))?.node.clone();
         Some(ShownPane { pane, node, placement: self.clone() })
+    }
+
+    fn is_on_screen(&self, pane: PaneId) -> bool {
+        self.in_view.contains(&pane) && self.zoomed.is_none_or(|zoomed| zoomed == pane)
     }
 }
 
