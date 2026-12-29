@@ -58,7 +58,7 @@ SVG, told by being text whose root element is `svg`.
 | An SVG | 2 MiB, and the viewer's limits on its elements | The viewer's |
 | Kept on the GPU | 4,096 on the longer side, or what the GPU takes | Two pixels for each of a 2,048-point window |
 | In one layout | 64 files | |
-| All in use | 256 MiB on the GPU, smaller copies included | Two pictures of the largest size and square, with room over; a wide one takes about half |
+| All in use | 256 MiB on the GPU, smaller copies included | Includes room for the previous set during a swap; a wide one takes about half |
 | Time | 10 s each | A slow disk; a picture takes well under one |
 | Memory while one is read | 1 GiB over what Yori has | Below |
 
@@ -91,6 +91,14 @@ killed. The decoders are written in Rust and bounded by the header's size, so
 what it would add is chiefly the two cases above, for a second process at each
 launch with a picture. S-251 has both cases; if one is ever met in a real file,
 this is the way.
+
+**Reloads.** One bounded batch holds a picture's pixels and mip levels.
+Only the window thread creates textures. It checks the request, generation
+and deadline before taking a batch and before each upload, at most 4 MiB per
+frame. The 256 MiB allowance covers two complete sets. Within a set the
+unique picture paths share space equally, including all their mip levels.
+When a picture leaves, the others can be read at a larger size even if their
+files have not changed. A retained scene holds only weak picture references.
 
 **`tile`** needs a texture of its own kind of sampling, so an image used both
 ways is held once and drawn with two samplers.

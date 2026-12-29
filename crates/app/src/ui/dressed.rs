@@ -12,6 +12,11 @@ use std::{
     time::{Duration, Instant},
 };
 
+enum Turn {
+    Events,
+    Frame,
+}
+
 const CHANGE_WITHIN: Duration = Duration::from_secs(1);
 
 #[derive(Default)]
@@ -20,6 +25,7 @@ pub(super) struct Dressing {
     pub shown: Option<Dressed>,
     next: Option<Dressed>,
     until: Option<Instant>,
+    sources: Vec<Key>,
     waiting: Vec<Key>,
     pub shots: Vec<crate::automation::Request>,
     problems: Vec<Said>,
@@ -76,6 +82,7 @@ impl Dressing {
         self.selected = Some((layout.clone(), revision));
         self.problems.clear();
         self.over_budget = false;
+        self.sources.clear();
         self.waiting.clear();
         true
     }
@@ -145,6 +152,7 @@ impl App {
                 state.waiting.push(Key { folder: folder.clone(), path: path.into(), revision });
             }
         }
+        state.sources.clone_from(&state.waiting);
         // A translucent personal dialog would expose the layout behind access controls.
         person.ui.dialog.a = 255;
         state.change(Dressed { person, theme, backgrounds, pictures: HashMap::new() }, Instant::now());
@@ -152,6 +160,25 @@ impl App {
 }
 
 impl Dressing {
+    fn replan(&mut self) {
+        self.waiting.clone_from(&self.sources);
+        if let Some(next) = &mut self.next {
+            next.pictures.clear();
+        }
+    }
+
+    fn needs_paint(&self) -> bool {
+        self.shown.iter().chain(&self.next).any(|d| {
+            let layers = &d.backgrounds;
+            layers
+                .root
+                .iter()
+                .chain(&layers.panes)
+                .flatten()
+                .any(|p| !matches!(**p, crate::model::look::Paint::Color(_)))
+        })
+    }
+
     fn theme(
         &mut self,
         choice: Option<&crate::model::theme_choice::ThemeChoice>,
@@ -181,17 +208,20 @@ impl Dressing {
 
 impl App {
     pub(super) fn pictures_turn(&mut self, now: Instant) -> Option<Instant> {
-        let mut changed = false;
+        self.plan_pictures();
         let mut shots = Vec::new();
+        let mut changed = false;
         for ui in self.wins.values_mut() {
             changed |= ui.dressing.swap(now);
         }
-        while let Some((key, result)) = self.assets.received(now) {
-            for ui in self.wins.values_mut() {
-                changed |= ui.dressing.received(&key, &result, now);
-            }
-        }
+        let hidden = self.wins.values().all(|ui| ui.occluded);
+        changed |= self.picture_step(now, if hidden { Turn::Frame } else { Turn::Events });
         self.request_next_picture(now);
+        if self.assets.uploading()
+            && let Some((&window, _)) = self.wins.iter().find(|(_, ui)| !ui.occluded)
+        {
+            self.redraw_in(window);
+        }
         for ui in self.wins.values_mut().filter(|ui| !ui.dressing.waiting()) {
             shots.append(&mut ui.dressing.shots)
         }
@@ -203,22 +233,54 @@ impl App {
         for shot in shots {
             self.automation(shot);
         }
-        self.wins.values().filter_map(|ui| ui.dressing.until).chain(self.assets.due()).min()
+        let hidden_frame = (hidden && self.assets.uploading()).then_some(now + self.refresh);
+        self.wins.values().filter_map(|ui| ui.dressing.until).chain(self.assets.due()).chain(hidden_frame).min()
+    }
+
+    fn plan_pictures(&mut self) {
+        let Some(gpu) = &self.gpu else { return };
+        let keys = self.wins.values().flat_map(|ui| &ui.dressing.sources);
+        if self.assets.plan(keys, gpu.device.limits().max_texture_dimension_2d) {
+            for ui in self.wins.values_mut() {
+                ui.dressing.replan();
+            }
+        }
+    }
+
+    pub(super) fn upload_picture(&mut self) {
+        if self.assets.uploading() && self.picture_step(Instant::now(), Turn::Frame) {
+            self.measure();
+            self.redraw_all();
+        }
+    }
+
+    fn picture_step(&mut self, now: Instant, turn: Turn) -> bool {
+        let wanted = |k: &Key| self.wins.values().any(|ui| ui.dressing.waiting.contains(k));
+        let gpu = match turn {
+            Turn::Events => None,
+            Turn::Frame => self.gpu.as_ref(),
+        };
+        let Some((key, result)) = self.assets.received(now, wanted, gpu) else { return false };
+        let mut changed = false;
+        for ui in self.wins.values_mut() {
+            changed |= ui.dressing.received(&key, &result, now);
+        }
+        changed
     }
 
     fn request_next_picture(&mut self, now: Instant) {
-        if let Some(gpu) = &mut self.gpu
-            && self.assets.due().is_none()
-        {
-            let next = self.wins.values().find_map(|ui| ui.dressing.waiting.first());
-            if let Some(key) = next {
-                self.assets.request(key.clone(), gpu, &self.proxy, now);
-            } else {
-                self.assets.idle();
-                if !self.wins.values().any(|ui| ui.dressing.shown.is_some()) {
-                    gpu.drop_paint();
-                }
-            }
+        let Some(gpu) = &mut self.gpu else { return };
+        if !self.wins.values().any(|ui| ui.dressing.needs_paint()) {
+            gpu.drop_paint();
+        }
+        if self.assets.due().is_some() {
+            return;
+        }
+        let next = self.wins.values().find_map(|ui| ui.dressing.waiting.first());
+        if let Some(key) = next {
+            self.assets.request(key.clone(), &self.proxy, now);
+        } else {
+            self.assets.idle();
         }
     }
 

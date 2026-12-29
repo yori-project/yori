@@ -2,17 +2,31 @@
 use super::{Item, Look, Scene};
 use crate::model::{layout::Rect, look::Paint, theme::Rgba};
 use crate::ui::look_assets::Texture;
-use std::sync::Arc;
+use std::sync::{Arc, Weak};
 
 const MAX_AREAS: f64 = 64.0;
 
 /// One layer for the paint pipeline, without copying its stops per pane.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone)]
 pub struct Painted {
     pub(in crate::ui) rect: Rect,
     pub(in crate::ui) radius: f32,
     pub(in crate::ui) layer: Arc<Paint<Rgba>>,
-    pub(in crate::ui) texture: Option<Arc<Texture>>,
+    pub(in crate::ui) texture: Option<Weak<Texture>>,
+}
+
+// Last frame's hit map outlives its pictures in an idle window.
+impl PartialEq for Painted {
+    fn eq(&self, other: &Self) -> bool {
+        self.rect == other.rect
+            && self.radius == other.radius
+            && self.layer == other.layer
+            && match (&self.texture, &other.texture) {
+                (Some(a), Some(b)) => a.ptr_eq(b),
+                (None, None) => true,
+                _ => false,
+            }
+    }
 }
 
 impl Scene {
@@ -33,7 +47,7 @@ impl Scene {
             let texture = match &**layer {
                 Paint::Image(image) => {
                     let Some(t) = look.dressed.and_then(|d| d.pictures.get(&image.path)) else { continue };
-                    Some(t.clone())
+                    Some(Arc::downgrade(t))
                 }
                 _ => None,
             };

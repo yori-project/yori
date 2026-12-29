@@ -95,6 +95,7 @@ impl App {
         let now = Instant::now();
         self.save_when_due(now);
         // Each window's paced frame, when it's due.
+        let pictures = self.pictures_turn(now);
         let frames = self.frames_due(now);
         // The cursor's blink, and a frame held too long: a frame each.
         if self.blink_due.is_some_and(|t| t <= now) || self.hold_due.is_some_and(|t| t <= now) {
@@ -168,7 +169,7 @@ impl App {
         self.seen_due =
             self.workspace.machines.next_change(wall).map(|at| now + at.duration_since(wall).unwrap_or_default());
         let due = [
-            self.pictures_turn(now),
+            pictures,
             frames,
             self.save_due,
             backlog,

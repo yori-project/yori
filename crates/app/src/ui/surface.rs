@@ -127,6 +127,7 @@ impl App {
         let started = Instant::now();
         self.ui_mut().frame_due = None;
         self.measure();
+        self.upload_picture();
         self.prepare();
         // UI text with a character not looked up yet (the box for now)
         // makes the frame provisional too, as a terminal row does.

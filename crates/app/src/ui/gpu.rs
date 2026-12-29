@@ -5,6 +5,8 @@
 //! screen at all.
 
 mod atlas;
+mod checked;
+pub(super) use checked::checked;
 mod instances;
 mod paint;
 mod shader;

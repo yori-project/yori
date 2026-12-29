@@ -47,7 +47,8 @@ impl Gpu {
         values[4][0] = p.radius * view.scale;
         let mut texture = &self.atlas.view;
         let mut sampler = &pipeline.edge;
-        match (&*p.layer, &p.texture) {
+        let picture = p.texture.as_ref().and_then(std::sync::Weak::upgrade);
+        match (&*p.layer, &picture) {
             (Paint::Image(image), Some(t)) => {
                 texture = &t.view;
                 let tile = image.fit == Fit::Tile;
