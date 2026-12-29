@@ -49,14 +49,6 @@ impl App {
                     self.ui_mut().drag = Some(Drag::Divider(path, axis));
                 }
             }
-            Target::Edge { node, .. } => self.ui_mut().drag = Some(Drag::Edge(node)),
-            Target::TurnFold(node) => self.workspace.turn_fold(&node),
-            Target::ChooseTerminal(node) => {
-                if let Err(why) = self.workspace.choose_terminal(Some(node.as_str())) {
-                    self.workspace.say(why);
-                }
-            }
-            Target::TurnStack(stack, node) => self.workspace.turn_stack(stack, node),
             // The window moves with the pointer until the button is let go;
             // nothing else moves it (`platform`).
             Target::MoveWindow => {
@@ -66,6 +58,20 @@ impl App {
             }
             Target::PromptYes => self.workspace.answer(true),
             Target::PromptNo => self.workspace.answer(false),
+            block => self.press_block(block),
+        }
+    }
+
+    fn press_block(&mut self, target: Target) {
+        match target {
+            Target::Edge { node, .. } => self.ui_mut().drag = Some(Drag::Edge(node)),
+            Target::TurnFold(node) => self.workspace.turn_fold(&node),
+            Target::ChooseTerminal(node) => {
+                if let Err(why) = self.workspace.choose_terminal(Some(node.as_str())) {
+                    self.workspace.say(why);
+                }
+            }
+            Target::TurnStack(stack, node) => self.workspace.turn_stack(stack, node),
             _ => unreachable!("only the targets `press` routes to `press_window` reach it"),
         }
     }

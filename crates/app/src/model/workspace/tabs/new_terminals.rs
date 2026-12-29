@@ -244,17 +244,7 @@ impl Workspace {
     /// with nothing changed (the pane menu dims a split by it).
     pub(in super::super) fn split_check(&self, axis: Axis) -> Result<(Place, SPaneId), Said> {
         let focused = self.chosen_pane().ok_or_else(refusals::no_pane)?;
-        self.require_tab_pane(focused)?;
-        if self.settings_tab == Some(focused) {
-            return Err(refusals::cant_split().into());
-        }
-        if self.is_agents_view(focused) {
-            return Err(refusals::cant_split().into());
-        }
-        if self.viewers.contains_key(&focused) {
-            return Err(refusals::cant_split().into());
-        }
-        let Some((place, sp, _)) = self.focused_key() else { return Err(refusals::cant_split().into()) };
+        let (place, sp) = self.split_target(focused)?;
         self.editable(&place)?;
         // Its new terminal starts on its machine, solo session or not.
         self.reachable(&place.machine)?;
@@ -267,6 +257,15 @@ impl Workspace {
             }
         }
         Ok((place, sp))
+    }
+
+    fn split_target(&self, focused: PaneId) -> Result<(Place, SPaneId), Said> {
+        self.require_tab_pane(focused)?;
+        if self.settings_tab == Some(focused) || self.is_agents_view(focused) || self.viewers.contains_key(&focused) {
+            return Err(refusals::cant_split().into());
+        }
+        let Some((place, pane, _)) = self.focused_key() else { return Err(refusals::cant_split().into()) };
+        Ok((place, pane))
     }
 
     /// ⌘D and ⌘⇧D: a new terminal beside the focused pane, in its session.

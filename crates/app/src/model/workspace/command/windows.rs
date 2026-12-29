@@ -25,6 +25,20 @@ impl Workspace {
             | Command::EditLanguageFile
             | Command::AddQuickActionIcon => Err(refusals::needs_window().into()),
             Command::RunQuickAction => self.run_quick_action_id(args).map(|_| ()).map_err(Said::AsSent),
+            Command::TurnStack
+            | Command::SwitchLayout
+            | Command::ChooseTerminal
+            | Command::ShowNothing
+            | Command::OpenInPanes
+            | Command::ResetLayout => self.layout_command(command, args),
+            Command::NewTab => self.new_tab_in_session(Run::Shell),
+            Command::NewSession => self.new_session(Run::Shell),
+            other => self.window_nav_command(other, args),
+        }
+    }
+
+    fn layout_command(&mut self, command: Command, args: &[String]) -> Result<(), Said> {
+        match command {
             Command::TurnStack => self.turn_stack_command(args),
             Command::SwitchLayout => match args {
                 [name] => self.switch_layout(name),
@@ -37,9 +51,7 @@ impl Workspace {
                 self.reset_layout();
                 Ok(())
             }
-            Command::NewTab => self.new_tab_in_session(Run::Shell),
-            Command::NewSession => self.new_session(Run::Shell),
-            other => self.window_nav_command(other, args),
+            other => unreachable!("`{}` is not a layout command", other.id()),
         }
     }
 

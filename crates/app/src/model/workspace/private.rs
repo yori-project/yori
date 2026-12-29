@@ -150,14 +150,7 @@ impl Workspace {
         if self.strip.going_private.len() >= MAX_GOING {
             return Err(refusals::too_many_moves().into());
         }
-        let at = match slot {
-            PrivateSlot::AfterItsGroup => At::After(place.clone()),
-            PrivateSlot::BeforeGroupOf(tab) => match self.place_of_tab(tab) {
-                Some(before) => At::Before(before.clone()),
-                None => At::End,
-            },
-            PrivateSlot::End => At::End,
-        };
+        let at = self.private_tab_position(slot, &place);
         self.strip.next_op += 1;
         let op = self.strip.next_op;
         let window = self.layout.current();
@@ -171,6 +164,17 @@ impl Workspace {
         });
         self.effects.push(Effect::MovePrivate { machine: place.machine, terminal, op });
         Ok(())
+    }
+
+    fn private_tab_position(&self, slot: PrivateSlot, from: &Place) -> At {
+        match slot {
+            PrivateSlot::AfterItsGroup => At::After(from.clone()),
+            PrivateSlot::BeforeGroupOf(tab) => match self.place_of_tab(tab) {
+                Some(before) => At::Before(before.clone()),
+                None => At::End,
+            },
+            PrivateSlot::End => At::End,
+        }
     }
 
     /// The machine answered ask `op` ([`Effect::MovePrivate`]): the new
