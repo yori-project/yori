@@ -208,3 +208,11 @@ fn gpu_uses_the_scene_clear_for_readability_and_drawing() {
     let shot = gpu.shot(&scene, &mut Fonts::bundled(), 1., None).finish().unwrap().0;
     assert_eq!(image::load_from_memory(&shot).unwrap().into_rgba8()[(5, 5)].0, [40, 50, 60, 255]);
 }
+
+#[test]
+#[ignore = "requires a graphics adapter"]
+fn device_initialization_contains_invalid_allocations() {
+    let gpu = Gpu::new(wgpu::Instance::default(), None).unwrap();
+    let invalid = gpu.device.limits().max_buffer_size + 1;
+    assert!(Gpu::allocate(gpu.instance, gpu.adapter, gpu.device, gpu.queue, invalid).is_err());
+}

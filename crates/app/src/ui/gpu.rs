@@ -89,45 +89,58 @@ impl Gpu {
             ..Default::default()
         }))
         .map_err(|e| format!("no graphics device: {e}"))?;
-        let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
-            label: Some("yori"),
-            source: wgpu::ShaderSource::Wgsl(SHADER.into()),
-        });
-        let layout = Self::binding_layout(&device);
-        let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
-            label: Some("yori"),
-            bind_group_layouts: &[Some(&layout)],
-            ..Default::default()
-        });
-        let sampler = Self::sampler(&device, wgpu::FilterMode::Nearest);
-        let smooth_sampler = Self::sampler(&device, wgpu::FilterMode::Linear);
-        let globals = device.create_buffer(&wgpu::BufferDescriptor {
-            label: Some("globals"),
-            size: 16,
-            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
-            mapped_at_creation: false,
-        });
-        let atlas = Self::glyph_atlas(&device);
-        Ok(Gpu {
-            #[cfg(windows)]
-            visual: false,
-            instance,
-            adapter,
-            device,
-            queue,
-            layout,
-            pipeline_layout,
-            shader,
-            pipelines: HashMap::new(),
-            sampler,
-            smooth_sampler,
-            globals,
-            atlas,
-            instances: None,
-            mark_ids: HashMap::new(),
-            surfaces: SurfaceStore::default(),
-            paint: Default::default(),
+        Self::allocate(instance, adapter, device, queue, size_of::<[f32; 4]>() as u64)
+    }
+
+    fn allocate(
+        instance: wgpu::Instance,
+        adapter: wgpu::Adapter,
+        device: wgpu::Device,
+        queue: wgpu::Queue,
+        globals_size: u64,
+    ) -> Result<Self, String> {
+        checked(&device.clone(), || {
+            let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+                label: Some("yori"),
+                source: wgpu::ShaderSource::Wgsl(SHADER.into()),
+            });
+            let layout = Self::binding_layout(&device);
+            let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+                label: Some("yori"),
+                bind_group_layouts: &[Some(&layout)],
+                ..Default::default()
+            });
+            let sampler = Self::sampler(&device, wgpu::FilterMode::Nearest);
+            let smooth_sampler = Self::sampler(&device, wgpu::FilterMode::Linear);
+            let globals = device.create_buffer(&wgpu::BufferDescriptor {
+                label: Some("globals"),
+                size: globals_size,
+                usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+                mapped_at_creation: false,
+            });
+            let atlas = Self::glyph_atlas(&device);
+            Gpu {
+                #[cfg(windows)]
+                visual: false,
+                instance,
+                adapter,
+                device,
+                queue,
+                layout,
+                pipeline_layout,
+                shader,
+                pipelines: HashMap::new(),
+                sampler,
+                smooth_sampler,
+                globals,
+                atlas,
+                instances: None,
+                mark_ids: HashMap::new(),
+                surfaces: SurfaceStore::default(),
+                paint: Default::default(),
+            }
         })
+        .map_err(|()| "cannot allocate drawing resources".to_owned())
     }
 
     fn sampler(device: &wgpu::Device, filter: wgpu::FilterMode) -> wgpu::Sampler {
