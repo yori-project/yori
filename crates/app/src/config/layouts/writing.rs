@@ -34,9 +34,26 @@ pub(in crate::config) fn write(config: &Path, file: &NewFile) -> Result<(), Said
     }
 }
 
+/// Supply a reference just once, independently of which layouts are in use.
+pub(super) fn supply(folder: &Path, name: &str, text: &str) -> std::io::Result<()> {
+    use std::io::Write as _;
+    real_folder(folder)?;
+    let path = folder.join(name);
+    let mut file = match std::fs::File::create_new(&path) {
+        Err(e) if e.kind() == ErrorKind::AlreadyExists => return Ok(()),
+        opened => opened?,
+    };
+    if let Err(e) = file.write_all(text.as_bytes()).and_then(|()| file.sync_all()) {
+        drop(file);
+        std::fs::remove_file(path)?;
+        return Err(e);
+    }
+    Ok(())
+}
+
 /// Reading a linked folder is allowed, but writing would change a file
 /// outside the person's layouts.
-pub(super) fn real_folder(path: &Path) -> std::io::Result<()> {
+fn real_folder(path: &Path) -> std::io::Result<()> {
     match std::fs::symlink_metadata(path) {
         Ok(there) if there.is_dir() && !linked(&there) => Ok(()),
         Ok(_) => Err(ErrorKind::NotADirectory.into()),

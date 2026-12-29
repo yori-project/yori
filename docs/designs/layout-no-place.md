@@ -149,5 +149,4 @@ started without `panes`.
 - **Add a machine's remote step** starts in a tab behind its card as before.
 
 **The footer doesn't repeat the card.** Escape goes to a focused browser page
-before the card. The schema's and the guide's paths aren't in the copied text,
-as there are none yet.
+before the card. The copy includes the local schema and guide paths.

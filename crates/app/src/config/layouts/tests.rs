@@ -161,3 +161,24 @@ fn a_layout_in_use_is_read_again_as_soon_as_it_is_saved() {
     drop(config);
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn launch_supplies_missing_layout_references_and_leaves_existing_names_alone() {
+    let dir = scratch("layout-reference");
+    let start = || drop(Config::start(paths_in(&dir), Platform::Mac, Last::default(), |_| {}).unwrap());
+    let schema = dir.join("layouts/layout-schema-1.json");
+    let guide = dir.join("layouts/guide-1.md");
+    start();
+    assert_eq!(std::fs::read_to_string(&schema).unwrap(), include_str!("../../../layouts/layout-schema-1.json"));
+    assert!(std::fs::read_to_string(&guide).unwrap().contains("panes"));
+    std::fs::write(&guide, "mine").unwrap();
+    std::fs::remove_file(&schema).unwrap();
+    start();
+    assert!(schema.is_file());
+    assert_eq!(std::fs::read_to_string(&guide).unwrap(), "mine");
+    std::fs::remove_file(&schema).unwrap();
+    symlink(dir.join("private"), &schema).unwrap();
+    start();
+    assert!(!dir.join("private").exists() && schema.is_symlink());
+    std::fs::remove_dir_all(dir).unwrap();
+}

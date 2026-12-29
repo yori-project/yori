@@ -1,4 +1,5 @@
 {
+  "$schema": "../layout-schema-1.json",
   "format": 1,
   "root": {
     "type": "row", "id": "window", "padding": 0,

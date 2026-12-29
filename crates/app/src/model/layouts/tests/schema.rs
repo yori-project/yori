@@ -166,3 +166,17 @@ fn the_schema_and_the_reader_take_the_same_of_every_field_wherever_it_is() {
     // `below` and `folded` in `narrow` are met there.
     assert_eq!(unmet, NOT_YET.iter().collect::<Vec<_>>(), "a value that each other field takes");
 }
+
+#[test]
+fn every_example_in_the_guide_is_a_complete_layout() {
+    let guide = include_str!("../../../../layouts/guide-1.md");
+    let schema = schema();
+    let validator = Validator::of(&schema);
+    let examples = guide.split("```json\n").skip(1);
+    assert!(examples.clone().count() > 0);
+    for example in examples {
+        let (text, _) = example.split_once("```").unwrap();
+        reads(text).unwrap();
+        assert!(validator.accepts(&serde_json::from_str(text).unwrap()), "{text}");
+    }
+}

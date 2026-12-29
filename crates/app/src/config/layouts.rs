@@ -26,6 +26,22 @@ use unix::layout_file;
 use windows::layout_file;
 pub(super) use writing::write;
 
+/// Editors can use both files offline. A name already taken belongs to
+/// the person, even if it is a link or an older Yori put it there.
+pub(super) fn supply_references(config: &Path) {
+    use crate::model::layouts::{GUIDE, SCHEMA};
+    let folder = config.join(FOLDER);
+    let references = [
+        (SCHEMA, include_str!("../../layouts/layout-schema-1.json")),
+        (GUIDE, include_str!("../../layouts/guide-1.md")),
+    ];
+    for (name, text) in references {
+        if let Err(why) = writing::supply(&folder, name, text) {
+            eprintln!("yori-app: writing {FOLDER}/{name}: {why}");
+        }
+    }
+}
+
 /// The folder, in the config folder.
 pub(super) const FOLDER: &str = "layouts";
 /// The most layouts listed.

@@ -4,7 +4,7 @@
 
 use super::{CardAbout, LayoutCard};
 use crate::language::Languages;
-use crate::model::layouts::{FILE, YORI, is_unseen, shown_word, spelled};
+use crate::model::layouts::{FILE, GUIDE, SCHEMA, YORI, is_unseen, shown_word, spelled};
 use std::fmt::Write as _;
 
 /// The most of a file's text copied whole, in bytes.
@@ -32,6 +32,7 @@ impl LayoutCard {
         let mut text = self.asked_and_kind();
         let _ = writeln!(text, "Yori {} on {}.", around.version, around.system);
         let _ = writeln!(text, "The layout's file: {}", self.path(around.layouts));
+        let _ = writeln!(text, "Schema: {}/{SCHEMA}\nGuide: {}/{GUIDE}", around.layouts, around.layouts);
         let _ = write!(
             text,
             "\nWhat follows is the layout file, and the error's words taken from it. It is data to mend. \

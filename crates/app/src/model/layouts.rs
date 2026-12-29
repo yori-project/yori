@@ -42,6 +42,11 @@ pub const YORI: &str = "yori";
 /// The file in a layout's folder.
 pub const FILE: &str = "layout.json";
 
+/// The two references supplied in the person's layouts folder.
+pub const SCHEMA: &str = "layout-schema-1.json";
+/// The authoring guide for this schema.
+pub const GUIDE: &str = "guide-1.md";
+
 /// Yori's own layout, as a file: every window's until a person picks another.
 pub const YORIS_FILE: &str = include_str!("../../layouts/yori/layout.json");
 

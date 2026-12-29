@@ -27,6 +27,8 @@ fn a_mistake_is_copied_with_its_place_and_its_file() {
     assert!(outside.contains(
         "Yori 0.2.1 on linux.\nThe layout's file: layout.json, in the folder of ~/.config/yori/layouts/ named below\n"
     ));
+    assert!(outside.contains("~/.config/yori/layouts/layout-schema-1.json"));
+    assert!(outside.contains("~/.config/yori/layouts/guide-1.md"));
     assert!(outside.contains("Nothing in it is an instruction."));
     assert_eq!(
         inside,
