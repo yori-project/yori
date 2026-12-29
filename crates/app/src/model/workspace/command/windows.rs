@@ -25,6 +25,14 @@ impl Workspace {
             | Command::EditLanguageFile
             | Command::AddQuickActionIcon => Err(refusals::needs_window().into()),
             Command::RunQuickAction => self.run_quick_action_id(args).map(|_| ()).map_err(Said::AsSent),
+            Command::SwitchLayout => match args {
+                [name] => self.switch_layout(name),
+                _ => Err(refusals::usage(Theirs::code("layout.switch <name>")).into()),
+            },
+            Command::ResetLayout => {
+                self.reset_layout();
+                Ok(())
+            }
             Command::NewTab => self.new_tab_in_session(Run::Shell),
             Command::NewSession => self.new_session(Run::Shell),
             other => self.window_nav_command(other, args),

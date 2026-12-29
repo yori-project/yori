@@ -153,6 +153,7 @@ use other::Os;
 #[cfg(target_os = "linux")]
 mod linux {
     use super::{Event, FOLDERS, drain};
+    use crate::config::layouts;
     use std::os::fd::{AsRawFd as _, FromRawFd as _, OwnedFd, RawFd};
     use std::path::Path;
 
@@ -198,9 +199,10 @@ mod linux {
             }
         }
 
-        pub fn watch_files(&mut self, config: &Path, _: &super::Loaded) {
+        pub fn watch_files(&mut self, config: &Path, loaded: &super::Loaded) {
             // A folder may have been made or made again since.
             self.add_all(config);
+            layouts::folders(config, &loaded.layouts).iter().for_each(|folder| self.add(folder));
         }
 
         pub fn wait(&mut self, wake: RawFd, timeout: Option<std::time::Duration>) -> Event {
@@ -230,6 +232,7 @@ mod linux {
 #[cfg(target_os = "macos")]
 mod macos {
     use super::{Event, FOLDERS, Loaded};
+    use crate::model::layouts::FILE;
     use crate::model::quick_actions::icon_file;
     use std::os::fd::{AsRawFd as _, FromRawFd as _, OwnedFd, RawFd};
     use std::path::{Path, PathBuf};
@@ -288,6 +291,8 @@ mod macos {
             paths.extend(icons.into_iter().map(|name| config.join(icon_file::FOLDER).join(name)));
             paths.extend(loaded.themes.iter().map(|t| config.join("themes").join(format!("{}.toml", t.id))));
             paths.extend(loaded.language_files.iter().map(|file| file.path.clone()));
+            let in_use = crate::config::layouts::folders(config, &loaded.layouts);
+            paths.extend(in_use.into_iter().flat_map(|folder| [folder.join(FILE), folder]));
             self.rewatch(&paths);
         }
 

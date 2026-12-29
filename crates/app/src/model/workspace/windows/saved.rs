@@ -3,6 +3,7 @@
 use super::super::super::layout::{MAX_WINDOWS, TabId, WindowId};
 use super::super::super::machines::{MachineId, Place};
 use super::super::super::persist::{Saved, SavedAppWindow, SavedTabRef};
+use super::super::layouts::Picked;
 use super::super::tabs::is_provisional;
 use super::super::{SIDEBAR_MAX, SIDEBAR_MIN, Workspace};
 use super::window_state::WindowState;
@@ -28,6 +29,7 @@ impl Workspace {
                     full_screen: v.full_screen,
                     sidebar_width: v.sidebar_width,
                     sidebar_visible: v.sidebar_visible,
+                    layout: v.layout.to_save(),
                     tabs: drawn.chain(self.awaited_tabs(w)).collect(),
                     selected: self.saved_selected(w),
                     other: OtherKeys::default(),
@@ -178,6 +180,7 @@ fn state_as_saved(base: &WindowState, saved: &SavedAppWindow) -> WindowState {
     state.sidebar_visible = saved.sidebar_visible;
     state.sidebar_width = saved.sidebar_width.clamp(SIDEBAR_MIN, SIDEBAR_MAX);
     state.full_screen = saved.full_screen;
+    state.layout = Picked::saved(saved.layout.as_deref());
     state
 }
 

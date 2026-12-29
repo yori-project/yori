@@ -10,7 +10,6 @@ use super::{App, chosen_theme, form, platform, scene, text};
 use crate::config;
 use crate::language::messages::{config as config_says, settings as says};
 use crate::language::{Said, Theirs};
-use crate::model::layouts;
 use crate::model::pane::ScreenSetup;
 use crate::model::settings::{Settings, TERMINAL_FONT_SIZES, UI_FONT_SIZES};
 use crate::model::theme::{Scheme, Theme};
@@ -67,6 +66,7 @@ impl App {
         themes.extend(self.user_themes.iter().map(|t| (t.id.clone(), t.theme.name.clone())));
         self.workspace.themes = themes;
         self.use_languages(loaded.languages);
+        self.workspace.layouts_read(loaded.layouts);
         // Window titles, which only follow the model's version, say it too.
         self.workspace.version += 1;
         let old = std::mem::replace(&mut self.settings, loaded.settings);
@@ -137,7 +137,7 @@ impl App {
             platform::set_window_theme(window, dark);
         }
         self.theme_problems = problems;
-        self.workspace.blocks = layouts::yoris_tree(&super::chrome::look_numbers(&self.theme)).into();
+        self.workspace.use_look(super::chrome::look_numbers(&self.theme));
         self.list_problems();
         self.workspace.set_screen_setup(self.screen_setup());
         self.workspace.refresh_jump();

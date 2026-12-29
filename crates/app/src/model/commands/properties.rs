@@ -42,6 +42,7 @@ impl Command {
                 | Command::FocusWindow
                 | Command::TabToWindow
                 | Command::SwitchTheme
+                | Command::SwitchLayout
                 | Command::StarMachine
                 | Command::CollapseMachine
                 | Command::RemoveMachine

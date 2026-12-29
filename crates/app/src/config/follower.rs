@@ -79,6 +79,11 @@ impl<N: Fn(Notice)> Follower<N> {
                 let added = action_icons::add(&self.paths.config, &path, &self.last.action_icons);
                 self.show_after(Notice::IconAdded(added), reloaded);
             }
+            Request::UseLayouts(names) => {
+                self.last.layouts.use_only(names);
+                self.reload();
+                *reloaded = true;
+            }
             Request::Reload if !*reloaded => {
                 self.reload();
                 *reloaded = true;

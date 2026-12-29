@@ -5,6 +5,7 @@
 
 mod fields;
 mod overlays;
+mod reset_layout;
 mod views;
 
 use super::drag::Drag;
@@ -105,11 +106,7 @@ impl App {
         if press.action == KeyAction::Press {
             self.key_went_down(&press);
         }
-        if self.overlay_took_key(&press) || self.field_took_key(&press) {
-            self.release_browser_inputs();
-            return;
-        }
-        if self.view_took_key(&press) {
+        if self.reset_took_key(&press) || self.window_took_key(&press) {
             return;
         }
         if press.action == KeyAction::Release {
@@ -127,6 +124,16 @@ impl App {
         if !self.command_took_key(&press) {
             self.unbound_key(&press, at);
         }
+    }
+
+    /// Whether something of the window's own had `press`, before any command:
+    /// an overlay, a field with the keyboard, a view, or the layout's card.
+    fn window_took_key(&mut self, press: &KeyPress) -> bool {
+        if self.overlay_took_key(press) || self.field_took_key(press) {
+            self.release_browser_inputs();
+            return true;
+        }
+        self.view_took_key(press) || self.layout_card_took_key(press)
     }
 
     /// `press`, new and not a repeat, whoever takes it: text typed answers a

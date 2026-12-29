@@ -35,7 +35,7 @@ pub fn run() -> Result<(), String> {
     let platform = Platform::current();
     // The config folder, read once before the window opens; from then on
     // its own thread watches it (`config.rs`).
-    let loaded = config::load(&paths, platform, &config::Last::default());
+    let mut loaded = config::load(&paths, platform, &config::Last::default());
     let settings = loaded.settings.clone();
     let (theme, theme_problems) = chosen_theme::resolve(&settings.theme, None, &loaded.themes);
     for p in loaded.problems.iter().chain(&theme_problems) {
@@ -64,16 +64,12 @@ pub fn run() -> Result<(), String> {
         eprintln!("yori-app: compares machines with release {release} (YORI_TEST_APP_RELEASE, for tests only)");
         workspace.machine_settings.compared_as = Some(release);
     }
-    // Marks of the person's own, over the catalog's.
-    workspace.own_icons = crate::model::own_icons::OwnIcons::new(paths.config.join(crate::model::own_icons::FOLDER));
-    let (_, problems) = workspace.own_icons.apply(&mut workspace.catalog);
-    for why in problems {
-        eprintln!("yori-app: {}", Languages::english(&why));
-        launch_problems.push(why);
-    }
+    load_own_icons(&mut workspace, &paths, &mut launch_problems);
     // What each machine last said, shown dimmed until it answers.
     let machines = crate::model::cache::folder(&paths.app_home);
     workspace.show_cached(crate::model::cache::load(&machines));
+    let layouts_told = workspace.layouts_in_use();
+    loaded.layouts = config::read_in_use(&paths.config, loaded.layouts, layouts_told.clone());
     let cache =
         crate::model::cache::Writer::start(machines).map_err(|e| format!("starting the cache's writer: {e}"))?;
     let key_encoder = KeyEncoder::new().map_err(|e| format!("starting the key encoder: {e}"))?;
@@ -110,6 +106,7 @@ pub fn run() -> Result<(), String> {
         gpu: None,
         modifiers: input::ModifierState::default(),
         locks: None,
+        reset_key_held: false,
         app_keys: HashSet::new(),
         key_encoder,
         mouse_encoder,
@@ -193,6 +190,7 @@ pub fn run() -> Result<(), String> {
         launch_problems,
         saving_problem: None,
         config_problems: Vec::new(),
+        layouts_told,
         theme_problems,
         font_problem,
         settings_file,
@@ -233,6 +231,16 @@ fn load_catalog(workspace: &mut Workspace, launch_problems: &mut Vec<Said>) {
     workspace.catalog = catalog;
 }
 
+/// The person's own marks, over the catalog's.
+fn load_own_icons(workspace: &mut Workspace, paths: &Paths, launch_problems: &mut Vec<crate::language::Said>) {
+    workspace.own_icons = crate::model::own_icons::OwnIcons::new(paths.config.join(crate::model::own_icons::FOLDER));
+    let (_, problems) = workspace.own_icons.apply(&mut workspace.catalog);
+    for why in problems {
+        eprintln!("yori-app: {}", Languages::english(&why));
+        launch_problems.push(why);
+    }
+}
+
 fn build_event_loop(background: bool) -> Result<EventLoop<UserEvent>, String> {
     let mut event_loop = EventLoop::<UserEvent>::with_user_event();
     platform::in_background(&mut event_loop, background);
@@ -261,7 +269,7 @@ fn start_saver(store: persist::Store, proxy: &Arc<Mutex<EventLoopProxy<UserEvent
 
 /// Where `name` is in the config folder, as the settings tab says it: from
 /// `~` in the person's home folder.
-fn config_file_shown(paths: &Paths, name: &str) -> String {
+pub(super) fn config_file_shown(paths: &Paths, name: &str) -> String {
     let file = paths.config.join(name).display().to_string();
     match paths.home.as_ref().map(|h| h.display().to_string()).filter(|h| !h.is_empty()) {
         Some(home) if file.starts_with(&format!("{home}/")) => format!("~{}", &file[home.len()..]),

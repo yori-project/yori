@@ -7,8 +7,10 @@ use super::super::layout::WindowId;
 use super::super::machines::{MachineId, MachineView, SessionView};
 use super::Workspace;
 use crate::language::messages::jump as says;
+use crate::language::messages::layouts;
 use crate::language::messages::words::joined;
 use crate::language::{Message, Said, Theirs};
+use crate::model::layouts::YORI;
 use crate::model::sidebar;
 
 impl Workspace {
@@ -18,7 +20,7 @@ impl Workspace {
     /// the rail shows), every pin of the machines this home owns, each
     /// other machine's SSH address and forwards, the open tabs, the snippets,
     /// the installed extensions, every command that runs alone, with its key,
-    /// and the themes.
+    /// the themes and the layouts.
     /// At most [`jump::MAX_CANDIDATES`] sessions, terminals and pins.
     pub fn jump_items(&self) -> Vec<Item> {
         let mut items = self.session_items();
@@ -35,6 +37,7 @@ impl Workspace {
         items.extend(self.extension_items());
         items.extend(self.command_items());
         items.extend(self.theme_items());
+        items.extend(self.layout_items());
         items
     }
 
@@ -255,6 +258,21 @@ impl Workspace {
             self.themes.iter().map(|(id, name)| item(id, says::theme_named(Theirs::name(name)))).collect();
         items.push(item("system", says::system_theme()));
         items
+    }
+
+    /// The layouts, Yori's own first.
+    fn layout_items(&self) -> Vec<Item> {
+        let item = |name: &str| Item {
+            target: Target::Layout(name.into()),
+            title: match name {
+                YORI => layouts::yoris().into(),
+                name => layouts::layout_named(Theirs::name(name)).into(),
+            },
+            detail: Some(layouts::layout().into()),
+            key: None,
+            runs: None,
+        };
+        self.layout_names().map(item).collect()
     }
 
     /// The list changed under an open Jump anywhere: search it again.

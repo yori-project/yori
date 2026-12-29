@@ -1,5 +1,5 @@
 //! The config folder: `settings.toml`, `keys.toml`, `snippets.toml`,
-//! `actions.toml`, `themes/`, `languages/` and `icons/actions/`, read,
+//! `actions.toml`, `themes/`, `languages/`, `icons/actions/` and `layouts/`, read,
 //! watched and written on a thread of its own, so the window never waits
 //! on the disk.
 //!
@@ -27,6 +27,7 @@ use crate::language::messages::config as says;
 use crate::language::{Languages, Said, Tag, Theirs};
 use crate::model::Problem;
 use crate::model::keymap::{Keymap, Platform};
+use crate::model::layouts::Found;
 use crate::model::quick_actions::icon_file::{self, ActionIcon};
 use crate::model::quick_actions::{self as actions, QuickActions};
 use crate::model::settings::{self, Settings, UsageReports};
@@ -49,7 +50,7 @@ pub const MAX_THEME_NAME: usize = 64;
 /// How long changes must stop before the folder is read again.
 pub const SETTLE: Duration = Duration::from_millis(40);
 /// The folders in the config folder that hold files of the person's.
-const FOLDERS: [&str; 3] = ["themes", languages::FOLDER, icon_file::FOLDER];
+const FOLDERS: [&str; 4] = ["themes", languages::FOLDER, icon_file::FOLDER, layouts::FOLDER];
 /// The most writes waiting for the thread.
 const QUEUE: usize = 16;
 
@@ -83,6 +84,8 @@ pub struct Loaded {
     pub quick_actions: QuickActions,
     /// The person's icons for them, by file name.
     pub action_icons: Vec<ActionIcon>,
+    /// The person's layouts, those in use read.
+    pub layouts: Found,
     /// What's wrong in the files, each with its file and line.
     pub problems: Vec<Said>,
 }
@@ -100,6 +103,8 @@ pub struct Last {
     pub quick_actions: QuickActions,
     /// Their icons: one whose file hasn't changed isn't decoded again.
     pub action_icons: Vec<ActionIcon>,
+    /// The layouts, those whose files are read among them.
+    pub layouts: Found,
 }
 
 impl Loaded {
@@ -111,6 +116,7 @@ impl Loaded {
             snippets: self.snippets.clone(),
             quick_actions: self.quick_actions.clone(),
             action_icons: self.action_icons.clone(),
+            layouts: self.layouts.clone(),
         }
     }
 }
@@ -151,6 +157,7 @@ enum Request {
     LanguageFile(Tag),
     QuickActions(actions::Change),
     AddIcon(PathBuf),
+    UseLayouts(Vec<String>),
     Set { id: u64, key: String, value: toml::Value },
     Reload,
 }
@@ -182,6 +189,7 @@ pub fn load(paths: &Paths, platform: Platform, last: &Last) -> Loaded {
     let themes = themes(&paths.config.join("themes"), &mut problems);
     let language_files = languages::files(&paths.config.join(languages::FOLDER), &last.language_files, &mut problems);
     let languages = languages::choose(&settings.language, &language_files, settings_text.as_deref(), &mut problems);
+    let layouts = layouts::load(&paths.config, &last.layouts, &mut problems);
     Loaded {
         settings,
         keymap,
@@ -191,6 +199,7 @@ pub fn load(paths: &Paths, platform: Platform, last: &Last) -> Loaded {
         snippets,
         quick_actions,
         action_icons,
+        layouts,
         problems,
     }
 }
@@ -329,6 +338,15 @@ impl Config {
         Ok(())
     }
 
+    /// Read the files of the layouts `names`, and of no others, now and
+    /// whenever one changes. Whether the thread was told: it isn't while too
+    /// many writes are waiting.
+    pub fn use_layouts(&self, names: Vec<String>) -> bool {
+        let told = self.requests.try_send(Request::UseLayouts(names)).is_ok();
+        self.waker.wake();
+        told
+    }
+
     /// Read the folder again (the window gained focus).
     pub fn reload(&self) {
         if self.requests.try_send(Request::Reload).is_ok() {
@@ -360,6 +378,7 @@ fn set(path: &Path, key: &str, value: &toml::Value) -> Result<(), Said> {
 
 pub(crate) use files::{NewFile, write_atomic};
 pub use languages::LanguageFile;
+pub use layouts::read_in_use;
 pub use watch::Waker;
 
 mod action_icons;
@@ -367,6 +386,7 @@ mod confirming;
 mod files;
 mod follower;
 mod languages;
+mod layouts;
 mod quick_actions;
 mod settings_file;
 mod snippets;

@@ -156,6 +156,11 @@ pub enum Command {
     /// Switch theme: needs `dark`, `light`, `system` or a theme
     /// file's name; Jump anywhere lists one for each.
     SwitchTheme,
+    /// Show another layout in this window: needs its name; Jump anywhere
+    /// lists one for each.
+    SwitchLayout,
+    /// Show Yori's own layout in this window, all of its blocks shown.
+    ResetLayout,
     /// Open the file that changes the chosen language's words, made if there
     /// is none.
     EditLanguageFile,

@@ -156,10 +156,10 @@ fn a_live_microphone_pauses_while_its_pane_isnt_on_screen() {
     w.run(Command::MicToggle, &[]).unwrap();
     let _ = w.take_effects();
     w.on_mic_started(pane, Ok(MicStartedInfo { alsa_pulse_plugin: true, shared_machine_editors: false }));
-    let shown = std::mem::replace(&mut w.blocks, Node::new("list", Holds::Block(Block::Machines)).into());
+    let shown = std::mem::replace(&mut w.layouts.yoris, Node::new("list", Holds::Block(Block::Machines)).into());
     assert!(w.take_effects().contains(&Effect::Mic(MicEffect::Stop { pane })));
     assert_eq!(w.mic_global_state(), MicState::Paused(PauseReason::NonTerminal));
-    w.blocks = shown;
+    w.layouts.yoris = shown;
     assert!(w.take_effects().iter().any(|e| matches!(e, Effect::Mic(MicEffect::Start { .. }))));
 }
 

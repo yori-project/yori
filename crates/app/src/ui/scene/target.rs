@@ -186,6 +186,8 @@ pub enum Target {
     ToTab(PaneId),
     /// A person's avatar, or a "+N": opens their person card or overflow list.
     Person(crate::model::person_card::Place),
+    /// Something on the card about the window's layout.
+    LayoutCard(crate::ui::layout_card::Hit),
     /// Something on the open person card or "+N"'s list.
     PersonCard(crate::model::person_card::Hit),
     /// The link in a pane bar's driver words ("ask", "take", "cancel", "hand back").

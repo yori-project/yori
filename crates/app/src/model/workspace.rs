@@ -41,6 +41,7 @@ mod jump_anywhere;
 mod keep;
 mod language_file;
 mod language_font;
+mod layouts;
 mod looking;
 mod machine_settings;
 mod mic;
@@ -341,8 +342,8 @@ pub struct Workspace {
     pub settings_section: Section,
     /// The narrow settings tab's section button and its menu.
     pub settings_menu: SectionMenu,
-    /// Every window's arrangement, in the numbers of the theme's look.
-    pub blocks: Arc<super::blocks::Node>,
+    /// What the windows' arrangements come from.
+    pub layouts: layouts::Layouts,
     /// How far the settings tab's App section is scrolled, in logical
     /// pixels: the window holds it within what there is when it draws.
     pub settings_scroll: f32,

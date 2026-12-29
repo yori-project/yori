@@ -143,3 +143,14 @@ fn chords_parse_minus_and_named_keys() {
     assert!(Chord::parse("cmd-hyper-d", Platform::Mac).is_err());
     assert!(Chord::parse("cmd-", Platform::Mac).is_err());
 }
+
+#[test]
+fn no_command_or_text_takes_the_key_that_resets_the_layout() {
+    let mut map = Keymap::defaults(Platform::Other);
+    for value in ["\"jump\"", "\"\"", "{ send = \"x\" }"] {
+        let problems = map.apply(&format!("[app]\n\"cmd-alt-escape\" = {value}\n"));
+        assert!(problems.len() == 1 && problems[0].message.in_english().contains("Yori's own layout"), "{problems:?}");
+    }
+    assert_eq!(map.command(&Chord::parse("cmd-alt-escape", Platform::Other).unwrap()), None);
+    assert!(map.apply("[app]\n\"cmd-escape\" = \"jump\"\n").is_empty());
+}

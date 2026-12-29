@@ -22,6 +22,7 @@ use super::*;
 use crate::language::messages::panes;
 use crate::language::messages::refusals;
 use crate::language::{Said, Theirs};
+pub(super) use block_state::BlockState;
 pub use block_state::Change;
 pub use window_state::WindowState;
 

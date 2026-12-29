@@ -54,6 +54,9 @@ pub fn build(w: &Workspace, look: &Look, fonts: &mut Fonts) -> Scene {
     super::super::panel::warning(&mut s, look, fonts, w.win().message.as_ref());
     over_panes(&mut s, fonts, &frame, &rects);
     super::super::panel::extensions::enlarged(&mut s, &w.win().panel, look, fonts);
+    if let Some(card) = &w.win().layout_card {
+        super::super::layout_card::draw(&mut s, card, look, fonts);
+    }
     dialogs(&mut s, w, look, fonts);
     super::super::tooltip::draw(&mut s, w, look, fonts);
     s

@@ -20,6 +20,14 @@ pub struct Chord {
     pub key: String,
 }
 
+impl Chord {
+    /// The key that shows Yori's own layout, as `keys.toml` could write it:
+    /// Ctrl+Alt+Shift+Escape, where `cmd` is Ctrl+Shift. No command has it.
+    pub(super) fn layout_reset() -> Chord {
+        Chord { cmd: true, ctrl: false, alt: true, shift: false, key: "escape".into() }
+    }
+}
+
 const NAMED: &[&str] = &[
     "enter",
     "escape",

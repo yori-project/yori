@@ -60,15 +60,19 @@ pub(super) struct ListedRows {
     pub now: SystemTime,
 }
 
-/// The machines' rows, `total` high together, scrolled by `scroll`, with the
+/// Rows, and how high they are together.
+type MeasuredRows<'a> = (&'a [rows::Placed], f32);
+
+/// The machines' rows, with how high they are together, scrolled by `scroll`, with the
 /// field a new file or folder is named in under the row of its folder.
 pub(super) fn draw_machine_rows(
     c: &mut Canvas,
     w: &Workspace,
-    (placed, total): (&[rows::Placed], f32),
+    rows: MeasuredRows<'_>,
     scroll: f32,
     listed: &ListedRows,
 ) {
+    let (placed, total) = rows;
     let (view, span) = (listed.view, listed.span);
     let files = &c.look.files;
     let fields = inline_field::extra_height(placed, files);

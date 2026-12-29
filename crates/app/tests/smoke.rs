@@ -47,6 +47,8 @@ mod install;
 mod keyboard;
 #[path = "smoke/languages.rs"]
 mod languages;
+#[path = "smoke/layout_files.rs"]
+mod layout_files;
 #[path = "smoke/m6.rs"]
 mod m6;
 #[cfg(all(unix, not(target_os = "macos")))]

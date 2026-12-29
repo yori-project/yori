@@ -21,10 +21,7 @@ impl App {
                 self.workspace.drag_divider(&path, at);
                 self.redraw();
             }
-            Some(Drag::Edge(node)) => {
-                let node = node.clone();
-                self.edge_dragged(&node, (x, y));
-            }
+            Some(Drag::Edge(_)) => self.edge_dragged((x, y)),
             Some(Drag::Machine(id, from, moved)) => {
                 if !*moved && (x - from.0).hypot(y - from.1) > 4.0 {
                     let id = id.clone();
@@ -123,9 +120,11 @@ impl App {
         self.mark_link();
     }
 
-    /// The side of `node` that sizes it follows the pointer.
-    fn edge_dragged(&mut self, node: &crate::model::blocks::NodeId, at: (f32, f32)) {
-        if let Some(ui) = self.wins.get(&self.ui_current) {
+    /// The side dragged follows the pointer.
+    fn edge_dragged(&mut self, at: (f32, f32)) {
+        if let Some(ui) = self.wins.get(&self.ui_current)
+            && let Some(Drag::Edge(node)) = &ui.drag
+        {
             sidebar_pointer::edge_dragged(&mut self.workspace, &ui.scene.places, node, at);
         }
         self.redraw();

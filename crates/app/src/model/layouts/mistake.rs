@@ -228,9 +228,9 @@ impl Notice {
     pub fn said(&self, name: &str) -> Said {
         let (name, line) = (Theirs::name(shown_word(name)), Theirs::number(self.line));
         match &self.of {
-            NoticeOf::Type(kind) => says::unknown_type(line, name, Theirs::code(shown_word(kind))).into(),
-            NoticeOf::Field(field) => says::unknown_field(Theirs::code(shown_word(field)), line, name).into(),
-            NoticeOf::Later(kind) => says::needs_later(line, name, Theirs::code(*kind)).into(),
+            NoticeOf::Type(kind) => says::unknown_type(name, line, Theirs::code(shown_word(kind))).into(),
+            NoticeOf::Field(field) => says::unknown_field(Theirs::code(shown_word(field)), name, line).into(),
+            NoticeOf::Later(kind) => says::needs_later(name, line, Theirs::code(*kind)).into(),
         }
     }
 }

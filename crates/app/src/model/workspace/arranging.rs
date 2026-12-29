@@ -82,7 +82,7 @@ impl Workspace {
 
     /// The tree `state`'s window shows, at its width.
     pub(super) fn tree_in(&self, state: &WindowState) -> Arc<Node> {
-        let tree = state.tree.as_ref().unwrap_or(&self.blocks);
+        let tree = state.tree.as_ref().unwrap_or(&self.layouts.yoris);
         match tree.at_width(state.window.0) {
             Cow::Borrowed(_) => tree.clone(),
             Cow::Owned(narrowed) => Arc::new(narrowed),

@@ -37,10 +37,7 @@ pub(super) fn session_row(
     let under_pin = pin.is_some();
     let base = text_size(look);
     let small = base * 11.0 / 13.0;
-    let selected = w
-        .keyboard_pane()
-        .and_then(|p| w.panes.get(&p))
-        .is_some_and(|p| p.machine == m.id && p.session.as_ref() == Some(&session.id));
+    let selected = has_the_keyboard(w, m, &session.id);
     let target = Target::Session { machine: m.id.clone(), session: session.id.clone() };
     let hovered = look.hover.as_ref() == Some(&target);
     let ui = &row_look::colours(&look.theme.ui, selected);
@@ -132,10 +129,7 @@ pub(super) fn shared_row(
     let Some(r) = m.shared_sessions().into_iter().find(|r| &r.session == session) else { return };
     let target = Target::Shared { machine: m.id.clone(), session: session.clone() };
     let leave = Target::LeaveShared { machine: m.id.clone(), session: session.clone() };
-    let selected = w
-        .keyboard_pane()
-        .and_then(|p| w.panes.get(&p))
-        .is_some_and(|p| p.machine == m.id && p.session.as_ref() == Some(session));
+    let selected = has_the_keyboard(w, m, session);
     let hovered = look.hover.as_ref() == Some(&target) || look.hover.as_ref() == Some(&leave);
     let ui = &row_look::colours(&look.theme.ui, selected);
     if selected || hovered {
@@ -202,4 +196,10 @@ pub(super) fn shared_row(
         let of = Place::SharedOwner { machine: m.id.clone(), session: session.clone() };
         s.hit_area(avatar, Target::Person(of), look.show(owner.tooltip()));
     }
+}
+
+/// Whether the pane the keyboard types in shows `session` of `m`.
+fn has_the_keyboard(w: &Workspace, m: &MachineView, session: &yori_client::SessionId) -> bool {
+    let pane = w.keyboard_pane().and_then(|pane| w.panes.get(&pane));
+    pane.is_some_and(|pane| pane.machine == m.id && pane.session.as_ref() == Some(session))
 }

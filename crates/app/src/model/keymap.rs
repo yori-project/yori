@@ -132,6 +132,9 @@ impl Keymap {
         if !chord.cmd {
             return Err(config::key_without_cmd(Theirs::code(key)).into());
         }
+        if chord == Chord::layout_reset() {
+            return Err(config::key_is_reset(Theirs::code(key)).into());
+        }
         if let Some(table) = value.as_table() {
             let text = sent_text(key, table)?;
             self.bindings.insert(chord.clone(), Command::SendText);

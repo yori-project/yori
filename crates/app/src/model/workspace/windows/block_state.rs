@@ -71,6 +71,36 @@ impl BlockState {
     }
 }
 
+/// What `node` is said to be where `narrowed` holds: how long, and whether
+/// it is folded or hidden.
+fn said_of(node: &Node, narrowed: Narrowed) -> (Option<Length>, Option<bool>, Option<bool>) {
+    let entry = narrowed.and_then(|below| node.narrow.iter().find(|entry| entry.below.to_bits() == below));
+    match (narrowed, entry) {
+        (None, _) => (Some(node.size), Some(node.starts_folded), Some(node.hidden)),
+        (Some(_), Some(entry)) => (entry.size, entry.folded, entry.hidden),
+        (Some(_), None) => (None, None, None),
+    }
+}
+
+impl BlockState {
+    /// The layout's file was edited, from `before` to `after`: what it says
+    /// anew goes before what the person changed.
+    pub(in super::super) fn forget_edited(&mut self, before: &Node, after: &Node) {
+        for ((id, narrowed), change) in &mut self.changes {
+            let node = |tree: &Node| tree.walk().find(|node| node.id == *id).map(|node| said_of(node, *narrowed));
+            let (Some(before), Some(after)) = (node(before), node(after)) else { continue };
+            change.len = change.len.filter(|_| before.0 == after.0);
+            change.folded = change.folded.filter(|_| before.1 == after.1);
+            change.hidden = change.hidden.filter(|_| before.2 == after.2);
+        }
+    }
+
+    /// Every block the person hid shows again.
+    pub(in super::super) fn show_all(&mut self) {
+        self.changes.values_mut().for_each(|change| change.hidden = None);
+    }
+}
+
 impl WindowState {
     /// How far the list `node` is scrolled, in logical pixels.
     pub fn scroll_of(&self, node: impl AsRef<str>) -> f32 {

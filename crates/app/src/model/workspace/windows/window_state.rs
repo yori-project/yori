@@ -4,12 +4,14 @@
 use super::super::super::blocks::{Node, NodeId};
 use super::super::super::jump::Jump;
 use super::super::super::layout::{PaneId, Rect};
+use super::super::super::layout_card::LayoutCard;
 use super::super::super::machines::MachineId;
 use super::super::super::placement::Kept;
 use super::super::SIDEBAR_DEFAULT;
 use super::super::agents::NewTabMenu;
 use super::super::dropdown::Dropdown;
 use super::super::geometry::Geometry;
+use super::super::layouts::Picked;
 use super::super::pane_menu::PaneMenu;
 use super::super::prompt::Prompt;
 use super::super::quick_actions::{GroupMenu, MoreMenu};
@@ -45,6 +47,11 @@ pub struct WindowState {
     pub sidebar_asked_open: bool,
     /// The tree of the layout it shows, where that isn't Yori's own.
     pub tree: Option<Arc<Node>>,
+    /// The layout the person picked for it.
+    pub layout: Picked,
+    /// What it has no place for, or what is wrong with a layout's file, until
+    /// it is closed.
+    pub layout_card: Option<LayoutCard>,
     /// What the person changed about the blocks of that layout.
     pub(in super::super) blocks: BlockState,
     /// How long the lists that share their room with other blocks were when
@@ -135,6 +142,8 @@ impl WindowState {
             note_lines: 1,
             sidebar_asked_open: false,
             tree: None,
+            layout: Picked::default(),
+            layout_card: None,
             blocks: BlockState::default(),
             list_lengths: Vec::new(),
             sidebar_fields: 0.0,
@@ -184,6 +193,8 @@ impl WindowState {
             note_lines: from.note_lines,
             sidebar_asked_open: false,
             tree: from.tree.clone(),
+            layout: from.layout.opened_again(),
+            layout_card: None,
             blocks: from.blocks.opened_again(),
             list_lengths: Vec::new(),
             sidebar_fields: 0.0,

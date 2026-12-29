@@ -70,7 +70,7 @@ fn reading_is_bounded_and_a_broken_file_keeps_what_applied() {
 
 /// `f` on a thread of its own, which must finish within 5 s: a read
 /// that blocks fails the test instead of hanging it.
-fn within<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> T {
+pub(super) fn within<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> T {
     let (tx, rx) = mpsc::channel();
     std::thread::spawn(move || {
         let _ = tx.send(f());
@@ -78,7 +78,7 @@ fn within<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> T {
     rx.recv_timeout(Duration::from_secs(5)).expect("it blocked")
 }
 
-fn mkfifo(path: &Path) {
+pub(super) fn mkfifo(path: &Path) {
     let c = std::ffi::CString::new(path.as_os_str().as_encoded_bytes()).unwrap();
     // SAFETY: a NUL-terminated path.
     assert_eq!(unsafe { libc::mkfifo(c.as_ptr(), 0o600) }, 0, "{}", std::io::Error::last_os_error());
@@ -255,7 +255,7 @@ fn confirming_usage_reports_tells_nothing_else_unless_the_file_changed() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-fn paths_in(dir: &Path) -> Paths {
+pub(super) fn paths_in(dir: &Path) -> Paths {
     Paths { yori_home: dir.into(), app_home: dir.into(), config: dir.into(), home: None }
 }
 

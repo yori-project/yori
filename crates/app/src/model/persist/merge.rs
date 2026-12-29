@@ -58,8 +58,13 @@ pub(super) fn merged(state: &Saved, copy: Saved, used: UsedOn) -> Merged {
     // Back to front: the ones in front are kept.
     let windows = new.windows.len().saturating_sub(MAX_WINDOWS);
     new.windows.drain(..windows);
-    // The keys an older version doesn't know, a window's layout among
-    // them, are the state's. What it kept without understanding it wrote
+    for window in &mut new.windows {
+        if let Some(mine) = state.windows.iter().find(|mine| mine.id == window.id) {
+            window.layout.clone_from(&mine.layout);
+        }
+    }
+    // A window's layout, and the keys an older version doesn't know, are the
+    // state's. What it kept without understanding it wrote
     // back as it was, so nothing noted as replaced has changed.
     Merged { saved: carried(new, state).0, left_out: LeftOut { windows, files } }
 }

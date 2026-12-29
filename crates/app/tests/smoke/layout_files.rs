@@ -1,0 +1,94 @@
+//! The `layout_files` smoke check: a person's own layout, picked, edited as
+//! the app runs, broken, mended, got out of and there again at the next
+//! launch (docs/designs/layout-files.md), through a real window. On the
+//! smoke suite's own framework (`smoke.rs`).
+
+use super::*;
+
+/// Panes on the left over the tab strip, the lists on the right.
+const WORK: &str = r#"{
+  "format": 1,
+  "root": {
+    "type": "row",
+    "children": [
+      { "type": "column", "children": [{ "type": "panes" }, { "type": "tabs" }] },
+      {
+        "type": "column", "id": "right", "size": 240, "drag-edge": "left", "padding": 8,
+        "children": [{ "type": "machines", "padding": { "top": 8 } }, { "type": "agents" }, { "type": "account" }]
+      }
+    ]
+  }
+}
+"#;
+
+fn block(s: &Value, id: &str) -> Option<Value> {
+    s["blocks"].as_array().unwrap().iter().find(|b| b["id"] == id).cloned()
+}
+
+fn width_of(s: &Value, id: &str) -> Option<f64> {
+    block(s, id).and_then(|b| b["slot"]["width"].as_f64())
+}
+
+fn shows_layout(s: &Value, name: &str) -> bool {
+    s["window"]["layout"]["showing"] == name
+}
+
+#[test]
+#[ignore = "needs a display server: just app-smoke"]
+fn layout_files() {
+    let mut app = Smoke::new("layout-files");
+    let s = app.until_ready();
+    let terminal = focused(&s).unwrap()["terminal"].clone();
+    let folder = app.config.join("layouts/work");
+    std::fs::create_dir_all(&folder).unwrap();
+    let file = folder.join("layout.json");
+    std::fs::write(&file, WORK).unwrap();
+    let listed =
+        |s: &Value| s["window"]["layout"]["names"].as_array().is_some_and(|names| names.contains(&json!("work")));
+    app.until("the layout found", listed);
+
+    // Picked, its blocks are where it says, and the terminal is the same one.
+    assert_eq!(app.try_run("layout.switch", &["work"])["ok"], true);
+    let s = app.until("the layout shown", |s| shows_layout(s, "work") && width_of(s, "right").is_some());
+    let (panes, tabs, right) = (block(&s, "panes"), block(&s, "tabs"), block(&s, "right"));
+    let at = |b: &Option<Value>, side: &str| b.as_ref().unwrap()["slot"][side].as_f64().unwrap();
+    assert!(at(&panes, "x") < at(&right, "x") && at(&panes, "y") < at(&tabs, "y"), "{}", s["blocks"]);
+    app.type_text("echo in-$((40 + 2))\n");
+    let s = app.until("typing still works", |s| focused(s).is_some_and(|p| shows(p, "in-42")));
+    assert_eq!(focused(&s).unwrap()["terminal"], terminal);
+    app.keep_shot("work");
+
+    // Saved again, it applies at once.
+    let before = width_of(&s, "right").unwrap();
+    std::fs::write(&file, WORK.replace("240", "300")).unwrap();
+    app.until("the edit applied", |s| width_of(s, "right") == Some(before + 60.0));
+
+    // Broken, it changes nothing and says where.
+    std::fs::write(&file, WORK.replace("240", "\"big\"")).unwrap();
+    let s = app.until("the mistake said", |s| s["window"]["layout"]["card"].is_object());
+    assert_eq!(width_of(&s, "right"), Some(before + 60.0));
+    let card = &s["window"]["layout"]["card"];
+    assert!(card["sentence"].as_str().unwrap().contains("`size` of `right`"), "{card}");
+    app.keep_shot("mistake");
+    app.click("Copy for agent");
+    let copied = clipboard_text(&app);
+    assert!(copied.contains("layouts/work/layout.json") && copied.contains("\"size\": \"big\""), "{copied}");
+    app.key("escape");
+    app.until("the card closed", |s| s["window"]["layout"]["card"].is_null());
+    std::fs::write(&file, WORK).unwrap();
+    app.until("mended", |s| width_of(s, "right") == Some(before));
+
+    // There again at the next launch.
+    app.quit();
+    app.launch();
+    app.until("the layout back", |s| shows_layout(s, "work") && width_of(s, "right") == Some(before));
+
+    // The reset key works from under what has the keyboard.
+    app.until_ready();
+    app.run("jump");
+    app.type_text("sw");
+    app.input(json!([{"type": "key", "key": "ctrl-alt-shift-escape"}]));
+    let s = app.until("Yori's own layout", |s| shows_layout(s, "yori") && block(s, "sidebar").is_some());
+    assert_eq!(s["jump"]["query"], "sw", "what was open stays: {}", s["jump"]);
+    assert_eq!(focused(&s).unwrap()["terminal"], terminal);
+}

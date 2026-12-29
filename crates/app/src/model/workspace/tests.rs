@@ -8,8 +8,7 @@ use super::paste::{PASTE_END, PASTE_START};
 use super::*;
 use crate::language::InEnglish;
 use bytes::Bytes;
-use yori_client::Size;
-use yori_client::{Arrange, Event, Role, Session, Started, Terminal};
+use yori_client::{Arrange, Event, Role, Session, Size, Started, Terminal};
 
 /// A group's label; empty for this window's own tabs.
 fn label(group: &Group) -> String {

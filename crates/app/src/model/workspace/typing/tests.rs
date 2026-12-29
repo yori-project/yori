@@ -23,7 +23,7 @@ fn folding() -> Node {
 fn in_a_folding_window() -> (T, PaneId) {
     let mut w = connected(None, vec![]);
     let pane = driving(&mut w);
-    w.blocks = folding().into();
+    w.layouts.yoris = folding().into();
     w.set_window((1000.0, 800.0), None);
     w.take_effects();
     assert_eq!(w.keyboard_pane(), Some(pane));

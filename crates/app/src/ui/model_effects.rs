@@ -26,6 +26,7 @@ impl App {
             self.dispatch_effect(effect);
         }
         self.flush_config_changes();
+        self.follow_layouts();
     }
 
     fn dispatch_effect(&mut self, effect: Effect) {
@@ -62,6 +63,15 @@ impl App {
             && let Err(why) = self.config.change_quick_actions(change)
         {
             self.workspace.on_quick_actions_changed(Err(why));
+        }
+    }
+
+    /// Have the files read of the layouts the windows go by, once that is
+    /// others than before.
+    fn follow_layouts(&mut self) {
+        let in_use = self.workspace.layouts_in_use();
+        if in_use != self.layouts_told && self.config.use_layouts(in_use.clone()) {
+            self.layouts_told = in_use;
         }
     }
 

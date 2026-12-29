@@ -65,6 +65,7 @@ pub mod jump;
 mod keep_end;
 mod keys;
 mod language_font;
+mod layout_card;
 pub mod link_opener;
 mod links;
 mod list_cards;
@@ -192,6 +193,8 @@ pub struct App {
     /// open (dropped before the event loop ends: `exiting`).
     locks: Option<locks::Locks>,
     /// Keys whose press ran an app command: their release goes nowhere.
+    /// The reset key is held since it was pressed.
+    reset_key_held: bool,
     app_keys: HashSet<yori_vt::Key>,
     /// libghostty-vt's encoders, set from the pane's screen before each use.
     key_encoder: KeyEncoder,
@@ -337,6 +340,8 @@ pub struct App {
     launch_problems: Vec<Said>,
     saving_problem: Option<Said>,
     config_problems: Vec<Said>,
+    /// The layouts whose files the config thread was told to read.
+    layouts_told: Vec<String>,
     theme_problems: Vec<Said>,
     font_problem: Option<Said>,
     /// `settings.toml`'s place, as the settings tab says it.

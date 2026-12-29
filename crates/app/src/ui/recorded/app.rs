@@ -32,7 +32,7 @@ pub(super) struct Pointed<'a> {
 impl Drawer {
     /// `App::apply_theme`: the look's numbers the model needs.
     pub fn new(theme: Theme, w: &mut Workspace) -> Drawer {
-        w.blocks = blocks::yori(&chrome::look_numbers(&theme)).into();
+        w.layouts.yoris = blocks::yori(&chrome::look_numbers(&theme)).into();
         Drawer { theme, fonts: Fonts::bundled(), terminals: Terminals::default() }
     }
 

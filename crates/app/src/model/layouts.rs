@@ -7,6 +7,7 @@
 //! [`MAX_DEPTH`], and each field by its own range.
 
 mod fields;
+mod found;
 mod json;
 mod lower;
 mod mistake;
@@ -15,6 +16,7 @@ mod read;
 #[cfg(test)]
 mod tests;
 
+pub use found::{FileRead, Found};
 pub use mistake::{At, Mistake, Notice, NoticeOf, Step, Wrong, is_unseen, shown_word, spelled};
 pub use read::read;
 

@@ -258,7 +258,7 @@ fn a_time_of_another_day_is_said_with_its_date() {
 fn a_window_left_out_of_a_save_has_what_a_newer_version_gave_it_back_in_a_later_one() {
     let folder = Folder::new("left-out-window");
     let both = state(&[("w1", &["a"]), ("w2", &["b"])]);
-    folder.write(STATE_FILE, &text(1, &[], &with(&both, "/windows/1", "layout", "wide".into())));
+    folder.write(STATE_FILE, &text(1, &[], &with(&both, "/windows/1", "shape", "wide".into())));
     let mut store = Store::open(&folder.0).store;
     // For a while there was only settings in it.
     store.save(state(&[("w1", &["a", "b"])])).unwrap();
@@ -266,7 +266,7 @@ fn a_window_left_out_of_a_save_has_what_a_newer_version_gave_it_back_in_a_later_
     store.save(state(&[("w1", &["a", "b"])])).unwrap();
     store.save(both).unwrap();
     let saved: serde_json::Value = serde_json::from_str(&folder.text(STATE_FILE)).unwrap();
-    assert_eq!(saved["windows"][1]["layout"], "wide");
+    assert_eq!(saved["windows"][1]["shape"], "wide");
 }
 
 #[test]

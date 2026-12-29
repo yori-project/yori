@@ -21,7 +21,7 @@ fn window(saved: &Saved, n: usize) -> Value {
 
 #[test]
 fn a_window_in_both_is_as_the_older_version_left_it_with_the_layout_only_the_state_knows() {
-    let mut mine = with(&state(&[("w1", &["a"])]), "/windows/0", "layout", json!({"right": ["agents"]}));
+    let mut mine = with(&state(&[("w1", &["a"])]), "/windows/0", "layout", json!("work"));
     mine = with(&mine, "/windows/0", "changes", json!({"/left": 300}));
     mine = with(&mine, "/windows/0", "terminals", json!({"x": 1}));
     let mut theirs = state(&[("w1", &["a"])]);
@@ -35,7 +35,7 @@ fn a_window_in_both_is_as_the_older_version_left_it_with_the_layout_only_the_sta
             [&json!(1000.0), &json!(800.0), &json!(5), &json!(6), &json!(true)]
         );
         assert_eq!([&new["sidebar_width"], &new["sidebar_visible"]], [&json!(300.0), &json!(false)]);
-        assert_eq!(new["layout"], json!({"right": ["agents"]}), "{used:?}");
+        assert_eq!(new["layout"], json!("work"), "{used:?}");
         assert_eq!([&new["changes"], &new["terminals"]], [&json!({"/left": 300}), &json!({"x": 1})]);
     }
 }

@@ -134,64 +134,71 @@ impl Under {
 fn machine_rows(w: &Workspace, under: Under) -> (Vec<Placed>, f32) {
     let mut out = Vec::new();
     let mut y = 0.0;
-    let push = |out: &mut Vec<Placed>, y: &mut f32, row: Row, h: f32, tree: bool, gap: f32| {
-        out.push(Placed { row, y: *y, h, tree, indent: 0.0 });
-        *y += h + gap;
-    };
-    for (i, m) in w.machines.visible_owned().enumerate() {
-        if i > 0 {
+    for m in w.machines.visible_owned() {
+        if !out.is_empty() {
             y += MACHINE_GAP;
         }
         let h = if machine_two_lines(m) { TALL_ROW } else { ROW };
-        push(&mut out, &mut y, Row::Machine(m.id.clone()), h, false, ROW_GAP);
-        if w.machines.is_collapsed(&m.id) {
-            continue;
-        }
-        machine_kept_unseen(&mut out, &mut y, m);
-        // Its folders first when shown, then its pins,
-        // always, each with the sessions in its folder, then the
-        // rest of its sessions.
-        if under.folders && w.folders_shown(&m.id) {
-            machine_folders(&mut out, &mut y, w, m);
-        }
-        // One flat row per terminal: under its pin, else
-        // under the machine.
-        let by_pin = if under.folders { w.terminal_pins(&m.id) } else { Default::default() };
-        if under.folders {
-            let sessions = under.sessions.then_some(&by_pin);
-            machine_pins(&mut out, &mut y, w, m, sessions);
-        }
-        if !under.sessions {
-            continue;
-        }
-        let rest: Vec<ListedTerminal<'_>> = m
-            .sessions
-            .iter()
-            .flat_map(|s| s.terminals.iter().map(move |t| (s, t)))
-            .filter(|(s, t)| listed_here(w, m, s, t))
-            .filter(|(_, t)| !by_pin.contains_key(&t.id))
-            .collect();
-        // No "Sessions" label: they follow its pins.
-        if !rest.is_empty() {
-            machine_sessions(&mut out, &mut y, m, &rest);
+        out.push(Placed { row: Row::Machine(m.id.clone()), y, h, tree: false, indent: 0.0 });
+        y += h + ROW_GAP;
+        if !w.machines.is_collapsed(&m.id) {
+            under_machine(&mut out, &mut y, w, m, under);
         }
     }
-    if !under.sessions {
-        return (out, y);
-    }
-    let shared: Vec<&MachineView> = w.machines.shared().collect();
-    let shared_rows: usize = shared.iter().map(|m| m.shared_sessions().len()).sum();
-    if shared_rows > 0 {
-        y += SECTION_GAP - ROW_GAP;
-        push(&mut out, &mut y, Row::Section(Section::Shared), LABEL, false, 0.0);
-        for m in shared {
-            for r in m.shared_sessions() {
-                let row = Row::Shared { machine: m.id.clone(), session: r.session };
-                push(&mut out, &mut y, row, ROW, false, ROW_GAP);
-            }
-        }
+    if under.sessions {
+        shared_with_this_device(&mut out, &mut y, w);
     }
     (out, y)
+}
+
+/// A machine's folders first when shown, then its pins, always, each with the
+/// sessions in its folder, then the rest of its sessions: one flat row per
+/// terminal, under its pin, else under the machine.
+fn under_machine(out: &mut Vec<Placed>, y: &mut f32, w: &Workspace, m: &MachineView, under: Under) {
+    machine_kept_unseen(out, y, m);
+    if under.folders && w.folders_shown(&m.id) {
+        machine_folders(out, y, w, m);
+    }
+    let by_pin = if under.folders { w.terminal_pins(&m.id) } else { Default::default() };
+    if under.folders {
+        let sessions = under.sessions.then_some(&by_pin);
+        machine_pins(out, y, w, m, sessions);
+    }
+    if !under.sessions {
+        return;
+    }
+    let mut rest = terminals_listed(w, m);
+    rest.retain(|(_, t)| !by_pin.contains_key(&t.id));
+    // No "Sessions" label: they follow its pins.
+    if !rest.is_empty() {
+        machine_sessions(out, y, m, &rest);
+    }
+}
+
+/// The terminals of `m` its rows are for.
+fn terminals_listed<'a>(w: &Workspace, m: &'a MachineView) -> Vec<ListedTerminal<'a>> {
+    let all = m.sessions.iter().flat_map(|s| s.terminals.iter().map(move |t| (s, t)));
+    all.filter(|(s, t)| listed_here(w, m, s, t)).collect()
+}
+
+/// The sessions others share with this device, under their own label.
+fn shared_with_this_device(out: &mut Vec<Placed>, y: &mut f32, w: &Workspace) {
+    let shared: Vec<Row> = w
+        .machines
+        .shared()
+        .flat_map(|m| m.shared_sessions().into_iter().map(move |r| (m, r)))
+        .map(|(m, r)| Row::Shared { machine: m.id.clone(), session: r.session })
+        .collect();
+    if shared.is_empty() {
+        return;
+    }
+    *y += SECTION_GAP - ROW_GAP;
+    out.push(Placed { row: Row::Section(Section::Shared), y: *y, h: LABEL, tree: false, indent: 0.0 });
+    *y += LABEL;
+    for row in shared {
+        out.push(Placed { row, y: *y, h: ROW, tree: false, indent: 0.0 });
+        *y += ROW + ROW_GAP;
+    }
 }
 
 /// Whether the current window's sidebar lists terminal `t` of session `s`

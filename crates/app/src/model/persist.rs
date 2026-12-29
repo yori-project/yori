@@ -133,6 +133,9 @@ pub struct SavedAppWindow {
     pub sidebar_width: f32,
     /// Whether its sidebar shows in full (else the rail).
     pub sidebar_visible: bool,
+    /// The layout picked for it, where that isn't Yori's own.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub layout: Option<String>,
     /// The sessions' tabs it holds.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub tabs: Vec<SavedTabRef>,

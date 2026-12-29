@@ -165,6 +165,8 @@ commands! {
         SettingsMachines => "settings.machines", settings_machines, Machine;
         AgentsView => "agents.view", agents_view, Window;
         SwitchTheme => "theme.switch", switch_theme, Window;
+        SwitchLayout => "layout.switch", switch_layout, Window;
+        ResetLayout => "layout.reset", reset_layout, Window;
         EditLanguageFile => "language.edit", edit_language_file, Window;
         OpenSession => "session.open", open_session, Tab;
         StartAgent => "agent.start", start_agent, Tab;

@@ -170,7 +170,8 @@ fn any_tree_in_any_window_has_finite_places_inside_what_holds_them() {
             for length in [slot.x, slot.y, slot.w, slot.h, content.x, content.y, content.w, content.h] {
                 assert!(length.is_finite(), "{round}: {place:?}");
             }
-            assert!(slot.w >= 0.0 && slot.h >= 0.0 && content.w >= 0.0 && content.h >= 0.0, "{round}: {place:?}");
+            let sides = [slot.w, slot.h, content.w, content.h];
+            assert!(sides.iter().all(|side| *side >= 0.0), "{round}: {place:?}");
             let Some(parent) = place.parent.map(|at| &places.drawn[at]) else { continue };
             // A float is held in the content; so is what a stack shows.
             let outer = parent.spot.expect("nothing is placed in what has no place");
