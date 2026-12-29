@@ -94,11 +94,17 @@ impl Placement {
         &self.in_view
     }
 
-    /// Where the cells of `pane`, which is drawn in `rect`, are in the window:
-    /// none unless a person can see it.
-    pub fn cells_in_view(&self, pane: PaneId, rect: Rect, insides: &PaneInsides) -> Option<Rect> {
+    /// The part of its panes that is in the window, while a person could see
+    /// one that fills them.
+    pub fn panes_in_view(&self, insides: &PaneInsides) -> Option<Rect> {
+        Some(self.pane_area(insides)?.shared(self.view.as_ref()?.within))
+    }
+
+    /// The part of `rect`, which `pane` draws in, that is in the window: none
+    /// unless a person can see the pane.
+    pub fn part_in_view(&self, pane: PaneId, rect: Rect) -> Option<Rect> {
         let view = self.view.as_ref().filter(|_| self.is_on_screen(pane))?;
-        Some(insides.cells_of(rect).shared(view.within))
+        Some(rect.shared(view.within))
     }
 
     /// The pane that has the keyboard: the one the person last chose, while

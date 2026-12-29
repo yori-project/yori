@@ -180,9 +180,11 @@ impl App {
             | Target::Find(..)
             | Target::ToTab(_)
             | Target::Person(_)) => self.press_pane_bar(t),
-            t @ (Target::DriveLink(_) | Target::HandOver(_) | Target::NotNow(_) | Target::Invite(_)) => {
-                self.press_drive_button(t)
-            }
+            t @ (Target::DriveLink(_)
+            | Target::DriverCard
+            | Target::HandOver(_)
+            | Target::NotNow(_)
+            | Target::Invite(_)) => self.press_drive_button(t),
             t @ (Target::Connect(_)
             | Target::Changes(..)
             | Target::Worktrees(..)

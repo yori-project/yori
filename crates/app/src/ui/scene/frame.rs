@@ -3,28 +3,25 @@
 //! question, the menus, the branch switcher) and the dialogs over
 //! everything. Its own module as the order a frame is drawn in.
 
+use super::driver_card::{self, Ask, called};
 use super::layers::{Layer, layers};
 use super::lifted::{lifted_pane, lifted_tab_out};
 use super::pane_card::{Place, empty, pane_card};
-use super::pane_overlays::{ask_card, prompt_card};
+use super::pane_overlays::prompt_card;
 use super::tab_strip::tab_strip;
 use super::{Look, Scene, Target, geometry};
 use crate::model::blocks::{Block, Side, Spot};
 use crate::model::layout::{PaneId, Rect};
-use crate::model::placement::Placement;
 use crate::model::sidebar::ListRows;
 use crate::model::sidebar_top;
 use crate::model::workspace::{Geometry, Workspace};
+use crate::ui::canvas::Canvas;
 use crate::ui::chrome;
 use crate::ui::text::Fonts;
 use std::sync::Arc;
 
 /// How far each side of the sidebar's edge it is held.
 const EDGE_REACH: f32 = 3.0;
-
-/// How wide the cells are that something is asked over, and how far their foot
-/// is from the window's top, for it to be read whole.
-const ROOM_TO_ASK: (f32, f32) = (160.0, 170.0);
 
 /// The room for the driver's card of a pane it has no room over.
 const UNSEEN_ASK: f32 = 296.0;
@@ -35,8 +32,6 @@ pub(in crate::ui) struct Frame<'a> {
     pub(in crate::ui) w: &'a Workspace,
     pub(in crate::ui) look: &'a Look<'a>,
     pub(in crate::ui) g: &'a Geometry,
-    /// Where the panes are, and which are in view.
-    placement: &'a Placement,
     rows: &'a ListRows<'a>,
 }
 
@@ -54,7 +49,7 @@ pub fn build(w: &Workspace, look: &Look, fonts: &mut Fonts) -> Scene {
     };
     moves_by_its_top(&mut s, w);
     let rects = w.pane_rects();
-    let frame = Frame { w, look, g: &g, placement: &placement, rows: &rows };
+    let frame = Frame { w, look, g: &g, rows: &rows };
     let layers = layers(&places);
     for (at, layer) in layers.iter().enumerate() {
         blocks_in_layer(&mut s, fonts, &frame, &rects, layer);
@@ -181,9 +176,9 @@ fn pane(s: &mut Scene, fonts: &mut Fonts, f: &Frame, id: PaneId, place: Place) {
 /// or the git menu, the branch switcher, and a person card or "+N"'s list.
 fn over_panes(s: &mut Scene, fonts: &mut Fonts, f: &Frame, rects: &[(PaneId, Rect)]) {
     let (w, look) = (f.w, f.look);
-    asks(s, fonts, f, rects);
+    asks(s, fonts, f);
     if let Some(prompt) = &w.win().prompt {
-        prompt_card(s, look, fonts, prompt_place(f, rects, prompt.pane), prompt);
+        prompt_card(s, look, fonts, prompt_place(w, prompt.pane), prompt);
     }
     // The new-tab menu under the strip's `+`.
     if let Some(menu) = &w.win().new_tab_menu {
@@ -237,44 +232,30 @@ fn modal_dialog_open(w: &Workspace) -> bool {
         || win.jump.is_some()
 }
 
-/// The driver's card of each pane someone asks to drive: over its cells, and
-/// the first of those it has no room over in the middle of the window.
-fn asks(s: &mut Scene, fonts: &mut Fonts, f: &Frame, rects: &[(PaneId, Rect)]) {
-    let tab = f.w.layout.active().map(|tab| tab.root.panes()).unwrap_or_default();
-    // Those behind a zoomed one wait until it is zoomed back.
-    let is_behind = |id: &PaneId| f.w.zoomed_pane().is_some_and(|zoomed| zoomed != *id);
-    let asked = tab.iter().filter(|id| !is_behind(id)).filter_map(|id| f.w.panes.get(id));
-    let mut without_room = None;
-    for pane in asked.filter(|pane| !pane.askers().is_empty()) {
-        match cells_to_ask_over(f, rects, pane.id) {
-            Some(cells) => ask_card(s, f.w, f.look, fonts, pane, cells),
-            None => without_room = without_room.or(Some(pane)),
+/// The driver's card of each pane someone asks to drive: over it, and the
+/// first of those with no room for one in the middle of the window, where it
+/// says which terminal it is about.
+fn asks(s: &mut Scene, fonts: &mut Fonts, f: &Frame) {
+    let mut canvas = Canvas { s, look: f.look, fonts };
+    for pane in f.w.panes_asked_for().iter().filter_map(|id| f.w.panes.get(id)) {
+        if let Some(over) = f.w.room_to_ask_in(pane.id) {
+            driver_card::draw(&mut canvas, f.w, &Ask { pane, over, terminal: None });
         }
     }
-    if let Some(pane) = without_room {
-        let middle = middle(s.size);
-        let width = middle.w.min(UNSEEN_ASK);
-        ask_card(s, f.w, f.look, fonts, pane, Rect { x: (middle.w - width) / 2.0, w: width, ..middle });
+    if let Some(pane) = f.w.asked_for_without_room().and_then(|id| f.w.panes.get(&id)) {
+        let middle = middle(f.w.win().window);
+        let w = middle.w.min(UNSEEN_ASK);
+        let over = Rect { x: (middle.w - w) / 2.0, w, ..middle };
+        driver_card::draw(&mut canvas, f.w, &Ask { pane, over, terminal: Some(called(f.w, pane)) });
     }
 }
 
-/// Where a question asked in `pane` is: over a terminal's cells, at the foot
-/// of another view, over the panes when asked from the sidebar, and in the
-/// middle of the window where a person can't see those, or not read it there.
-fn prompt_place(f: &Frame, rects: &[(PaneId, Rect)], pane: Option<PaneId>) -> Rect {
-    let window = f.w.win().window;
-    let Some(pane) = pane else { return f.g.pane_area.unwrap_or(middle(window)) };
-    let Some(cells) = cells_to_ask_over(f, rects, pane) else { return middle(window) };
-    let view = rects.iter().find(|(id, _)| *id == pane && !f.w.panes.contains_key(id));
-    view.map_or(cells, |(_, view)| *view)
-}
-
-/// The cells of `pane` in view, where what is asked over their foot can be
-/// read whole.
-fn cells_to_ask_over(f: &Frame, rects: &[(PaneId, Rect)], pane: PaneId) -> Option<Rect> {
-    let (_, rect) = rects.iter().find(|(id, _)| *id == pane)?;
-    let cells = f.placement.cells_in_view(pane, *rect, &f.g.insides())?;
-    (cells.w >= ROOM_TO_ASK.0 && cells.bottom() >= ROOM_TO_ASK.1).then_some(cells)
+/// Where a question is asked: over the pane it is about, over all of them if
+/// it is about none, and in the middle of the window where it couldn't be read
+/// there.
+fn prompt_place(w: &Workspace, pane: Option<PaneId>) -> Rect {
+    let room = pane.map_or_else(|| w.room_to_ask(), |pane| w.room_to_ask_in(pane));
+    room.unwrap_or(middle(w.win().window))
 }
 
 /// Where the branch switcher of `pane` opens: under its branch's pill,

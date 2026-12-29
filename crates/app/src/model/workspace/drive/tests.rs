@@ -89,6 +89,21 @@ fn cmd_y_hands_over_to_the_first_asker_and_says_why_not_with_nobody_asking() {
 }
 
 /// Someone as control news names them.
+#[test]
+fn an_ask_for_a_pane_beside_is_answered_by_its_card_and_never_by_the_key() {
+    let (mut w, pane, _, kai, _) = shared();
+    w.on_pane_event(pane, Event::Asking(vec![kai.clone()]));
+    w.run(Command::SplitRight, &[]).unwrap();
+    let beside = started(&mut w);
+    assert_eq!(w.keyboard_pane(), Some(beside));
+    assert!(w.room_to_ask_in(pane).is_some() && w.asked_for_without_room().is_none());
+    assert!(w.run(Command::HandOver, &[]).is_err());
+    assert_eq!(control(&mut w), []);
+    w.hand_over_in(pane).unwrap();
+    assert_eq!(control(&mut w), [Effect::Give { pane, to: kai.id }]);
+    assert_eq!(w.keyboard_pane(), Some(pane), "clicked, it is chosen");
+}
+
 fn person(m: &Member) -> yori_client::Person {
     yori_client::Person { name: m.name.clone(), fingerprint: m.fingerprint, is_you: m.is_you, is_this_device: false }
 }

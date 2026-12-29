@@ -181,7 +181,10 @@ see-through; they count all the same, so one layout works alike in every theme.
   were shown, by the same rule.
 - **What is asked about a terminal** (whether to end it, who asks to drive it)
   is drawn over every float: in the terminal, or in the middle of the window
-  where the terminal isn't on screen, or shows too little to read it over.
+  where the terminal isn't on screen, or shows too little to read it over. A
+  question about any other view, or about none, goes by the same rule. The card
+  of who asks says there which terminal it is about; its buttons answer for that
+  terminal, and so does ⌘Y unless someone asks for the focused one.
 
 `shown_panes()` and `viewed_panes()` come from placements, not from active
 tabs, so an agent in a tab nothing shows, or in a pane under a float, still

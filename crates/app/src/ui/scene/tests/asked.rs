@@ -2,9 +2,10 @@
 //! the middle of the window where nobody can see the terminal.
 
 use super::*;
+use crate::model::commands::Command;
 use crate::model::layout::PaneId;
 use crate::model::machines::MachineId;
-use crate::model::workspace::{Asked, Prompt};
+use crate::model::workspace::{Asked, Effect, Prompt};
 use yori_client::{Event, Fingerprint, Member, MemberId, Role};
 
 const COVERED: &str = r#"{ "type": "panes", "floats": [
@@ -16,9 +17,15 @@ const HALF_COVERED: &str = r#"{ "type": "panes", "floats": [
 const NO_SIZE: &str = r#"{ "type": "row", "children": [
     { "type": "panes", "size": 0, "min": 0 }, { "type": "machines", "size": 1400, "max": 1400 }
 ] }"#;
-/// Its left end is in the window.
+/// The panes' left end is in the window.
 const PAST_THE_END: &str = r#"{ "type": "row", "children": [
-    { "type": "machines", "size": 1140, "min": 1140 }, { "type": "panes", "min": 900 }
+    { "type": "machines", "size": 1000, "min": 1000, "if-no-room": "shrink" },
+    { "type": "panes", "size": 900, "min": 900 }
+] }"#;
+/// The panes' top is in the window.
+const OFF_THE_FOOT: &str = r#"{ "type": "column", "children": [
+    { "type": "machines", "size": 700, "min": 700, "if-no-room": "shrink" },
+    { "type": "panes", "size": 400, "min": 400 }
 ] }"#;
 /// Seen, and too narrow for a question.
 const NARROW: &str = r#"{ "type": "row", "children": [
@@ -43,6 +50,7 @@ fn asked(root: &str) -> (T, PaneId) {
     w.win_mut().quick_start = None;
     let pane = w.layout.stored_focus().unwrap();
     let (me, kai) = (member(1, "me", true), member(2, "kai", false));
+    w.panes.get_mut(&pane).unwrap().terminal = Some(yori_client::TerminalId::new("a"));
     w.on_pane_event(pane, Event::Redraw(bytes::Bytes::new()));
     w.on_pane_event(pane, Event::Watchers(vec![me.clone(), kai.clone()]));
     w.on_pane_event(pane, Event::Driver(Some(me)));
@@ -51,10 +59,10 @@ fn asked(root: &str) -> (T, PaneId) {
     (w, pane)
 }
 
-fn question(pane: PaneId) -> Prompt {
+fn question(pane: Option<PaneId>) -> Prompt {
     let action = Asked::Forget { machine: MachineId::new("aaaa"), leave: None, forget: true };
     let (text, confirm) = ("End this terminal?".into(), "End terminal".into());
-    Prompt { text, confirm, dimmed: None, action, pane: Some(pane) }
+    Prompt { text, confirm, dimmed: None, action, pane }
 }
 
 fn is_in(r: Rect, outer: Rect) -> bool {
@@ -82,32 +90,90 @@ fn assert_on_top(s: &Scene, words: &str, how: &str) {
     assert!((1..=6).contains(&after), "{how}: {after} texts from it on");
 }
 
+const SEEN: [(&str, &str); 3] =
+    [("half covered", HALF_COVERED), ("past the end", PAST_THE_END), ("off the foot", OFF_THE_FOOT)];
+const UNSEEN: [(&str, &str); 3] = [("covered", COVERED), ("no size", NO_SIZE), ("narrow", NARROW)];
+
 #[test]
-fn a_question_is_over_every_float_and_in_the_middle_of_a_window_that_hides_its_terminal() {
-    let whole = (1440.0 / 4.0, 1440.0 * 3.0 / 4.0);
-    let seen = [("half covered", HALF_COVERED), ("past the end", PAST_THE_END)];
-    let unseen = [("covered", COVERED), ("no size", NO_SIZE), ("narrow", NARROW)];
-    for (how, root) in seen.into_iter().chain(unseen) {
+fn the_layouts_that_run_out_of_the_window_do() {
+    for (how, root) in [("past the end", PAST_THE_END), ("off the foot", OFF_THE_FOOT)] {
+        let w = showing(root);
+        let (_, rect) = w.pane_rects()[0];
+        assert!(rect.right() > 1800.0 || rect.bottom() > 1050.0, "{how}: {rect:?}");
+        assert!(w.keyboard_pane().is_some(), "{how}: seen in part");
+    }
+}
+
+/// The question in `w`, asked in `pane`, can be read and answered in the
+/// window, and is in the middle of it if `in_the_middle`.
+#[track_caller]
+fn assert_asked(w: &mut T, pane: Option<PaneId>, in_the_middle: bool, how: &str) {
+    w.win_mut().prompt = Some(question(pane));
+    let s = scene(w);
+    let yes = button(&s, &Target::PromptYes, how);
+    assert_on_top(&s, "End this terminal?", how);
+    if in_the_middle {
+        assert!(yes.x > 1440.0 / 4.0 && yes.right() < 1440.0 * 3.0 / 4.0 && yes.y < 700.0, "{how}: {yes:?}");
+    }
+}
+
+#[test]
+fn a_question_is_over_every_float_and_in_the_middle_of_a_window_that_hides_what_it_is_about() {
+    for (how, root) in SEEN.into_iter().chain(UNSEEN) {
+        let in_the_middle = UNSEEN.contains(&(how, root));
         let (mut w, pane) = asked(root);
-        w.win_mut().prompt = Some(question(pane));
-        let s = scene(&w);
-        let yes = button(&s, &Target::PromptYes, how);
-        assert_on_top(&s, "End this terminal?", how);
-        if unseen.contains(&(how, root)) {
-            assert!(yes.x > whole.0 && yes.right() < whole.1 && yes.y < 700.0, "{how}: {yes:?}");
-        }
+        assert_asked(&mut w, Some(pane), in_the_middle, how);
+        assert_asked(&mut w, None, in_the_middle, &format!("{how}, about no pane"));
+        w.win_mut().prompt = None;
+        w.run(Command::Settings, &[]).unwrap();
+        let view = w.layout.stored_focus().unwrap();
+        assert_ne!(view, pane);
+        assert_asked(&mut w, Some(view), in_the_middle, &format!("{how}, in a view"));
     }
 }
 
 #[test]
 fn who_asks_to_drive_is_over_every_float_and_in_the_middle_of_a_window_that_hides_the_terminal() {
-    let unseen = [("covered", COVERED), ("no size", NO_SIZE), ("narrow", NARROW)];
-    for (how, root) in unseen.into_iter().chain([("half covered", HALF_COVERED)]) {
+    for (how, root) in SEEN.into_iter().chain(UNSEEN) {
         let (w, pane) = asked(root);
         let s = scene(&w);
         let give = button(&s, &Target::HandOver(pane), how);
-        if unseen.contains(&(how, root)) {
+        let not_now = button(&s, &Target::NotNow(pane), how);
+        let is_name = |item: &Item| matches!(item, Item::Text { text, .. } if text.text().starts_with("a/a · "));
+        let is_named = s.items.iter().any(is_name);
+        assert_eq!(is_named, UNSEEN.contains(&(how, root)), "{how}");
+        if is_named {
             assert!(give.x > 1440.0 / 4.0 && give.right() < 1440.0 * 3.0 / 4.0, "{how}: {give:?}");
+        }
+        // Beside its words, between its rows and at its edge.
+        for (x, y) in [(not_now.right(), give.y - 50.0), (give.x, give.y - 3.0), (give.x, give.bottom() + 3.0)] {
+            assert_eq!(at(&s, x - 1.0, y), Some(Target::DriverCard), "{how}");
+        }
+    }
+}
+
+type Answer = fn(&mut T, PaneId);
+
+#[test]
+fn an_ask_is_answered_where_nobody_can_see_the_terminal() {
+    for (how, root) in SEEN.into_iter().chain(UNSEEN) {
+        let answers: [(&str, Answer); 4] = [
+            ("its button", |w, pane| w.hand_over_in(pane).unwrap()),
+            ("its key", |w, _| w.run(Command::HandOver, &[]).unwrap()),
+            ("not now", |w, pane| w.not_now_in(pane).unwrap()),
+            ("not now, by name", |w, _| w.run(Command::NotNow, &[]).unwrap()),
+        ];
+        for (n, (by, answer)) in answers.into_iter().enumerate() {
+            let (mut w, pane) = asked(root);
+            w.take_effects();
+            answer(&mut w, pane);
+            let kai = MemberId::for_tests(2);
+            let told = w.take_effects().into_iter().any(|effect| match effect {
+                Effect::Give { pane: p, to } => n < 2 && (p, to) == (pane, kai),
+                Effect::NotNow { pane: p, by } => n >= 2 && (p, by) == (pane, kai),
+                _ => false,
+            });
+            assert!(told, "{how}: {by}");
         }
     }
 }
@@ -119,7 +185,7 @@ fn a_question_and_who_asks_are_in_a_terminal_that_can_be_seen() {
     );
     let (_, rect) = w.pane_rects()[0];
     let give = button(&scene(&w), &Target::HandOver(pane), "seen");
-    w.win_mut().prompt = Some(question(pane));
+    w.win_mut().prompt = Some(question(Some(pane)));
     let yes = button(&scene(&w), &Target::PromptYes, "seen");
     for r in [give, yes] {
         assert!(is_in(r, rect) && r.bottom() > rect.bottom() - 120.0, "at its foot: {r:?} in {rect:?}");

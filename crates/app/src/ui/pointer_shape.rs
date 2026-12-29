@@ -87,6 +87,7 @@ fn cursor_over(hover: Option<&Target>) -> CursorIcon {
                 | Target::Share(share::Hit::Outside | share::Hit::Card)
                 | Target::NewTabOutside
                 | Target::NewTabCard
+                | Target::DriverCard
                 | Target::PaneMenuOutside
                 | Target::PaneMenuCard
                 | Target::SidebarMenu(super::sidebar_menu::Hit::Outside | super::sidebar_menu::Hit::Card)

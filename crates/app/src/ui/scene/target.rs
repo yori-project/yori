@@ -192,6 +192,8 @@ pub enum Target {
     PersonCard(crate::model::person_card::Hit),
     /// The link in a pane bar's driver words ("ask", "take", "cancel", "hand back").
     DriveLink(PaneId),
+    /// The driver's card, but for its buttons.
+    DriverCard,
     /// The driver's card's "Hand over".
     HandOver(PaneId),
     /// A pane bar's invite button: its session's Share dialog.

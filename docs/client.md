@@ -1152,8 +1152,10 @@ the app asks and words what happened, guessing none of it.
   hands over to the first asker of the focused pane, saying "nobody asks
   to drive this pane" with none. The askers come in the order the daemon
   keeps their asks, one per person (`Present`'s `ask_order`). The card goes
-  when the ask ends. Over a terminal nobody can see in this layout, it is in the
-  middle of the window.
+  when the ask ends. Clicks on the rest of it do nothing. For a terminal nobody
+  can see in this layout, or with too little in view to read the card over, it is
+  in the middle of the window and says which terminal it is about ("api/1 · zsh");
+  ⌘Y answers it there unless someone asks for the focused pane too.
   `panes[].card`. An ask on a pane not shown: its tab's label shows the
   asker's avatar in place of its icon (`tabs[].asker`) and the footer says
   "mia asks to drive api/1".

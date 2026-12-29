@@ -178,11 +178,17 @@ impl App {
         self.redraw();
     }
 
-    /// A click on a pane's control (its bar's link, its card's buttons):
-    /// `command` on that pane, focused first; a refusal in the footer.
+    /// A click on a control of a pane's bar: `command` on that pane, focused
+    /// first; a refusal in the footer.
     pub(super) fn drive_from(&mut self, pane: PaneId, command: Command) {
         self.workspace.focus(pane);
-        if let Err(why) = self.workspace.run(command, &[]) {
+        let done = self.workspace.run(command, &[]);
+        self.say_refused(done);
+    }
+
+    /// What a click did: why not in the footer, where it was refused.
+    pub(super) fn say_refused(&mut self, done: Result<(), Said>) {
+        if let Err(why) = done {
             self.workspace.say(why);
         }
         self.redraw();

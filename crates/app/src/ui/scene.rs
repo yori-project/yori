@@ -4,6 +4,7 @@
 //! window; `gpu` turns a scene into pixels, for the window and for `shot`.
 
 mod draggable;
+mod driver_card;
 mod frame;
 mod icons;
 mod item;
