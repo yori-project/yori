@@ -46,6 +46,7 @@ fn jump_anywhere_ends_the_strip_and_the_sidebar_starts_level_with_the_panes() {
         let look = Look {
             languages: &crate::language::Languages::default(),
             theme: &theme,
+            dressed: None,
             mono_size: 13.0,
             ui_size: 13.0,
             cell: (8.0, 20.0),
@@ -178,6 +179,7 @@ fn scene(w: &Workspace) -> Scene {
     let look = Look {
         languages: &crate::language::Languages::default(),
         theme: &theme,
+        dressed: None,
         mono_size: 13.0,
         ui_size: 13.0,
         cell: (8.0, 20.0),

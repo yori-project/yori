@@ -3,6 +3,7 @@
 //! device pixels. Its own module as the work between a scene and the GPU.
 
 use super::atlas::{ATLAS, GlyphKey, Placed, Slot};
+use super::paint::{Draw, View};
 use super::{Gpu, Instance, NO_CLIP};
 use crate::model::layout::Rect;
 use crate::model::theme::Rgba;
@@ -12,14 +13,14 @@ use crate::ui::text::{FontId, Fonts};
 impl Gpu {
     /// Turn `scene` into instances at `scale` device pixels per logical
     /// one, shifted by `offset` (logical) so one pane can be drawn alone.
-    /// Also returns `(instance_index, surface_id)` pairs for `Item::Surface`.
+    /// Surface and paint draws split the ordinary instances at their index.
     pub(super) fn instances(
         &mut self,
         scene: &Scene,
         fonts: &mut Fonts,
-        scale: f32,
-        offset: (f32, f32),
-    ) -> (Vec<Instance>, Vec<(u32, u64)>) {
+        view: &View,
+    ) -> (Vec<Instance>, Vec<(u32, Draw)>) {
+        let (scale, offset) = (view.scale, view.offset);
         let mut out = Vec::with_capacity(scene.items.len());
         let mut surfaces = Vec::new();
         let px = |v: f32, o: f32| (v - o) * scale;
@@ -27,6 +28,7 @@ impl Gpu {
         let mut area = NO_CLIP;
         for item in &scene.items {
             match item {
+                Item::Paint(p) => surfaces.push((out.len() as u32, self.paint(p, view, area))),
                 Item::Clip(c) => {
                     area = match c {
                         Some(c) => {
@@ -261,14 +263,14 @@ fn snap(r: Rect) -> Rect {
 
 fn push_surface(
     out: &mut Vec<Instance>,
-    surfaces: &mut Vec<(u32, u64)>,
+    surfaces: &mut Vec<(u32, Draw)>,
     surf: (u64, Rect, f32),
     view: (f32, (f32, f32), [f32; 4]),
 ) {
     let (id, rect, radius) = surf;
     let (scale, offset, clip) = view;
     let r = snap(Rect::new((rect.x - offset.0) * scale, (rect.y - offset.1) * scale, rect.w * scale, rect.h * scale));
-    surfaces.push((out.len() as u32, id));
+    surfaces.push((out.len() as u32, Draw::Surface(id)));
     out.push(Instance {
         rect: [r.x, r.y, r.w, r.h],
         fill: [1.0, 1.0, 1.0, 1.0],

@@ -192,6 +192,10 @@ pub struct Notice {
 /// What this version passes over. A `String` is a word of the file's.
 #[derive(Debug, Clone, PartialEq)]
 pub enum NoticeOf {
+    /// An unknown word for a field in a look.
+    Word(String),
+    /// A name no theme defines.
+    Colour(String),
     /// A block's type that isn't known.
     Type(String),
     /// A field that isn't known.
@@ -229,6 +233,8 @@ impl Notice {
     pub fn said(&self, name: &str) -> Said {
         let (name, line) = (Theirs::name(shown_word(name)), Theirs::number(self.line));
         match &self.of {
+            NoticeOf::Word(word) => says::unknown_word(Theirs::code(shown_word(word)), name, line).into(),
+            NoticeOf::Colour(word) => says::unknown_colour(Theirs::code(shown_word(word)), name, line).into(),
             NoticeOf::Type(kind) => says::unknown_type(name, line, Theirs::code(shown_word(kind))).into(),
             NoticeOf::Field(field) => says::unknown_field(Theirs::code(shown_word(field)), name, line).into(),
             NoticeOf::Later(kind) => says::needs_later(name, line, Theirs::code(*kind)).into(),

@@ -42,11 +42,16 @@ pub fn draw(s: &mut Scene, pane: &Pane, inner: Rect, look: &Look, fonts: &Fonts,
     let colors = &pane.frame.colors;
     let fg = rgba(colors.foreground);
     let bg = rgba(colors.background);
+    let (base, program) = look.program_background();
     let resolve = |ink: Ink, alpha: f32| resolve(colors, ink, alpha);
     // A program's own default background (OSC 11) fills the terminal's area.
-    if bg != theme.ui.pane && pane.frame.size != (0, 0) {
+    if bg != base && pane.frame.size != (0, 0) {
         let pad = (theme.pane.padding_y, theme.pane.padding_x);
-        s.rect(Rect::new(inner.x - pad.1, inner.y - pad.0, inner.w + 2.0 * pad.1, inner.h + 2.0 * pad.0), bg, 0.0);
+        s.rect(
+            Rect::new(inner.x - pad.1, inner.y - pad.0, inner.w + 2.0 * pad.1, inner.h + 2.0 * pad.0),
+            bg.with_alpha(program),
+            0.0,
+        );
     }
     let Some(cache) = look.terminals.rows.get(&pane.id) else { return drawn };
     let grid = Grid::new(pane, inner, look, fonts);
@@ -67,7 +72,7 @@ pub fn draw(s: &mut Scene, pane: &Pane, inner: Rect, look: &Look, fonts: &Fonts,
         for &(c0, c1, ink) in &shaped.backgrounds {
             let (a, b) = ((c0 as usize).max(left), (c1 as usize).min(left + max_cols));
             if a < b {
-                s.rect(Rect::new(x_of(a as u16), y, (b - a) as f32 * cell_w, cell_h), resolve(ink, 1.0), 0.0);
+                s.rect(Rect::new(x_of(a as u16), y, (b - a) as f32 * cell_w, cell_h), resolve(ink, program), 0.0);
             }
         }
         // The pane's own selection, behind the text.

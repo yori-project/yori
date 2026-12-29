@@ -1,6 +1,7 @@
 //! Reading a layout's text into what it says, or the first mistake in it.
 
 mod along;
+mod look;
 mod node_fields;
 
 use super::fields;
@@ -47,7 +48,8 @@ pub fn read(text: &str) -> Read<Layout> {
         wrong: Wrong::not_json(why),
         at: Some(At { line, column, path: String::new() }),
     })?;
-    let mut reader = Reader { text, nodes: 0, ids: HashSet::new(), shown: HashSet::new(), notices: vec![], more: 0 };
+    let mut reader =
+        Reader { text, look: None, nodes: 0, ids: HashSet::new(), shown: HashSet::new(), notices: vec![], more: 0 };
     let mut file = reader.open(whole, "")?;
     reader.known_format(&mut file)?;
     file.passed_over_text("$schema")?;
@@ -56,7 +58,7 @@ pub fn read(text: &str) -> Read<Layout> {
     let site = Site { path: "root".into(), depth: 1, within: Within::Window };
     let nothing_known = reader.at(root, "root", Wrong::nothing_known());
     let root = reader.node(root, &site)?.filter(has_a_block).ok_or(nothing_known)?;
-    let mut layout = Layout { root, notices: reader.notices, more_notices: reader.more };
+    let mut layout = Layout { root, look: reader.look, notices: reader.notices, more_notices: reader.more };
     name_the_nameless(&mut layout.root, &mut reader.ids);
     Ok(layout)
 }
@@ -129,6 +131,7 @@ struct Among {
 }
 
 struct Reader<'t> {
+    look: Option<crate::model::look::ByScheme<crate::model::look::Look>>,
     text: &'t str,
     nodes: usize,
     /// The names nodes were given.
@@ -180,6 +183,9 @@ impl<'t> Reader<'t> {
     /// The node `value`: none if this version doesn't draw it.
     fn node(&mut self, value: Value<'t>, site: &Site) -> Read<Option<Written>> {
         let mut node = self.counted(value, site)?;
+        if site.within == Within::Window {
+            self.look = node.take("look").map(|v| self.root_look(v)).transpose()?;
+        }
         let Some(holds) = self.holds(&mut node, site)? else { return Ok(None) };
         let along = self.along(&mut node, site.within)?;
         let written = Written {

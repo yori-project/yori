@@ -185,6 +185,7 @@ impl App {
         self.seen_due =
             self.workspace.machines.next_change(wall).map(|at| now + at.duration_since(wall).unwrap_or_default());
         let due = [
+            self.pictures_turn(now),
             frames,
             self.save_due,
             backlog,

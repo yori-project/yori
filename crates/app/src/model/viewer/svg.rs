@@ -130,3 +130,26 @@ fn premul_rgba_to_straight_bgra(premul: &[u8]) -> Vec<u8> {
 fn fallback(why: impl ToString) -> Said {
     files::svg_fallback(Theirs::error(why)).into()
 }
+
+/// A layout drawing has no fonts or embedded pictures. Refuse nested
+/// pictures before the renderer has a chance to parse another document.
+pub(crate) fn background(source: &str, side: u32) -> Option<([f32; 2], Pixmap)> {
+    let xml = bounds::read_xml(source).ok()?;
+    if !xml.root_element().has_tag_name("svg") || xml.descendants().any(|n| n.has_tag_name("image")) {
+        return None;
+    }
+    let options = Options {
+        image_href_resolver: ImageHrefResolver {
+            resolve_data: Box::new(|_, _, _| None),
+            resolve_string: Box::new(|_, _| None),
+        },
+        ..Options::default()
+    };
+    let tree = Tree::from_xmltree(&xml, &options).ok()?;
+    bounds::check_tree(&tree).ok()?;
+    let (w, h) = (tree.size().width(), tree.size().height());
+    let scale = side as f32 / w.max(h);
+    let mut output = Pixmap::new((w * scale).round().max(1.0) as u32, (h * scale).round().max(1.0) as u32)?;
+    resvg::render(&tree, Transform::from_scale(scale, scale), &mut output.as_mut());
+    Some(([w, h], output))
+}

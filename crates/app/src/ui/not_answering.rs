@@ -204,6 +204,7 @@ impl Notice {
         let look = Look {
             languages: &self.languages,
             theme: &self.theme,
+            dressed: None,
             mono_size: self.ui_size,
             ui_size: self.ui_size,
             cell: (1.0, 1.0),

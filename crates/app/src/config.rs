@@ -386,6 +386,7 @@ mod confirming;
 mod files;
 mod follower;
 mod languages;
+pub(crate) mod layout_files;
 mod layouts;
 mod quick_actions;
 mod settings_file;

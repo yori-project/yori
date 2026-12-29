@@ -191,6 +191,7 @@ impl Scene {
     pub(in crate::ui) fn pane_card(&mut self, look: &Look, rect: Rect, focused: bool) {
         let ui = &look.theme.ui;
         let border = if focused { over(ui.focus, ui.pane) } else { ui.border };
-        self.boxed(rect, ui.pane, border, size::BORDER, look.theme.pane.radius);
+        let fill = self.pane_background(look, rect);
+        self.boxed(rect, fill, border, size::BORDER, look.theme.pane.radius);
     }
 }

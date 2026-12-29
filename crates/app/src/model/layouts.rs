@@ -50,6 +50,7 @@ pub fn yoris_tree(look: &LookNumbers) -> Node {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Layout {
     root: Written,
+    pub(crate) look: Option<super::look::ByScheme<super::look::Look>>,
     /// What in its file this version passes over, the first of them.
     pub notices: Vec<Notice>,
     /// How many more there are.

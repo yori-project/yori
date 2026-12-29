@@ -333,7 +333,7 @@ pub(super) fn faded<T>(c: &mut Canvas, alpha: f32, draw: impl FnOnce(&mut Canvas
             | Item::Triangle { colour, .. }
             | Item::Line { colour, .. } => *colour = colour.with_alpha(alpha),
             Item::Svg { alpha: own, .. } => *own *= alpha,
-            Item::Clip(_) | Item::Surface { .. } => {}
+            Item::Paint(_) | Item::Clip(_) | Item::Surface { .. } => {}
         }
     }
     done

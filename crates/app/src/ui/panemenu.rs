@@ -168,6 +168,7 @@ mod tests {
         let look = Look {
             languages: &crate::language::Languages::default(),
             theme: &theme,
+            dressed: None,
             mono_size: 13.0,
             ui_size: 13.0,
             cell: (8.0, 20.0),
@@ -208,6 +209,7 @@ mod tests {
         let look = Look {
             languages: &crate::language::Languages::default(),
             theme: &theme,
+            dressed: None,
             mono_size: 13.0,
             ui_size: 13.0,
             cell: (8.0, 20.0),

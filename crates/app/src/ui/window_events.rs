@@ -135,7 +135,7 @@ impl App {
             }
             // More of the installed fonts is known: rows drawn without some for now again.
             UserEvent::Fonts if self.provisional => self.redraw(),
-            UserEvent::Fonts => {}
+            UserEvent::Fonts | UserEvent::Picture => {}
             UserEvent::Config(notice) => self.heard_config(notice),
             UserEvent::Saving(problem) => self.heard_saver(problem),
             UserEvent::Mono(faces) => self.mono_loaded(faces),

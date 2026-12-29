@@ -60,5 +60,21 @@ fn let_go<T>(end: impl FnOnce(), lock: StateLock, then: impl FnOnce() -> T) -> T
     then()
 }
 
+impl App {
+    pub(super) fn save_now(&mut self) {
+        self.save_due = None;
+        self.last_save = Some(std::time::Instant::now());
+        self.workspace.layout_changed = false;
+        // Written on the saver's thread: the window never waits on the disk.
+        self.saver.save(self.workspace.saved());
+    }
+
+    pub(super) fn quit(&mut self, event_loop: &winit::event_loop::ActiveEventLoop) {
+        self.quitting = true;
+        self.save_now();
+        event_loop.exit();
+    }
+}
+
 #[cfg(test)]
 mod tests;

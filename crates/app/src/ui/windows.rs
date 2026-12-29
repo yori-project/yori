@@ -23,6 +23,7 @@ use crate::model::layout::WindowId as Win;
 /// [`App::wins`]: what draws in it, and what the pointer and keyboard do in
 /// it.
 pub(super) struct WinUi {
+    pub(super) dressing: super::dressed::Dressing,
     pub(super) surface: Option<Surface>,
     pub(super) scene: Scene,
     pub(super) scale: f64,
@@ -93,6 +94,7 @@ impl Default for WinUi {
         WinUi {
             surface: None,
             scene: Scene::default(),
+            dressing: Default::default(),
             scale: 1.0,
             pointer: (-1.0, -1.0),
             drag: None,

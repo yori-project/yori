@@ -1,0 +1,196 @@
+//! Fields of a root look. A later word costs only the field that uses it.
+mod gradient;
+use super::{NodeFields, NoticeOf, Read, Reader, Theirs, Value, Wrong, fields, says};
+use crate::language::Message;
+use crate::model::blocks::Near;
+use crate::model::look::colours::{ColorRef, Colour, named};
+use crate::model::look::{ByScheme, Fit, Look, MAX_FILES, MAX_LAYERS, Paint, Picture};
+use crate::model::theme::{Rgba, Scheme, Theme};
+use std::collections::HashSet;
+
+impl<'t> Reader<'t> {
+    pub(super) fn root_look(&mut self, at: Value<'t>) -> Read<ByScheme<Look>> {
+        let mut p = Reading { reader: self, scheme: Scheme::Dark, reported: HashSet::new(), theme: Theme::dark() };
+        let dark = p.look(at)?;
+        p.scheme = Scheme::Light;
+        let light = p.look(at)?;
+        if dark.images().chain(light.images()).collect::<HashSet<_>>().len() > MAX_FILES {
+            return Err(p.invalid(at, says::takes_pictures()));
+        }
+        Ok(ByScheme { dark, light })
+    }
+}
+
+struct Reading<'a, 't> {
+    reader: &'a mut Reader<'t>,
+    scheme: Scheme,
+    // Both passes meet a value outside a light. Report it only once.
+    reported: HashSet<usize>,
+    theme: Theme,
+}
+
+impl<'t> Reading<'_, 't> {
+    fn look(&mut self, value: Value<'t>) -> Read<Look> {
+        let mut root = self.open(value)?;
+        let mut look = Look { background: self.background(&mut root)?, ..Look::default() };
+        if let Some(v) = root.take("each-pane") {
+            let mut pane = self.open(v)?;
+            look.panes = self.background(&mut pane)?;
+            if let Some(v) = pane.take("program-background")
+                && let Some(v) = self.variant(v)?
+            {
+                look.program = Some(self.number(v, 0.0..=1.0)?);
+            }
+            self.rest(pane);
+        }
+        self.rest(root);
+        Ok(look)
+    }
+
+    fn open(&self, value: Value<'t>) -> Read<NodeFields<'t>> {
+        self.reader.open(value, "root.look")
+    }
+    fn invalid(&self, v: Value, expected: Message) -> super::Mistake {
+        self.reader.at(v, "root.look", Wrong::value("look", None, v.written(), expected))
+    }
+    fn notice(&mut self, v: Value, of: NoticeOf) {
+        if self.reported.insert(v.written().as_ptr() as usize) {
+            self.reader.notice(v, of)
+        }
+    }
+    fn rest(&mut self, fields: NodeFields) {
+        for (key, value) in fields.left {
+            self.notice(value, NoticeOf::Field(key));
+        }
+    }
+    fn variant(&mut self, v: Value<'t>) -> Read<Option<Value<'t>>> {
+        if !v.written().starts_with('{') {
+            return Ok(Some(v));
+        }
+        let mut obj = self.open(v)?;
+        let dark = obj.take("dark");
+        let light = obj.take("light");
+        if dark.is_none() && light.is_none() {
+            return Ok(Some(v));
+        }
+        self.rest(obj);
+        Ok(match self.scheme {
+            Scheme::Dark => dark,
+            Scheme::Light => light,
+        })
+    }
+    fn number(&self, v: Value, range: std::ops::RangeInclusive<f32>) -> Read<f32> {
+        v.number().map(|n| n as f32).filter(|n| range.contains(n)).ok_or_else(|| {
+            self.invalid(v, says::takes_range(Theirs::number(range.start()), Theirs::number(range.end())))
+        })
+    }
+    fn word(&self, v: Value) -> Read<String> {
+        v.word().ok_or_else(|| self.invalid(v, says::takes_text()))
+    }
+    fn opacity(&self, obj: &mut NodeFields) -> Read<f32> {
+        obj.take("opacity").map_or(Ok(1.0), |v| self.number(v, 0.0..=1.0))
+    }
+    fn background(&mut self, obj: &mut NodeFields<'t>) -> Read<Option<Vec<Paint>>> {
+        let Some(v) = obj.take("background") else { return Ok(None) };
+        let Some(v) = self.variant(v)? else { return Ok(None) };
+        let list = v.list().unwrap_or_else(|| vec![v]);
+        if list.len() > MAX_LAYERS {
+            return Err(self.invalid(v, says::takes_layers()));
+        }
+        let mut layers = Vec::new();
+        for value in list {
+            if let Some(v) = self.variant(value)?
+                && let Some(layer) = self.layer(v)?
+            {
+                layers.push(layer)
+            }
+        }
+        Ok((!layers.is_empty()).then_some(layers))
+    }
+    fn layer(&mut self, v: Value<'t>) -> Read<Option<Paint>> {
+        if v.is_text() {
+            return Ok(self.colour(v)?.map(Paint::Color));
+        }
+        let mut obj = self.open(v)?;
+        let color = obj.take("color");
+        let image = obj.take("image");
+        let gradient = obj.take("gradient");
+        let paint = match (color, image, gradient) {
+            (Some(c), None, None) => self.tinted(c, self.opacity(&mut obj)?)?.map(Paint::Color),
+            (None, Some(path), None) => Some(Paint::Image(self.image(path, &mut obj)?)),
+            (None, None, Some(kind)) => self.gradient(kind, &mut obj)?,
+            (None, None, None) if !obj.left.is_empty() => None,
+            _ => return Err(self.invalid(v, says::takes_layer())),
+        };
+        self.rest(obj);
+        Ok(paint)
+    }
+    fn colour(&mut self, v: Value<'t>) -> Read<Option<Colour>> {
+        let Some(v) = self.variant(v)? else { return Ok(None) };
+        if v.is_text() {
+            return self.literal(v, 1.0);
+        }
+        let mut obj = self.open(v)?;
+        let value = obj.take("color").ok_or_else(|| obj.missing("color"))?;
+        let opacity = self.opacity(&mut obj)?;
+        self.rest(obj);
+        self.literal(value, opacity)
+    }
+    fn tinted(&mut self, v: Value<'t>, opacity: f32) -> Read<Option<Colour>> {
+        Ok(self.colour(v)?.map(|mut c| {
+            c.opacity *= opacity;
+            c
+        }))
+    }
+    fn literal(&mut self, v: Value, opacity: f32) -> Read<Option<Colour>> {
+        let word = self.word(v)?;
+        let value = match word.as_str() {
+            "none" => ColorRef::Fixed(Rgba::default()),
+            hex if hex.starts_with('#') => {
+                ColorRef::Fixed(Rgba::parse(hex).ok_or_else(|| self.invalid(v, says::takes_colour()))?)
+            }
+            key if named(&mut self.theme, key).is_some() => ColorRef::Named(word),
+            _ => {
+                self.notice(v, NoticeOf::Colour(word));
+                return Ok(None);
+            }
+        };
+        Ok(Some(Colour { value, opacity }))
+    }
+    fn image(&mut self, v: Value, obj: &mut NodeFields) -> Read<Picture> {
+        let path = self.word(v)?;
+        if !crate::model::look::path::valid(&path) {
+            return Err(self.invalid(v, says::takes_picture_path()));
+        }
+        let fit = obj.take("fit").map_or(Ok(Fit::Cover), |v| self.fit(v))?;
+        let mut anchor = [0.5; 2];
+        if let Some(v) = obj.take("at") {
+            let fraction = |n| match n {
+                Near::Start => 0.0,
+                Near::Middle => 0.5,
+                Near::End => 1.0,
+            };
+            if let Some((x, y)) = fields::place(v) {
+                anchor = [fraction(x), fraction(y)]
+            } else {
+                self.notice(v, NoticeOf::Word(self.word(v)?));
+            }
+        }
+        let scale = obj.take("scale").map_or(Ok(1.0), |v| self.number(v, 0.01..=100.0))?;
+        Ok(Picture { path, fit, anchor, scale, opacity: self.opacity(obj)? })
+    }
+    fn fit(&mut self, v: Value) -> Read<Fit> {
+        let word = self.word(v)?;
+        Ok(match word.as_str() {
+            "cover" => Fit::Cover,
+            "contain" => Fit::Contain,
+            "stretch" => Fit::Stretch,
+            "center" => Fit::Center,
+            "tile" => Fit::Tile,
+            _ => {
+                self.notice(v, NoticeOf::Word(word));
+                Fit::Cover
+            }
+        })
+    }
+}

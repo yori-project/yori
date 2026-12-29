@@ -130,6 +130,7 @@ impl App {
     /// Use the theme the settings choose, everywhere at once: the window,
     /// and every pane's defaults, palette and answers.
     fn apply_theme(&mut self) {
+        self.assets.revision += 1;
         let (theme, problems) = chosen_theme::resolve(&self.settings.theme, self.system_dark, &self.user_themes);
         let dark = theme.scheme() == Scheme::Dark;
         self.theme = theme;
@@ -153,12 +154,13 @@ impl App {
     }
 
     /// Everything that's wrong, for the sidebar's footer.
-    fn list_problems(&mut self) {
+    pub(super) fn list_problems(&mut self) {
         let mut all = self.launch_problems.clone();
         all.extend(self.saving_problem.iter().cloned());
         all.extend(self.config_problems.iter().cloned());
         all.extend(self.theme_problems.iter().cloned());
         all.extend(self.font_problem.iter().cloned());
+        all.extend(self.look_problems().take(5));
         self.workspace.problems = all;
     }
 

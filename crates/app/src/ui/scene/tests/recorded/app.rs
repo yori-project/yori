@@ -62,6 +62,7 @@ impl Drawer {
         let look = Look {
             languages: &languages,
             theme: &self.theme,
+            dressed: None,
             mono_size: TEXT,
             ui_size: TEXT,
             cell: CELL,

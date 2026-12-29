@@ -21,6 +21,7 @@ fn draw_scene(w: &mut Workspace, width: f32) -> Scene {
     let look = Look {
         languages: &crate::language::Languages::default(),
         theme: &theme,
+        dressed: None,
         mono_size: 13.0,
         ui_size: 13.0,
         cell: (8.0, 20.0),

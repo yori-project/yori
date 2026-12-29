@@ -122,6 +122,7 @@ impl<'a> Look<'a> {
         Look {
             languages: self.languages,
             theme,
+            dressed: self.dressed,
             mono_size: self.mono_size,
             ui_size: self.ui_size,
             cell: self.cell,

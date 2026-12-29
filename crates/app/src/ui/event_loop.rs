@@ -115,6 +115,7 @@ fn run_with(paths: Paths, lock: persist::StateLock) -> Result<(), String> {
         bridge,
         instance: None,
         gpu: None,
+        assets: Default::default(),
         modifiers: input::ModifierState::default(),
         locks: None,
         reset_key_held: false,

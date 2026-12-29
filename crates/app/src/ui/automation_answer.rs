@@ -68,6 +68,10 @@ impl App {
             return;
         }
         if request.body["cmd"] == "shot" {
+            if self.ui().dressing.waiting() {
+                self.ui_mut().dressing.shots.push(request);
+                return;
+            }
             // On a narrow window the panel can cover a pane crop too.
             if self.workspace.win().panel.visible && !crate::panel::fixture() {
                 let _ = request.reply.send(automation::error("Hide the extension before taking a shot"));

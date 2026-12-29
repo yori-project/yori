@@ -140,7 +140,7 @@ impl PaneMetrics {
 
 impl Look {
     /// Colour `key`; the palette isn't one.
-    fn slot(&mut self, key: &str) -> Option<&mut Rgba> {
+    pub(crate) fn slot(&mut self, key: &str) -> Option<&mut Rgba> {
         match key {
             "foreground" => Some(&mut self.foreground),
             "background" => Some(&mut self.background),

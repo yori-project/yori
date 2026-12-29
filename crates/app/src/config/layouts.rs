@@ -20,9 +20,9 @@ use std::path::Path;
 use std::path::PathBuf;
 use std::sync::Arc;
 #[cfg(unix)]
-use unix::layout_file;
+pub(super) use unix::open_in;
 #[cfg(windows)]
-use windows::layout_file;
+pub(super) use windows::open_in;
 
 /// The folder, in the config folder.
 pub(super) const FOLDER: &str = "layouts";
@@ -109,7 +109,7 @@ fn file(dir: &Path, name: Option<&str>, before: &FileRead) -> FileRead {
 
 /// The text of the layout in `folder`.
 fn text(folder: &Path) -> Result<String, Wrong> {
-    let file = layout_file(folder)?;
+    let file = open_in(folder, crate::model::layouts::FILE)?;
     if !file.metadata().map_err(Wrong::cant_read)?.is_file() {
         return Err(Wrong::not_a_file());
     }

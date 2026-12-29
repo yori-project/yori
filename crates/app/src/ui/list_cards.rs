@@ -93,7 +93,7 @@ impl Card<'_> {
 /// `lists`, each scrolled in its own view of `card`, and the agents' labels
 /// over them.
 fn draw_lists(c: &mut Canvas, w: &Workspace, lists: &[List], card: Card) {
-    let covers = card.covers();
+    let covers = card.covers() && c.look.dressed.is_none_or(|d| d.backgrounds.root.is_none());
     for list in lists {
         c.s.drawing = Some(list.place.id.clone());
         let look = c.look.pointed_in(&list.place.id);

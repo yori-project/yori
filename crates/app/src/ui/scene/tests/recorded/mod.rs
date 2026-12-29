@@ -1,4 +1,4 @@
-//! T5x.3 baseline for Yori’s own layout. Set YORI_RECORDED to an empty
+//! T5x.3 baseline for Yori’s own layout. Set TZ=UTC and YORI_RECORDED to an empty
 //! scratch folder and run the ignored tests before changing the renderer.
 //! The first run reports missing frames and records them. Further runs
 //! compare the ordered scene, hits and terminal resizes against those files.

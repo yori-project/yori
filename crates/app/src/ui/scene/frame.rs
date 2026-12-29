@@ -47,6 +47,7 @@ pub fn build(w: &Workspace, look: &Look, fonts: &mut Fonts) -> Scene {
         Some(g) => g,
         None => geometry(w, look.theme, look.cell),
     };
+    s.window_background(look);
     moves_by_its_top(&mut s, w);
     let rects = w.pane_rects();
     let frame = Frame { w, look, g: &g, rows: &rows };

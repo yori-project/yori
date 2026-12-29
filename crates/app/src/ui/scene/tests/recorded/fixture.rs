@@ -34,9 +34,6 @@ pub(super) fn build() -> MachineId {
 
 /// The window, its size and sidebar for the case to choose.
 pub(super) fn window() -> T {
-    // SAFETY: the first thing the test does, on its own thread, before
-    // anything of it reads a time.
-    unsafe { std::env::set_var("TZ", "UTC") };
     let mut w = connected(None, vec![]);
     w.win_mut().quick_start = None;
     w.win_mut().window_focused = true;

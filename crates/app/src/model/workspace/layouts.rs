@@ -42,7 +42,7 @@ pub struct Picked {
     /// its place until its file has once been right.
     pub name: String,
     /// The pick as last read well; none while Yori's own shows.
-    shown: Option<Arc<Layout>>,
+    pub(crate) shown: Option<Arc<Layout>>,
     /// One asked for, whose file is being read.
     asked: Option<String>,
     /// What the person was last told is wrong with the pick's file.
@@ -261,3 +261,10 @@ impl Workspace {
 
 #[cfg(test)]
 pub(super) mod tests;
+
+impl Workspace {
+    /// The actual folder spelling, even where the saved pick differs in case.
+    pub(crate) fn layout_folder<'a>(&'a self, name: &'a str) -> Option<&'a str> {
+        self.layouts.found.named(name)
+    }
+}

@@ -33,6 +33,7 @@ fn on_canvas<T>(draw: impl FnOnce(&mut Canvas) -> T) -> (Scene, T) {
     let look = Look {
         languages: &crate::language::Languages::default(),
         theme: &theme,
+        dressed: None,
         mono_size: 13.,
         ui_size: 13.,
         cell: (8., 20.),
