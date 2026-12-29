@@ -86,3 +86,29 @@ fn predicted_cells_are_put_in_a_row_of_their_own_in_the_look_of_the_cell_before(
     let cols: Vec<u16> = shaped.glyphs.iter().map(|g| g.col).collect();
     assert_eq!(cols, [0, 2, 3, 4, 5, 6]);
 }
+
+#[test]
+fn regression_a_tall_copy_gets_every_row_even_when_the_short_copy_sizes_the_tab() {
+    use crate::model::layouts::{FileRead, Found, read};
+    let (mut w, id) = crate::model::workspace::tests::connected_one();
+    let text = r#"{"format":1,"root":{"type":"column","children":[{"type":"panes","size":180},{"type":"panes"}]}}"#;
+    let file = FileRead { name: "copies".into(), text: Some(text.into()), says: read(text).map(Into::into) };
+    w.layouts_read(Found { names: vec![file.name.clone()], files: vec![file] });
+    w.switch_layout("copies").unwrap();
+    w.panes.get_mut(&id).unwrap().presence.driver = None;
+    w.on_pane_event(id, yori_client::Event::Size { cols: 80, rows: 50 });
+    let measured = w.win().geometry.unwrap();
+    w.set_geometry(measured);
+    let mut terminals = Terminals::default();
+    terminals.prepare(&mut w, &mut Fonts::bundled(), M);
+    let pane = &w.panes[&id];
+    let rects = w.pane_rects();
+    assert_eq!(rects.len(), 2);
+    for (_, rect) in rects {
+        let seen = pane.seen_in(id, w.win().geometry.unwrap().cells(rect));
+        let top = usize::from(seen.crop().1);
+        for row in pane.frame.rows.iter().skip(top).take(usize::from(seen.cells.rows)) {
+            assert!(terminals.rows[&id].peek(row).is_some());
+        }
+    }
+}

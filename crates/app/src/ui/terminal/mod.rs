@@ -180,6 +180,23 @@ pub struct Prepared {
     pub provisional: bool,
 }
 
+/// Every crop follows the same cursor, so the ranges overlap and their
+/// union is contiguous. A pane id alone cannot identify a copy's rectangle.
+fn visible_rows(w: &Workspace) -> HashMap<PaneId, std::ops::Range<usize>> {
+    let mut shown = HashMap::new();
+    let Some(geometry) = w.win().geometry else { return shown };
+    for (id, rect) in w.pane_rects() {
+        let Some(pane) = w.panes.get(&id) else { continue };
+        let seen = pane.seen_in(id, geometry.cells(rect));
+        let top = usize::from(seen.crop().1);
+        let bottom = top + usize::from(seen.cells.rows);
+        let rows = shown.entry(pane.id).or_insert(top..bottom);
+        rows.start = rows.start.min(top);
+        rows.end = rows.end.max(bottom);
+    }
+    shown
+}
+
 impl Terminals {
     /// Bring the shown panes' frames up to date with their screens and
     /// shape the rows that changed. Panes of tabs not shown aren't touched:
@@ -194,14 +211,13 @@ impl Terminals {
             self.predicted.clear();
             self.metrics = Some(metrics);
         }
-        let shown: Vec<PaneId> = w.pane_rects().into_iter().map(|(p, _)| p).collect();
+        let shown = visible_rows(w);
         self.rows.retain(|p, _| w.panes.contains_key(p));
         self.predicted.retain(|p, _| w.panes.get(p).is_some_and(|p| p.predict.shows()));
         let mut out = Prepared::default();
         let before = self.shaped_total;
         fonts.begin_frame();
-        for id in shown {
-            let Some(seen) = w.seen_pane(id).map(|pane| pane.cells) else { continue };
+        for (id, rows) in shown {
             let Some(pane) = w.panes.get_mut(&id) else { continue };
             if let Some(since) = pane.screen.render_hold() {
                 out.holds.push(since);
@@ -211,9 +227,8 @@ impl Terminals {
                 self.torn += 1;
             }
             let cache = self.rows.entry(id).or_default();
-            let (_, top) = pane.seen_in(id, seen).crop();
             let shaped = cache.shaped;
-            for row in pane.frame.rows.iter().skip(usize::from(top)).take(usize::from(seen.rows)) {
+            for row in pane.frame.rows.iter().skip(rows.start).take(rows.len()) {
                 let shaped = cache.get_unless(row, |s| s.provisional, |r| shape(r, fonts, metrics));
                 out.provisional |= shaped.provisional;
             }
@@ -250,7 +265,7 @@ impl Terminals {
 
     /// The fonts the rows `pane` drew are in, and how many of its cells no font has.
     pub fn fonts_of(&self, pane: &SeenPane) -> (Vec<FontId>, u32) {
-        let Some(cache) = self.rows.get(&pane.id) else { return (Vec::new(), 0) };
+        let Some(cache) = self.rows.get(&pane.attachment()) else { return (Vec::new(), 0) };
         let mut fonts = Vec::new();
         let mut missing = 0;
         for row in &pane.frame.rows {

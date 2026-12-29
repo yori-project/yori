@@ -39,6 +39,11 @@ impl Pane {
 }
 
 impl SeenPane<'_> {
+    /// The attachment whose frame and shaped rows all copies share.
+    pub(crate) fn attachment(&self) -> PaneId {
+        self.pane.id
+    }
+
     /// Whether the terminal is another's size, bigger than this place: it
     /// shows part of the screen.
     pub fn is_cropped(&self) -> bool {
