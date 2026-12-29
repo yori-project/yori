@@ -153,6 +153,12 @@ Yori's other config files are TOML.
   only.
 - **Owner's answer:** As much as possible, background images and fonts
   included (2026-12-28).
+- **Themes and layouts** (owner, 2026-12-29), for T5x.3:
+  1. Themes stay the only colour system, light and dark among them.
+  2. A layout's colours are changes on top of the theme, by the names theme
+     files use, never in a format of their own.
+  3. A layout follows light and dark unless it names a theme. A colour or an
+     image it changes can be given for each.
 - **Proven by:** a layout using every field, compared with its approved shot,
   and switching back returns the exact first look.
 
