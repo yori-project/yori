@@ -126,11 +126,10 @@ impl Batch {
 
     fn file(&mut self, folder: &Folder, path: &str, previous: Option<&Self>, limit: u64) -> Result<u64, Said> {
         let name = || Theirs::path(shown_word(path));
-        let ext = path.rsplit_once('.').map_or("", |(_, ext)| ext).to_ascii_lowercase();
-        match ext.as_str() {
-            "ttf" | "otf" | "ttc" => (),
-            "woff" | "woff2" => return Err(says::font_web(name()).into()),
-            _ => return Err(says::font_kind(name()).into()),
+        match layout_files::font_kind(path) {
+            layout_files::FontKind::Supported => (),
+            layout_files::FontKind::Web => return Err(says::font_web(name()).into()),
+            layout_files::FontKind::Other => return Err(says::font_kind(name()).into()),
         }
         let stamp = previous.and_then(|b| b.stamps.get(path));
         let (stamp, bytes) = match layout_files::bounded(folder, path, stamp, limit) {

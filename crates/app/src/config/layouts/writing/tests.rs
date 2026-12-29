@@ -319,3 +319,16 @@ fn a_late_publish_failure_removes_only_files_we_created() {
     assert_eq!(std::fs::read_dir(path.parent().unwrap()).unwrap().count(), 1);
     std::fs::remove_dir_all(dir).unwrap();
 }
+
+#[test]
+fn a_font_filename_without_an_extension_is_not_a_permitted_asset() {
+    let (dir, path) = folder("copy-invalid-font");
+    std::fs::create_dir_all(dir.join("source")).unwrap();
+    std::fs::write(dir.join("source/ttf"), b"unrelated").unwrap();
+    let mut request = file(Over::Inspect);
+    request.source = Some(super::super::folder(&dir.join("source")).unwrap());
+    request.text = r#"{"format":1,"root":{"type":"panes","look":{"terminal-font":{"file":"ttf"}}}}"#.into();
+    assert!(write(&dir, &request).is_err());
+    assert!(!path.parent().unwrap().exists());
+    std::fs::remove_dir_all(dir).unwrap();
+}

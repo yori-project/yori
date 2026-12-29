@@ -10,6 +10,21 @@ pub(crate) const FONT_LIMIT: u64 = 32 << 20;
 pub(crate) const FONT_TOTAL: u64 = 64 << 20;
 pub(crate) const MAX_BYTES: u64 = 64 << 20;
 
+pub(crate) enum FontKind {
+    Supported,
+    Web,
+    Other,
+}
+
+pub(crate) fn font_kind(path: &str) -> FontKind {
+    let ext = path.rsplit_once('.').map_or("", |(_, ext)| ext).to_ascii_lowercase();
+    match ext.as_str() {
+        "ttf" | "otf" | "ttc" => FontKind::Supported,
+        "woff" | "woff2" => FontKind::Web,
+        _ => FontKind::Other,
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Stamp {
     pub(crate) len: u64,

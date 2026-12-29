@@ -40,8 +40,7 @@ impl Pending {
     fn fonts(&mut self, dir: &Folder, source: Option<&Source>, layout: &Layout) -> io::Result<()> {
         let mut left = FONT_TOTAL;
         for path in &layout.font_files {
-            let ext = path.rsplit('.').next().unwrap_or_default().to_ascii_lowercase();
-            if !matches!(ext.as_str(), "ttf" | "otf" | "ttc") {
+            if !matches!(layout_files::font_kind(path), layout_files::FontKind::Supported) {
                 return Err(ErrorKind::InvalidInput.into());
             }
             let bytes = read(source, path, left.min(FONT_LIMIT))?;
