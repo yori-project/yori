@@ -110,9 +110,11 @@ fn fork_menu_never_substitutes_a_new_terminal_in_the_same_pane() {
     let yori_client::Node::Pane { terminal, .. } = &mut sessions[0].structure.tabs[0].root else { panic!() };
     *terminal = replacement.clone();
     w.on_sessions(sessions);
-    w.on_pane_event(source, Event::Redraw(Bytes::new()));
-    assert_eq!(w.panes[&source].terminal, Some(replacement));
-    assert_eq!(w.panes[&source].status, Status::Live);
+    let current = w.keyboard_pane().unwrap();
+    assert_ne!(source, current);
+    w.on_pane_event(current, Event::Redraw(Bytes::new()));
+    assert_eq!(w.panes[&current].terminal, Some(replacement));
+    assert_eq!(w.panes[&current].status, Status::Live);
     w.take_effects();
     assert!(w.pane_menu_items()[row].dimmed);
     assert_eq!(w.pane_menu_pick(Some(row)), None);
@@ -375,4 +377,50 @@ fn closing_a_pending_fork_does_not_retarget_its_late_confirmation() {
     assert_eq!(workspace.panes[&second].terminal, None);
     assert_eq!(workspace.panes[&source].status, Status::Live);
     assert_eq!(workspace.take_effects(), []);
+}
+
+#[test]
+fn regression_shared_replacement_keeps_queued_input_and_detach_on_the_old_terminal() {
+    let mut session = structured("work", &["a", "b"], &[&["a"], &["b"]]);
+    let mut w = connected(None, vec![session.clone()]);
+    let [a, b] = w.layout.all_panes()[..] else { panic!() };
+    w.take_effects();
+    w.on_pane_event(a, Event::Redraw(Bytes::new()));
+    w.panes.get_mut(&a).unwrap().presence.driver = Some(crate::model::pane::driver_for_tests("me", true, None));
+    w.focus(a);
+    assert!(w.keys_to(a, b"x".to_vec()));
+    let yori_client::Node::Pane { terminal, .. } = &mut session.structure.tabs[0].root else { panic!() };
+    *terminal = TerminalId::new("b");
+    w.on_sessions(vec![session]);
+    let effects = w.take_effects();
+    assert!(effects.contains(&Effect::Detach { pane: a }), "{effects:?}");
+    assert_eq!(super::super::tests::inputs(&effects, a), [b"x".to_vec()]);
+    assert!(!w.strip.pane_keys.contains_key(&a));
+    assert!(w.panes.are_one(w.layout.all_panes()[0], b));
+    w.on_attach_failed(a, "late".into());
+    assert_eq!(w.panes[&b].status, Status::Attaching);
+}
+
+#[test]
+fn regression_start_adopts_the_screen_already_opened_from_the_listing() {
+    let mut w = connected(None, vec![structured("work", &["a"], &[&["a"]])]);
+    let machine = w.machines.local_id().clone();
+    let first = w.new_session_in(machine.clone(), None, Run::Shell).unwrap();
+    w.take_effects();
+    let mut sessions = listed_again(w.local_sessions());
+    sessions.push(terminal("new", TerminalState::Running));
+    w.on_sessions(sessions);
+    super::super::layouts::tests::show(
+        &mut w,
+        r#"{"format":1,"root":{"type":"row","children":[{"type":"panes"},{"type":"terminal","id":"pin","shows":"chosen"}]}}"#,
+    );
+    let session = SessionId::new("new");
+    let terminal = TerminalId::new("new");
+    w.choose(&"pin".into(), (Place::new(machine, session.clone()), terminal.clone())).unwrap();
+    let block = w.keyboard_pane().unwrap();
+    w.on_pane_event(block, Event::Redraw(Bytes::from_static(b"hello")));
+    w.on_started(first, Ok(Started { session, terminal }));
+    assert!(w.panes.are_one(first, block));
+    assert_eq!(w.panes[&first].status, Status::Live);
+    assert_eq!(w.take_effects().iter().filter(|e| matches!(e, Effect::Attach { .. })).count(), 1);
 }

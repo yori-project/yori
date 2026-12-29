@@ -195,8 +195,18 @@ async fn repick() {
         }
         panic!("missing queue")
     };
+    // The client may return credit for the history before the model
+    // consumes the redraw. A close or another attach would break reuse.
+    let request = async {
+        loop {
+            match recv(&mut main).await {
+                Some((1, ClientMsg::Credit { .. })) => continue,
+                other => return other,
+            }
+        }
+    };
     tokio::select! {
         () = redraw => {},
-        msg = recv(&mut main) => panic!("unexpected second request {msg:?}"),
+        msg = request => panic!("unexpected second request {msg:?}"),
     }
 }

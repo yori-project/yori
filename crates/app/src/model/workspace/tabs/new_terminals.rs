@@ -319,25 +319,7 @@ impl Workspace {
                     let (from, to) = (place.clone(), real.clone());
                     self.rekey_maps(|p| *p == from, |_| to.clone());
                 }
-                let has_a_place = self.has_a_place(pane);
-                if let Some(p) = self.panes.get_mut(&pane) {
-                    p.terminal = Some(started.terminal.clone());
-                    p.session = Some(started.session.clone());
-                }
-                if let Some(p) = self.panes.get_mut(&pane).filter(|_| !has_a_place) {
-                    p.status = Status::Waiting(refusals::not_shown_yet().into());
-                } else if let Some(p) = self.panes.get_mut(&pane) {
-                    p.status = Status::Attaching;
-                    p.attach_sent = true;
-                    let (session, machine) = (p.session.clone(), p.machine.clone());
-                    self.effects.push(Effect::Attach {
-                        machine,
-                        pane,
-                        terminal: started.terminal,
-                        session,
-                        size: p.cells,
-                    });
-                }
+                self.started_terminal(pane, Place::new(place.machine, started.session), started.terminal);
                 self.layout_changed = true;
                 self.rebuild();
                 self.send_ops();

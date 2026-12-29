@@ -58,6 +58,9 @@ fn it_is_detached_with_the_last_of_them() {
     assert_eq!(first_line(&mut w, right), "on");
     assert!(w.keys_to(right, b"x".to_vec()));
     assert_eq!(inputs(&w.take_effects(), left), [b"x".to_vec()]);
+    Workspace::on_sessions(&mut w, Vec::new());
+    let effects = w.take_effects();
+    assert_eq!(effects.iter().filter(|e| is_detach(e)).collect::<Vec<_>>(), [&Effect::Detach { pane: left }]);
 }
 
 #[test]

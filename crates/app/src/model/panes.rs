@@ -100,6 +100,18 @@ impl Panes {
         self.shown.insert(pane, pane);
     }
 
+    /// Adopt an existing screen, replacing only an unassigned start placeholder.
+    pub(super) fn share_open(&mut self, pane: PaneId, machine: &MachineId, terminal: &TerminalId) -> bool {
+        let Some(open) = self.named(machine, terminal) else { return false };
+        if open != pane {
+            if let Some(placeholder) = self.open.remove(&pane) {
+                debug_assert!(placeholder.terminal.is_none() && !placeholder.attach_sent);
+            }
+            self.show_too(pane, open);
+        }
+        true
+    }
+
     /// `pane`, which shows none yet, shows the terminal called `name` too.
     pub fn show_too(&mut self, pane: PaneId, name: PaneId) {
         self.shown.insert(pane, name);

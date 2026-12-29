@@ -23,6 +23,7 @@
 //! tabs; a terminal new to a solo session gets a tab of its own at the end
 //! of its group ([`Workspace::settle_homes`]).
 
+mod attachments;
 pub(super) mod closing;
 mod confirmed;
 pub use confirmed::ForkRequest;

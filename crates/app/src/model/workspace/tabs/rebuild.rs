@@ -4,13 +4,13 @@
 
 use super::super::super::layout::{Axis, Node, PaneId, Tab, TabId, WindowId};
 use super::super::super::machines::{MachineId, Place};
-use super::super::super::pane::{Pane, Status};
+use super::super::super::pane::Status;
 use super::super::super::structure::{SNode, STab};
 use super::super::Workspace;
 use super::super::effect::Effect;
 use super::{MAX_ORDER, MAX_TABS, is_provisional};
 use std::collections::{BTreeSet, HashMap};
-use yori_client::{Axis as SAxis, PaneId as SPaneId, TabId as STabId, TerminalId, TerminalState};
+use yori_client::{Axis as SAxis, PaneId as SPaneId, TabId as STabId, TerminalId};
 
 impl Workspace {
     /// Make the window's tabs and panes the structures' again: new panes
@@ -176,6 +176,7 @@ impl Workspace {
         // Panes no structure has any more: detached, and a session no
         // pane shows is left.
         let left = self.detach_gone(seen);
+        self.limit_block_attachments();
         // A title-read agent no pane shows any more needs you no more.
         if !self.bell_asks.is_empty() {
             self.settle_bell_asks(None);
@@ -282,12 +283,15 @@ impl Workspace {
     fn app_pane(&mut self, place: &Place, pane: SPaneId, terminal: Option<&TerminalId>) -> PaneId {
         let key = (place.clone(), pane);
         let mut id = self.strip.pane_ids.get(&key).copied();
-        // Showing another terminal now (a `Show` from elsewhere).
-        let shows_another = |p: &Pane| p.terminal.is_some() && terminal.is_some() && p.terminal.as_ref() != terminal;
-        if let Some(shown) = id.filter(|id| self.panes.get(id).is_some_and(shows_another)) {
-            self.let_go_of(shown);
-            // Another pane may show the terminal called after this one still.
-            id = Some(shown).filter(|shown| !self.panes.contains_key(shown));
+        // Keep the old screen until detach_gone: another pane in this
+        // same structure may take it over. Its name must never be reused.
+        if let Some(old) = id
+            && let Some(previous) = self.panes.get(&old).and_then(|p| p.terminal.as_ref())
+            && Some(previous) != terminal
+        {
+            self.strip.pane_keys.remove(&old);
+            self.strip.pane_ids.remove(&key);
+            id = None;
         }
         let id = id.unwrap_or_else(|| {
             let id = self.layout.new_pane_id();
@@ -304,8 +308,7 @@ impl Workspace {
     /// `pane` of `place`, which shows nothing yet, shows `terminal`: the one
     /// open already, where another pane has it.
     pub(in super::super) fn show_in(&mut self, pane: PaneId, place: &Place, terminal: Option<&TerminalId>) {
-        if let Some(open) = terminal.and_then(|terminal| self.panes.named(&place.machine, terminal)) {
-            self.panes.show_too(pane, open);
+        if terminal.is_some_and(|t| self.panes.share_open(pane, &place.machine, t)) {
             if let Some(p) = self.panes.get_mut(&pane).filter(|_| !is_provisional(place)) {
                 p.session = Some(place.session.clone());
             }
@@ -325,50 +328,11 @@ impl Workspace {
 
     /// `pane` shows its terminal no more, which is detached if no other does.
     pub(in super::super) fn let_go_of(&mut self, pane: PaneId) {
+        self.finish_paste_from(pane);
         if let Some(p) = self.panes.remove(&pane)
             && p.attach_sent
         {
             self.effects.push(Effect::Detach { pane: p.id });
-        }
-    }
-
-    /// Attach `pane` if it has a terminal, isn't attached yet, and its
-    /// machine answers; else say what it waits for.
-    pub(in super::super) fn attach_if_ready(&mut self, pane: PaneId, place: &Place) {
-        let Some(m) = self.machines.get(&place.machine) else { return };
-        let Some(p) = self.panes.get(&pane) else { return };
-        if p.attach_sent || p.terminal.is_none() {
-            return;
-        }
-        let shown = self.has_a_place(pane);
-        let note = self
-            .waiting_note(&place.machine)
-            .or_else(|| (!shown).then(|| crate::language::messages::refusals::not_shown_yet().into()));
-        let listed =
-            self.panes.get(&pane).and_then(|p| p.terminal.as_ref()).and_then(|t| {
-                m.sessions.iter().flat_map(|s| &s.terminals).find(|x| &x.id == t).map(|x| x.state.clone())
-            });
-        let refused = self.attach_refused(&place.machine);
-        let note = note.or_else(|| self.too_many_in_blocks(pane));
-        let Some(p) = self.panes.get_mut(&pane) else { return };
-        if let Some(note) = note {
-            p.status = Status::Waiting(note);
-            return;
-        }
-        match (listed, refused) {
-            // Gone from its machine's list (its holder died): the daemon
-            // takes the pane out of its tab.
-            (None | Some(TerminalState::Lost), _) => p.status = Status::EndedWhileClosed,
-            (Some(_), Some(why)) => p.status = Status::Failed(why),
-            (Some(_), None) => {
-                p.status = Status::Attaching;
-                p.attach_sent = true;
-                let (terminal, session, size) = (p.terminal.clone(), p.session.clone(), p.cells);
-                if let Some(terminal) = terminal {
-                    let machine = place.machine.clone();
-                    self.effects.push(Effect::Attach { machine, pane, terminal, session, size });
-                }
-            }
         }
     }
 

@@ -101,6 +101,15 @@ async fn a_watched_terminal_keeps_printing_across_layout_changes(w: &mut World) 
     app.drives(&shell).await?;
     app.types(&shell, "printf '\\033]7501;state=working:app=indexer\\033\\\\'; echo ready-$((6*7))\r").await?;
     app.sees_button("Agent indexer on laptop").await?;
+    app.types(&shell, "echo before-switch-$((11*13)); i=0; while [ $i -lt 200 ]; do i=$((i+1)); echo line-$i; done\r")
+        .await?;
+    app.sees(&shell, "line-200").await?;
+    app.sees_that("the marker has scrolled off the live screen", |s| {
+        s["panes"].as_array().is_some_and(|panes| {
+            panes.iter().any(|p| p["focused"] == true && p["scroll"]["total"].as_u64().is_some_and(|rows| rows > 150))
+        })
+    })
+    .await?;
     app.does("layout.switch", &["agents"]).await?;
     app.clicks("Agent indexer on laptop").await?;
     app.commits_text("i=0; while [ $i -lt 10 ]; do read line; i=$((i+1)); echo printed-$i; done\r").await?;
@@ -111,6 +120,7 @@ async fn a_watched_terminal_keeps_printing_across_layout_changes(w: &mut World) 
         watcher.sees(&shell, &format!("printed-{i}")).await?;
     }
     app.does("layout.reset", &[]).await?;
-    app.sees(&shell, "printed-1").await?;
-    app.sees(&shell, "printed-10").await
+    app.sees(&shell, "printed-10").await?;
+    app.scrolls_back(&shell, 300).await?;
+    app.sees_scrolled_back(&shell, "before-switch-143").await
 }

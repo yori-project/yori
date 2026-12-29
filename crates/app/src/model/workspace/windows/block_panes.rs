@@ -5,11 +5,11 @@
 use super::super::super::blocks::{Block, Node, NodeId};
 use super::super::super::layout::{PaneId, Rect, WindowId};
 use super::super::super::machines::Place;
-use super::super::arranging::first_shown;
-use super::super::{Said, Workspace};
+use super::super::{Effect, Said, Workspace};
 use super::WindowState;
 use crate::language::Theirs;
 use crate::language::messages::refusals;
+use crate::model::pane::Status;
 use std::collections::BTreeSet;
 use yori_client::TerminalId;
 
@@ -116,10 +116,11 @@ impl Workspace {
             return in_tab();
         }
         let aside = self.layout.aside_in(window).filter(|aside| blocks.iter().any(|(_, pane)| pane == aside));
-        aside.or_else(|| match first_shown(&self.tree_in(state), state, Block::Panes) {
-            Some(_) => in_tab(),
-            None => blocks.first().map(|(_, pane)| *pane),
-        })
+        if self.tree_in(state).has(Block::Panes) {
+            aside.or_else(in_tab)
+        } else {
+            aside.or_else(|| blocks.first().map(|(_, pane)| *pane))
+        }
     }
 
     /// Whether what the person last chose here is in a `terminal` block.
@@ -228,18 +229,41 @@ impl Workspace {
         }
     }
 
-    /// Why `pane`, a `terminal` block's, can't attach now: as many are
-    /// attached for such blocks alone as may be.
+    /// The tab exemption belongs to the terminal, even when its first
+    /// pane has gone. Count each attachment just once across all windows.
+    fn block_attachments(&self) -> impl Iterator<Item = PaneId> + '_ {
+        let tabs: BTreeSet<_> = self.strip.pane_keys.keys().filter_map(|id| self.panes.name_of(*id)).collect();
+        self.panes.values().filter(move |p| p.attach_sent && !tabs.contains(&p.id)).map(|p| p.id)
+    }
+
     pub(in super::super) fn too_many_in_blocks(&self, pane: PaneId) -> Option<Said> {
         self.window_of_block(pane)?;
-        let in_tabs: BTreeSet<PaneId> =
-            self.strip.pane_keys.keys().filter_map(|pane| self.panes.name_of(*pane)).collect();
-        if self.panes.name_of(pane).is_some_and(|name| in_tabs.contains(&name)) {
+        if self.strip.pane_keys.keys().any(|id| self.panes.are_one(*id, pane)) {
             return None;
         }
-        let attached = self.panes.values().filter(|shown| shown.attach_sent && !in_tabs.contains(&shown.id)).count();
-        (attached >= MOST_ATTACHED).then(|| refusals::too_many_shown(Theirs::number(MOST_ATTACHED)).into())
+        (self.block_attachments().count() >= MOST_ATTACHED).then(limit_message)
     }
+
+    /// Removing a last tab can make an existing attachment count against
+    /// the limit. Keep the oldest screens attached and retry the rest on layout.
+    pub(in super::super) fn limit_block_attachments(&mut self) {
+        let excess: Vec<_> = self.block_attachments().skip(MOST_ATTACHED).collect();
+        for pane in excess {
+            if let Some(paste) = self.pasting.as_ref().filter(|paste| self.panes.are_one(paste.pane, pane)) {
+                self.finish_paste_from(paste.pane);
+            }
+            let p = self.panes.get_mut(&pane).expect("attached terminal");
+            p.attach_sent = false;
+            p.status = Status::Waiting(limit_message());
+            p.presence = Default::default();
+            p.sent = None;
+            self.effects.push(Effect::Detach { pane });
+        }
+    }
+}
+
+fn limit_message() -> Said {
+    refusals::too_many_shown(Theirs::number(MOST_ATTACHED)).into()
 }
 
 #[cfg(test)]

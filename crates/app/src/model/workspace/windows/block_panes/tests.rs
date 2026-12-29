@@ -83,3 +83,90 @@ fn the_sixty_fifth_block_waits_until_one_attachment_is_free() {
     w.show_nothing().unwrap();
     assert!(w.panes[&last].attach_sent);
 }
+
+#[test]
+fn regression_removing_a_block_ends_its_paste_before_held_replies() {
+    use crate::model::workspace::tests::inputs;
+    let mut w = connected(None, vec![structured("a", &["a"], &[&["a"]])]);
+    let tab = w.keyboard_pane().unwrap();
+    w.on_pane_event(tab, Event::Redraw(Bytes::new()));
+    w.panes.get_mut(&tab).unwrap().presence.driver = Some(crate::model::pane::driver_for_tests("me", true, None));
+    show(&mut w, r#"{"format":1,"root":{"type":"terminal"}}"#);
+    w.open_terminal(local().as_str(), "a", "a").unwrap();
+    let block = w.keyboard_pane().unwrap();
+    assert!(w.paste_to(block, format!("\x1b[200~{}\x1b[201~", "x".repeat(300_000)).into_bytes()));
+    assert!(w.is_pasting());
+    w.take_effects();
+    w.panes.get_mut(&tab).unwrap().held_replies = b"\x1b[0n".to_vec();
+    w.show_nothing().unwrap();
+    w.pump_paste();
+    assert_eq!(inputs(&w.take_effects(), tab), [b"\x1b[201~".to_vec(), b"\x1b[0n".to_vec()]);
+}
+
+#[test]
+fn regression_losing_the_last_tab_reconciles_the_block_limit_and_keeps_the_screen() {
+    let names: Vec<_> = (0..=MOST_ATTACHED).map(|i| format!("term{i}")).collect();
+    let terminals: Vec<_> = names.iter().map(String::as_str).collect();
+    let mut session = structured("work", &terminals, &[&["term0"]]);
+    session.role = yori_client::Role::Viewer;
+    let mut w = connected(None, vec![session]);
+    let tab = w.keyboard_pane().unwrap();
+    let blocks: Vec<_> =
+        names.iter().map(|id| serde_json::json!({"type":"terminal","shows":"chosen","id":id})).collect();
+    show(&mut w, &serde_json::json!({"format":1,"root":{"type":"stack","children":blocks}}).to_string());
+    let place = Place::new(local(), yori_client::SessionId::new("work"));
+    for name in &names {
+        w.choose(&name.as_str().into(), (place.clone(), TerminalId::new(name))).unwrap();
+    }
+    let attached = |w: &Workspace| w.panes.values().filter(|p| p.attach_sent).count();
+    assert_eq!(attached(&w), MOST_ATTACHED + 1);
+    for id in w.panes.keys().copied().collect::<Vec<_>>() {
+        w.on_pane_event(id, Event::Redraw(Bytes::from_static(b"retained")));
+    }
+    w.take_effects();
+    w.close_pane(tab).unwrap();
+    assert_eq!(attached(&w), MOST_ATTACHED);
+    assert_eq!(w.take_effects().iter().filter(|e| matches!(e, Effect::Detach { .. })).count(), 1);
+    let (waiting, p) = w.panes.shown().find(|(_, p)| !p.attach_sent).unwrap();
+    assert!(matches!(p.status, crate::model::pane::Status::Waiting(_)));
+    let p = w.panes.get_mut(&waiting).unwrap();
+    p.frame.update(&mut p.screen);
+    assert_eq!(p.frame.rows[0].plain(0, 8), "retained");
+    let other = w.panes.keys().copied().find(|p| *p != waiting).unwrap();
+    w.focus(other);
+    w.show_nothing().unwrap();
+    w.focus(waiting);
+    w.relayout();
+    assert_eq!(attached(&w), MOST_ATTACHED);
+}
+
+#[test]
+fn s246_switches_never_reopen_the_watched_terminal() {
+    let mut w = connected(None, vec![structured("work", &["agent"], &[&["agent"]])]);
+    let mut effects = w.take_effects();
+    w.switch_layout("agents").unwrap();
+    w.open_terminal(local().as_str(), "work", "agent").unwrap();
+    effects.extend(w.take_effects());
+    for layout in ["focus", "agents", "focus", "agents", "yori"] {
+        w.switch_layout(layout).unwrap();
+        w.relayout();
+        effects.extend(w.take_effects());
+    }
+    assert_eq!(effects.iter().filter(|e| matches!(e, Effect::Attach { .. })).count(), 1);
+    assert!(!effects.iter().any(|e| matches!(e, Effect::Detach { .. } | Effect::Leave { .. })));
+}
+
+#[test]
+fn regression_removing_the_pasting_view_while_taking_control_still_ends_the_paste() {
+    use crate::model::workspace::tests::inputs;
+    let mut w = connected(None, vec![structured("a", &["a"], &[&["a"]])]);
+    let tab = w.keyboard_pane().unwrap();
+    w.on_pane_event(tab, Event::Redraw(Bytes::new()));
+    show(&mut w, r#"{"format":1,"root":{"type":"terminal"}}"#);
+    w.open_terminal(local().as_str(), "a", "a").unwrap();
+    let block = w.keyboard_pane().unwrap();
+    assert!(w.paste_to(block, format!("\x1b[200~{}\x1b[201~", "x".repeat(300_000)).into_bytes()));
+    w.take_effects();
+    w.show_nothing().unwrap();
+    assert_eq!(inputs(&w.take_effects(), tab), [b"\x1b[201~".to_vec()]);
+}
