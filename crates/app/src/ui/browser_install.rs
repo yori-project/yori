@@ -132,6 +132,8 @@ pub(super) fn record_manifest(base: &Path, manifest: &BrowserManifest) {
     let _ = std::fs::write(base.join("manifest.version"), format!("{}\n", manifest.version));
 }
 
+const MAX_REDIRECTS: usize = 5;
+
 /// Download `archive` to `dest`, reporting size/progress, and verify exact size + SHA-256.
 #[cfg(any(target_os = "macos", target_os = "windows"))]
 pub(super) fn download_verified_archive(
@@ -141,8 +143,10 @@ pub(super) fn download_verified_archive(
 ) -> Result<(), String> {
     let total_mb = (archive.size as f64) / (1024.0 * 1024.0);
     progress(&format!("Downloading Chromium runtime ({total_mb:.0} MB)…"));
-    let agent = https::patient_client(scheme_for(&archive.url));
-    let resp = agent.get(&archive.url).call().map_err(|e| format!("download browser runtime: {e}"))?;
+    let scheme = scheme_for(&archive.url);
+    let agent = https::patient_client(scheme);
+    let resp =
+        get_following_redirects(&agent, &archive.url, scheme).map_err(|e| format!("download browser runtime: {e}"))?;
     if resp.status().as_u16() != 200 {
         return Err(format!("download browser runtime returned HTTP {}", resp.status().as_u16()));
     }
@@ -188,8 +192,9 @@ fn stream_to_part(
 
 #[cfg(any(target_os = "macos", target_os = "windows"))]
 fn fetch_bytes(url: &str) -> Result<Vec<u8>, String> {
-    let agent = https::client(scheme_for(url));
-    let resp = agent.get(url).call().map_err(|e| format!("fetch {url}: {e}"))?;
+    let scheme = scheme_for(url);
+    let agent = https::client(scheme);
+    let resp = get_following_redirects(&agent, url, scheme).map_err(|e| format!("fetch {url}: {e}"))?;
     let status = resp.status().as_u16();
     if status != 200 {
         return Err(format!("fetch {url} returned HTTP {status}"));
@@ -198,6 +203,45 @@ fn fetch_bytes(url: &str) -> Result<Vec<u8>, String> {
     let mut limited = resp.into_body().into_reader().take(256 * 1024);
     limited.read_to_end(&mut out).map_err(|e| format!("read {url}: {e}"))?;
     Ok(out)
+}
+
+/// Follow up to `MAX_REDIRECTS` redirects (GitHub `/releases/latest/download/...`
+/// redirects twice before the CDN), refusing any HTTPS-to-HTTP downgrade.
+#[cfg(any(target_os = "macos", target_os = "windows"))]
+fn get_following_redirects(
+    agent: &ureq::Agent,
+    initial_url: &str,
+    scheme: https::Scheme,
+) -> Result<ureq::http::Response<ureq::Body>, String> {
+    let mut current = initial_url.to_string();
+    for _ in 0..=MAX_REDIRECTS {
+        let resp = agent.get(&current).call().map_err(|e| e.to_string())?;
+        if !matches!(resp.status().as_u16(), 301 | 302 | 303 | 307 | 308) {
+            return Ok(resp);
+        }
+        let next = resolve_redirect(&current, &resp, scheme)?;
+        current = next;
+    }
+    Err(format!("too many redirects fetching {initial_url}"))
+}
+
+#[cfg(any(target_os = "macos", target_os = "windows"))]
+fn resolve_redirect(
+    current: &str,
+    resp: &ureq::http::Response<ureq::Body>,
+    scheme: https::Scheme,
+) -> Result<String, String> {
+    let raw = resp
+        .headers()
+        .get("location")
+        .and_then(|v| v.to_str().ok())
+        .ok_or_else(|| format!("redirect from {current} missing Location header"))?;
+    let base = url::Url::parse(current).map_err(|e| format!("invalid URL {current}: {e}"))?;
+    let next = base.join(raw).map_err(|e| format!("invalid redirect {raw:?}: {e}"))?;
+    if scheme == https::Scheme::HttpsOnly && next.scheme() != "https" {
+        return Err(format!("refused non-HTTPS redirect to {}", next.scheme()));
+    }
+    Ok(next.into())
 }
 
 #[cfg(any(target_os = "macos", target_os = "windows"))]
@@ -230,4 +274,67 @@ fn manifest_public_key() -> Result<PublicKey, String> {
         return PublicKey::from_base64(v.trim()).map_err(|e| format!("YORI_BROWSER_MANIFEST_KEY invalid: {e}"));
     }
     yori_release::built_in_key().map_err(|e| e.to_string())
+}
+
+#[cfg(all(test, any(target_os = "macos", target_os = "windows")))]
+mod tests {
+    use super::*;
+    use std::io::BufRead;
+    use std::net::TcpListener;
+
+    fn serve_redirects(responses: Vec<String>) -> String {
+        let listener = TcpListener::bind("127.0.0.1:0").expect("bind loopback");
+        let port = listener.local_addr().expect("local addr").port();
+        std::thread::spawn(move || {
+            for raw in responses {
+                let Ok((mut stream, _)) = listener.accept() else { break };
+                let mut reader = std::io::BufReader::new(stream.try_clone().expect("clone"));
+                let mut line = String::new();
+                while reader.read_line(&mut line).unwrap_or(0) > 0 {
+                    if line == "\r\n" || line == "\n" {
+                        break;
+                    }
+                    line.clear();
+                }
+                let _ = stream.write_all(raw.as_bytes());
+            }
+        });
+        format!("http://127.0.0.1:{port}")
+    }
+
+    #[test]
+    fn fetch_bytes_follows_multi_hop_redirects() {
+        let base = serve_redirects(vec![
+            "HTTP/1.1 302 Found\r\nLocation: /hop2\r\nContent-Length: 0\r\n\r\n".into(),
+            "HTTP/1.1 302 Found\r\nLocation: /final\r\nContent-Length: 0\r\n\r\n".into(),
+            "HTTP/1.1 200 OK\r\nContent-Length: 13\r\n\r\nmanifest-body".into(),
+        ]);
+        let bytes = fetch_bytes(&format!("{base}/start")).expect("follows 2 redirects");
+        assert_eq!(bytes, b"manifest-body");
+    }
+
+    #[test]
+    fn resolve_redirect_refuses_https_downgrade() {
+        let resp = ureq::http::Response::builder()
+            .status(302)
+            .header("location", "http://example.invalid/manifest.toml")
+            .body(ureq::Body::builder().data(Vec::<u8>::new()))
+            .expect("response");
+        let err = resolve_redirect(
+            "https://github.com/yori-project/yori/releases/latest/download/browser-manifest.toml",
+            &resp,
+            https::Scheme::HttpsOnly,
+        )
+        .unwrap_err();
+        assert!(err.contains("non-HTTPS"), "got: {err}");
+    }
+
+    #[test]
+    fn fetch_bytes_rejects_redirect_loops() {
+        let loop_resps =
+            vec!["HTTP/1.1 302 Found\r\nLocation: /loop\r\nContent-Length: 0\r\n\r\n".into(); MAX_REDIRECTS + 2];
+        let base = serve_redirects(loop_resps);
+        let err = fetch_bytes(&format!("{base}/loop")).unwrap_err();
+        assert!(err.contains("too many redirects"), "got: {err}");
+    }
 }
