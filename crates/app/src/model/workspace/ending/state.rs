@@ -49,35 +49,46 @@ pub(in super::super) struct ShellTarget {
     pub what: String,
 }
 
+/// A close asked for whose panes' closes are edits held on its end.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(in super::super) struct HeldClose {
+    /// The last held `ClosePane`: the terminal is removed once it is done.
+    pub op: u64,
+    /// What the person asked for, for the next launch if this app goes
+    /// before it is done.
+    pub asked: AskedClose,
+}
+
+/// The close of `pane`, and of `riders` with it, of this run.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(in super::super) struct PaneClose {
+    /// The pane, hidden until the end is answered.
+    pub pane: PaneId,
+    /// The other panes of its tab's close showing its terminal, each
+    /// hidden and its close held on this end too, so a refusal brings
+    /// them all back as they were.
+    pub riders: Vec<PaneId>,
+    /// The tab it was in, kept meanwhile (see [`Endings::hidden_tabs`]).
+    pub tab: TabId,
+    /// Its held closes, the riders' among them.
+    pub held: HeldClose,
+}
+
+impl PaneClose {
+    /// Every pane it closes.
+    pub fn panes(&self) -> impl Iterator<Item = PaneId> {
+        std::iter::once(self.pane).chain(self.riders.iter().copied())
+    }
+}
+
 /// What an end is for.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(in super::super) enum EndFor {
-    /// Closing `pane`, and `riders` with it, whose closes are held edits,
-    /// `op` the last of them.
-    Close {
-        /// The pane, hidden until the end is answered.
-        pane: PaneId,
-        /// The other panes of its tab's close showing its terminal, each
-        /// hidden and its close held on this end too, so a refusal brings
-        /// them all back as they were.
-        riders: Vec<PaneId>,
-        /// The tab it was in, kept meanwhile (see [`Endings::hidden_tabs`]).
-        tab: TabId,
-        /// The last held `ClosePane`: the terminal is removed once it is
-        /// done.
-        op: u64,
-        /// What the person asked for, for the next launch if this app goes
-        /// before it is done.
-        asked: AskedClose,
-    },
-    /// Finishing a close the last run didn't, its panes' closes held edits,
-    /// `op` the last of them. Nothing of it was ever drawn in this run.
-    LastRuns {
-        /// The last held `ClosePane`, as for [`EndFor::Close`].
-        op: u64,
-        /// What the person asked for then.
-        asked: AskedClose,
-    },
+    /// Closing a pane.
+    Close(PaneClose),
+    /// Finishing a close the last run didn't. Nothing of it was ever drawn
+    /// in this run.
+    LastRuns(HeldClose),
     /// End terminal, asked in `pane`: nothing closes.
     Command {
         /// The pane it was asked in.
@@ -96,7 +107,7 @@ impl EndFor {
     /// The close it is for, if it is for one.
     pub fn asked(&self) -> Option<&AskedClose> {
         match self {
-            EndFor::Close { asked, .. } | EndFor::LastRuns { asked, .. } => Some(asked),
+            EndFor::Close(PaneClose { held, .. }) | EndFor::LastRuns(held) => Some(&held.asked),
             EndFor::Command { .. } | EndFor::Shell { .. } => None,
         }
     }
@@ -193,8 +204,8 @@ impl Endings {
     /// The last run's closes in `place` whose panes may still come back.
     pub fn returning(&self, place: &Place) -> impl Iterator<Item = &AskedClose> {
         let sent = self.list.iter().filter_map(|e| match &e.what {
-            EndFor::LastRuns { asked, .. } => Some(asked),
-            EndFor::Close { .. } | EndFor::Command { .. } | EndFor::Shell { .. } => None,
+            EndFor::LastRuns(held) => Some(&held.asked),
+            EndFor::Close(_) | EndFor::Command { .. } | EndFor::Shell { .. } => None,
         });
         let last_runs = self.waiting.iter().chain(sent);
         last_runs.filter(move |c| &c.place == place && c.on_refusal != OnRefusal::KeepRunning)
@@ -203,9 +214,9 @@ impl Endings {
     /// The tabs a refusal brings back, of [`Endings::hidden_tabs`].
     pub fn returning_tabs(&self) -> BTreeSet<TabId> {
         let asks = self.list.iter().filter(|e| e.on_refusal == OnRefusal::Ask);
-        asks.filter_map(|e| match e.what {
-            EndFor::Close { tab, .. } => Some(tab),
-            EndFor::LastRuns { .. } | EndFor::Command { .. } | EndFor::Shell { .. } => None,
+        asks.filter_map(|e| match &e.what {
+            EndFor::Close(close) => Some(close.tab),
+            EndFor::LastRuns(_) | EndFor::Command { .. } | EndFor::Shell { .. } => None,
         })
         .collect()
     }
@@ -232,8 +243,8 @@ impl Endings {
     /// Whether `pane` is hidden while its terminal's end is answered.
     pub fn hides(&self, pane: PaneId) -> bool {
         self.list.iter().any(|e| match &e.what {
-            EndFor::Close { pane: p, riders, .. } => *p == pane || riders.contains(&pane),
-            EndFor::LastRuns { .. } | EndFor::Command { .. } | EndFor::Shell { .. } => false,
+            EndFor::Close(close) => close.panes().any(|p| p == pane),
+            EndFor::LastRuns(_) | EndFor::Command { .. } | EndFor::Shell { .. } => false,
         })
     }
 
@@ -245,7 +256,7 @@ impl Endings {
             e.batch == Some(batch)
                 && &e.machine == machine
                 && &e.terminal == terminal
-                && matches!(e.what, EndFor::Close { .. })
+                && matches!(e.what, EndFor::Close(_))
         });
         ending.map(|e| e.id)
     }
@@ -257,9 +268,9 @@ impl Endings {
     pub fn hidden_tabs(&self) -> Vec<TabId> {
         self.list
             .iter()
-            .filter_map(|e| match e.what {
-                EndFor::Close { tab, .. } => Some(tab),
-                EndFor::LastRuns { .. } | EndFor::Command { .. } | EndFor::Shell { .. } => None,
+            .filter_map(|e| match &e.what {
+                EndFor::Close(close) => Some(close.tab),
+                EndFor::LastRuns(_) | EndFor::Command { .. } | EndFor::Shell { .. } => None,
             })
             .collect()
     }

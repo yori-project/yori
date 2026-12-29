@@ -19,7 +19,7 @@ use crate::language::Theirs;
 use crate::language::messages::refusals;
 pub(super) use asked::AskedClose;
 pub use state::EndOutcome;
-pub(super) use state::{EndFor, Ending, Endings, OnRefusal, Refused, Removing, ShellTarget};
+pub(super) use state::{EndFor, Ending, Endings, HeldClose, OnRefusal, PaneClose, Refused, Removing, ShellTarget};
 use std::time::{Duration, Instant};
 use yori_client::{SessionId, TerminalId};
 
@@ -67,7 +67,7 @@ impl Workspace {
             id,
             machine: machine.clone(),
             terminal: terminal.clone(),
-            what: EndFor::Close { pane, riders: Vec::new(), tab, op: 0, asked: close },
+            what: EndFor::Close(PaneClose { pane, riders: Vec::new(), tab, held: HeldClose { op: 0, asked: close } }),
             on_refusal: asked.on_refusal,
             batch: asked.batch,
         });
@@ -79,11 +79,11 @@ impl Workspace {
     /// Hide `pane` (`sp` in `place`) and hold its close on end `ending`.
     fn hold_on(&mut self, ending: u64, pane: PaneId, (place, sp): (Place, yori_client::PaneId)) {
         // Hidden before the close is drawn, so the rebuild keeps the pane.
-        if let Some(EndFor::Close { riders, asked, .. }) =
+        if let Some(EndFor::Close(close)) =
             self.strip.endings.list.iter_mut().find(|e| e.id == ending).map(|e| &mut e.what)
         {
-            riders.push(pane);
-            asked.panes.push(sp);
+            close.riders.push(pane);
+            close.held.asked.panes.push(sp);
         }
         let op = self.push_held_op(place, Op::ClosePane(sp), ending);
         self.last_held_close(ending, op);
@@ -91,10 +91,10 @@ impl Workspace {
 
     /// `op` is the last close held on end `ending`.
     fn last_held_close(&mut self, ending: u64, op: u64) {
-        if let Some(EndFor::Close { op: last, .. }) =
+        if let Some(EndFor::Close(close)) =
             self.strip.endings.list.iter_mut().find(|e| e.id == ending).map(|e| &mut e.what)
         {
-            *last = op;
+            close.held.op = op;
         }
     }
 
@@ -135,10 +135,8 @@ impl Workspace {
         let Some(i) = self.strip.endings.list.iter().position(|e| e.id == ending) else { return };
         let done = self.strip.endings.list.remove(i);
         match &done.what {
-            EndFor::Close { pane, riders, op, asked, .. } => {
-                self.close_answered(&done, (*pane, riders), (*op, asked), outcome);
-            }
-            EndFor::LastRuns { op, asked } => self.last_runs_close_answered(done.id, (*op, asked), outcome),
+            EndFor::Close(close) => self.close_answered(&done, close, outcome),
+            EndFor::LastRuns(held) => self.last_runs_close_answered(done.id, held, outcome),
             EndFor::Command { pane } => self.command_answered(&done, *pane, outcome),
             EndFor::Shell { session, what } => self.shell_end_answered(&done, session, what, outcome),
         }
@@ -148,43 +146,37 @@ impl Workspace {
         self.layout_changed = true;
     }
 
-    /// A close's end answered: its closes go on (and the terminal is
-    /// removed after the last, `op`) once ended; refused, its panes (`pane`
-    /// and the riders) come back.
-    fn close_answered(
-        &mut self,
-        done: &Ending,
-        (pane, riders): (PaneId, &[PaneId]),
-        (op, asked): (u64, &AskedClose),
-        outcome: EndOutcome,
-    ) {
+    /// The end `done` of `close` answered: its closes go on (and the
+    /// terminal is removed after the last) once ended; refused, its panes
+    /// come back.
+    fn close_answered(&mut self, done: &Ending, close: &PaneClose, outcome: EndOutcome) {
         let keep_running = done.on_refusal == OnRefusal::KeepRunning;
         match outcome {
-            EndOutcome::Ended => self.close_after_end(done.id, op, asked),
+            EndOutcome::Ended => self.close_after_end(done.id, &close.held),
             _ if keep_running => self.release_held(done.id),
             EndOutcome::Watched(people) => {
                 self.drop_held(done.id);
                 match done.batch {
                     Some(batch) => {
-                        for pane in std::iter::once(pane).chain(riders.iter().copied()) {
+                        for pane in close.panes() {
                             let (machine, people) = (done.machine.clone(), people.clone());
                             self.strip.endings.refused.push(Refused { batch, machine, pane, people });
                         }
                     }
-                    None => self.ask_refused(pane, &done.terminal, people),
+                    None => self.ask_refused(close.pane, &done.terminal, people),
                 }
             }
             EndOutcome::Failed(why) | EndOutcome::NotAnswered(why) => {
                 self.drop_held(done.id);
-                self.say_in_bar(pane, why);
+                self.say_in_bar(close.pane, why);
             }
         }
     }
 
-    /// The terminal of `asked`, whose end was `ending`, has ended: its closes
-    /// go on, `op` the last, and it is removed after that.
-    fn close_after_end(&mut self, ending: u64, op: u64, asked: &AskedClose) {
-        self.strip.endings.removing.push(Removing { op: Some(op), asked: asked.clone() });
+    /// The terminal of `held`, whose end was `ending`, has ended: its closes
+    /// go on, and it is removed after the last.
+    fn close_after_end(&mut self, ending: u64, held: &HeldClose) {
+        self.strip.endings.removing.push(Removing { op: Some(held.op), asked: held.asked.clone() });
         self.release_held(ending);
     }
 

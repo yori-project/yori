@@ -5,7 +5,10 @@
 
 use std::error::Error;
 use x11rb::connection::Connection as _;
-use x11rb::protocol::xproto::{ClientMessageEvent, ConnectionExt as _, CreateWindowAux, EventMask, WindowClass};
+use x11rb::protocol::xproto::{
+    Atom, ClientMessageEvent, ConnectionExt as _, CreateWindowAux, EventMask, Window, WindowClass,
+};
+use x11rb::rust_connection::RustConnection;
 
 /// Where an X11 launcher leaves the notice's id.
 const ID_VAR: &str = "DESKTOP_STARTUP_ID";
@@ -32,11 +35,9 @@ fn over(id: &str) -> Vec<u8> {
 fn send(message: &[u8]) -> Result<(), Box<dyn Error>> {
     let (conn, screen) = x11rb::connect(None)?;
     let root = conn.setup().roots[screen].root;
-    let begin = conn.intern_atom(false, b"_NET_STARTUP_INFO_BEGIN")?.reply()?.atom;
-    let more = conn.intern_atom(false, b"_NET_STARTUP_INFO")?.reply()?.atom;
-    let from = conn.generate_id()?;
-    let aux = CreateWindowAux::new().override_redirect(1);
-    conn.create_window(0, from, root, -1, -1, 1, 1, 0, WindowClass::INPUT_ONLY, 0, &aux)?;
+    let begin = atom(&conn, "_NET_STARTUP_INFO_BEGIN")?;
+    let more = atom(&conn, "_NET_STARTUP_INFO")?;
+    let from = unseen_window(&conn, root)?;
     for (n, part) in message.chunks(20).enumerate() {
         let mut bytes = [0; 20];
         bytes[..part.len()].copy_from_slice(part);
@@ -46,4 +47,16 @@ fn send(message: &[u8]) -> Result<(), Box<dyn Error>> {
     // Answered once the server has passed them all on.
     conn.get_input_focus()?.reply()?;
     Ok(())
+}
+
+fn atom(conn: &RustConnection, name: &str) -> Result<Atom, Box<dyn Error>> {
+    Ok(conn.intern_atom(false, name.as_bytes())?.reply()?.atom)
+}
+
+/// A window to send from, never shown.
+fn unseen_window(conn: &RustConnection, root: Window) -> Result<Window, Box<dyn Error>> {
+    let window = conn.generate_id()?;
+    let aux = CreateWindowAux::new().override_redirect(1);
+    conn.create_window(0, window, root, -1, -1, 1, 1, 0, WindowClass::INPUT_ONLY, 0, &aux)?;
+    Ok(window)
 }

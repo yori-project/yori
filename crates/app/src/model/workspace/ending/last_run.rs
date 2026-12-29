@@ -8,7 +8,7 @@ use super::super::super::persist::{Saved, SavedClose};
 use super::super::super::structure::Op;
 use super::super::Workspace;
 use super::super::effect::Effect;
-use super::{AskedClose, EndFor, EndOutcome, Ending, OnRefusal, Removing};
+use super::{AskedClose, EndFor, EndOutcome, Ending, HeldClose, OnRefusal, Removing};
 use yori_client::{PaneId as SPaneId, TabId as STabId, TerminalState};
 
 /// What finishing a close comes to, as its machine lists its terminal now.
@@ -104,12 +104,22 @@ impl Workspace {
         }
         match state {
             TerminalState::Unreachable if still => Finish::Wait,
-            _ if elsewhere && still => Finish::ClosePanes,
-            _ if elsewhere => Finish::Forget,
+            _ if elsewhere => shown_elsewhere(still),
             TerminalState::Exited { .. } | TerminalState::Lost | TerminalState::LostKept => Finish::Remove,
-            _ if !still => Finish::Forget,
-            _ if self.may_end_now(close) => Finish::End,
-            _ => unended(close),
+            _ if still => self.finish_of_running(close),
+            _ => Finish::Forget,
+        }
+    }
+
+    /// What finishing `close` comes to while its terminal runs and only its
+    /// own panes show it.
+    fn finish_of_running(&self, close: &AskedClose) -> Finish {
+        if self.may_end_now(close) {
+            return Finish::End;
+        }
+        match close.on_refusal {
+            OnRefusal::KeepRunning => Finish::ClosePanes,
+            OnRefusal::Ask | OnRefusal::BringBack => Finish::Forget,
         }
     }
 
@@ -168,7 +178,7 @@ impl Workspace {
             id,
             machine: machine.clone(),
             terminal: terminal.clone(),
-            what: EndFor::LastRuns { op, asked: close },
+            what: EndFor::LastRuns(HeldClose { op, asked: close }),
             on_refusal,
             batch: None,
         });
@@ -176,14 +186,10 @@ impl Workspace {
     }
 
     /// The end of a close the last run didn't finish was answered.
-    pub(super) fn last_runs_close_answered(
-        &mut self,
-        ending: u64,
-        (op, close): (u64, &AskedClose),
-        outcome: EndOutcome,
-    ) {
+    pub(super) fn last_runs_close_answered(&mut self, ending: u64, held: &HeldClose, outcome: EndOutcome) {
+        let close = &held.asked;
         match outcome {
-            EndOutcome::Ended => self.close_after_end(ending, op, close),
+            EndOutcome::Ended => self.close_after_end(ending, held),
             EndOutcome::NotAnswered(_) => {
                 self.strip.endings.waiting.push(close.clone());
                 self.drop_held(ending);
@@ -210,12 +216,10 @@ impl Workspace {
     }
 }
 
-/// What a close whose running terminal can't be ended comes to.
-fn unended(close: &AskedClose) -> Finish {
-    match close.on_refusal {
-        OnRefusal::KeepRunning => Finish::ClosePanes,
-        OnRefusal::Ask | OnRefusal::BringBack => Finish::Forget,
-    }
+/// What a close comes to whose terminal another pane shows too: only its own
+/// panes go, if any is left (`still`).
+fn shown_elsewhere(still: bool) -> Finish {
+    if still { Finish::ClosePanes } else { Finish::Forget }
 }
 
 #[cfg(test)]
