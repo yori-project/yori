@@ -263,7 +263,12 @@ impl App {
         match event {
             WindowEvent::Resized(size) => self.resized(size),
             WindowEvent::Moved(position) => self.window_moved(position),
-            WindowEvent::DesktopStateChanged => self.redraw_now(),
+            WindowEvent::DesktopStateChanged => {
+                if let Some(surface) = self.ui_mut().surface.as_mut() {
+                    surface.confirm_placement();
+                }
+                self.redraw_now();
+            }
             WindowEvent::BlurCapabilitiesChanged => self.blur_capabilities_changed(),
             WindowEvent::Occluded(occluded) => self.occluded_changed(occluded),
             other => self.os_file_event(other),
@@ -355,7 +360,12 @@ impl App {
         let cur = self.ui_current;
         if let (Some(s), Some(gpu)) = (self.wins.get_mut(&cur).and_then(|u| u.surface.as_mut()), &self.gpu) {
             s.resize(gpu, size);
-            s.remember_bounds();
+            if size.width > 0
+                && size.height > 0
+                && let Some(bounds) = s.normal_bounds()
+            {
+                bounds.size = size;
+            }
         }
         let logical = size.to_logical::<f64>(self.ui().scale);
         self.workspace.set_window((logical.width as f32, logical.height as f32), None);

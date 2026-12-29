@@ -7,7 +7,7 @@ use winit::platform::windows::WindowExtWindows;
 use winit::window::{Fullscreen, Window};
 
 #[derive(Clone, Copy)]
-pub(super) struct Bounds {
+pub(in crate::ui) struct Bounds {
     pub size: PhysicalSize<u32>,
     pub position: Option<PhysicalPosition<i32>>,
 }
@@ -51,13 +51,41 @@ impl Surface {
         self.mapping.as_ref().is_some_and(Placement::fullscreen) || self.window.fullscreen().is_some()
     }
 
-    pub(in crate::ui) fn remember_bounds(&mut self) {
+    pub(in crate::ui) fn toggle_maximized(&mut self) {
+        if self.window.is_maximized() {
+            self.window.set_maximized(false);
+        } else {
+            self.maximize();
+        }
+    }
+
+    fn maximize(&mut self) {
+        // A manager can resize one axis at a time before confirming either
+        // state atom. Keep the original until the manager confirms the change.
+        #[cfg(target_os = "linux")]
+        {
+            self.maximizing_from = Some(self.normal);
+        }
+        self.window.set_maximized(true);
+    }
+
+    pub(in crate::ui) fn confirm_placement(&mut self) {
+        if let Some(original) = self.maximizing_from.take()
+            && self.window.is_maximized()
+        {
+            self.normal = original;
+        }
+    }
+
+    pub(in crate::ui) fn normal_bounds(&mut self) -> Option<&mut Bounds> {
         if self.mapping.is_none()
             && !self.window.is_maximized()
             && self.window.fullscreen().is_none()
             && self.window.is_minimized() != Some(true)
         {
-            self.normal = Bounds::of(&self.window);
+            Some(&mut self.normal)
+        } else {
+            None
         }
     }
 
@@ -77,7 +105,7 @@ impl Surface {
         }
         let Some(placement) = self.mapping.take() else { return };
         if placement.maximized {
-            self.window.set_maximized(true);
+            self.maximize();
         }
         if placement.fullscreen.is_some() {
             self.window.set_fullscreen(placement.fullscreen);

@@ -26,6 +26,7 @@ pub(super) struct Surface {
     pub(super) window: Arc<Window>,
     surface: Option<wgpu::Surface<'static>>,
     normal: placement::Bounds,
+    maximizing_from: Option<placement::Bounds>,
     mapping: Option<placement::Placement>,
     pub(super) alpha: Option<wgpu::CompositeAlphaMode>,
     pub(super) config: wgpu::SurfaceConfiguration,
@@ -112,7 +113,7 @@ impl Surface {
         let preferred = if cfg!(target_os = "macos") { PostMultiplied } else { PreMultiplied };
         let alpha = [preferred, Inherit].into_iter().find(|m| caps.alpha_modes.contains(m));
         let normal = placement::Bounds::of(&window);
-        Ok(Surface { window, surface: Some(surface), config, alpha, normal, mapping: None })
+        Ok(Surface { window, surface: Some(surface), config, alpha, normal, maximizing_from: None, mapping: None })
     }
 }
 

@@ -3,7 +3,7 @@
 use crate::model::layouts::window::Behind;
 use winit::raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use x11rb::connection::Connection;
-use x11rb::protocol::xproto::{AtomEnum, ConnectionExt, InputFocus, PropMode, VisualClass};
+use x11rb::protocol::xproto::{AtomEnum, ConnectionExt, EventMask, InputFocus, PropMode, VisualClass};
 use x11rb::wrapper::ConnectionExt as _;
 
 const BLUR: &[u8] = b"_KDE_NET_WM_BLUR_BEHIND_REGION";
@@ -73,7 +73,11 @@ pub(super) fn transfer_focus(before: u32, after: u32, new: &winit::window::Windo
     if conn.get_input_focus()?.reply()?.focus != before {
         return Ok(());
     }
-    if selection_owned(&conn, &format!("WM_S{screen}"))? {
+    // Some managers redirect map requests without owning WM_Sn. The
+    // redirect is exclusive, so it also identifies a managed screen.
+    let root = conn.setup().roots[screen].root;
+    let masks = conn.get_window_attributes(root)?.reply()?.all_event_masks;
+    if masks.contains(EventMask::SUBSTRUCTURE_REDIRECT) || selection_owned(&conn, &format!("WM_S{screen}"))? {
         new.focus_window();
     } else {
         conn.set_input_focus(InputFocus::PARENT, after, x11rb::CURRENT_TIME)?.check()?;

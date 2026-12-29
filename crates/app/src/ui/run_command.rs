@@ -61,11 +61,10 @@ impl App {
         if !args.is_empty() {
             return Err(refusals::usage(Theirs::code(command.id())).into());
         }
-        let surface = self.ui().surface.as_ref().ok_or_else(refusals::needs_window)?;
-        let window = &surface.window;
+        let surface = self.ui_mut().surface.as_mut().ok_or_else(refusals::needs_window)?;
         match command {
-            Command::MinimizeWindow => window.set_minimized(true),
-            Command::MaximizeWindow => window.set_maximized(!window.is_maximized()),
+            Command::MinimizeWindow => surface.window.set_minimized(true),
+            Command::MaximizeWindow => surface.toggle_maximized(),
             _ => unreachable!("only native window controls"),
         }
         Ok(())

@@ -614,6 +614,16 @@ impl EventProcessor {
             (resized, moved)
         };
 
+        // A manager can issue ConfigureWindow before changing _NET_WM_STATE.
+        // Read both as one desktop transition before publishing geometry, so
+        // maximized dimensions cannot overwrite the client's restore bounds.
+        if (resized || moved) && window.refresh_desktop_state() {
+            callback(&self.target, Event::WindowEvent {
+                window_id,
+                event: WindowEvent::DesktopStateChanged,
+            });
+        }
+
         let position = window.shared_state_lock().position;
 
         let new_outer_position = if let (Some(position), false) = (position, moved) {

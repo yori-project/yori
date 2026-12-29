@@ -33,8 +33,9 @@ Windows composition swap chain still needs a Windows run.
 
 For the managed X11 check set `YORI_SMOKE_X11_WM` and
 `YORI_SMOKE_X11_COMPOSITOR` to the executables for a foreground window
-manager and compositor. They run on the check's own Xvfb and must own
-`WM_S0` and `_NET_WM_CM_S0`. This exercises activation after mapping,
+manager and compositor. They run on the check's own Xvfb. Wait for the
+manager to redirect map requests and for the compositor to own
+`_NET_WM_CM_S0`. This exercises activation after mapping,
 normal size after maximisation, desktop full screen, and pointer gestures
 for moving, resizing and double-clicking.
 

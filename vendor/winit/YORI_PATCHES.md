@@ -59,7 +59,8 @@ upstreamable fixes: 1 to 4 required by Gate M10e (B3/B4/B6), 5 by Gate M5w (Q12)
 7. **X11 desktop state** (`x11/event_processor.rs`, `x11/window.rs`).
    Publish the mapped state before the visibility callback so the application
    can request activation. Track maximisation and external fullscreen changes
-   on `_NET_WM_STATE` notifications. Restoring fullscreen in a background
+   on `_NET_WM_STATE` notifications and before delivering changes in
+   geometry. Restoring fullscreen in a background
    window must leave focus with the current window.
 8. **Windows appearance** (`platform/windows.rs`, `platform_impl/windows/`).
    Return the result of setting a system backdrop and retain the disabled

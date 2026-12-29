@@ -103,8 +103,10 @@ impl super::windows::WinUi {
 impl App {
     pub(super) fn window_moved(&mut self, position: winit::dpi::PhysicalPosition<i32>) {
         self.ui_mut().cancel_move_click();
-        if let Some(surface) = self.ui_mut().surface.as_mut() {
-            surface.remember_bounds();
+        if let Some(surface) = self.ui_mut().surface.as_mut()
+            && let Some(bounds) = surface.normal_bounds()
+        {
+            bounds.position = Some(position);
         }
         self.workspace.set_window(self.workspace.win().window, Some((position.x, position.y)));
         self.measure_refresh();

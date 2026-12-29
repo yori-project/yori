@@ -207,13 +207,14 @@ fn managed_activation_follows_mapping() {
     let app = Smoke::on_own_x11("managed-map");
     app.until_ready();
     let (conn, root) = display(&app);
-    let owner = conn.intern_atom(false, b"WM_S0").unwrap().reply().unwrap().atom;
     let active = conn.intern_atom(false, b"_NET_ACTIVE_WINDOW").unwrap().reply().unwrap().atom;
-    conn.set_selection_owner(root, owner, x11rb::CURRENT_TIME).unwrap().check().unwrap();
-    conn.change_window_attributes(root, &ChangeWindowAttributesAux::new().event_mask(EventMask::SUBSTRUCTURE_NOTIFY))
-        .unwrap()
-        .check()
-        .unwrap();
+    conn.change_window_attributes(
+        root,
+        &ChangeWindowAttributesAux::new().event_mask(EventMask::SUBSTRUCTURE_NOTIFY | EventMask::SUBSTRUCTURE_REDIRECT),
+    )
+    .unwrap()
+    .check()
+    .unwrap();
     let original = native(&app);
     app.on_x("xdotool", &["windowfocus", "--sync", &original]);
     app.until("focused", |s| s["window"]["focused"] == true);
@@ -222,6 +223,7 @@ fn managed_activation_follows_mapping() {
     wait_until(WAIT, "activation request after MapNotify", || {
         while let Some(event) = conn.poll_for_event().unwrap() {
             match event {
+                Event::MapRequest(e) => conn.map_window(e.window).unwrap().check().unwrap(),
                 Event::MapNotify(e) => mapped = Some(e.window),
                 Event::ClientMessage(e) if e.type_ == active => {
                     assert_eq!(Some(e.window), mapped);
@@ -283,10 +285,17 @@ impl Drop for DesktopProcess {
     }
 }
 
-fn desktop_process(app: &Smoke, program: std::ffi::OsString, selection: &[u8]) -> DesktopProcess {
+#[derive(Debug)]
+enum DesktopRole {
+    Manager,
+    Compositor,
+}
+
+fn desktop_process(app: &Smoke, program: std::ffi::OsString, role: DesktopRole) -> DesktopProcess {
     let display = &app.own_x.as_ref().unwrap().1;
-    let (conn, _) = x11rb::connect(Some(display)).unwrap();
-    let atom = conn.intern_atom(false, selection).unwrap().reply().unwrap().atom;
+    let (conn, screen) = x11rb::connect(Some(display)).unwrap();
+    let root = conn.setup().roots[screen].root;
+    let atom = conn.intern_atom(false, b"_NET_WM_CM_S0").unwrap().reply().unwrap().atom;
     let mut command = Command::new(program);
     command.env_clear().env("HOME", &app.root).env("DISPLAY", display).env("PATH", "/usr/bin:/bin");
     for name in ["LD_LIBRARY_PATH", "XDG_DATA_DIRS"] {
@@ -295,9 +304,19 @@ fn desktop_process(app: &Smoke, program: std::ffi::OsString, selection: &[u8]) -
         }
     }
     let mut desktop = DesktopProcess(command.spawn().unwrap());
-    wait_until(WAIT, "desktop selection acquired", || {
+    wait_until(WAIT, "desktop ready", || {
         assert!(desktop.0.try_wait().unwrap().is_none());
-        (conn.get_selection_owner(atom).unwrap().reply().unwrap().owner != 0).then_some(()).ok_or(selection)
+        let ready = match role {
+            DesktopRole::Manager => conn
+                .get_window_attributes(root)
+                .unwrap()
+                .reply()
+                .unwrap()
+                .all_event_masks
+                .contains(x11rb::protocol::xproto::EventMask::SUBSTRUCTURE_REDIRECT),
+            DesktopRole::Compositor => conn.get_selection_owner(atom).unwrap().reply().unwrap().owner != 0,
+        };
+        ready.then_some(()).ok_or(&role)
     });
     desktop
 }
@@ -310,17 +329,23 @@ fn managed_geometry_and_real_pointer_gestures() {
     }
     let Some(wm) = std::env::var_os("YORI_SMOKE_X11_WM") else { return };
     let mut app = Smoke::build("managed-geometry", None, (960., 640.), &[], true, false);
-    let _manager = desktop_process(&app, wm, b"WM_S0");
-    let _compositor = desktop_process(&app, std::env::var_os("YORI_SMOKE_X11_COMPOSITOR").unwrap(), b"_NET_WM_CM_S0");
+    let _manager = desktop_process(&app, wm, DesktopRole::Manager);
+    let _compositor =
+        desktop_process(&app, std::env::var_os("YORI_SMOKE_X11_COMPOSITOR").unwrap(), DesktopRole::Compositor);
     app.launch();
     app.until_ready();
     app.until("focused", |s| s["window"]["focused"] == true);
     app.input(json!([{"type":"ime","preedit":"にほ"}]));
     app.run("window.maximize");
     app.until("maximized", |s| s["window"]["width"].as_f64() == Some(1280.));
-    choose_glass(&app);
     let (conn, screen) = x11rb::connect(Some(&app.own_x.as_ref().unwrap().1)).unwrap();
     let root = conn.setup().roots[screen].root;
+    use x11rb::protocol::xproto::{ChangeWindowAttributesAux, EventMask};
+    conn.change_window_attributes(root, &ChangeWindowAttributesAux::new().event_mask(EventMask::SUBSTRUCTURE_NOTIFY))
+        .unwrap()
+        .check()
+        .unwrap();
+    choose_glass(&app);
     let state = app.until("maximized replacement", |s| {
         s["window"]["width"].as_f64() == Some(1280.) && s["window"]["resize_handles"] == false
     });
@@ -329,6 +354,17 @@ fn managed_geometry_and_real_pointer_gestures() {
         let id = conn.get_input_focus().unwrap().reply().unwrap().focus;
         (id > 1 && id != root && native(&app) == id.to_string()).then_some(id).ok_or(id)
     });
+    let created = wait_until(WAIT, "replacement creation bounds", || {
+        while let Some(event) = conn.poll_for_event().unwrap() {
+            if let x11rb::protocol::Event::CreateNotify(e) = event
+                && e.window == id
+            {
+                return Ok((e.width, e.height));
+            }
+        }
+        Err(id)
+    });
+    assert_eq!(created, (960, 640), "replacement must be created with normal client bounds");
     let xid = id.to_string();
     app.input(json!([{"type":"ime","preedit":""}]));
     let geometry = || conn.get_geometry(id).unwrap().reply().unwrap();
@@ -367,15 +403,35 @@ fn managed_geometry_and_real_pointer_gestures() {
     managed_fullscreen(&app, &conn, root, id);
     let position = || conn.translate_coordinates(id, root, 0, 0).unwrap().reply().unwrap().dst_x;
     let start = position();
-    for (x, y) in [("300", "16"), ("958", "240")] {
+    let drag = conn.intern_atom(false, b"_NET_WM_MOVERESIZE").unwrap().reply().unwrap().atom;
+    let travel = if start < 100 { "40" } else { "-40" };
+    for (x, y, dx) in [("300", "16", travel), ("958", "240", "-40")] {
         app.on_x("xdotool", &["mousemove", "--window", &xid, x, y, "mousedown", "1"]);
-        wait_until(WAIT, "native drag", || {
-            app.on_x("xdotool", &["mousemove_relative", "--", "-5", "0"]);
+        wait_until(WAIT, "native move or resize request", || {
+            while let Some(event) = conn.poll_for_event().unwrap() {
+                if let x11rb::protocol::Event::ClientMessage(message) = event
+                    && message.window == id
+                    && message.type_ == drag
+                {
+                    return Ok(());
+                }
+            }
+            Err((x, y, position(), geometry().width))
+        });
+        // Some managers draw an outline and commit only on button release.
+        app.on_x(
+            "xdotool",
+            &["mousemove_relative", "--", dx, "0", "mousemove_relative", "--", dx, "0", "mouseup", "1"],
+        );
+        wait_until(WAIT, "native drag committed", || {
             let width = geometry().width;
             let left = position();
-            if (y == "16" && left < start) || (y == "240" && width < 960) { Ok(()) } else { Err((width, left)) }
+            if (y == "16" && left != start) || (y == "240" && width < 960) {
+                Ok(())
+            } else {
+                Err((x, y, width, left, start))
+            }
         });
-        app.on_x("xdotool", &["mouseup", "1"]);
     }
 }
 

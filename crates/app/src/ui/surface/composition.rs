@@ -69,6 +69,7 @@ impl App {
         for surface in ordinary.chain(self.reviews.surfaces_mut()) {
             if let Some(mut next) = migration.others.remove(&surface.window.id()) {
                 next.normal = surface.normal;
+                next.maximizing_from = surface.maximizing_from;
                 next.mapping = surface.mapping.take();
                 *surface = next;
             }
