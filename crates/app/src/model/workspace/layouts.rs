@@ -53,6 +53,7 @@ impl Layouts {
 /// The layout a window shows.
 #[derive(Debug, Clone)]
 pub struct Picked {
+    pub(super) revision: u64,
     /// The person's pick, which the window is saved with: Yori's own shows in
     /// its place until its file has once been right.
     pub name: String,
@@ -77,7 +78,7 @@ struct SetAside {
 
 impl Default for Picked {
     fn default() -> Picked {
-        Picked { name: YORI.into(), shown: None, asked: None, told: None, others: Vec::new() }
+        Picked { revision: 0, name: YORI.into(), shown: None, asked: None, told: None, others: Vec::new() }
     }
 }
 
@@ -128,6 +129,7 @@ impl WindowState {
     fn show_layout(&mut self, name: &str, shown: Option<(Arc<Layout>, Node)>, yoris: &Layout) {
         let before = self.set_aside(yoris);
         let (layout, tree) = shown.unzip();
+        self.layout.revision += 1;
         self.layout.name = name.into();
         self.layout.shown = layout;
         self.layout.asked = None;
@@ -239,23 +241,30 @@ impl Workspace {
         let found = self.layouts.found.named(name).map(str::to_string);
         let found = found.ok_or_else(|| says::no_layout(Theirs::typed(name)))?;
         let window = self.layout.current();
+        self.win_mut().layout.revision += 1;
         self.win_mut().layout.asked = Some(found);
         self.follow_asked(window);
         Ok(())
     }
 
-    /// `window` shows the layout `name`, which was just written, with
-    /// `changes` for what the person changed that its file doesn't say.
-    pub(super) fn show_copy(&mut self, window: WindowId, name: &str, changes: Vec<Kept>) {
+    /// Adopt the exact verified tree without resetting the strip or
+    /// replacing any edits made while the config thread was writing.
+    pub(super) fn show_copy(
+        &mut self,
+        window: WindowId,
+        file: &crate::model::layouts::NewFile,
+        saved: crate::model::layouts::Prepared,
+    ) {
+        let tree = saved.layout.tree(&self.layouts.look);
+        let yoris = self.layouts.yoris_layout.clone();
         self.change_view(window, |view| {
-            if let Some(shown) = view.layout.shown().filter(|_| view.layout.showing() == name) {
-                view.blocks = BlockState::of(shown.still(&changes), view.scrolls().clone());
-            } else {
-                view.layout.set_aside(SetAside { layout: name.into(), changes, ..SetAside::default() });
-            }
-            view.layout.asked = Some(name.into());
+            let blocks = view.copied_blocks(&file.changes, &saved.unsupported);
+            view.show_layout(file.name.as_str(), Some((saved.layout, tree)), &yoris);
+            view.blocks = blocks;
+            view.layout_card = None;
         });
-        self.follow_asked(window);
+        self.layout_changed = true;
+        self.version += 1;
     }
 
     /// Show Yori's own layout in this window, with every block of it the
@@ -304,16 +313,16 @@ impl Workspace {
             None
         } else if placement.in_view().is_empty() {
             Some(says::hidden_presence())
-        } else if placement.places().first(Block::Tabs).is_none_or(|spot| spot.content.w <= 0. || spot.content.h <= 0.)
-        {
+        } else if !placement.shows_block(Block::Tabs) {
             Some(says::hidden_mic())
         } else {
             None
         };
-        if line.is_some() {
+        let Some(view) = self.windows.get_mut(&window) else { return };
+        view.layout_notice = line.map(Into::into);
+        if view.layout_notice.is_some() {
             self.layouts.warned.push(name.into());
         }
-        self.change_view(window, |view| view.layout_notice = line.map(Into::into));
     }
 
     /// `window` goes by the file of the layout it shows, as it is now; while

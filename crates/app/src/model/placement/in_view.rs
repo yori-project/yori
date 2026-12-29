@@ -2,7 +2,7 @@
 //! are inside the window and all they are in, with nothing drawn over them.
 
 use super::opening::has_opening;
-use crate::model::blocks::{Block, NodeId, Places, Sides};
+use crate::model::blocks::{Block, NodeId, Place, Places, Sides};
 use crate::model::layout::Rect;
 
 /// The columns and rows in one piece a person can tell a terminal by.
@@ -47,15 +47,8 @@ impl PanesView {
     /// Where `places` has the panes: nowhere while they are folded, closed or
     /// behind another in a stack.
     pub(super) fn of(places: &Places) -> Option<PanesView> {
-        let window = places.drawn.first()?.spot?.slot;
         let (panes, spot) = places.open(Block::Panes).next()?;
-        // A float isn't in what it floats over, and may be larger.
-        let holders = places.around(panes).take_while(|holder| holder.layer == panes.layer);
-        let within = holders
-            .filter_map(|holder| holder.spot)
-            .fold(spot.content.shared(window), |within, spot| within.shared(spot.slot));
-        let over = places.drawn.iter().filter(|place| place.hides(panes)).filter_map(|place| place.open());
-        let over = over.map(|spot| spot.content).collect();
+        let (within, over) = visible_area(places, panes, spot.content)?;
         Some(PanesView { node: panes.id.clone(), area: spot.content, within, over })
     }
 
@@ -65,4 +58,24 @@ impl PanesView {
         let least = (LEAST_CELLS.0 * insides.cell.0, LEAST_CELLS.1 * insides.cell.1);
         has_opening(cells, &self.over, least)
     }
+}
+
+impl super::Placement {
+    /// Is there any uncovered room to show this block's indicators?
+    pub(crate) fn shows_block(&self, block: Block) -> bool {
+        let Some((place, spot)) = self.places.open(block).next() else { return false };
+        let Some((within, over)) = visible_area(&self.places, place, spot.content) else { return false };
+        has_opening(within, &over, (1., 1.))
+    }
+}
+
+/// Clip to the window and ancestors, and collect occluders above the block.
+fn visible_area(places: &Places, block: &Place, area: Rect) -> Option<(Rect, Vec<Rect>)> {
+    let window = places.drawn.first()?.spot?.slot;
+    // A float isn't in what it floats over, and may be larger.
+    let holders = places.around(block).take_while(|holder| holder.layer == block.layer);
+    let within =
+        holders.filter_map(|holder| holder.spot).fold(area.shared(window), |within, spot| within.shared(spot.slot));
+    let over = places.drawn.iter().filter(|place| place.hides(block)).filter_map(|place| place.open());
+    Some((within, over.map(|spot| spot.content).collect()))
 }

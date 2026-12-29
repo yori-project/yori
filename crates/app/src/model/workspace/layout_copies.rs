@@ -3,11 +3,10 @@
 
 use super::super::jump::Jump;
 use super::super::layout::WindowId;
-use super::super::layouts::names::{NameRefused, new_name, same};
-use super::super::layouts::{Copying, Kept, Layout, NewFile, Over, with_changes};
+use super::super::layouts::names::{NameRefused, new_name};
+use super::super::layouts::{CopyResult, Copying, NewFile, Over};
 use super::Workspace;
 use super::prompt::{Asked, Prompt};
-use super::windows::WindowState;
 use crate::language::messages::{layouts as says, refusals};
 use crate::language::{Said, Theirs};
 
@@ -16,13 +15,13 @@ use crate::language::{Said, Theirs};
 pub struct Copy {
     file: NewFile,
     window: WindowId,
-    /// What the person changed that the file doesn't say.
-    changes: Vec<Kept>,
+    revision: u64,
 }
 
 /// The copies on their way to the disk.
 #[derive(Default)]
 pub struct Copies {
+    next_id: u64,
     asked: Vec<NewFile>,
     writing: Vec<Copy>,
 }
@@ -31,18 +30,6 @@ impl Copies {
     /// The files to write that the config thread wasn't told of yet.
     pub fn take_asked(&mut self) -> Vec<NewFile> {
         std::mem::take(&mut self.asked)
-    }
-}
-
-impl WindowState {
-    /// What the layout it shows is copied as, and what the person changed
-    /// that the copy's file doesn't say.
-    fn copied(&self, copying: Copying, yoris: &Layout) -> (String, Vec<Kept>) {
-        let layout = self.layout.shown().unwrap_or(yoris);
-        match copying {
-            Copying::AsShown => (with_changes(&layout.text, &self.changed()), Vec::new()),
-            Copying::AsWritten => (layout.text.to_string(), layout.kept(self.changed())),
-        }
     }
 }
 
@@ -72,28 +59,22 @@ impl Workspace {
     /// once the person agrees that the one of that name goes.
     pub fn copy_layout(&mut self, copying: Copying, name: &str) -> Result<(), Said> {
         let name = name.trim();
-        new_name(name).map_err(|why| match why {
+        let spelling = self.layouts.found.named(name).unwrap_or(name);
+        let name = new_name(spelling).map_err(|why| match why {
             NameRefused::NotAName => says::bad_new_name(),
             NameRefused::Yoris => says::yoris_new_name(Theirs::name(name)),
         })?;
-        let there = self.layouts.found.names.iter().find(|there| same(there, name)).cloned();
-        let read = there.as_ref().and_then(|there| self.layouts.text_of(there));
-        let (text, changes) = self.win().copied(copying, &self.layouts.yoris_layout);
-        let over = if there.is_some() { Over::Asked(read) } else { Over::Nothing };
-        let file = NewFile { name: there.clone().unwrap_or_else(|| name.into()), text, over };
-        let copy = Copy { file, window: self.layout.current(), changes };
-        match there {
-            None => self.write_copy(copy),
-            Some(there) => {
-                self.win_mut().prompt = Some(Prompt {
-                    text: says::replace_question(Theirs::name(there)).into(),
-                    confirm: says::replace().into(),
-                    dimmed: None,
-                    action: Asked::ReplaceLayout(Box::new(copy)),
-                    pane: None,
-                });
-            }
-        }
+        self.layouts.copies.next_id += 1;
+        self.win_mut().layout.revision += 1;
+        let view = self.win();
+        let text = view.layout.shown().unwrap_or(&self.layouts.yoris_layout).text.clone();
+        let changes = match copying {
+            Copying::AsShown => view.changed(),
+            Copying::AsWritten => Vec::new(),
+        };
+        let file =
+            NewFile { id: self.layouts.copies.next_id, name, text, changes: changes.into(), over: Over::Inspect };
+        self.write_copy(Copy { file, window: self.layout.current(), revision: view.layout.revision });
         Ok(())
     }
 
@@ -102,17 +83,56 @@ impl Workspace {
         self.layouts.copies.writing.push(copy);
     }
 
-    /// The copy called `name` is written, and the folder read again; or it
-    /// can't be, and why. Its window shows it.
-    pub fn on_layout_copied(&mut self, name: &str, result: Result<(), Said>) {
-        let writing = &mut self.layouts.copies.writing;
-        let Some(at) = writing.iter().position(|copy| copy.file.name == name) else { return };
-        let Copy { window, changes, .. } = writing.remove(at);
-        if let Err(why) = result {
-            return self.say_in(window, why);
+    /// A reply belongs only to its request. The source window may since
+    /// have gone, picked another layout or started another save.
+    pub fn on_layout_copied(&mut self, id: u64, result: Result<CopyResult, Said>) {
+        let pending = &mut self.layouts.copies.writing;
+        let Some(at) = pending.iter().position(|copy| copy.file.id == id) else { return };
+        let copy = pending.remove(at);
+        let window = copy.window;
+        let Some(view) = self.view_of(window) else { return };
+        let current = view.layout.revision == copy.revision;
+        let name = Theirs::name(copy.file.name.as_str());
+        match result {
+            Err(why) => self.copy_notice(window, why),
+            Ok(CopyResult::Confirm(text)) => {
+                if current && view.prompt.is_none() {
+                    self.ask_replace(copy, text);
+                } else {
+                    self.copy_notice(window, says::exists(name).into());
+                }
+            }
+            Ok(CopyResult::Written(saved)) if current => {
+                self.show_copy(window, &copy.file, saved);
+                self.say_in(window, says::copied(name));
+            }
+            Ok(CopyResult::Unlisted | CopyResult::Written(_)) => {
+                self.copy_notice(window, says::saved_only(name).into())
+            }
         }
-        self.show_copy(window, name, changes);
-        self.say_in(window, says::copied(Theirs::name(name)));
+    }
+
+    fn ask_replace(&mut self, mut copy: Copy, text: std::sync::Arc<str>) {
+        copy.file.over = Over::Asked(text);
+        let name = Theirs::name(copy.file.name.as_str());
+        self.change_view(copy.window, |view| {
+            view.prompt = Some(Prompt {
+                text: says::replace_question(name).into(),
+                confirm: says::replace().into(),
+                dimmed: None,
+                action: Asked::ReplaceLayout(Box::new(copy)),
+                pane: None,
+            })
+        });
+        self.version += 1;
+    }
+
+    fn copy_notice(&mut self, window: WindowId, why: Said) {
+        use crate::model::blocks::Block;
+        if self.placement_of(window).is_none_or(|p| !p.shows_block(Block::Account)) {
+            self.change_view(window, |view| view.layout_notice = Some(why.clone()));
+        }
+        self.say_in(window, why);
     }
 }
 

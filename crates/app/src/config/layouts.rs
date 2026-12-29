@@ -30,13 +30,12 @@ pub(super) use writing::write;
 /// the person, even if it is a link or an older Yori put it there.
 pub(super) fn supply_references(config: &Path) {
     use crate::model::layouts::{GUIDE, SCHEMA};
-    let folder = config.join(FOLDER);
     let references = [
         (SCHEMA, include_str!("../../layouts/layout-schema-1.json")),
         (GUIDE, include_str!("../../layouts/guide-1.md")),
     ];
     for (name, text) in references {
-        if let Err(why) = writing::supply(&folder, name, text) {
+        if let Err(why) = writing::supply(config, name, text) {
             eprintln!("yori-app: writing {FOLDER}/{name}: {why}");
         }
     }
@@ -118,16 +117,20 @@ fn why_not(name: &str, before: &[String]) -> Result<bool, Said> {
 /// if it is there at all.
 fn file(dir: &Path, name: Option<&str>, before: &FileRead) -> FileRead {
     let text = name.ok_or_else(Wrong::gone).and_then(|name| text(&dir.join(name)));
+    let name = name.unwrap_or(&before.name).to_owned();
     match text {
-        Err(wrong) => FileRead { name: before.name.clone(), text: None, says: Err(wrong.into()) },
-        Ok(text) if before.text.as_deref() == Some(text.as_str()) => before.clone(),
-        Ok(text) => FileRead { name: before.name.clone(), says: read(&text).map(Arc::new), text: Some(text.into()) },
+        Err(wrong) => FileRead { name, text: None, says: Err(wrong.into()) },
+        Ok(text) if before.text.as_deref() == Some(text.as_str()) => FileRead { name, ..before.clone() },
+        Ok(text) => FileRead { name, says: read(&text).map(Arc::new), text: Some(text.into()) },
     }
 }
 
 /// The text of the layout in `folder`.
 fn text(folder: &Path) -> Result<String, Wrong> {
-    let file = layout_file(folder)?;
+    read_text(layout_file(folder)?)
+}
+
+fn read_text(file: File) -> Result<String, Wrong> {
     if !file.metadata().map_err(Wrong::cant_read)?.is_file() {
         return Err(Wrong::not_a_file());
     }

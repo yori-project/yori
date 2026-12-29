@@ -106,12 +106,20 @@ and both work from Yori's own layout. Without a name, Jump anywhere's field take
 one. Under a name there is already, the person is asked before its file goes, so
 "Save to layout" is saving under the layout's own name: its other windows then
 take the new file. A name Yori keeps for its own is refused. T5x.5 gives the
-buttons. Over the layout already shown, saving clears the window's changes
-and duplicating keeps them. Neither leaves a second copy in the saved state.
+buttons. Over the layout already shown, saving clears the changes the file
+now contains and duplicating keeps them. Neither leaves a second copy in the saved state.
+
+Each request carries its own id and the window's layout revision. A later
+pick, reset, reload of changed contents or another save supersedes that
+request for display. A completed write is reported separately if the layout
+cannot be shown. The verified copy keeps scroll positions, blocks held open
+and edits made since submission. Only changes incorporated into the file
+are cleared. The 1,000 changes retained per window include those only a
+later release can read. The oldest understood changes go first.
 
 **A layout that hides who drives or the microphone** gets a line at the
-first pick that hides them. `warned_layouts` in the saved window settings
-remembers the names across windows and launches.
+first pick that hides them, checked after placement. The saved window
+settings keep the names in `warned_layouts` across windows and launches.
 
 ## The reset key
 
@@ -170,8 +178,9 @@ in layout-views.md.
   read all the same is an error until the rest is read.
 - **Two windows on one layout, one saves its changes:** the other takes the new
   file, and its own drags of the same fields are dropped, as for any edit.
-- **A disk that fails; a layout deleted in use:** the last tree stays, and the card
-  says why.
+- **A disk failure or a layout deleted in use** leaves the last tree in
+  place. Save failures appear in the originating window, in a dismissible
+  notice when the footer cannot be seen.
 - **The network, the daemon, an older peer:** not touched. No message is added.
 
 **Not covered:** the web demo's branch, which changes the same files in `ui/`.

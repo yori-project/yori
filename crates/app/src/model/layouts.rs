@@ -19,12 +19,12 @@ mod read;
 mod tests;
 mod write;
 
-pub use copy::{Copying, NewFile, Over};
+pub use copy::{CopyResult, Copying, NewFile, Over};
 pub use found::{FileRead, Found};
 pub use kept::Kept;
 pub use mistake::{At, Mistake, Notice, NoticeOf, Step, Wrong, is_unseen, shown_word, spelled};
 pub use read::read;
-pub use write::{Changed, Says, with_changes};
+pub use write::{Changed, Prepared, Says, WriteError, with_changes};
 
 use crate::model::blocks::{Block, Extent, HeadPiece, Length, Narrow, Near, NodeId, Side, WithoutRoom};
 #[cfg(test)]

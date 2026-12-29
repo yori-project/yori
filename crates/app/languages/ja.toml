@@ -1134,6 +1134,9 @@ theme = "テーマ"
 theme_named = "テーマ：{theme}"
 
 [layouts]
+saved_only = "レイアウト「{name}」を保存しました。このウィンドウのレイアウトは変わりません。"
+verification_failed = "変更を確認できなかったため、書き込みませんでした。"
+conflict = "保存中にレイアウトが変更されました。もう一方のファイルは {file} にあります。"
 duplicate_key = "複製"
 view_hidden = "要求されたビューはペインが表示されていないウィンドウで開いています"
 use_other = "ペインのある別のウィンドウを使う"

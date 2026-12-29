@@ -11,23 +11,37 @@ pub enum Copying {
     AsWritten,
 }
 
-/// A layout's file to write.
+/// A request from one window, including its immutable source.
 #[derive(Debug, Clone, PartialEq)]
 pub struct NewFile {
-    /// The layout's name.
-    pub name: String,
-    /// All of the file.
-    pub text: String,
-    /// What may be there already.
+    /// Unique in this app across windows and queue failures.
+    pub id: u64,
+    /// The validated directory spelling.
+    pub name: super::names::LayoutName,
+    /// Source bytes from the last good layout.
+    pub text: Arc<str>,
+    /// Changes to include. Empty for Duplicate.
+    pub changes: Arc<[super::Changed]>,
+    /// The destination the person agreed to replace, if any.
     pub over: Over,
 }
 
-/// The file a new one may take the place of.
+/// Consent is specific to the complete, readable file.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Over {
-    /// None: one that is there stays, and nothing is written.
-    Nothing,
-    /// The one there, which the person was asked about: the one with this
-    /// text, where it was read.
-    Asked(Option<Arc<str>>),
+    /// Create only when absent. Return a snapshot if present.
+    Inspect,
+    /// The exact text read before the prompt.
+    Asked(Arc<str>),
+}
+
+/// A config-thread response to one save operation.
+#[derive(Debug, Clone, PartialEq)]
+pub enum CopyResult {
+    /// No write yet. Ask whether to replace these bytes.
+    Confirm(Arc<str>),
+    /// The verified layout was installed and listed.
+    Written(super::Prepared),
+    /// The file was installed outside the list of discoverable names.
+    Unlisted,
 }

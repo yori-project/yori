@@ -83,7 +83,11 @@ impl<N: Fn(Notice)> Follower<N> {
             }
             Request::WriteLayout(file) => {
                 let result = layouts::write(&self.paths.config, &file);
-                self.show_after(Notice::LayoutWritten(file.name, result), reloaded);
+                // Adopt the verified bytes before a reload can treat this
+                // window's own write as an external edit.
+                (self.notify)(Notice::LayoutWritten(file.id, result));
+                self.reload();
+                *reloaded = true;
             }
             Request::UseLayouts(names) => {
                 self.last.layouts.use_only(names);

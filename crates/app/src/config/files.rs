@@ -164,16 +164,21 @@ fn led_to(path: &Path) -> std::io::Result<PathBuf> {
     }
 }
 
+/// A candidate name only. Exclusive creation establishes ownership.
+pub(super) fn temporary_name() -> std::io::Result<String> {
+    let mut bytes = [0u8; 16];
+    getrandom::fill(&mut bytes).map_err(std::io::Error::other)?;
+    Ok(format!(".yori-{:032x}.tmp", u128::from_ne_bytes(bytes)))
+}
+
 /// `bytes` in a new file beside `target`, on disk, with its permissions if it
 /// is there and `new`'s if not. Its folder is made if need be.
 pub(super) fn write_beside(target: &Path, bytes: &[u8], new: NewFile) -> std::io::Result<PathBuf> {
     let dir = target.parent().unwrap_or_else(|| Path::new("."));
     std::fs::create_dir_all(dir)?;
-    let name = target.file_name().and_then(|n| n.to_str()).unwrap_or("settings.toml");
-    let temp = dir.join(format!(".{name}.{}.tmp", std::process::id()));
-    let _ = std::fs::remove_file(&temp);
-    let write = || {
-        let mut file = new.options().open(&temp)?;
+    let temp = dir.join(temporary_name()?);
+    let mut file = new.options().open(&temp)?;
+    let mut write = move || {
         if let Ok(old) = std::fs::metadata(target) {
             file.set_permissions(old.permissions())?;
         }

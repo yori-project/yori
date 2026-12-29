@@ -129,6 +129,37 @@ impl BlockState {
 }
 
 impl WindowState {
+    /// A copy has the same node IDs. Only retire fields which still equal
+    /// their submitted values and were expressible at that site.
+    pub(in super::super) fn copied_blocks(&self, sent: &[Changed], unsupported: &[Changed]) -> BlockState {
+        let current = self.changed();
+        let mut blocks = BlockState::of(current.iter(), self.scrolls().clone());
+        let saved = BlockState::of(sent.iter().filter(|c| !unsupported.contains(c)), HashMap::new());
+        for (key, change) in &mut blocks.changes {
+            if let Some(before) = saved.changes.get(key) {
+                if before.len == change.len {
+                    change.len = None;
+                }
+                if before.hidden == change.hidden {
+                    change.hidden = None;
+                }
+                if before.folded == change.folded {
+                    change.folded = None;
+                }
+            }
+        }
+        for (key, change) in &self.blocks.changes {
+            if change.held {
+                blocks.changes.entry(key.clone()).or_default().held = true;
+            }
+        }
+        if self.tree.is_none() && self.sidebar_asked_open {
+            blocks.changes.entry((SIDEBAR.into(), None)).or_default().held = true;
+        }
+        blocks.turned.retain(|key, value| saved.turned.get(key) != Some(value));
+        blocks
+    }
+
     /// How far the list `node` is scrolled, in logical pixels.
     pub fn scroll_of(&self, node: impl AsRef<str>) -> f32 {
         self.blocks.scrolls.iter().find(|(id, _)| id.as_str() == node.as_ref()).map_or(0.0, |(_, scroll)| *scroll)

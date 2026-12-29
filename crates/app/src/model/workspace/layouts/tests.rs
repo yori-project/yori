@@ -311,13 +311,17 @@ fn overwrite(command: Command, remaining: usize) {
     w.size_node(&"list".into(), 350.0);
     let before = w.places().spot("list").unwrap().slot;
     w.run(command, &["work".into()]).unwrap();
+    let request = w.layouts.copies.take_asked().pop().unwrap();
+    use crate::model::layouts::{CopyResult, with_changes};
+    w.on_layout_copied(request.id, Ok(CopyResult::Confirm(WORK.into())));
     w.answer(true);
     let file = w.layouts.copies.take_asked().pop().unwrap();
-    // The write can finish before the watcher reports the new text.
-    w.on_layout_copied("work", Ok(()));
+    let saved = with_changes(&file.text, &file.changes).unwrap();
+    let text = saved.layout.text.clone();
+    w.on_layout_copied(file.id, Ok(CopyResult::Written(saved)));
     assert_eq!(w.win().changed().len(), remaining);
     assert!(w.win().layout.others.iter().all(|other| other.layout != "work"));
-    hear(&mut w, &[("work", &file.text)]);
+    hear(&mut w, &[("work", &text)]);
     assert_eq!(w.win().changed().len(), remaining);
     assert_eq!(w.places().spot("list").unwrap().slot, before);
 }
@@ -448,4 +452,17 @@ fn top_controls_start_beside_the_window_buttons() {
             assert!(band.x >= 85., "{band:?}");
         }
     }
+}
+
+#[test]
+fn fully_covered_tabs_do_not_show_the_microphone() {
+    let mut w = window();
+    show(
+        &mut w,
+        r#"{"format":1,"root":{"type":"column","children":[
+        {"type":"tabs","floats":[{"type":"agents","width":{"share":1},"height":{"share":1}}]},
+        {"type":"panes"}
+    ]}}"#,
+    );
+    assert!(w.win().layout_notice.as_ref().unwrap().in_english().contains("microphone"));
 }

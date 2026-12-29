@@ -8,7 +8,9 @@ use std::cell::Cell;
 pub struct Costs {
     /// A tree arranged.
     pub arranged: usize,
+    /// Minimum measured for one subtree on one axis.
     pub measured: usize,
+    /// A full layout document parsed.
     pub parsed: usize,
     /// What a tree's nodes ask for gathered.
     pub gathered: usize,

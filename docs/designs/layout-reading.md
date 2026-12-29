@@ -31,10 +31,10 @@ byte order is used and the other named in the problems. `yori`, `focus`,
 
 **The schema and the guide** are written into `layouts/` when Yori starts, as
 `layout-schema-<n>.json` and `guide-<n>.md`. `<n>` goes up when either changes.
-Each is written **once**: only where there is no such name (`create_new`, which
-follows no link), and never again. So nobody's file is replaced, two versions
-don't fight, and a layout's `$schema` goes on naming the one it was written by.
-"Duplicate" preserves the source schema reference, including its absence. If one is deleted, the next start writes it.
+Each is installed once, from a complete synchronized temporary file with
+no replacement. A layout's `$schema` keeps naming the version it was written
+by. Duplicate preserves that reference, including its absence. Deleting a
+reference file lets the next start supply it again.
 
 ## Reading
 
@@ -76,8 +76,8 @@ each file; the error tells them to link the folder.
 | What | Limit | Why |
 |---|---|---|
 | Pixels | 0 to 10,000 | Finite sums at any scale |
-| Weight | over 0 as Yori keeps it (a 32-bit float), to 1,000 | A lone 0 has no share |
-| Share | over 0, to 1 | |
+| Weight | `1e-45` to 1,000 | A lone 0 has no share |
+| Share | `1e-45` to 1 | |
 | `narrow` | 16 entries | |
 | Layouts listed | 256 | Names only; a file is read when a window uses it |
 
@@ -130,16 +130,22 @@ Only for "Save as layout", "Duplicate layout" and T5x.5's editor.
   the node's last.
 - **The result is read again** before it is saved. If it doesn't give the tree
   meant, nothing is written.
-- **A file there already goes only once the person has agreed**, and only if it
-  still holds what was last read, by its bytes; else it says the file changed.
-- **A new layout's name** is one every system can have as a folder's: besides
-  the rules above, none of `< > : " | ? *` and no dot at its end.
-- **Before creating a temporary file**, both `layouts` and the named folder
-  must be real directories if present. Linked folders are for reading only.
-  Both a new file and a replacement refuse a linked `layout.json`.
-- **Whole or not at all**, to a new file beside it, renamed over `layout.json`.
-  `write_atomic` writes through a link (`led_to`); this doesn't. A rename
-  replaces a link and never follows it, and a link is refused before that.
+- **An existing file** requires a fresh snapshot on the config thread,
+  including for an inactive layout. Only a regular file of at most 4 MiB
+  readable as UTF-8 can be offered for replacement. A refusal leaves the
+  person's changes in their window.
+- **A portable name** excludes `< > : " | ? *`, a final dot, spaces at either
+  end and reserved device basenames, including before an extension.
+- **All writes** open `layouts` and each named directory using directory
+  handles. A link or reparse point is refused. Every temporary file gets
+  a random name and is created exclusively and synchronized before use.
+  Creation fails if the destination appears.
+- **Replacement** compares the exact approved bytes after staging. Unix
+  exchanges the two entries atomically, checks the displaced file and
+  preserves it beside the new one on conflict. Windows locks the approved
+  handle against writes and deletion, moves it to a unique recovery name,
+  then installs without replacement. If another creation prevents restoring
+  the old name, its recovery file stays. A conflict reports the recovery path.
 
 ## Tests
 
@@ -157,8 +163,9 @@ Only for "Save as layout", "Duplicate layout" and T5x.5's editor.
   24; gaps of 0, 1, 10 and 32; widths from 1 to 2,600 in steps of 7 and heights
   of 1, 400 and 900; the sidebar full, folded, dragged and held; each of chat,
   shells and the extension.
-- **Writing:** every byte outside the changed values is the same; a file changed
-  meanwhile isn't touched; a link put there meanwhile isn't followed.
+- **Writing** keeps every byte outside the changed values. An edit before
+  the final comparison stops the write. An edit caught by the exchange
+  survives in the reported recovery file. A substituted link is never followed.
 - **By hand on Windows:** a link and a junction for `layout.json`, and for the
   folder.
 
@@ -170,8 +177,10 @@ supplies the numbered schema and guide before watching the folder. A duplicate k
 the source text, including its schema reference if present. Yori's own
 layout names the current schema.
 
-- **Each change is written, and read back, by itself.** One the format has no
-  words for (a block folded that floats) is left out, and the others are kept.
+- **Save as layout** collects all edits against one reading of the source
+  and applies them from the end. The config thread checks the result once,
+  including the 4 MiB limit and the intended tree. A failed check cancels
+  the save. Changes without a field at their site stay in the window.
 
 - **What the JSON parser says** of a file that isn't JSON is shown in its own
   words, which are English.

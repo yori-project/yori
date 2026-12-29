@@ -69,9 +69,9 @@ impl App {
 
     fn write_layout_copies(&mut self) {
         for file in self.workspace.layouts.copies.take_asked() {
-            let name = file.name.clone();
+            let id = file.id;
             if let Err(why) = self.config.write_layout(file) {
-                self.workspace.on_layout_copied(&name, Err(why));
+                self.workspace.on_layout_copied(id, Err(why));
             }
         }
     }

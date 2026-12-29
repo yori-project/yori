@@ -1135,6 +1135,9 @@ theme = "theme"
 theme_named = "Theme: {theme}"
 
 [layouts]
+saved_only = "Layout {name} was saved. This window kept its current layout."
+verification_failed = "The changes could not be verified. Nothing was written."
+conflict = "The layout changed during the save. The other version is at {file}."
 duplicate_key = "duplicate"
 view_hidden = "The requested view is open in a window without visible panes"
 use_other = "Use another window with panes"

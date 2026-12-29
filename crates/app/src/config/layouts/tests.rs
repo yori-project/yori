@@ -78,6 +78,7 @@ fn a_folder_is_a_layout_by_its_name_and_the_first_of_two_alike_is_used() {
     let mut problems = Vec::new();
     let found = load(&dir, &using(&["wOrK", "work"]), &mut problems);
     assert_eq!(found.files.len(), 1);
+    assert_eq!(found.files[0].name, "Work");
     assert_eq!(found.names, ["Work", "日本 語"]);
     assert!(found.file("WORK").unwrap().says.is_ok(), "by any case");
     let said: Vec<String> = problems.iter().map(Said::in_english).collect();

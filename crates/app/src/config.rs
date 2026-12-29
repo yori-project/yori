@@ -27,7 +27,7 @@ use crate::language::messages::config as says;
 use crate::language::{Languages, Said, Tag, Theirs};
 use crate::model::Problem;
 use crate::model::keymap::{Keymap, Platform};
-use crate::model::layouts::{Found, NewFile as NewLayout};
+use crate::model::layouts::{CopyResult, Found, NewFile as NewLayout};
 use crate::model::quick_actions::icon_file::{self, ActionIcon};
 use crate::model::quick_actions::{self as actions, QuickActions};
 use crate::model::settings::{Settings, UsageReports};
@@ -143,8 +143,8 @@ pub enum Notice {
     /// The file asked for with [`Config::language_file`]: where it is, or why
     /// it couldn't be made. After the [`Notice::Loaded`] that has read it.
     LanguageFile(Result<PathBuf, Said>),
-    /// The layout of this name asked of [`Config::write_layout`], likewise.
-    LayoutWritten(String, Result<(), Said>),
+    /// The result for one [`Config::write_layout`] request, before reloading.
+    LayoutWritten(u64, Result<CopyResult, Said>),
     /// The change to the quick actions asked of
     /// [`Config::change_quick_actions`], likewise.
     QuickActionsChanged(Result<(), String>),
