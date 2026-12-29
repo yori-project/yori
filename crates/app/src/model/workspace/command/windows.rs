@@ -15,14 +15,8 @@ impl Workspace {
     /// windows.
     pub(super) fn window_command(&mut self, command: Command, args: &[String]) -> Result<(), Said> {
         match command {
-            Command::NewBrowser => {
-                self.place_for(Asked::page(None))?;
-                self.open_browser_tab(None);
-                Ok(())
-            }
-            Command::Jump | Command::Settings | Command::AgentsView | Command::QuickStart => {
-                self.open_view_or_browser(command);
-                Ok(())
+            Command::Jump | Command::Settings | Command::AgentsView | Command::QuickStart | Command::NewBrowser => {
+                self.open_view_or_browser(command)
             }
             Command::Extensions => self.open_extensions(args),
             // The window runs them: they write in the config folder.
@@ -45,7 +39,7 @@ impl Workspace {
         }
     }
 
-    fn open_view_or_browser(&mut self, command: Command) {
+    fn open_view_or_browser(&mut self, command: Command) -> Result<(), Said> {
         match command {
             Command::Jump => {
                 if self.win_mut().jump.take().is_none() {
@@ -56,8 +50,13 @@ impl Workspace {
             Command::Settings => self.open_settings(),
             Command::AgentsView => self.open_agents_view(),
             Command::QuickStart => self.open_quick_start(),
+            Command::NewBrowser => {
+                self.place_for(Asked::page(None))?;
+                self.open_browser_tab(None);
+            }
             _ => {}
         }
+        Ok(())
     }
 
     /// The section, or with an installed extension's repository, that
