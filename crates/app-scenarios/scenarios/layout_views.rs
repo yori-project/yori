@@ -38,7 +38,7 @@ async fn pick_indexer(app: &Person) -> Result<()> {
     app.clicks("Agent indexer on laptop").await
 }
 
-fn size_follows(s: &Value, place: &str) -> bool {
+pub(super) fn size_follows(s: &Value, place: &str) -> bool {
     let Some(panes) = s["panes"].as_array() else { return false };
     let Some(block) = panes.iter().find(|p| p["tab"].is_null()) else { return false };
     let Some(tab) =

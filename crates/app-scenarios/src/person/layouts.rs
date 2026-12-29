@@ -125,7 +125,7 @@ impl LayoutSteps for Person {
 
     fn sees_size_settle(&self, terminal: &Terminal, minimum_sent: u64) -> Expect<'_, DrivingPane> {
         let terminal = terminal.clone();
-        self.app_expect(format!("sees {terminal} running at the size of its pane"), move |s| {
+        self.app_expect(format!("sees {terminal} at its pane size after at least {minimum_sent} resizes"), move |s| {
             let pane = pane_of(s, &terminal)?;
             // The pane can reflow before the frame actually sends the resize.
             let sent = s["perf"]["resizes_sent"].as_u64()?;

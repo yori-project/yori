@@ -18,11 +18,12 @@ async fn a_strangers_picture_is_refused_with_a_notice_and_the_window_still_works
 }
 
 async fn tries_layout(alice: &Person) -> Result<()> {
-    alice.copies_picture_layout(b"\x89PNG\r\n\x1a\n").await?;
+    alice.copies_layout_picture(b"\x89PNG\r\n\x1a\n").await?;
     alice
-        .sees_that("sees the layout", |s| {
-            s["window"]["layout"]["names"].as_array().is_some_and(|names| names.iter().any(|n| n == "hills"))
-        })
+        .saves_layout(
+            "hills",
+            r##"{"format":1,"root":{"type":"panes","look":{"background":["#123456",{"image":"sky.png"}]}}}"##,
+        )
         .await?;
     alice.does("layout.switch", &["hills"]).await?;
     alice
@@ -40,7 +41,7 @@ async fn every_look_field_and_back(w: &mut World) -> Result<()> {
     alice.leaves_the_usage_setting(UsageSetting::Off).await?;
     alice.opens_app().await?;
     alice.sees_panes(1).await?;
-    alice.copies_picture_layout(br##"<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100"><rect width="100" height="100" fill="#9abcee"/></svg>"##).await?;
+    alice.copies_layout_picture(&sky()?).await?;
     let layout = include_str!("../../app/src/model/layouts/tests/every-look.json");
     alice.saves_layout("hills", layout).await?;
     let before = alice.layout_frame().await?;
@@ -48,11 +49,41 @@ async fn every_look_field_and_back(w: &mut World) -> Result<()> {
     alice.sees_window_layout("hills").await?;
     let shown = alice.layout_frame().await?;
     let image = image::load_from_memory(&shown)?.into_rgb8();
-    let [r, g, b] = image[(3, image.height() - 4)].0;
-    anyhow::ensure!(b > g && b > r && b >= 60 && shown != before, "expected the blue gradient, got {r},{g},{b}");
+    check_edges(&image)?;
+    let mut plain: serde_json::Value = serde_json::from_str(layout)?;
+    let panes = &mut plain["root"]["children"][1]["look"];
+    panes.as_object_mut().unwrap().remove("background");
+    alice.saves_layout("plain", &plain.to_string()).await?;
+    alice.does("layout.switch", &["plain"]).await?;
+    alice.sees_window_layout("plain").await?;
+    let without = image::load_from_memory(&alice.layout_frame().await?)?.into_rgb8();
+    anyhow::ensure!(image.dimensions() == without.dimensions(), "window moved");
+    let changed = image.pixels().zip(without.pixels()).filter(|(a, b)| a != b).count();
+    anyhow::ensure!(changed > image.len() / 12, "the picture changed only {changed} pixels through the frosted pane");
     alice.does("layout.reset", &[]).await?;
     alice.sees_window_layout("yori").await?;
     let reset = alice.layout_frame().await?;
     anyhow::ensure!(before == reset, "the reset frame differs");
+    Ok(())
+}
+
+// A small raster keeps this check independent of the SVG rasterisation limit.
+pub(super) fn sky() -> Result<Vec<u8>> {
+    let mut bytes = std::io::Cursor::new(Vec::new());
+    image::RgbImage::from_pixel(100, 100, image::Rgb([0x9a, 0xbc, 0xee]))
+        .write_to(&mut bytes, image::ImageFormat::Png)?;
+    Ok(bytes.into_inner())
+}
+
+fn check_edges(image: &image::RgbImage) -> Result<()> {
+    let (w, h) = image.dimensions();
+    let colors = [(6, 6), (w - 7, 6), (6, h - 7), (w - 7, h - 7)].map(|at| image[at].0);
+    anyhow::ensure!(colors.iter().all(|&[r, g, b]| b > g && b > r && b >= 60), "expected blue corners, got {colors:?}");
+    anyhow::ensure!(colors[0] != colors[1] && colors[0] != colors[2], "missing gradient variation {colors:?}");
+    // The focused border inherits its name, resolved under the nearer light theme.
+    for border in [[0x99, 0x88, 0xaa], [0xd7, 0xf2, 0x5a]] {
+        let count = image.pixels().filter(|p| p.0 == border).count();
+        anyhow::ensure!(count > w as usize, "missing border {border:?}, {count} pixels");
+    }
     Ok(())
 }
