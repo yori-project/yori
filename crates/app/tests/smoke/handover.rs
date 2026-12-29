@@ -120,7 +120,7 @@ fn clipboard_turn() -> Option<Alone> {
     compositors().is_none().then(Alone::take)
 }
 
-fn open(app: &Smoke, source: &str) {
+pub(super) fn open(app: &Smoke, source: &str) {
     open_review(app, source);
 }
 

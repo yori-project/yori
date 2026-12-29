@@ -25,6 +25,24 @@ switches, PNG alpha and the normal frame after reset. There is no desktop
 image to composite on this server. On Wayland the same check exercises live
 transparency and frame changes under the headless compositor.
 
+The `layout_files::native` checks also inject first-frame, migration and
+live configuration failures. They exercise two windows, a review, and a
+background reload while a terminal or viewer has marked text. The Linux
+migration test uses two real graphics devices on the local backend. The
+Windows composition swap chain still needs a Windows run.
+
+For the managed X11 check set `YORI_SMOKE_X11_WM` and
+`YORI_SMOKE_X11_COMPOSITOR` to the executables for a foreground window
+manager and compositor. They run on the check's own Xvfb and must own
+`WM_S0` and `_NET_WM_CM_S0`. This exercises activation after mapping,
+normal size after maximisation, desktop full screen, and pointer gestures
+for moving, resizing and double-clicking.
+
+The Wayland protocol test in the vendored `blur_protocol.rs` exercises
+withdrawal, fallback, restoration and reset. The release checks in
+[the build design](../designs/layout-look-build.md) still require a desktop
+that implements each protocol, plus visual checks on Windows and macOS.
+
 In automation `state`, `window.requested` and `window.granted` each have
 `behind` and `title-bar`. A successful request has a null `window.reason`.
 Possible fallbacks are `no-compositor`, `no-alpha`, `no-blur`, `window-failed`
