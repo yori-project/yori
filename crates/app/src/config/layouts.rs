@@ -15,7 +15,9 @@ use crate::model::layouts::names::{NameRefused, allowed, same};
 use crate::model::layouts::{FileRead, Found, MAX_FILE, Wrong, read, shown_word};
 use std::fs::File;
 use std::io::Read as _;
-use std::path::{Path, PathBuf};
+use std::path::Path;
+#[cfg(unix)]
+use std::path::PathBuf;
 use std::sync::Arc;
 #[cfg(unix)]
 use unix::layout_file;
@@ -49,7 +51,8 @@ pub fn read_in_use(config: &Path, mut found: Found, names: Vec<String>) -> Found
 }
 
 /// The folders of the layouts `found` has in use: watched besides the
-/// layouts' own.
+/// layouts' own. Windows watches all that is under the config folder.
+#[cfg(unix)]
 pub(super) fn folders(config: &Path, found: &Found) -> Vec<PathBuf> {
     let folder = |file: &FileRead| Some(config.join(FOLDER).join(found.named(&file.name)?));
     found.files.iter().filter_map(folder).collect()
