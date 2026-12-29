@@ -94,6 +94,7 @@ macro_rules! chrome {
             | Target::BlockMenu(..)
             | Target::TurnStack { .. }
             | Target::MoveWindow
+            | Target::ResizeWindow(_)
             | Target::PromptYes
             | Target::PromptNo
     };
@@ -144,6 +145,7 @@ impl App {
             | Target::BlockMenu(..)
             | Target::TurnStack { .. }
             | Target::MoveWindow
+            | Target::ResizeWindow(_)
             | Target::PromptYes
             | Target::PromptNo) => self.press_window(t, double),
             t @ (Target::Jump

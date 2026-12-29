@@ -51,6 +51,14 @@ impl App {
             }
             // The window moves with the pointer until the button is let go;
             // nothing else moves it (`platform`).
+            Target::MoveWindow if double => {
+                let _ = self.run_command(Command::MaximizeWindow, &[]);
+            }
+            Target::ResizeWindow(direction) => {
+                if let Some(s) = &self.ui().surface {
+                    let _ = s.window.drag_resize_window(direction);
+                }
+            }
             Target::MoveWindow => {
                 if let Some(s) = &self.ui().surface {
                     platform::move_window(&s.window);

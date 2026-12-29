@@ -276,6 +276,10 @@ impl App {
 
     fn focused_changed(&mut self, focused: bool) {
         self.ui_mut().focused = focused;
+        #[cfg(target_os = "linux")]
+        if focused && self.ui().native.requested.kind.behind != crate::model::layouts::window::Behind::Solid {
+            self.ui_mut().native.recheck = true;
+        }
         self.workspace.win_mut().window_focused = focused;
         if focused {
             self.workspace.layout.touch(self.ui_current);

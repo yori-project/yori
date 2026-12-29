@@ -23,6 +23,7 @@ use crate::model::layout::WindowId as Win;
 /// [`App::wins`]: what draws in it, and what the pointer and keyboard do in
 /// it.
 pub(super) struct WinUi {
+    pub(super) native: super::window_kind::Native,
     #[cfg(feature = "harness")]
     pub(super) picture_frames: super::surface::PictureFrames,
     pub(super) dressing: super::dressed::Dressing,
@@ -91,6 +92,7 @@ pub(super) struct WinUi {
 impl Default for WinUi {
     fn default() -> WinUi {
         WinUi {
+            native: Default::default(),
             surface: None,
             scene: Scene::default(),
             #[cfg(feature = "harness")]
@@ -264,6 +266,7 @@ impl App {
         // Opened by the model: each window's own OS window.
         for w in open {
             if self.wins.get(&w).is_some_and(|u| u.surface.is_some()) {
+                self.sync_window_kind(event_loop, w);
                 continue;
             }
             if let Err(why) = self.open_os_window(event_loop, w) {

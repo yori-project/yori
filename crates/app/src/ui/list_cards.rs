@@ -91,7 +91,7 @@ impl Card<'_> {
 /// `lists`, each scrolled in its own view of `card`, and the agents' labels
 /// over them.
 fn draw_lists(c: &mut Canvas, w: &Workspace, lists: &[List], card: Card) {
-    let covers = card.covers_lists(c.look, lists);
+    let covers = !c.s.transparent() && card.covers_lists(c.look, lists);
     for list in lists {
         c.s.drawing = Some(list.place.id.clone());
         let look = c.look.pointed_in(&list.place.id);
@@ -160,7 +160,7 @@ fn draw_head(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fonts, card:
         return;
     }
     let top = crate::model::sidebar_top::rows_top(w, card) - spot.slot.y;
-    if spot.slot.y <= 0.0 {
+    if spot.slot.y <= 0.0 || s.kind.bar == crate::model::layouts::window::Bar::Hidden {
         s.unnamed_area(Rect { h: top, ..spot.slot }, Target::MoveWindow);
     }
     super::logo::sidebar(s, w, look, fonts, card);

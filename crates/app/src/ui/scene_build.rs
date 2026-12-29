@@ -77,7 +77,7 @@ impl App {
             find: self.find_field(ui),
             link: ui.link.as_ref(),
         };
-        let scene = scene::build_at_scale(&self.workspace, &look, &mut self.fonts, ui.scale as f32);
+        let scene = scene::build_at_scale(&self.workspace, &look, &mut self.fonts, ui.scale as f32, ui.drawing_kind());
         self.check_text(&scene);
         self.note_paint_cost(&scene);
         self.keep_what_was_drawn(&scene);

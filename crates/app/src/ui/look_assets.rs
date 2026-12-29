@@ -74,6 +74,13 @@ pub(super) enum Failure {
 }
 
 impl Assets {
+    #[cfg(windows)]
+    pub(super) fn discard_textures(&mut self) {
+        self.active = None;
+        self.cache.clear();
+        self.live.clear();
+    }
+
     pub fn due(&self) -> Option<Instant> {
         self.active.as_ref().map(|a| a.due)
     }

@@ -19,9 +19,9 @@ pub(super) fn begin<'a>(
 
 impl Gpu {
     pub(super) fn encode_pass(&self, encoder: &mut wgpu::CommandEncoder, dst: PassTarget<'_>, draw: PassDraw<'_>) {
-        let [r, g, b, _] = dst.clear.to_f32().map(f64::from);
+        let [r, g, b, a] = dst.clear.to_f32().map(f64::from);
         let target = dst.blur.map_or(dst.target, Blur::frame);
-        let mut pass = begin(encoder, target, wgpu::LoadOp::Clear(wgpu::Color { r, g, b, a: 1. }));
+        let mut pass = begin(encoder, target, wgpu::LoadOp::Clear(wgpu::Color { r, g, b, a }));
         if draw.total == 0 && draw.draws.is_empty() {
             return;
         }

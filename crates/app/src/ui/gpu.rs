@@ -12,6 +12,7 @@ mod instances;
 pub(super) mod paint;
 mod pass;
 use pass::{PassDraw, PassTarget};
+mod readback;
 mod shader;
 mod shot;
 mod surfaces;
@@ -44,6 +45,8 @@ const NO_CLIP: [f32; 4] = [-1e9, -1e9, 1e9, 1e9];
 
 /// The device and everything drawing needs.
 pub struct Gpu {
+    #[cfg(windows)]
+    pub(super) visual: bool,
     /// The wgpu instance.
     pub instance: wgpu::Instance,
     /// The adapter in use.
@@ -96,16 +99,8 @@ impl Gpu {
             bind_group_layouts: &[Some(&layout)],
             ..Default::default()
         });
-        let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
-            mag_filter: wgpu::FilterMode::Nearest,
-            min_filter: wgpu::FilterMode::Nearest,
-            ..Default::default()
-        });
-        let smooth_sampler = device.create_sampler(&wgpu::SamplerDescriptor {
-            mag_filter: wgpu::FilterMode::Linear,
-            min_filter: wgpu::FilterMode::Linear,
-            ..Default::default()
-        });
+        let sampler = Self::sampler(&device, wgpu::FilterMode::Nearest);
+        let smooth_sampler = Self::sampler(&device, wgpu::FilterMode::Linear);
         let globals = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("globals"),
             size: 16,
@@ -114,6 +109,8 @@ impl Gpu {
         });
         let atlas = Self::glyph_atlas(&device);
         Ok(Gpu {
+            #[cfg(windows)]
+            visual: false,
             instance,
             adapter,
             device,
@@ -131,6 +128,10 @@ impl Gpu {
             surfaces: SurfaceStore::default(),
             paint: Default::default(),
         })
+    }
+
+    fn sampler(device: &wgpu::Device, filter: wgpu::FilterMode) -> wgpu::Sampler {
+        device.create_sampler(&wgpu::SamplerDescriptor { mag_filter: filter, min_filter: filter, ..Default::default() })
     }
 
     fn binding_layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
@@ -302,7 +303,7 @@ impl Gpu {
         let mut encoder = self.device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("frame") });
         self.encode_pass(
             &mut encoder,
-            PassTarget { target, clear: scene.clear, blur: self.paint.backdrop(format, &draws) },
+            PassTarget { target, clear: scene.clear_color(), blur: self.paint.backdrop(format, &draws) },
             PassDraw {
                 pipeline: &pipeline,
                 bind: &bind,

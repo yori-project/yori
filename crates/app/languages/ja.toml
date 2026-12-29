@@ -1145,6 +1145,11 @@ theme = "テーマ"
 theme_named = "テーマ：{theme}"
 
 [layouts]
+window_opaque = "ここではウィンドウを透明にできないため、不透明にします。"
+window_unblurred = "ここではウィンドウの背景をぼかせないため、透明にします。"
+window_blur_solid = "ここではウィンドウの背景をぼかせないため、不透明にします。"
+window_failed = "ウィンドウを開き直せなかったため、不透明のままにします。"
+window_device_failed = "DirectX 12 を起動できなかったため、ウィンドウを不透明にします。"
 saved_only = "レイアウト「{name}」を保存しました。このウィンドウのレイアウトは変わりません。"
 verification_failed = "変更を確認できなかったため、書き込みませんでした。"
 conflict = "保存中にレイアウトが変更されました。もう一方のファイルは {file} にあります。"

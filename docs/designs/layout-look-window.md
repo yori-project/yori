@@ -5,8 +5,8 @@ Gate: [M5x](../gates/M5x.md) · Status: **Draft** (2026-12-29)
 Part of [layout-look.md](layout-look.md): what each system can do for a
 see-through window, a blurred one, and one without a title bar. Read in the
 sources of winit 0.30.13 (`vendor/winit`, with Yori's patches) and wgpu 30.0.1,
-on 2026-12-29. **Nothing here has been tried on a screen yet**; what must be is
-marked *by hand*. Paths are in `crates/app/src` unless they say otherwise.
+on 2026-12-29. The [window checks](../engineering/app-testing.md#layout-windows)
+use headless displays. Visual checks are marked *by hand*. Paths are in `crates/app/src` unless they say otherwise.
 
 ## What each can do
 
@@ -23,8 +23,8 @@ marked *by hand*. Paths are in `crates/app/src` unless they say otherwise.
 
 A window is see-through when three agree: the window, its drawing surface, and
 the first colour drawn (its opacity 0). The surface's part is wgpu's
-`alpha_mode`, which `Surface::configured` leaves at "auto" today: solid wherever
-that is offered.
+`alpha_mode`, which defaults to "auto" for solid windows. The other
+windows use the platform mode below.
 
 **Yori's colours are multiplied by their opacity already**, which is what each
 system wants. Where a mode isn't offered the window is solid, over the theme's
@@ -42,12 +42,12 @@ desk.
   `with_no_redirection_bitmap`; the documentation of `CreateWindowEx` styles
   puts it at creation). The first is an option of wgpu's whole instance. So the
   first see-through layout in a run makes the instance, the device and every
-  window's drawing again, with DirectX; the layout in use at launch is known
-  before that, so it is right from the start. A new device has none of the
-  pictures: the viewer's, the web pages' and the layout's are sent again by the
-  ones that sent them, each asked through one list (`Gpu::remade`). **Someone
-  who uses none keeps today's.** Without a DirectX 12 device it is solid, with a
-  notice.
+  window's drawing again with DirectX. A saved see-through layout starts
+  with this device on Windows. `Gpu::remade` copies the resident
+  frames of viewers and web pages to the new device, so even an idle page
+  keeps its pixels without a permanent second copy. The layout picture
+  loader uploads the selected pictures again. A solid layout needs none
+  of this. Without a DirectX 12 device the window stays solid with a notice.
 - **X11.** The window must be made with a visual that has opacity, which winit
   does only at creation (`with_transparent`; its `set_transparent` does nothing
   here). Without a compositor what is behind is black, so Yori looks whether one
@@ -88,9 +88,9 @@ number for it.
   `ext-background-effect-v1`, still marked as being tested, which [its
   page](https://wayland.app/protocols/ext-background-effect-v1) lists as in
   seven compositors, the two most used desktops' among them. The crate winit
-  already uses has it (`wayland-protocols` 0.32.13). **Recommended:** a sixth
-  patch to the vendored winit: the common one first, the other where it is
-  missing. The common one also says whether it can blur, so Yori needn't guess.
+  already uses has it (`wayland-protocols` 0.32.13). The sixth patch to the
+  vendored winit uses the common one first, falling back to the other
+  where the common one is missing or lacks blur. The common one also says whether it can blur, so Yori needn't guess.
 - **X11.** There is no common way. One desktop reads a property on the window,
   and says so with one on the root window. Yori sets it only where that is
   announced. *By hand,* and left out if it doesn't work there.
@@ -122,7 +122,7 @@ layout knows how solid its panes are.
 **[P16] Moving it.** With the bar hidden these move the window when dragged:
 `empty` blocks, the gaps and the root's padding, a list's head, and the room
 left in the tab strip. The last two do already on macOS (`Target::MoveWindow`).
-A double click does what the system does with one on a title bar. A gap that is
+A double click maximises or restores the window. A gap that is
 also a `drag-edge` still resizes the block. A layout with none of these can't be
 moved with the pointer: that is allowed (Q7), and the system has a key for it.
 

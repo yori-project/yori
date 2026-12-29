@@ -212,6 +212,14 @@ impl Dressing {
         self.shown.as_ref().map(|d| &d.sizes)
     }
 
+    #[cfg(windows)]
+    pub(super) fn reload_pictures(&mut self) {
+        if let Some(dressed) = &mut self.shown {
+            dressed.pictures.clear();
+        }
+        self.replan();
+    }
+
     fn replan(&mut self) {
         self.waiting.clone_from(&self.sources);
     }
@@ -330,8 +338,16 @@ impl App {
         use crate::model::layouts::names::same;
         let mut seen: Vec<&str> = Vec::new();
         let mut problems = Vec::new();
-        for (_, view) in self.workspace.windows() {
-            let Some(layout) = &view.layout.shown else { continue };
+        for (id, view) in self.workspace.windows() {
+            let Some(layout) = &view.layout.shown else {
+                // Even returning to the built-in layout can require a new window.
+                if let Some(problem) = self.wins.get(&id).and_then(|ui| ui.native.granted.notice())
+                    && !problems.contains(&problem)
+                {
+                    problems.push(problem);
+                }
+                continue;
+            };
             let name = view.layout.showing();
             if seen.iter().any(|other| same(name, other)) {
                 continue;
@@ -342,7 +358,7 @@ impl App {
                 .windows()
                 .filter(|(_, other)| same(name, other.layout.showing()))
                 .filter_map(|(id, _)| self.wins.get(&id))
-                .flat_map(|ui| ui.dressing.failures());
+                .flat_map(|ui| ui.dressing.failures().chain(ui.native.granted.notice()));
             problems.extend(layout.problems(name, runtime));
         }
         problems

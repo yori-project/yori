@@ -84,6 +84,7 @@ pub struct Scene {
     pub size: (f32, f32),
     /// The background.
     pub clear: Rgba,
+    pub(super) kind: crate::model::layouts::window::WindowKind,
     /// Where each block was drawn: what the pointer goes by, as it does by
     /// `hits`, whatever the model has come to since.
     pub places: Arc<Places>,
@@ -179,6 +180,14 @@ pub struct Scene {
 }
 
 impl Scene {
+    pub(super) fn transparent(&self) -> bool {
+        self.kind.behind != crate::model::layouts::window::Behind::Solid
+    }
+
+    pub(super) fn clear_color(&self) -> Rgba {
+        if self.transparent() { Rgba::default() } else { Rgba { a: 255, ..self.clear } }
+    }
+
     /// The topmost thing at `(x, y)`.
     pub fn hit(&self, x: f32, y: f32) -> Option<&Hit> {
         self.hits.iter().rev().find(|h| h.rect.contains(x, y))

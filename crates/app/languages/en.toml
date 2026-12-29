@@ -1146,6 +1146,11 @@ theme = "theme"
 theme_named = "Theme: {theme}"
 
 [layouts]
+window_opaque = "Windows can’t be see-through here, so this one is solid."
+window_unblurred = "Windows can’t be blurred here, so this one is see-through."
+window_blur_solid = "Windows can’t be blurred here, so this one is solid."
+window_failed = "Yori couldn’t reopen this window, so it stays solid."
+window_device_failed = "Yori couldn’t start DirectX 12, so this window stays solid."
 saved_only = "Layout {name} was saved. This window kept its current layout."
 verification_failed = "The changes could not be verified. Nothing was written."
 conflict = "The layout changed during the save. The other version is at {file}."

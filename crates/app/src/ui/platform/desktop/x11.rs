@@ -1,0 +1,69 @@
+//! The compositing manager owns a selection per screen. KWin advertises
+//! its optional blur effect with a property on that screen's root.
+use crate::model::layouts::window::Behind;
+use winit::raw_window_handle::{HasWindowHandle, RawWindowHandle};
+use x11rb::connection::Connection;
+use x11rb::protocol::xproto::{AtomEnum, ConnectionExt, InputFocus, PropMode, VisualClass};
+use x11rb::wrapper::ConnectionExt as _;
+
+const BLUR: &[u8] = b"_KDE_NET_WM_BLUR_BEHIND_REGION";
+type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
+
+pub(super) fn id(window: &winit::window::Window) -> Option<u32> {
+    match window.window_handle().ok()?.as_raw() {
+        RawWindowHandle::Xlib(x) => Some(x.window as u32),
+        RawWindowHandle::Xcb(x) => Some(x.window.get()),
+        _ => None,
+    }
+}
+
+pub(super) fn support() -> Result<Behind> {
+    let (conn, screen) = x11rb::connect(None)?;
+    let name = format!("_NET_WM_CM_S{screen}");
+    let selection = conn.intern_atom(true, name.as_bytes())?.reply()?.atom;
+    if selection == x11rb::NONE || conn.get_selection_owner(selection)?.reply()?.owner == x11rb::NONE {
+        return Ok(Behind::Solid);
+    }
+    let screen = &conn.setup().roots[screen];
+    // winit silently uses the ordinary visual if it cannot find this one.
+    // An inherited GPU alpha mode alone would then promise a solid window
+    // could show the desktop.
+    let alpha = screen
+        .allowed_depths
+        .iter()
+        .any(|depth| depth.depth == 32 && depth.visuals.iter().any(|visual| visual.class == VisualClass::TRUE_COLOR));
+    if !alpha {
+        return Err("no 32-bit TrueColor visual".into());
+    }
+    let root = screen.root;
+    let blur = conn.intern_atom(true, BLUR)?.reply()?.atom;
+    if blur != x11rb::NONE && conn.get_property(false, root, blur, AtomEnum::ANY, 0, 0)?.reply()?.type_ != x11rb::NONE {
+        return Ok(Behind::Blur);
+    }
+    Ok(Behind::SeeThrough)
+}
+
+pub(super) fn blur(window: u32, enabled: bool) -> Result<()> {
+    let (conn, _) = x11rb::connect(None)?;
+    let atom = conn.intern_atom(true, BLUR)?.reply()?.atom;
+    if enabled {
+        conn.change_property32(PropMode::REPLACE, window, atom, AtomEnum::CARDINAL, &[])?.check()?;
+    } else if atom != x11rb::NONE {
+        conn.delete_property(window, atom)?.check()?;
+    }
+    Ok(())
+}
+
+// Without a window manager nobody answers winit's activation request.
+// Only move focus if this very window still owns it.
+pub(super) fn transfer_focus(before: u32, after: u32) -> Result<()> {
+    let (conn, screen) = x11rb::connect(None)?;
+    let manager = conn.intern_atom(true, format!("WM_S{screen}").as_bytes())?.reply()?.atom;
+    if manager != x11rb::NONE && conn.get_selection_owner(manager)?.reply()?.owner != x11rb::NONE {
+        return Ok(());
+    }
+    if conn.get_input_focus()?.reply()?.focus == before {
+        conn.set_input_focus(InputFocus::PARENT, after, x11rb::CURRENT_TIME)?.check()?;
+    }
+    Ok(())
+}

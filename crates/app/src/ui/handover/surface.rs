@@ -32,19 +32,10 @@ impl App {
         let gpu = self.gpu.as_ref().ok_or("graphics device is unavailable")?;
         let surface = instance.create_surface(window.clone()).map_err(|e| format!("drawing handover window: {e}"))?;
         let size = window.inner_size();
-        let mut config = surface
-            .get_default_config(&gpu.adapter, size.width.max(1), size.height.max(1))
-            .ok_or_else(|| "the handover window can't be drawn in".to_string())?;
-        let caps = surface.get_capabilities(&gpu.adapter);
-        if let Some(format) = caps.formats.iter().find(|f| !f.is_srgb()) {
-            config.format = *format;
-        }
-        config.present_mode = wgpu::PresentMode::Fifo;
-        surface.configure(&gpu.device, &config);
         let scale = window.scale_factor();
         let logical = size.to_logical::<f64>(scale);
         Ok(ReviewWindow {
-            surface: Surface { window, surface, config },
+            surface: Surface::configured(window, surface, gpu)?,
             scene: Scene::default(),
             size: (logical.width as f32, logical.height as f32),
             scale,
@@ -143,5 +134,12 @@ impl App {
                 winit::dpi::PhysicalSize::new(cursor.w as f64 * k, cursor.h as f64 * k),
             );
         }
+    }
+}
+
+#[cfg(windows)]
+impl super::window::ReviewWindows {
+    pub(in crate::ui) fn surfaces_mut(&mut self) -> impl Iterator<Item = &mut Surface> {
+        self.by_review.values_mut().map(|review| &mut review.surface)
     }
 }

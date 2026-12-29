@@ -181,3 +181,20 @@ fn a_picture_past_its_share_of_the_atlas_is_rasterised_smaller_in_its_own_shape(
     assert_eq!(raster_size(800, 2560), (400, 1280));
     assert_eq!(raster_size(0, 0), (0, 0));
 }
+
+#[test]
+#[ignore = "requires two graphics devices"]
+fn remade_device_keeps_uploaded_surfaces() {
+    let mut old = Gpu::new(wgpu::Instance::default(), None).unwrap();
+    old.upload_surface(1, 1, 1, &[1, 2, 3, 255]);
+    old.upload_surface(2, 1, 1, &[4, 5, 6, 255]);
+    old.remove_surface(2);
+    let mut new = Gpu::new(wgpu::Instance::default(), None).unwrap();
+    new.remade(&old).unwrap();
+    assert!(new.surfaces.bind_group(1).is_some());
+    assert!(new.surfaces.bind_group(2).is_none());
+    let mut scene = Scene { size: (10., 10.), ..Default::default() };
+    scene.items.push(crate::ui::scene::Item::Surface { id: 1, rect: Rect::new(0., 0., 10., 10.), radius: 0. });
+    let shot = new.shot(&scene, &mut Fonts::bundled(), 1., None).finish().unwrap().0;
+    assert_eq!(image::load_from_memory(&shot).unwrap().into_rgba8()[(5, 5)].0, [3, 2, 1, 255]);
+}

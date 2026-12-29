@@ -1,5 +1,3 @@
-//! Clickable and draggable targets in a rendered frame.
-
 use crate::model::layout::{Axis, PaneId, TabId};
 use crate::model::{blocks::NodeId, files::InTree};
 
@@ -217,8 +215,10 @@ pub enum Target {
     TurnStack(NodeId, NodeId),
     /// The selector on an empty block, anchored at its button.
     BlockMenu(NodeId, crate::model::layout::Rect),
-    /// Where a press moves the window (sidebar top row and empty strip end).
+    /// Where a press moves the window.
     MoveWindow,
+    /// Resize the native window from this side or corner.
+    ResizeWindow(winit::window::ResizeDirection),
     /// The question's confirming button.
     PromptYes,
     /// The question's cancel button.

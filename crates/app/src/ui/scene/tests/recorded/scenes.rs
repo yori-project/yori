@@ -536,3 +536,56 @@ fn translucent_default_background_is_counted_once() {
     assert!(!scene.reading.is_empty());
     assert!(!w.win().layout_notice.as_ref().is_some_and(|n| n.in_english().contains("hard to read")));
 }
+
+#[test]
+fn hidden_bar_moves_by_padding_empty_and_gap_but_drag_edges_win() {
+    let mut w = fixture::window();
+    let mut drawer = Drawer::new(crate::model::theme::Theme::dark(), &mut w);
+    select(
+        &mut w,
+        r#"{"format":1,"window":{"title-bar":"hidden"},"root":{"type":"row","padding":24,
+        "children":[{"type":"empty","size":100,"drag-edge":"right"},{"type":"empty","size":100,"gap":20},{"type":"panes","gap":20}]}}"#,
+    );
+    let frame = drawer.frame(&mut w, Pointed::default());
+    for x in [15., 50., 135., 180., 255.] {
+        assert_eq!(frame.hit(x, 100.).map(|h| &h.target), Some(&Target::MoveWindow), "{x}");
+    }
+    assert!(matches!(frame.hit(125., 100.).map(|h| &h.target), Some(Target::Edge { .. })));
+
+    select(
+        &mut w,
+        r#"{"format":1,"window":{"title-bar":"hidden"},"root":{"type":"column","children":[
+        {"type":"tabs"},{"type":"row","children":[
+            {"type":"column","id":"list","size":280,"head":["logo"],"card":true,"children":[{"type":"machines"}]},
+            {"type":"panes"}]}]}}"#,
+    );
+    let frame = drawer.frame(&mut w, Pointed::default());
+    let plus = frame.new_tab.unwrap();
+    let head = frame.places.spot("list").unwrap().slot;
+    let target = |x, y| frame.hit(x, y).map(|h| &h.target);
+    assert!(head.y > 0.);
+    assert_eq!(target(head.right() - 40., head.y + 15.), Some(&Target::MoveWindow));
+    assert_eq!(target(plus.right() + 4., plus.y + 8.), Some(&Target::MoveWindow));
+    assert_eq!(target(plus.x + 4., plus.y + 8.), Some(&Target::NewTab));
+    assert_ne!(target(head.right() - 40., head.bottom() - 50.), Some(&Target::MoveWindow));
+}
+
+#[test]
+#[ignore = "requires a graphics adapter"]
+fn window_shot_keeps_clear_and_half_white_pixels() {
+    let mut gpu = crate::ui::gpu::Gpu::new(wgpu::Instance::default(), None).unwrap();
+    let mut w = fixture::window();
+    let mut drawer = Drawer::new(crate::model::theme::Theme::dark(), &mut w);
+    select(
+        &mut w,
+        r##"{"format":1,"window":{"behind":"see-through"},"root":{"type":"row","padding":40,
+        "children":[{"type":"empty","look":{"background":"#FFFFFF80"}}]}}"##,
+    );
+    w.win_mut().layout_notice = None;
+    let scene = drawer.frame(&mut w, Pointed::default());
+    assert_eq!(scene.clear.a, 0);
+    let png = gpu.shot(&scene, &mut drawer.fonts, 1., None).finish().unwrap().0;
+    let pixels = image::load_from_memory(&png).unwrap().into_rgba8();
+    assert_eq!(pixels[(1, 1)].0, [0; 4]);
+    assert_eq!(pixels[(80, 80)].0, [255, 255, 255, 128]);
+}

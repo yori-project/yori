@@ -28,7 +28,7 @@ impl App {
 
     /// What an input method composes in the focused pane goes unsent, and the
     /// input method forgets it.
-    fn end_composition(&mut self) {
+    pub(in crate::ui) fn end_composition(&mut self) {
         let pane = self.workspace.keyboard_pane();
         let composed = pane.and_then(|pane| self.workspace.panes.get_mut(&pane)?.marked.take());
         if composed.is_some() {

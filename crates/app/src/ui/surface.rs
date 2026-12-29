@@ -3,6 +3,9 @@
 //! kept for `state`, and the driving panes' sizes sent. Its own module as
 //! the window's side of drawing.
 
+#[cfg(windows)]
+mod composition;
+mod replace;
 use super::{App, clipboard, gpu, locks, platform};
 use crate::language::Languages;
 use std::sync::Arc;
@@ -20,6 +23,8 @@ const KEYS_KEPT: usize = 512;
 pub(super) struct Surface {
     pub(super) window: Arc<Window>,
     pub(super) surface: wgpu::Surface<'static>,
+    pub(super) previous: Option<Arc<Window>>,
+    pub(super) alpha: Option<wgpu::CompositeAlphaMode>,
     pub(super) config: wgpu::SurfaceConfiguration,
 }
 
@@ -54,12 +59,33 @@ impl PictureFrames {
 }
 
 impl Surface {
+    fn draw(
+        &mut self,
+        gpu: &mut gpu::Gpu,
+        scene: &super::scene::Scene,
+        fonts: &mut super::text::Fonts,
+        texture: wgpu::SurfaceTexture,
+    ) {
+        let view = texture.texture.create_view(&wgpu::TextureViewDescriptor::default());
+        let size = (self.config.width, self.config.height);
+        gpu.draw(scene, fonts, &view, self.config.format, size, scene.device_scale, (0., 0.));
+        self.window.pre_present_notify();
+        gpu.queue.present(texture);
+        self.reveal();
+    }
+
     /// `surface`, of `window`, set to be drawn in by `gpu`.
     pub(super) fn configured(
         window: Arc<Window>,
         surface: wgpu::Surface<'static>,
         gpu: &gpu::Gpu,
     ) -> Result<Surface, String> {
+        let opened = Self::prepare(window, surface, gpu)?;
+        opened.surface.configure(&gpu.device, &opened.config);
+        Ok(opened)
+    }
+
+    fn prepare(window: Arc<Window>, surface: wgpu::Surface<'static>, gpu: &gpu::Gpu) -> Result<Self, String> {
         let size = window.inner_size();
         let mut config = surface
             .get_default_config(&gpu.adapter, size.width.max(1), size.height.max(1))
@@ -70,14 +96,17 @@ impl Surface {
             config.format = *f;
         }
         config.present_mode = wgpu::PresentMode::Fifo;
-        surface.configure(&gpu.device, &config);
-        Ok(Surface { window, surface, config })
+        use wgpu::CompositeAlphaMode::*;
+        // Metal calls this PostMultiplied but only changes the layer's opacity flag.
+        let preferred = if cfg!(target_os = "macos") { PostMultiplied } else { PreMultiplied };
+        let alpha = [preferred, Inherit].into_iter().find(|m| caps.alpha_modes.contains(m));
+        Ok(Surface { window, surface, config, alpha, previous: None })
     }
 }
 
 impl App {
     /// Open the OS window with the current geometry, platform icon and theme.
-    fn open_window(&self, event_loop: &ActiveEventLoop) -> Result<Arc<Window>, String> {
+    fn window_attributes(&self, event_loop: &ActiveEventLoop) -> winit::window::WindowAttributes {
         let (w, h) = self.workspace.win().window;
         let mut attributes = Window::default_attributes()
             .with_title("Yori")
@@ -91,18 +120,22 @@ impl App {
         if self.instance.is_none() {
             attributes = platform::as_the_launcher_expects(attributes, event_loop);
         }
+        attributes
+    }
+
+    fn make_window(
+        &self,
+        event_loop: &ActiveEventLoop,
+        attributes: winit::window::WindowAttributes,
+    ) -> Result<Arc<Window>, String> {
         let window = Arc::new(event_loop.create_window(attributes).map_err(|e| format!("opening the window: {e}"))?);
         platform::window_created(&window);
         platform::set_window_theme(&window, self.window_theme().scheme() == crate::model::theme::Scheme::Dark);
         Ok(window)
     }
 
-    /// Open the current window's OS window, at its size and place, and
-    /// what draws in it; the first also sets up the GPU, the clipboard and
-    /// the locks, which every window shares.
-    pub(super) fn create_surface(&mut self, event_loop: &ActiveEventLoop) -> Result<(), String> {
-        let window = self.open_window(event_loop)?;
-        let first = self.instance.is_none();
+    fn ordinary_surface(&mut self, event_loop: &ActiveEventLoop) -> Result<Surface, String> {
+        let window = self.make_window(event_loop, self.window_attributes(event_loop))?;
         let instance = match &self.instance {
             Some(i) => i.clone(),
             None => wgpu::Instance::new(wgpu::InstanceDescriptor::new_with_display_handle_from_env(Box::new(
@@ -114,8 +147,30 @@ impl App {
             self.gpu = Some(gpu::Gpu::new(instance.clone(), Some(&surface))?);
         }
         let Some(gpu) = &self.gpu else { return Err("the window can't be drawn in".into()) };
+        self.instance = Some(instance);
+        Surface::configured(window, surface, gpu)
+    }
+
+    /// Open the current window's OS window, at its size and place, and
+    /// what draws in it; the first also sets up the GPU, the clipboard and
+    /// the locks, which every window shares.
+    pub(super) fn create_surface(&mut self, event_loop: &ActiveEventLoop) -> Result<(), String> {
+        let first = self.instance.is_none();
+        #[cfg(windows)]
+        let request = self.workspace.win().layout.shown.as_ref().map(|l| l.window).unwrap_or_default();
+        #[cfg(windows)]
+        let (opened, failure) = if first && request.needs_composition() {
+            match self.first_composition_surface(event_loop) {
+                Ok(surface) => (surface, None),
+                Err(why) => (self.ordinary_surface(event_loop)?, Some(why)),
+            }
+        } else {
+            (self.ordinary_surface(event_loop)?, None)
+        };
+        #[cfg(not(windows))]
+        let opened = self.ordinary_surface(event_loop)?;
+        let window = opened.window.clone();
         let size = window.inner_size();
-        let opened = Surface::configured(window.clone(), surface, gpu)?;
         // Input methods compose into the window while the focused pane
         // drives (`sync_ime`); the candidate window follows the
         // cursor cell, set after a frame that moved it.
@@ -132,10 +187,13 @@ impl App {
         let logical = size.to_logical::<f64>(self.ui().scale);
         self.workspace.set_window((logical.width as f32, logical.height as f32), self.workspace.win().window_position);
         self.workspace.win_mut().window_buttons = platform::window_buttons(&window);
-        self.instance = Some(instance);
         let dark = window.theme().map(|t| t == winit::window::Theme::Dark);
         self.winit_ids.insert(window.id(), self.ui_current);
         self.ui_mut().surface = Some(opened);
+        #[cfg(windows)]
+        if let Some(reason) = failure {
+            self.apply_window_kind(request, Err(reason));
+        }
         self.show_second_starts();
         if first {
             self.workspace.layout_changed = false;
@@ -168,7 +226,6 @@ impl App {
         let cur = self.ui_current;
         let Some(ui) = self.wins.get_mut(&cur) else { return };
 
-        let scale = ui.scale;
         let (Some(s), Some(gpu)) = (ui.surface.as_mut(), &mut self.gpu) else {
             return;
         };
@@ -190,21 +247,14 @@ impl App {
                 self.because("the surface, out of date");
                 return;
             }
+            _ if s.previous.is_some() => {
+                self.redraw();
+                return;
+            }
             _ => return,
         };
-        let view = texture.texture.create_view(&wgpu::TextureViewDescriptor::default());
-        gpu.draw(
-            &scene,
-            &mut self.fonts,
-            &view,
-            s.config.format,
-            (s.config.width, s.config.height),
-            scale as f32,
-            (0.0, 0.0),
-        );
+        s.draw(gpu, &scene, &mut self.fonts, texture);
         self.provisional |= self.fonts.deferred() != deferred;
-        s.window.pre_present_notify();
-        gpu.queue.present(texture);
         if gpu.paint_failed() {
             ui.dressing.paint_failed = true;
             self.list_problems();

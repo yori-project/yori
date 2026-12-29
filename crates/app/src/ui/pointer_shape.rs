@@ -16,6 +16,9 @@ impl App {
         if self.drags_something() {
             return CursorIcon::Grabbing;
         }
+        if let Some(Target::ResizeWindow(direction)) = self.ui().hover {
+            return direction.into();
+        }
         if self.ui().link.is_some() {
             return CursorIcon::Pointer;
         }

@@ -146,7 +146,9 @@ mod viewer_keys;
 mod viewer_markdown;
 mod voice;
 mod wheel;
+mod window_edges;
 mod window_events;
+mod window_kind;
 mod windows;
 pub mod worktrees;
 

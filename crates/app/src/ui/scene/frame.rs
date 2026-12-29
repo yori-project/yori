@@ -12,8 +12,8 @@ use super::tab_strip::tab_strip;
 use super::{Look, Scene, Target, geometry};
 use crate::model::blocks::{Block, Side};
 use crate::model::layout::{PaneId, Rect};
+use crate::model::layouts::window::WindowKind;
 use crate::model::sidebar::ListRows;
-use crate::model::sidebar_top;
 use crate::model::workspace::{Geometry, Workspace};
 use crate::ui::canvas::Canvas;
 use crate::ui::chrome;
@@ -39,10 +39,17 @@ pub(in crate::ui) struct Frame<'a> {
 
 /// Build the frame for `w`.
 pub fn build(w: &Workspace, look: &Look, fonts: &mut Fonts) -> Scene {
-    build_at_scale(w, look, fonts, 1.)
+    let kind = w.win().layout.shown.as_ref().map(|layout| layout.window.kind).unwrap_or_default();
+    build_at_scale(w, look, fonts, 1., kind)
 }
 
-pub(in crate::ui) fn build_at_scale(w: &Workspace, look: &Look, fonts: &mut Fonts, device_scale: f32) -> Scene {
+pub(in crate::ui) fn build_at_scale(
+    w: &Workspace,
+    look: &Look,
+    fonts: &mut Fonts,
+    device_scale: f32,
+    kind: WindowKind,
+) -> Scene {
     let set = look.dressed.and_then(|at| at.window.root_set());
     let _guard = set.map(|set| fonts.enter(set.id));
     let ui = &look.theme.ui;
@@ -53,6 +60,7 @@ pub(in crate::ui) fn build_at_scale(w: &Workspace, look: &Look, fonts: &mut Font
     let mut s = Scene {
         window_id: Some(w.layout.current()),
         device_scale,
+        kind,
         size: w.win().window,
         clear,
         places: places.clone(),
@@ -64,8 +72,9 @@ pub(in crate::ui) fn build_at_scale(w: &Workspace, look: &Look, fonts: &mut Font
         None => geometry(w, look.theme, look.cell),
     };
     s.items.active = look.dressed.and_then(|at| at.window.active.as_ref().map(|(active, _)| active.clone()));
+    s.clear = s.clear_color();
     s.window_background(look);
-    moves_by_its_top(&mut s, w);
+    crate::ui::window_edges::movement(&mut s, w);
     let rects = w.pane_rects();
     let frame = Frame { w, look, g: &g, rows: &rows, rects: &rects, views: placement.views() };
     let layers = layers(&places);
@@ -89,6 +98,7 @@ pub(in crate::ui) fn build_at_scale(w: &Workspace, look: &Look, fonts: &mut Font
     }
     dialogs(&mut s, w, look, fonts);
     super::super::tooltip::draw(&mut s, w, look, fonts);
+    super::super::window_edges::add(&mut s, look.platform, kind.bar);
     s
 }
 
@@ -96,6 +106,7 @@ pub(in crate::ui) fn build_at_scale(w: &Workspace, look: &Look, fonts: &mut Font
 /// over them all.
 fn blocks_in_layer(s: &mut Scene, fonts: &mut Fonts, f: &Frame, layer: &Layer) {
     let (w, look) = (f.w, f.look);
+    super::super::window_edges::moving_areas(s, &layer.nodes);
     chrome::lists(s, f.rows, look, fonts, layer);
     if let Some((node, _)) = layer.open(Block::Tabs) {
         chrome::in_strip_look(&look.in_node(&node.id), |strip_look| tab_strip(s, w, strip_look, fonts));
@@ -193,15 +204,6 @@ fn edges(s: &mut Scene, layer: &Layer) {
             false => Rect { y: at - EDGE_REACH, h: 2.0 * EDGE_REACH, ..slot },
         };
         s.unnamed_area(held, Target::Edge { node: place.id.clone(), across });
-    }
-}
-
-/// Beside macOS's window buttons the window is moved, where its layout has no
-/// column with a head to do it: under every block.
-fn moves_by_its_top(s: &mut Scene, w: &Workspace) {
-    let Some(room) = sidebar_top::buttons_room(w.win()) else { return };
-    if s.places.drawn.iter().all(|place| place.draws.head.is_empty()) {
-        s.unnamed_area(Rect { w: s.size.0, ..room }, Target::MoveWindow);
     }
 }
 

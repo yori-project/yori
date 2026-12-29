@@ -158,6 +158,10 @@ impl App {
             s["window"]["pictures"]["font_blocked"] = json!(self.reader_blocked());
             s["window"]["pictures"]["waiting"] = json!(self.ui().dressing.waiting());
         }
+        let native = &self.ui().native;
+        s["window"]["requested"] = json!(native.requested.kind);
+        s["window"]["granted"] = json!(native.granted.kind);
+        s["window"]["reason"] = json!(native.granted.reason);
         s["window"]["cursor_blink"] = json!({"blinking": self.blink_wanted(now), "on": self.blink_on(now)});
         s["adapter"] = json!(self.gpu.as_ref().map(|g| g.adapter_name()));
         s["problems"] =
