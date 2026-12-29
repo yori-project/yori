@@ -486,7 +486,7 @@ fn settings_shots(app: &Smoke) {
     app.click("Settings: Agents & sounds");
     let s = app.until("its Notifications row", |s| yori_automation::state::button(s, "Notifications: Mine").is_some());
     assert_eq!(s["window"]["height"], 420.0);
-    let last = "Repeat agent sounds: Every time";
+    let last = "Test microphone";
     assert!(!reachable(&s, last), "below the fold at first: {:?}", row(&s, last));
     // End: scrolled to the bottom, the last row in view.
     app.key("end");
