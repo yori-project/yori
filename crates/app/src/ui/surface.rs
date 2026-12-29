@@ -165,6 +165,7 @@ impl App {
         self.provisional |= self.fonts.deferred() != deferred;
         s.window.pre_present_notify();
         gpu.queue.present(texture);
+        let failed = gpu.paint_failed();
         if let Some(cursor) = scene.cursor.filter(|c| ui.ime_area != Some(*c)) {
             ui.ime_area = Some(cursor);
             let k = scale;
@@ -174,6 +175,14 @@ impl App {
             );
         }
         self.ui_mut().scene = scene;
+        if failed {
+            self.ui_mut().dressing.paint_failed = true;
+            self.list_problems();
+        }
+        self.frame_presented(started);
+    }
+
+    fn frame_presented(&mut self, started: Instant) {
         self.frames += 1;
         // What asked for it, kept with the last few frames.
         self.asked_drawn = true;

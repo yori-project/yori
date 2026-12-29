@@ -5,11 +5,12 @@ use super::Gpu;
 use crate::model::look::{Fit, MAX_STOPS, Paint, Picture, Shape};
 use crate::ui::scene::Painted;
 use std::collections::HashMap;
-use wgpu::util::DeviceExt;
+mod uniforms;
+use uniforms::Uniforms;
 
 pub(super) enum Draw {
     Surface(u64),
-    Paint(wgpu::RenderPipeline, wgpu::BindGroup),
+    Paint(wgpu::RenderPipeline, wgpu::BindGroup, u32),
 }
 
 pub(super) struct View {
@@ -20,20 +21,62 @@ pub(super) struct View {
 }
 
 #[derive(Default)]
-pub(super) struct Pipelines(HashMap<wgpu::TextureFormat, Pipeline>);
+pub(super) struct Pipelines {
+    formats: HashMap<wgpu::TextureFormat, Pipeline>,
+    failed: bool,
+}
 struct Pipeline {
     pipeline: wgpu::RenderPipeline,
+    uniforms: Uniforms,
     edge: wgpu::Sampler,
     tile: wgpu::Sampler,
 }
 
 impl Gpu {
     pub(in crate::ui) fn drop_paint(&mut self) {
-        self.paint.0.clear();
+        self.paint.formats.clear();
     }
 
-    pub(super) fn paint(&mut self, p: &Painted, view: &View, clip: [f32; 4]) -> Draw {
-        let pipeline = self.paint.0.entry(view.format).or_insert_with(|| Pipeline::new(&self.device, view.format));
+    pub(in crate::ui) fn paint_failed(&self) -> bool {
+        self.paint.failed
+    }
+
+    pub(super) fn begin_paint(&mut self, scene: &crate::ui::scene::Scene, view: &View) {
+        self.paint.failed = false;
+        if scene.painted == 0. {
+            return;
+        }
+        let count = scene.items.iter().filter(|i| matches!(i, crate::ui::scene::Item::Paint(_))).count();
+        if count == 0 {
+            return;
+        }
+        let pipeline = match self.paint.formats.entry(view.format) {
+            std::collections::hash_map::Entry::Occupied(entry) => entry.into_mut(),
+            std::collections::hash_map::Entry::Vacant(entry) => {
+                let Ok(p) = super::checked(&self.device, || Pipeline::new(&self.device, view.format)) else {
+                    self.paint.failed = true;
+                    return;
+                };
+                entry.insert(p)
+            }
+        };
+        self.paint.failed = pipeline.uniforms.begin(&self.device, count).is_err();
+    }
+
+    pub(super) fn finish_paint(&mut self, view: &View, draws: &mut Vec<(u32, Draw)>) {
+        if let Some(p) = self.paint.formats.get_mut(&view.format) {
+            self.paint.failed |= p.uniforms.flush(&self.device, &self.queue).is_err();
+        }
+        if self.paint.failed {
+            draws.retain(|(_, draw)| matches!(draw, Draw::Surface(_)));
+        }
+    }
+
+    pub(super) fn paint(&mut self, p: &Painted, view: &View, clip: [f32; 4]) -> Option<Draw> {
+        if self.paint.failed {
+            return None;
+        }
+        let pipeline = self.paint.formats.get_mut(&view.format)?;
         let mut values = [[0.0; 4]; 5 + 2 * MAX_STOPS];
         let r = p.rect;
         values[0] = [
@@ -60,23 +103,16 @@ impl Gpu {
                 values[4][3] = if tile { 3.0 } else { 2.0 };
             }
             (Paint::Gradient(g), _) => gradient(g, &mut values),
-            _ => unreachable!("only ready pictures and gradients use this pipeline"),
+            _ => return None,
         }
-        let buffer = self.device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
-            label: Some("paint"),
-            contents: bytemuck::cast_slice(&values),
-            usage: wgpu::BufferUsages::UNIFORM,
-        });
-        let bind = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("paint"),
-            layout: &pipeline.pipeline.get_bind_group_layout(0),
-            entries: &[
-                wgpu::BindGroupEntry { binding: 0, resource: buffer.as_entire_binding() },
-                wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::TextureView(texture) },
-                wgpu::BindGroupEntry { binding: 2, resource: wgpu::BindingResource::Sampler(sampler) },
-            ],
-        });
-        Draw::Paint(pipeline.pipeline.clone(), bind)
+        let result = pipeline.uniforms.add(&self.device, texture, sampler, &values);
+        match result {
+            Ok((bind, offset)) => Some(Draw::Paint(pipeline.pipeline.clone(), bind, offset)),
+            Err(()) => {
+                self.paint.failed = true;
+                None
+            }
+        }
     }
 }
 
@@ -117,9 +153,15 @@ impl Pipeline {
             label: Some("layout paint"),
             source: wgpu::ShaderSource::Wgsl(include_str!("paint.wgsl").into()),
         });
+        let uniforms = Uniforms::new(device);
+        let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+            label: Some("paint"),
+            bind_group_layouts: &[Some(&uniforms.layout)],
+            ..Default::default()
+        });
         let pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
             label: Some("layout paint"),
-            layout: None,
+            layout: Some(&layout),
             vertex: wgpu::VertexState {
                 module: &shader,
                 entry_point: Some("vs"),
@@ -152,7 +194,12 @@ impl Pipeline {
                 ..Default::default()
             })
         };
-        Pipeline { pipeline, edge: sampler(wgpu::AddressMode::ClampToEdge), tile: sampler(wgpu::AddressMode::Repeat) }
+        Pipeline {
+            pipeline,
+            uniforms,
+            edge: sampler(wgpu::AddressMode::ClampToEdge),
+            tile: sampler(wgpu::AddressMode::Repeat),
+        }
     }
 }
 

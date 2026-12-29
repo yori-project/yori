@@ -41,3 +41,27 @@ fn superseding_selection_gets_its_own_full_second() {
     assert!(!state.swap(now + CHANGE_WITHIN));
     assert!(state.swap(again + CHANGE_WITHIN));
 }
+
+#[test]
+fn theme_and_solid_only_looks_release_paint() {
+    let now = Instant::now();
+    let mut state = Dressing::default();
+    let mut look = dressed(Theme::dark());
+    use crate::model::{
+        look::{Gradient, Paint, Shape},
+        theme::Rgba,
+    };
+    look.backgrounds.root = Some(vec![Arc::new(Paint::Gradient(Gradient {
+        shape: Shape::Linear(90.),
+        opacity: 1.,
+        stops: vec![(0., Rgba::default()), (1., Rgba::default())],
+    }))]);
+    state.change(look, now);
+    assert!(state.needs_paint());
+    state.change(dressed(Theme::dark()), now);
+    assert!(!state.needs_paint());
+    let mut solid = dressed(Theme::light());
+    solid.backgrounds.panes = Some(vec![Arc::new(Paint::Color(Rgba::rgb(1, 2, 3)))]);
+    state.change(solid, now);
+    assert!(!state.needs_paint());
+}

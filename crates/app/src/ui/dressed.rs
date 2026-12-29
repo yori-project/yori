@@ -30,6 +30,7 @@ pub(super) struct Dressing {
     pub shots: Vec<crate::automation::Request>,
     problems: Vec<Said>,
     pub over_budget: bool,
+    pub paint_failed: bool,
 }
 
 pub(super) struct Dressed {
@@ -82,6 +83,7 @@ impl Dressing {
         self.selected = Some((layout.clone(), revision));
         self.problems.clear();
         self.over_budget = false;
+        self.paint_failed = false;
         self.sources.clear();
         self.waiting.clear();
         true
@@ -287,10 +289,9 @@ impl App {
     pub(super) fn look_problems(&self) -> impl Iterator<Item = Said> + '_ {
         self.wins.values().flat_map(|ui| {
             let d = &ui.dressing;
-            d.problems
-                .iter()
-                .cloned()
-                .chain(d.over_budget.then(|| crate::language::messages::layouts::paint_limit().into()))
+            d.problems.iter().cloned().chain(
+                (d.over_budget || d.paint_failed).then(|| crate::language::messages::layouts::paint_limit().into()),
+            )
         })
     }
 }

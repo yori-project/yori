@@ -22,13 +22,14 @@ impl Gpu {
     ) -> (Vec<Instance>, Vec<(u32, Draw)>) {
         let (scale, offset) = (view.scale, view.offset);
         let mut out = Vec::with_capacity(scene.items.len());
-        let mut surfaces = Vec::new();
+        let mut draws = Vec::new();
+        self.begin_paint(scene, view);
         let px = |v: f32, o: f32| (v - o) * scale;
         // Where what follows may draw (`Item::Clip`).
         let mut area = NO_CLIP;
         for item in &scene.items {
             match item {
-                Item::Paint(p) => surfaces.push((out.len() as u32, self.paint(p, view, area))),
+                Item::Paint(p) => draws.extend(self.paint(p, view, area).map(|draw| (out.len() as u32, draw))),
                 Item::Clip(c) => area = view.clip(*c),
                 Item::Rect { rect, fill, border, border_width, radius } => {
                     let r = snap(Rect::new(px(rect.x, offset.0), px(rect.y, offset.1), rect.w * scale, rect.h * scale));
@@ -78,12 +79,13 @@ impl Gpu {
                     self.push_svg(&mut out, *rect, svg, (*dulled, *alpha), (scale, offset, area));
                 }
                 Item::Surface { id, rect, radius } => {
-                    push_surface(&mut out, &mut surfaces, (*id, *rect, *radius), (scale, offset, area));
+                    push_surface(&mut out, &mut draws, (*id, *rect, *radius), (scale, offset, area));
                 }
                 Item::Triangle { points, colour } => push_triangle(&mut out, *points, *colour, (scale, offset, area)),
             }
         }
-        (out, surfaces)
+        self.finish_paint(view, &mut draws);
+        (out, draws)
     }
 
     fn push_svg(
@@ -262,14 +264,14 @@ fn snap(r: Rect) -> Rect {
 
 fn push_surface(
     out: &mut Vec<Instance>,
-    surfaces: &mut Vec<(u32, Draw)>,
+    draws: &mut Vec<(u32, Draw)>,
     surf: (u64, Rect, f32),
     view: (f32, (f32, f32), [f32; 4]),
 ) {
     let (id, rect, radius) = surf;
     let (scale, offset, clip) = view;
     let r = snap(Rect::new((rect.x - offset.0) * scale, (rect.y - offset.1) * scale, rect.w * scale, rect.h * scale));
-    surfaces.push((out.len() as u32, Draw::Surface(id)));
+    draws.push((out.len() as u32, Draw::Surface(id)));
     out.push(Instance {
         rect: [r.x, r.y, r.w, r.h],
         fill: [1.0, 1.0, 1.0, 1.0],

@@ -347,9 +347,9 @@ impl Gpu {
                     }
                     cursor += 1;
                 }
-                paint::Draw::Paint(pipeline, bind) => {
+                paint::Draw::Paint(pipeline, bind, offset) => {
                     pass.set_pipeline(pipeline);
-                    pass.set_bind_group(0, bind, &[]);
+                    pass.set_bind_group(0, bind, &[*offset]);
                     pass.draw(0..4, 0..1);
                     pass.set_pipeline(draw.pipeline);
                 }
