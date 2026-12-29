@@ -172,8 +172,8 @@ its rectangle and nothing else does. Of its cells, the part that is inside the
 window, and inside the slot of every node its block is in, must have a piece
 free of all that is drawn over it, at least 4 columns by 1 row. Drawn over it is
 every block of a later float but `empty`, every card of one, and a `chat`,
-`shells` or `extension` that covers its neighbour. A theme can make those see-through; they count all the same,
-so one layout works alike in every theme.
+`shells` or `extension` that covers its neighbour. A theme can make those
+see-through; they count all the same, so one layout works alike in every theme.
 
 - **It is asked of each pane**, so of two beside each other a float can hide one.
 - **What isn't on screen** has no keyboard, takes nothing typed, pasted or said,
@@ -181,7 +181,7 @@ so one layout works alike in every theme.
   were shown, by the same rule.
 - **What is asked about a terminal** (whether to end it, who asks to drive it)
   is drawn over every float: in the terminal, or in the middle of the window
-  where the terminal isn't on screen.
+  where the terminal isn't on screen, or shows too little to read it over.
 
 `shown_panes()` and `viewed_panes()` come from placements, not from active
 tabs, so an agent in a tab nothing shows still notifies, and `looked_at` says

@@ -20,6 +20,10 @@ const NO_SIZE: &str = r#"{ "type": "row", "children": [
 const PAST_THE_END: &str = r#"{ "type": "row", "children": [
     { "type": "machines", "size": 1140, "min": 1140 }, { "type": "panes", "min": 900 }
 ] }"#;
+/// Seen, and too narrow for a question.
+const NARROW: &str = r#"{ "type": "row", "children": [
+    { "type": "panes", "size": 120, "min": 0 }, { "type": "machines", "size": 1300, "max": 1300 }
+] }"#;
 
 fn member(id: u64, name: &str, you: bool) -> Member {
     Member {
@@ -81,15 +85,15 @@ fn assert_on_top(s: &Scene, words: &str, how: &str) {
 #[test]
 fn a_question_is_over_every_float_and_in_the_middle_of_a_window_that_hides_its_terminal() {
     let whole = (1440.0 / 4.0, 1440.0 * 3.0 / 4.0);
-    for (how, root) in
-        [("covered", COVERED), ("half covered", HALF_COVERED), ("no size", NO_SIZE), ("past the end", PAST_THE_END)]
-    {
+    let seen = [("half covered", HALF_COVERED), ("past the end", PAST_THE_END)];
+    let unseen = [("covered", COVERED), ("no size", NO_SIZE), ("narrow", NARROW)];
+    for (how, root) in seen.into_iter().chain(unseen) {
         let (mut w, pane) = asked(root);
         w.win_mut().prompt = Some(question(pane));
         let s = scene(&w);
         let yes = button(&s, &Target::PromptYes, how);
         assert_on_top(&s, "End this terminal?", how);
-        if w.keyboard_pane().is_none() {
+        if unseen.contains(&(how, root)) {
             assert!(yes.x > whole.0 && yes.right() < whole.1 && yes.y < 700.0, "{how}: {yes:?}");
         }
     }
@@ -97,11 +101,12 @@ fn a_question_is_over_every_float_and_in_the_middle_of_a_window_that_hides_its_t
 
 #[test]
 fn who_asks_to_drive_is_over_every_float_and_in_the_middle_of_a_window_that_hides_the_terminal() {
-    for (how, root) in [("covered", COVERED), ("half covered", HALF_COVERED), ("no size", NO_SIZE)] {
+    let unseen = [("covered", COVERED), ("no size", NO_SIZE), ("narrow", NARROW)];
+    for (how, root) in unseen.into_iter().chain([("half covered", HALF_COVERED)]) {
         let (w, pane) = asked(root);
         let s = scene(&w);
         let give = button(&s, &Target::HandOver(pane), how);
-        if w.keyboard_pane().is_none() {
+        if unseen.contains(&(how, root)) {
             assert!(give.x > 1440.0 / 4.0 && give.right() < 1440.0 * 3.0 / 4.0, "{how}: {give:?}");
         }
     }

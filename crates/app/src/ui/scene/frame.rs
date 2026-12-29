@@ -22,7 +22,11 @@ use std::sync::Arc;
 /// How far each side of the sidebar's edge it is held.
 const EDGE_REACH: f32 = 3.0;
 
-/// The room for the driver's card of a pane nobody can see.
+/// How wide the cells are that something is asked over, and how far their foot
+/// is from the window's top, for it to be read whole.
+const ROOM_TO_ASK: (f32, f32) = (160.0, 170.0);
+
+/// The room for the driver's card of a pane it has no room over.
 const UNSEEN_ASK: f32 = 296.0;
 
 /// A frame being built: the model, how it looks, and where everything
@@ -234,16 +238,20 @@ fn modal_dialog_open(w: &Workspace) -> bool {
 }
 
 /// The driver's card of each pane someone asks to drive: over its cells, and
-/// of those nobody can see, the first one's in the middle of the window.
+/// the first of those it has no room over in the middle of the window.
 fn asks(s: &mut Scene, fonts: &mut Fonts, f: &Frame, rects: &[(PaneId, Rect)]) {
-    let asked = |id: &PaneId| f.w.panes.get(id).filter(|pane| !pane.askers().is_empty());
-    for (pane, rect) in rects.iter().filter_map(|(id, rect)| Some((asked(id)?, rect))) {
-        if let Some(cells) = f.placement.cells_in_view(pane.id, *rect, &f.g.insides()) {
-            ask_card(s, f.w, f.look, fonts, pane, cells);
+    let tab = f.w.layout.active().map(|tab| tab.root.panes()).unwrap_or_default();
+    // Those behind a zoomed one wait until it is zoomed back.
+    let is_behind = |id: &PaneId| f.w.zoomed_pane().is_some_and(|zoomed| zoomed != *id);
+    let asked = tab.iter().filter(|id| !is_behind(id)).filter_map(|id| f.w.panes.get(id));
+    let mut without_room = None;
+    for pane in asked.filter(|pane| !pane.askers().is_empty()) {
+        match cells_to_ask_over(f, rects, pane.id) {
+            Some(cells) => ask_card(s, f.w, f.look, fonts, pane, cells),
+            None => without_room = without_room.or(Some(pane)),
         }
     }
-    let tab = f.w.layout.active().map(|tab| tab.root.panes()).unwrap_or_default();
-    if let Some(pane) = tab.iter().filter(|id| !f.placement.in_view().contains(id)).find_map(asked) {
+    if let Some(pane) = without_room {
         let middle = middle(s.size);
         let width = middle.w.min(UNSEEN_ASK);
         ask_card(s, f.w, f.look, fonts, pane, Rect { x: (middle.w - width) / 2.0, w: width, ..middle });
@@ -252,17 +260,21 @@ fn asks(s: &mut Scene, fonts: &mut Fonts, f: &Frame, rects: &[(PaneId, Rect)]) {
 
 /// Where a question asked in `pane` is: over a terminal's cells, at the foot
 /// of another view, over the panes when asked from the sidebar, and in the
-/// middle of the window where a person can't see any of those.
+/// middle of the window where a person can't see those, or not read it there.
 fn prompt_place(f: &Frame, rects: &[(PaneId, Rect)], pane: Option<PaneId>) -> Rect {
     let window = f.w.win().window;
     let Some(pane) = pane else { return f.g.pane_area.unwrap_or(middle(window)) };
-    let rect = rects.iter().find(|(id, _)| *id == pane).map(|(_, rect)| *rect);
-    let cells = rect.and_then(|rect| f.placement.cells_in_view(pane, rect, &f.g.insides()));
-    match cells {
-        Some(cells) if f.w.panes.contains_key(&pane) => cells,
-        Some(_) => rect.unwrap_or(middle(window)),
-        None => middle(window),
-    }
+    let Some(cells) = cells_to_ask_over(f, rects, pane) else { return middle(window) };
+    let view = rects.iter().find(|(id, _)| *id == pane && !f.w.panes.contains_key(id));
+    view.map_or(cells, |(_, view)| *view)
+}
+
+/// The cells of `pane` in view, where what is asked over their foot can be
+/// read whole.
+fn cells_to_ask_over(f: &Frame, rects: &[(PaneId, Rect)], pane: PaneId) -> Option<Rect> {
+    let (_, rect) = rects.iter().find(|(id, _)| *id == pane)?;
+    let cells = f.placement.cells_in_view(pane, *rect, &f.g.insides())?;
+    (cells.w >= ROOM_TO_ASK.0 && cells.bottom() >= ROOM_TO_ASK.1).then_some(cells)
 }
 
 /// Where the branch switcher of `pane` opens: under its branch's pill,
