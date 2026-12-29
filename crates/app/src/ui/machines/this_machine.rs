@@ -1,18 +1,19 @@
 //! This machine's own card in the Machines section: read-only, its name and
 //! its fingerprint, then the version it runs and its relay.
 
+use super::default_folder::{default_folder_plan, draw_default_folder, RowBand};
 use super::home_relay::{draw_home_relay, home_relay_plan};
 use super::sandbox::{draw_sandbox_section, sandbox_section_height};
-use super::setup::{SetupArea, draw_setup, setup_plan};
+use super::setup::{draw_setup, setup_plan, SetupArea};
 use super::version::{draw_version, version_plan};
-use super::{Ink, LABEL, LINE, PAD, ROW, WIDE, button, text};
+use super::{button, text, Ink, LABEL, LINE, PAD, ROW, WIDE};
 use crate::language::messages::words;
 use crate::language::messages::{commands, machines, sharing};
 use crate::language::{Shown, Theirs};
 use crate::model::layout::Rect;
 use crate::model::machines::Reach;
-use crate::model::workspace::{Workspace, grouped};
-use crate::ui::scene::{Look, Scene, Target, over};
+use crate::model::workspace::{grouped, Workspace};
+use crate::ui::scene::{over, Look, Scene, Target};
 use crate::ui::text::{Face, Fonts};
 
 /// This machine's card's height at `width`.
@@ -25,6 +26,7 @@ pub(super) fn this_height(w: &Workspace, look: &Look, fonts: &mut Fonts, width: 
     let m = w.machines.local();
     let version = version_plan(w, look, fonts, m, inner);
     let home_relay = home_relay_plan(w, look, fonts, m, inner);
+    let default_folder = default_folder_plan(w, look, fonts, m, inner);
     let setup = setup_plan(w, look, m, inner);
     let sandbox_h = sandbox_section_height(w, look, fonts, inner);
     PAD + LINE
@@ -39,6 +41,7 @@ pub(super) fn this_height(w: &Workspace, look: &Look, fonts: &mut Fonts, width: 
         + 8.0
         + version.height
         + home_relay.map_or(0.0, |relay| relay.height)
+        + default_folder.map_or(0.0, |folder| folder.height)
         + setup.height
         + sandbox_h
         + PAD
@@ -157,11 +160,13 @@ fn this_settings(ink: Ink, (left, right): (f32, f32), mut y: f32) {
     let m = w.machines.local();
     let version = version_plan(w, look, fonts, m, inner);
     let home_relay = home_relay_plan(w, look, fonts, m, inner);
+    let default_folder = default_folder_plan(w, look, fonts, m, inner);
     let setup = setup_plan(w, look, m, inner);
     s.rect(Rect::new(left, y, inner, 1.0), look.theme.ui.divider, 0.0);
     y += 1.0 + 8.0;
     let y = draw_version(s, w, look, fonts, &version, m, left, right, y);
     let y = draw_home_relay(Ink { s, w, look, fonts }, home_relay.as_ref(), m, (left, right), y);
+    let y = draw_default_folder(Ink { s, w, look, fonts }, default_folder.as_ref(), m, RowBand { left, right, y });
     let y = draw_setup(Ink { s, w, look, fonts }, &setup, SetupArea { left, right, y });
     draw_sandbox_section(Ink { s, w, look, fonts }, (left, right), y);
 }

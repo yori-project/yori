@@ -6,6 +6,7 @@
 //! drawn; the section scrolls under the headings.
 
 mod card;
+mod default_folder;
 mod forwards;
 mod home_relay;
 mod plan;

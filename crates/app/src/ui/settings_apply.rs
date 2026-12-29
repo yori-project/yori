@@ -75,6 +75,7 @@ impl App {
         self.workspace.local_echo = self.settings.local_echo;
         self.workspace.keep_terminals = self.settings.keep_terminals;
         self.workspace.open_links_in = self.settings.open_links_in;
+        self.workspace.set_folder_mode(self.settings.folder_mode);
         self.workspace.editor = self.settings.editor.clone();
         self.workspace.agent = self.settings.agent.clone();
         self.workspace.bell_sound = self.settings.bell();

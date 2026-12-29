@@ -99,6 +99,14 @@ pub(super) const CASES: &[Case] = &[
         Text("yori"),
     ),
     (
+        "folder_mode",
+        "\"browse\"",
+        "\"browse\"",
+        "\"flat\"",
+        "`folder_mode` should be \"tree\" or \"browse\"",
+        Text("tree"),
+    ),
+    (
         "editor",
         "\"vs-code\"",
         "\"vs-code\"",

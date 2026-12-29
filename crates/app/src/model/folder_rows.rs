@@ -71,7 +71,13 @@ type Child = (String, bool, bool);
 /// tree draws it ("" for home, a pin's folder for a pin), shown as `shows`
 /// says, each given to `push`.
 pub fn walk<S: Shows, P: FnMut(Walked)>(tree: &Tree, top: Top, folder: &str, shows: &S, push: &mut P) {
-    Walk { tree, top, shows, push }.folder_rows(folder, 0);
+    Walk { tree, top, shows, push, recurse: true }.folder_rows(folder, 0);
+}
+
+/// Immediate rows of `folder` at depth 0 without recursing into subfolders
+/// (used in Browse mode).
+pub fn walk_flat<S: Shows, P: FnMut(Walked)>(tree: &Tree, top: Top, folder: &str, shows: &S, push: &mut P) {
+    Walk { tree, top, shows, push, recurse: false }.folder_rows(folder, 0);
 }
 
 /// One walk of a tree: what is walked, from which top, how, and where its
@@ -81,6 +87,7 @@ struct Walk<'a, S, P> {
     top: Top,
     shows: &'a S,
     push: &'a mut P,
+    recurse: bool,
 }
 
 impl<S: Shows, P: FnMut(Walked)> Walk<'_, S, P> {
@@ -119,7 +126,7 @@ impl<S: Shows, P: FnMut(Walked)> Walk<'_, S, P> {
     fn child_rows(&mut self, folder: &str, depth: usize, child: &Child) {
         let (name, is_folder, there) = child;
         let path = join(folder, name);
-        let expanded = *is_folder && (!there || self.tree.is_expanded(self.top, &path));
+        let expanded = self.recurse && *is_folder && (!there || self.tree.is_expanded(self.top, &path));
         (self.push)(Walked::Entry { path: path.clone(), name: name.clone(), folder: *is_folder, expanded, depth });
         if expanded && *there {
             return self.folder_rows(&path, depth + 1);

@@ -11,7 +11,7 @@
 
 use super::{IN_FLIGHT, MAX_EXPANDED, QUEUED, sort};
 use crate::language::Said;
-use std::collections::{BTreeSet, HashMap, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
 use std::path::{Path, PathBuf};
 use yori_client::PinId;
 use yori_client::files::Listing;
@@ -97,6 +97,12 @@ pub struct Tree {
     pub home: Option<PathBuf>,
     /// The open pins and expanded folders, oldest first.
     pub expanded: Vec<Expansion>,
+    /// Current folder in the machine's browser (`None` uses the machine's
+    /// configured default folder, or `~`).
+    pub browsing: Option<String>,
+    /// Current folder for each open pin in Browse mode (absent uses the pin's
+    /// own folder).
+    pub pin_browsing: BTreeMap<PinId, String>,
     /// Each folder's listing, by its key.
     pub listings: HashMap<String, Listed>,
     /// Folders showing every row past the cap ("N more" clicked), by key.
@@ -181,6 +187,7 @@ impl Tree {
 
     /// Close `pin`, and forget every folder expanded in its tree.
     pub fn close_pin(&mut self, pin: PinId) {
+        self.pin_browsing.remove(&pin);
         self.expanded.retain(|e| match e {
             Expansion::Pin { pin: p, .. } => *p != pin,
             Expansion::Folder { top, .. } => *top != Top::Pin(pin),

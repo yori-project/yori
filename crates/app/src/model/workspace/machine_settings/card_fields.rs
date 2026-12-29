@@ -42,6 +42,9 @@ impl Workspace {
             CardField::Forward => forwards_here(m, local).map(|()| (String::new(), None)),
             CardField::RelayAddress => self.can_edit_home_relay(m).map(|()| (self.home_relay_field_initial(m), None)),
             CardField::SandboxMount | CardField::SandboxClone => Ok((String::new(), None)),
+            CardField::DefaultFolder => {
+                self.can_edit_default_folder(m).map(|()| (self.default_folder_field_initial(machine), None))
+            }
             _ if local => Err(refusals::name_in_config(Theirs::code("name"), Theirs::path("config.toml")).into()),
             CardField::Name => Ok((m.name.clone(), None)),
             CardField::Ssh => Ok((m.ssh.as_ref().map(|s| s.address.clone()).unwrap_or_default(), m.ssh.clone())),
@@ -96,6 +99,9 @@ impl Workspace {
                 | CardField::RelayAddress
                 | CardField::SandboxMount
                 | CardField::SandboxClone => t.text.len() + ch.len_utf8() > MAX_TYPED,
+                CardField::DefaultFolder => {
+                    t.text.len() + ch.len_utf8() > crate::model::files::browse::MAX_DEFAULT_FOLDER
+                }
                 CardField::Version => had + n >= MAX_VERSION_TYPED,
             };
             if full {
@@ -151,6 +157,7 @@ impl Workspace {
                 self.submit_sandbox_clone(text);
                 Ok(Applied::Unchanged)
             }
+            CardField::DefaultFolder => self.apply_default_folder(&t.machine, &text),
         }
     }
 

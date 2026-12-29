@@ -49,23 +49,22 @@ impl App {
                     self.workspace.say(why);
                 }
             }
-            Target::CardCopy(machine) => {
-                let text = crate::model::workspace::grouped(&machine);
-                if let Ok(clipboard) = &self.clipboard
-                    && let Err(why) = clipboard.write(&text)
-                {
-                    self.workspace.say(why);
-                }
-                self.workspace.copied_fingerprint(&machine);
-            }
-            Target::CardClear(machine) => {
-                let _ = self.workspace.clear_card_ssh(&machine);
-            }
-            Target::CardRelayReset(machine) => {
-                let _ = self.workspace.reset_home_relay(&machine);
-            }
+            Target::CardCopy(machine) => self.copy_card_fingerprint(machine),
+            Target::CardClear(machine) => drop(self.workspace.clear_card_ssh(&machine)),
+            Target::CardRelayReset(machine) => drop(self.workspace.reset_home_relay(&machine)),
+            Target::CardFolderReset(machine) => drop(self.workspace.reset_default_folder(&machine)),
             _ => unreachable!("only the targets `press` routes to `press_card_field` reach it"),
         }
+    }
+
+    fn copy_card_fingerprint(&mut self, machine: crate::model::machines::MachineId) {
+        let text = crate::model::workspace::grouped(&machine);
+        if let Ok(clipboard) = &self.clipboard
+            && let Err(why) = clipboard.write(&text)
+        {
+            self.workspace.say(why);
+        }
+        self.workspace.copied_fingerprint(&machine);
     }
 
     /// A machine card's update, its questions and its relay.

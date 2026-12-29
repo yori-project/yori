@@ -30,6 +30,7 @@ mod entry_row;
 mod group_row;
 mod icons;
 pub(super) mod inline_field;
+mod nav_row;
 mod pin_drop;
 mod pin_row;
 pub(super) mod tree_entry;
@@ -113,6 +114,13 @@ pub(super) fn row(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fonts, 
         Row::EntryNote { text, depth, .. } => {
             let set = Type { face: Face::Ui, size: small, colour: ui.label };
             words(&mut Canvas { s, look, fonts }, row, *depth, set, look.show(text.clone()));
+        }
+        Row::FolderNav { machine, pin, current } => {
+            let nav = nav_row::NavRow { machine, pin: *pin, current };
+            nav_row::nav_row(&mut Canvas { s, look, fonts }, w, row, &nav, e);
+        }
+        Row::EntryGoHome { machine, pin, depth } => {
+            nav_row::go_home_row(&mut Canvas { s, look, fonts }, row, machine, *pin, *depth);
         }
         _ => {}
     }

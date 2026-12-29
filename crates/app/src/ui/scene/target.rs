@@ -257,12 +257,16 @@ pub enum Target {
     CardRelay(crate::model::machines::MachineId),
     /// A card's "Reset to default" button beside its relay address field.
     CardRelayReset(crate::model::machines::MachineId),
+    /// A card's "Reset to default" button beside its default folder field.
+    CardFolderReset(crate::model::machines::MachineId),
     /// Relay warning: "Keep it on", close, or outside.
     KeepRelayOn,
     /// Something on Add a machine's card.
     Connect(crate::ui::connect::Hit),
     /// A machine's folders button: shows or hides its folder tree.
     Folders(crate::model::machines::MachineId),
+    /// A control inside the Browse-mode folder navigation bar or `"Go to ~"`.
+    FolderNav(crate::model::files::FolderNavHit),
     /// A pin row's pushpin: unpins it.
     PinUnpin {
         /// Its machine.
@@ -390,10 +394,8 @@ pub enum Target {
 impl Target {
     /// Whether pressing on it and moving drags it somewhere (shows hand cursor).
     pub fn draggable(&self) -> bool {
-        match self {
-            Target::QuickActionsSettings(hit) => hit.draggable(),
-            Target::Tab(..) | Target::GroupLabel(_) | Target::Pin { .. } | Target::Group { .. } => true,
-            _ => matches!(self, Target::Machine(_) | Target::Entry { .. }),
-        }
+        use Target::*;
+        matches!(self, QuickActionsSettings(hit) if hit.draggable())
+            || matches!(self, Tab(..) | GroupLabel(_) | Pin { .. } | Group { .. } | Machine(_) | Entry { .. })
     }
 }

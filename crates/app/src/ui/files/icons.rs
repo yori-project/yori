@@ -122,3 +122,10 @@ pub(in crate::ui) fn copy_icon(s: &mut Scene, x: f32, y: f32, size: f32, colour:
     s.boxed(Rect::new(x + 8.0 * k, y + 8.0 * k, 13.0 * k, 13.0 * k), Rgba::default(), colour, stroke, 2.0 * k);
     poly(s, x, y, k, &[(16.0, 4.0), (4.0, 4.0), (4.0, 16.0)], false, colour);
 }
+
+/// A simple house mark: return to `~` when a configured folder is missing.
+pub(super) fn home_icon(s: &mut Scene, x: f32, y: f32, size: f32, colour: Rgba) {
+    let k = size / 24.0;
+    poly(s, x, y, k, &[(4.0, 11.0), (12.0, 4.0), (20.0, 11.0)], false, colour);
+    poly(s, x, y, k, &[(6.0, 10.0), (6.0, 19.0), (18.0, 19.0), (18.0, 10.0)], false, colour);
+}

@@ -10,7 +10,9 @@ use crate::language::Theirs;
 use crate::model::files::InTree;
 use crate::model::layout::Rect;
 use crate::model::machines::MachineId;
+use crate::model::settings::FolderMode;
 use crate::model::sidebar::{CHILD, FOLDER_ROW, INDENT, Placed, Row, TREE_GAP};
+use crate::model::workspace::Workspace;
 use yori_client::PinId;
 
 const ICON: f32 = 11.0;
@@ -18,15 +20,15 @@ const ERROR_HEIGHT: f32 = 18.0;
 
 /// How much taller the rows are drawn than they are laid out, for the field
 /// open among them.
-pub(in crate::ui) fn extra_height(rows: &[Placed], editing: &Editing<'_>) -> f32 {
-    rows.iter().map(|p| extra_under(&p.row, editing)).sum()
+pub(in crate::ui) fn extra_height(w: &Workspace, rows: &[Placed], editing: &Editing<'_>) -> f32 {
+    rows.iter().map(|p| extra_under(w, &p.row, editing)).sum()
 }
 
 /// What is drawn between `row` and the next: the new entry's row in it, or
 /// why its own field's text was refused.
-pub(in crate::ui) fn extra_under(row: &Row, editing: &Editing<'_>) -> f32 {
+pub(in crate::ui) fn extra_under(w: &Workspace, row: &Row, editing: &Editing<'_>) -> f32 {
     let renaming = editing.renaming_entry.as_ref().filter(|(at, _)| is_entry(row, at));
-    let creating = editing.new_entry.as_ref().filter(|n| new_entry_after(row, n).is_some());
+    let creating = editing.new_entry.as_ref().filter(|n| new_entry_after(w, row, n).is_some());
     renaming.map_or(0.0, |(_, field)| error_height(field)) + creating.map_or(0.0, new_entry_height)
 }
 
@@ -45,9 +47,9 @@ fn error_height(field: &InlineEntryField<'_>) -> f32 {
 
 /// Draw the new entry's row where `below` is, the room right under `parent`,
 /// if it goes there and is in `view`.
-pub(in crate::ui) fn draw_new_entry_under(c: &mut Canvas, parent: &Placed, below: Rect, view: Rect) {
+pub(in crate::ui) fn draw_new_entry_under(c: &mut Canvas, w: &Workspace, parent: &Placed, below: Rect, view: Rect) {
     let Some(new_entry) = &c.look.files.new_entry else { return };
-    let Some((depth, indent)) = new_entry_after(&parent.row, new_entry) else { return };
+    let Some((depth, indent)) = new_entry_after(w, &parent.row, new_entry) else { return };
     if below.y + new_entry_height(new_entry) <= view.y || below.y >= view.bottom() {
         return;
     }
@@ -89,9 +91,19 @@ pub(in crate::ui) fn draw_input(c: &mut Canvas, row: Rect, text_x: f32, field: &
 
 /// Whether `row` is the parent directly above which `new_entry` should appear,
 /// returning the child tree depth for the inline creation row.
-fn new_entry_after(row: &Row, new_entry: &NewEntryField<'_>) -> Option<(usize, f32)> {
+fn new_entry_after(w: &Workspace, row: &Row, new_entry: &NewEntryField<'_>) -> Option<(usize, f32)> {
+    if let Row::FolderNav { machine, pin, current, .. } = row {
+        return goes_in(new_entry, machine, *pin, current).then_some((0, 0.0));
+    }
+    if w.files.folder_mode != FolderMode::Tree {
+        return None;
+    }
+    tree_new_entry_after(w, row, new_entry)
+}
+
+fn tree_new_entry_after(w: &Workspace, row: &Row, new_entry: &NewEntryField<'_>) -> Option<(usize, f32)> {
     match row {
-        Row::Machine(machine) if goes_in(new_entry, machine, None, "") => Some((0, 0.0)),
+        Row::Machine(machine) if goes_in(new_entry, machine, None, &w.active_folder(machine)) => Some((0, 0.0)),
         Row::Pin { machine, pin, folder, group, .. }
             if goes_in(new_entry, machine, Some(*pin), &folder.to_string_lossy()) =>
         {

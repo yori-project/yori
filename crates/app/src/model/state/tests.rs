@@ -191,34 +191,35 @@ fn state_says_every_key_it_always_has() {
         ],
     );
     assert_eq!(got, expected);
-    let (got, expected) = keys(
-        &s["sidebar"]["machines"][0],
-        &[
-            "id",
-            "name",
-            "kind",
-            "state",
-            "detail",
-            "tooltip",
-            "meta",
-            "meta_short",
-            "label",
-            "this",
-            "starred",
-            "collapsed",
-            "addresses",
-            "ssh",
-            "ssh_port",
-            "sessions",
-            "kept_unseen",
-            "folders",
-            "worktrees",
-            "hidden_shown",
-            "installed",
-        ],
-    );
+    let (got, expected) = keys(&s["sidebar"]["machines"][0], MACHINE_KEYS);
     assert_eq!(got, expected);
 }
+
+const MACHINE_KEYS: &[&str] = &[
+    "id",
+    "name",
+    "kind",
+    "state",
+    "detail",
+    "tooltip",
+    "meta",
+    "meta_short",
+    "label",
+    "this",
+    "starred",
+    "collapsed",
+    "addresses",
+    "ssh",
+    "ssh_port",
+    "sessions",
+    "kept_unseen",
+    "folders",
+    "default_folder",
+    "current_folder",
+    "worktrees",
+    "hidden_shown",
+    "installed",
+];
 
 #[test]
 fn a_pane_laid_out_says_its_rectangle_and_its_terminals() {

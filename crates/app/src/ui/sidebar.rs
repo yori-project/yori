@@ -134,7 +134,7 @@ struct MachineRows<'a> {
 fn draw_machine_rows(mut c: Canvas, w: &Workspace, rows: MachineRows) {
     let MachineRows { placed, total, view, span } = rows;
     let files = &c.look.files;
-    let fields = inline_field::extra_height(placed, files);
+    let fields = inline_field::extra_height(w, placed, files);
     c.s.sidebar_fields = fields;
     let scroll = w.win().sidebar_scroll.clamp(0.0, (total + fields - view.h).max(0.0));
     let now = SystemTime::now();
@@ -142,8 +142,8 @@ fn draw_machine_rows(mut c: Canvas, w: &Workspace, rows: MachineRows) {
     for p in placed {
         draw_row(c.s, w, c.look, c.fonts, p, top + p.y, view, span, now);
         let below = Rect::new(span.0, top + p.y + p.h + rows::TREE_GAP, span.1 - span.0, rows::FOLDER_ROW);
-        inline_field::draw_new_entry_under(&mut c, p, below, view);
-        top += inline_field::extra_under(&p.row, files);
+        inline_field::draw_new_entry_under(&mut c, w, p, below, view);
+        top += inline_field::extra_under(w, &p.row, files);
     }
 }
 

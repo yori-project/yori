@@ -352,6 +352,7 @@ fn apply_initial_settings(workspace: &mut Workspace, settings: &crate::model::se
     workspace.local_echo = settings.local_echo;
     workspace.keep_terminals = settings.keep_terminals;
     workspace.open_links_in = settings.open_links_in;
+    workspace.set_folder_mode(settings.folder_mode);
     workspace.editor = settings.editor.clone();
     workspace.agent = settings.agent.clone();
     workspace.bell_sound = settings.bell();

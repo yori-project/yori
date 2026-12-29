@@ -11,6 +11,7 @@
 //! elsewhere shows at once.
 
 mod card_fields;
+mod default_folder;
 mod home_relay;
 mod question;
 mod relay;
@@ -51,6 +52,8 @@ pub enum CardField {
     SandboxMount,
     /// Host project folder path to clone into the sandbox VM's isolated disk.
     SandboxClone,
+    /// Its default starting folder for the sidebar (`""` is `~`).
+    DefaultFolder,
 }
 
 impl CardField {
@@ -64,6 +67,7 @@ impl CardField {
             CardField::RelayAddress => "relay",
             CardField::SandboxMount => "sandbox_mount",
             CardField::SandboxClone => "sandbox_clone",
+            CardField::DefaultFolder => "default_folder",
         }
     }
 }
@@ -155,6 +159,8 @@ pub struct CardState {
     pub home_relay: Option<CardLine>,
     /// A home relay change (save or reset) sent and awaiting the daemon's reply.
     pub home_relay_sending: bool,
+    /// How the last change to its default folder went.
+    pub default_folder: Option<CardLine>,
     /// How the last forward opened or stopped from the card went.
     pub forward: Option<CardLine>,
 }

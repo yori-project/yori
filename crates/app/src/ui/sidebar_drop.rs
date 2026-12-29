@@ -7,7 +7,7 @@ use super::drag::Drag;
 use super::scene::Target;
 use crate::language::messages::files;
 use crate::model::commands::Command;
-use crate::model::files::InTree;
+use crate::model::files::{FolderNavHit, InTree};
 use crate::model::machines::MachineId;
 use crate::model::workspace::files::entry_path::parent_tree_path;
 use std::path::PathBuf;
@@ -31,6 +31,7 @@ pub(in crate::ui) enum DropHighlight {
     Machine(MachineId),
     Pin(MachineId, PinId),
     Entry(InTree),
+    FolderNav { machine: MachineId, pin: Option<PinId>, path: String },
 }
 
 /// Files dropped from the OS together: it says each on its own, one after
@@ -103,18 +104,23 @@ impl App {
 
     /// The folder of the sidebar row at `(x, y)`: a file's is the one it is in.
     fn sidebar_drop_at(&self, x: f32, y: f32) -> Option<DropFolder> {
-        let home = |machine: &MachineId| DropFolder {
+        let machine_drop = |machine: &MachineId| DropFolder {
             machine: machine.clone(),
-            folder: String::new(),
+            folder: if self.workspace.folders_shown(machine) {
+                self.workspace.active_folder(machine)
+            } else {
+                self.workspace.default_folder(machine).to_string()
+            },
             highlight: DropHighlight::Machine(machine.clone()),
         };
         match &self.ui().scene.hit(x, y)?.target {
-            Target::Machine(machine) | Target::Shared { machine, .. } => Some(home(machine)),
+            Target::Machine(machine) | Target::Shared { machine, .. } => Some(machine_drop(machine)),
             Target::Pin { machine, pin } => {
                 let folder = self.workspace.pin_folder(machine, *pin).ok()?.display().to_string();
                 let highlight = DropHighlight::Pin(machine.clone(), *pin);
                 Some(DropFolder { machine: machine.clone(), folder, highlight })
             }
+            Target::FolderNav(hit) => nav_drop(hit),
             Target::Entry { at, folder: true } => Some(self.drop_in_tree(at.clone())),
             Target::Entry { at, folder: false } => {
                 let folder = InTree { path: parent_tree_path(&at.path), ..at.clone() };
@@ -237,4 +243,15 @@ impl App {
             }
         }
     }
+}
+
+fn nav_drop(hit: &FolderNavHit) -> Option<DropFolder> {
+    let machine = hit.machine().clone();
+    let pin = hit.pin();
+    let folder = match hit {
+        FolderNavHit::Segment { path, .. } => path.clone(),
+        FolderNavHit::GoHome { .. } => String::new(),
+    };
+    let highlight = DropHighlight::FolderNav { machine: machine.clone(), pin, path: folder.clone() };
+    Some(DropFolder { machine, folder, highlight })
 }

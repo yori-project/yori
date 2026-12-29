@@ -165,6 +165,13 @@ impl Workspace {
     fn restore_files(&mut self, saved: &Saved) {
         let f = &saved.files;
         self.files.toggled = f.folders.iter().cloned().map(MachineId::new).collect();
+        for (m, path) in &f.folder_homes {
+            if let Ok(normalized) = super::super::files::normalize_default_folder(path)
+                && !normalized.is_empty()
+            {
+                self.files.default_homes.insert(MachineId::new(m.clone()), normalized);
+            }
+        }
         for m in &f.hidden {
             self.files.tree(&MachineId::new(m.clone())).hidden = true;
         }

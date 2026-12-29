@@ -39,6 +39,7 @@ impl Workspace {
                 "fingerprint": grouped(&local.id),
                 "version": self.version_json(local, &this_card, now),
                 "home_relay": self.home_relay_json(local, &this_card),
+                "default_folder": self.default_folder_json(local, &this_card),
             },
             "cards": cards,
             // This machine's own relay, and the warning open.
@@ -82,6 +83,7 @@ impl Workspace {
             "version": self.version_json(m, &card, now),
             "path": self.languages.show(&m.words(now)).text(),
             "home_relay": self.home_relay_json(m, &card),
+            "default_folder": self.default_folder_json(m, &card),
             "relay": self.relay_json(m, &card),
         })
     }
@@ -165,6 +167,17 @@ impl Workspace {
             "custom": custom,
             "saving": card.home_relay_sending,
             "said": said,
+        })
+    }
+
+    /// A card's configured default starting folder for the sidebar.
+    fn default_folder_json(&self, m: &MachineView, card: &CardState) -> serde_json::Value {
+        use serde_json::json;
+        let configured = self.default_folder(&m.id);
+        json!({
+            "value": if configured.is_empty() { serde_json::Value::Null } else { json!(configured) },
+            "custom": !configured.is_empty(),
+            "said": self.line_json(card.default_folder.as_ref()),
         })
     }
 }

@@ -206,7 +206,8 @@ impl App {
             | Target::CardSuggest(_)
             | Target::CardCopy(_)
             | Target::CardClear(_)
-            | Target::CardRelayReset(_)) => self.press_card_field(t),
+            | Target::CardRelayReset(_)
+            | Target::CardFolderReset(_)) => self.press_card_field(t),
             t @ (Target::CardUpdate(_)
             | Target::CardMatch(_)
             | Target::CardAsk(..)
@@ -216,6 +217,7 @@ impl App {
             | Target::KeepRelayOn
             | Target::Sandbox(_)) => self.press_card_update(t),
             t @ (Target::Folders(_)
+            | Target::FolderNav(_)
             | Target::HiddenFiles(_)
             | Target::Entry { .. }
             | Target::EntryPin { .. }

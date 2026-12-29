@@ -21,6 +21,15 @@ impl App {
                 .map(|folder| SidebarMenuTarget::Pin { machine: machine.clone(), pin: *pin, folder }),
             Target::Entry { at, folder: true } => Some(SidebarMenuTarget::Folder(at.clone())),
             Target::Entry { at, folder: false } => Some(SidebarMenuTarget::File(at.clone())),
+            Target::FolderNav(hit) => {
+                let machine = hit.machine().clone();
+                let pin = hit.pin();
+                let path = match pin {
+                    Some(p) => self.workspace.active_pin_folder(&machine, p),
+                    None => Some(self.workspace.active_folder(&machine)),
+                };
+                path.map(|path| SidebarMenuTarget::Folder(crate::model::files::InTree { machine, pin, path }))
+            }
             _ => None,
         };
         let Some(menu_target) = menu_target else { return false };

@@ -4,6 +4,7 @@
 //! machine's daemon, which decides who may: the app offers files
 //! only on machines this home is an Owner of, and says so for the rest.
 
+mod browse;
 mod commands;
 pub mod entry_path;
 mod inline_entry;
@@ -23,7 +24,7 @@ mod ops_tests;
 pub use ops::{DropOutcome, FileOpEffect, FileOpError, FileOpNotice};
 pub use sidebar_menu::{SidebarMenu, SidebarMenuAction, SidebarMenuItem, SidebarMenuTarget};
 
-use super::super::files::{self as f, Ask, Asker, Purpose, Refusal, Top};
+use super::super::files::{self as f, Ask, Asker, Purpose, Refusal};
 use super::*;
 use crate::language::Said;
 use crate::language::Theirs;
@@ -96,17 +97,24 @@ impl Workspace {
         owned && self.files.toggled.contains(machine)
     }
 
-    /// The folders button shows home's contents directly, with no "~ (all
-    /// folders)" row: while `machine`'s folders are shown its
-    /// tree is open (home listed, once it can be); hidden, it's closed.
+    /// The folders button shows the machine's starting folder directly: while
+    /// `machine`'s folders are shown its tree is open (starting folder listed,
+    /// once it can be); hidden, it's closed.
     pub(super) fn sync_tree(&mut self, machine: &MachineId) {
         let shown = self.folders_shown(machine);
         let open = self.files.trees.get(machine).is_some_and(|t| t.open);
         if shown == open || (shown && self.refused_on(machine).is_some()) {
             return;
         }
-        let ask = self.files.toggle(machine, Top::Home, "");
+        if !shown {
+            self.files.tree(machine).open = false;
+            return;
+        }
+        self.files.tree(machine).open = true;
+        let root = self.active_folder(machine);
+        let ask = self.files.list(machine, &root, Purpose::Drawn);
         self.ask(ask);
+        self.learn_home_if_needed(machine, &root);
     }
 
     /// Send a listing the files model says to ask for, for the sidebar.
@@ -208,7 +216,8 @@ impl Workspace {
     /// Read `machine`'s shown trees again, the folders of `only` (by key)
     /// if given: its folder tree's and each open pin's.
     pub(super) fn read_again(&mut self, machine: &MachineId, only: Option<&BTreeSet<String>>) {
-        for key in self.files.to_read_again(machine, only) {
+        let root = self.active_folder(machine);
+        for key in self.files.to_read_again(machine, &root, only) {
             let ask = self.files.list(machine, &key, Purpose::Drawn);
             self.ask(ask);
         }
@@ -226,6 +235,7 @@ impl Workspace {
         let mut out: BTreeMap<MachineId, BTreeSet<String>> = BTreeMap::new();
         for p in rows.iter().filter(|p| p.y + p.h > top && p.y < bottom) {
             let (machine, folders) = match &p.row {
+                Row::FolderNav { machine, current, .. } => (machine, vec![current.clone()]),
                 Row::Entry { machine, path, folder: true, expanded: true, .. } => {
                     (machine, vec![path.clone(), parent(path)])
                 }

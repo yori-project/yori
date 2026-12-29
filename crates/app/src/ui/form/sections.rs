@@ -76,6 +76,14 @@ fn general(c: &mut Ctx, card: &mut Card) {
         row(settings::open_links_in(), settings::open_links_in_help(), "open_links_in"),
         Choices { options: &options, chosen: &chosen },
     );
+    let mode_options = words([("tree", settings::folder_mode_tree()), ("browse", settings::folder_mode_browse())]);
+    let mode_chosen = word(settings.folder_mode.as_str());
+    choose(
+        c,
+        card,
+        row(settings::folder_mode(), settings::folder_mode_help(), "folder_mode"),
+        Choices { options: &mode_options, chosen: &mode_chosen },
+    );
     usage_row(c, card);
 }
 

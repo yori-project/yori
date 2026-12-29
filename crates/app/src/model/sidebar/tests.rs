@@ -108,10 +108,12 @@ fn kinds(rows: &[Placed]) -> Vec<String> {
             Row::Section(s) => s.label().in_english(),
             Row::Machine(m) => format!("machine {}", &m.as_str()[..2]),
             Row::SessionsLabel(_) => "Sessions".into(),
-            Row::Session { session, pin: None, .. } => format!("session {session}"),
-            Row::Session { session, pin: Some(_), .. } => format!("    session {session}"),
-            Row::Terminal { terminal, pin: None, .. } => format!("term {terminal}"),
-            Row::Terminal { terminal, pin: Some(_), .. } => format!("    term {terminal}"),
+            Row::Session { session, pin, .. } => {
+                format!("{}session {session}", if pin.is_some() { "    " } else { "" })
+            }
+            Row::Terminal { terminal, pin, .. } => {
+                format!("{}term {terminal}", if pin.is_some() { "    " } else { "" })
+            }
             Row::AgentGroup(g) => heading(*g).in_english(),
             Row::More { hidden, .. } => format!("{hidden} more"),
             Row::KeptUnseen { .. } => p.row.note().unwrap().in_english(),
@@ -124,6 +126,8 @@ fn kinds(rows: &[Placed]) -> Vec<String> {
             Row::Entry { path, folder, .. } => format!("{} {path}", if *folder { "folder" } else { "file" }),
             Row::EntryMore { hidden, .. } => format!("{hidden} more files"),
             Row::EntryNote { text, .. } => format!("note {}", text.in_english()),
+            Row::FolderNav { current, .. } => format!("nav {current}"),
+            Row::EntryGoHome { .. } => "go_home".into(),
         })
         .collect()
 }
