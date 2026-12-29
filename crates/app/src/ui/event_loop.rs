@@ -2,6 +2,8 @@
 //! the fonts and the window opened, then winit's event loop until the last
 //! window closes. Its own module as the app's one way in.
 
+mod launch_catalog;
+
 use super::frame_pacing::FRAME;
 use super::second_start::{self, Start};
 use super::settings_apply::font_missing;
@@ -16,7 +18,6 @@ use crate::automation;
 use crate::bridge::Bridge;
 use crate::config::{self, Config};
 use crate::language::Languages;
-use crate::language::Said;
 use crate::language::messages::{refusals, second_start as second_start_words};
 use crate::model::keymap::Platform;
 use crate::model::persist;
@@ -73,9 +74,9 @@ fn run_with(paths: Paths, lock: persist::StateLock) -> Result<(), String> {
     offer_system_choices(&mut workspace);
     // An SSH run's events file goes in the app's own state folder.
     workspace.connect.events_dir = Some(paths.app_home.clone());
-    load_catalog(&mut workspace, &mut launch_problems);
+    launch_catalog::load(&mut workspace, &mut launch_problems);
     compare_with_test_release(&mut workspace);
-    load_own_icons(&mut workspace, &paths, &mut launch_problems);
+    launch_catalog::load_own_icons(&mut workspace, &paths, &mut launch_problems);
     // What each machine last said, shown dimmed until it answers.
     let machines = crate::model::cache::folder(&paths.app_home);
     workspace.show_cached(crate::model::cache::load(&machines));
@@ -231,18 +232,6 @@ fn run_with(paths: Paths, lock: persist::StateLock) -> Result<(), String> {
     shutdown(app, result, lock)
 }
 
-/// The agent catalog, and the harness's test catalog after it (only a harness
-/// build reads it). What is wrong in that is added to `launch_problems`.
-fn load_catalog(workspace: &mut Workspace, launch_problems: &mut Vec<Said>) {
-    let test_catalog = crate::model::catalog::test_catalog(std::env::var_os(crate::model::catalog::TEST_CATALOG));
-    let (catalog, problems) = crate::model::catalog::Catalog::load(test_catalog.as_deref());
-    for why in problems {
-        eprintln!("yori-app: the test catalog: {why}");
-        launch_problems.push(Said::AsSent(format!("the test catalog: {why}")));
-    }
-    workspace.catalog = catalog;
-}
-
 /// The release a harness build is tested with, compared with its machines in
 /// place of its own version.
 fn compare_with_test_release(workspace: &mut Workspace) {
@@ -250,16 +239,6 @@ fn compare_with_test_release(workspace: &mut Workspace) {
     if let Some(release) = crate::model::workspace::test_app_release(release) {
         eprintln!("yori-app: compares machines with release {release} (YORI_TEST_APP_RELEASE, for tests only)");
         workspace.machine_settings.compared_as = Some(release);
-    }
-}
-
-/// The person's own marks, over the catalog's.
-fn load_own_icons(workspace: &mut Workspace, paths: &Paths, launch_problems: &mut Vec<crate::language::Said>) {
-    workspace.own_icons = crate::model::own_icons::OwnIcons::new(paths.config.join(crate::model::own_icons::FOLDER));
-    let (_, problems) = workspace.own_icons.apply(&mut workspace.catalog);
-    for why in problems {
-        eprintln!("yori-app: {}", Languages::english(&why));
-        launch_problems.push(why);
     }
 }
 
