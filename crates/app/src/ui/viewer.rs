@@ -9,7 +9,7 @@ use crate::language::messages::{commands, files, words as says};
 use crate::language::{Message, Said, Shown as Words, Theirs};
 use crate::model::layout::{PaneId, Rect};
 use crate::model::viewer::{Shown, Viewer};
-use crate::model::workspace::{Geometry, Workspace};
+use crate::model::workspace::Workspace;
 
 /// The gutter's width for a file of `lines` lines: its widest number and
 /// 12 px after it.
@@ -37,23 +37,21 @@ pub struct FindField<'a> {
     pub text: &'a str,
 }
 
-#[allow(clippy::too_many_arguments)] // one card: its model, where it goes and how it looks
-pub(super) fn draw(
-    s: &mut Scene,
-    w: &Workspace,
-    look: &Look,
-    fonts: &mut Fonts,
-    g: &Geometry,
-    pane: PaneId,
-    v: &Viewer,
-    rect: Rect,
-    focused: bool,
-    find: Option<&FindField>,
-) {
+pub(super) struct FilePane<'a> {
+    pub pane: PaneId,
+    pub viewer: &'a Viewer,
+    pub rect: Rect,
+    pub focused: bool,
+}
+
+pub(super) fn draw(s: &mut Scene, fonts: &mut Fonts, f: &super::scene::Frame, file: FilePane) {
+    let (w, look, g) = (f.w, f.look, f.g);
+    let FilePane { pane, viewer: v, rect, focused } = file;
+    let find = look.find.as_ref().filter(|_| focused);
     s.pane_card(look, rect, focused);
     s.unnamed_area(rect, Target::Pane(pane));
     let machine = w.machines.get(&v.machine).map(|m| m.name.clone()).unwrap_or_default();
-    file_bar(Canvas { s, look, fonts }, w, (pane, v), rect, &machine);
+    file_bar(Canvas { s, look, fonts }, w, file, &machine);
 
     // The file, under the bar, with the terminal's padding.
     let inner = g.terminal_rect(rect);
@@ -71,7 +69,8 @@ pub(super) fn draw(
     }
 }
 
-fn file_bar(c: Canvas, w: &Workspace, (pane, v): (PaneId, &Viewer), rect: Rect, machine: &str) {
+fn file_bar(c: Canvas, w: &Workspace, file: FilePane, machine: &str) {
+    let FilePane { pane, viewer: v, rect, .. } = file;
     let Canvas { s, look, fonts } = c;
     let ui = &look.theme.ui;
     let bar_size = look.ui_size * 11.5 / 13.0;

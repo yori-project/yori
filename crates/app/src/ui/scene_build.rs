@@ -78,6 +78,12 @@ impl App {
             link: ui.link.as_ref(),
         };
         let scene = scene::build_at_scale(&self.workspace, &look, &mut self.fonts, ui.scale as f32);
+        self.note_paint_cost(&scene);
+        self.keep_what_was_drawn(&scene);
+        scene
+    }
+
+    fn note_paint_cost(&mut self, scene: &Scene) {
         if scene.snapshots() && self.gpu.as_mut().is_some_and(super::gpu::Gpu::slow_blur) {
             self.workspace.say_in(self.ui_current, crate::language::messages::layouts::blur_slow());
         }
@@ -85,8 +91,6 @@ impl App {
             self.ui_mut().dressing.over_budget = scene.over_budget;
             self.list_problems();
         }
-        self.keep_what_was_drawn(&scene);
-        scene
     }
 
     /// What drawing `scene` settled, kept in the model: each scrolled

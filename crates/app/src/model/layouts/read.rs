@@ -234,9 +234,8 @@ impl<'t> Reader<'t> {
             holds,
             along,
         };
-        if let Some(v) = node.take("look") {
-            written.look = Some(self.node_look(v, &site.path, written.palette())?.into());
-        }
+        written.look =
+            node.take("look").map(|v| self.node_look(v, &site.path, written.palette()).map(Into::into)).transpose()?;
         self.rest_of(node)?;
         self.placed.push(value);
         Ok(Some(written))

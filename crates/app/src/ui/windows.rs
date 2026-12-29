@@ -263,6 +263,33 @@ impl App {
         }
         let raise = self.workspace.take_raise();
         let open: Vec<Win> = self.workspace.layout.windows().to_vec();
+        self.close_gone_windows(&open);
+        // Opened by the model: each window's own OS window.
+        for w in open {
+            if self.wins.get(&w).is_some_and(|u| u.surface.is_some()) {
+                continue;
+            }
+            if let Err(why) = self.open_os_window(event_loop, w) {
+                eprintln!("yori-app: {why}");
+                self.workspace.say(refusals::window_not_opened(Theirs::error(why)));
+            }
+        }
+        self.follow_model();
+        if let Some(w) = raise {
+            self.enter_window(w);
+            if let Some(s) = &self.ui().surface {
+                s.window.set_minimized(false);
+                if !self.background {
+                    s.window.focus_window();
+                }
+            }
+        }
+        self.retitle();
+        self.redraw_stale();
+        self.sync_review_windows(event_loop);
+    }
+
+    fn close_gone_windows(&mut self, open: &[Win]) {
         // Closed by the model: its OS window goes with what it had.
         let gone: Vec<Win> = self.wins.keys().copied().filter(|w| !open.contains(w)).collect();
         for w in gone {
@@ -287,29 +314,6 @@ impl App {
                 }
             }
         }
-        // Opened by the model: each window's own OS window.
-        for w in open {
-            if self.wins.get(&w).is_some_and(|u| u.surface.is_some()) {
-                continue;
-            }
-            if let Err(why) = self.open_os_window(event_loop, w) {
-                eprintln!("yori-app: {why}");
-                self.workspace.say(refusals::window_not_opened(Theirs::error(why)));
-            }
-        }
-        self.follow_model();
-        if let Some(w) = raise {
-            self.enter_window(w);
-            if let Some(s) = &self.ui().surface {
-                s.window.set_minimized(false);
-                if !self.background {
-                    s.window.focus_window();
-                }
-            }
-        }
-        self.retitle();
-        self.redraw_stale();
-        self.sync_review_windows(event_loop);
     }
 
     /// Each window's title, for the Dock's list, Mission Control and

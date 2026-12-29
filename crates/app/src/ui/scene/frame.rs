@@ -215,8 +215,8 @@ fn pane(s: &mut Scene, fonts: &mut Fonts, f: &Frame, id: PaneId, place: Place) {
     } else if w.is_agents_view(id) {
         s.agents = Some(super::super::agents_view::draw(s, w, look, fonts, rect, focused));
     } else if let Some(v) = w.viewers.get(&id) {
-        let find = look.find.as_ref().filter(|_| focused);
-        super::super::viewer::draw(s, w, look, fonts, f.g, id, v, rect, focused, find);
+        let file = super::super::viewer::FilePane { pane: id, viewer: v, rect, focused };
+        super::super::viewer::draw(s, fonts, f, file);
     } else if w.changes.contains_key(&id) {
         super::super::changes::draw(s, w, look, fonts, id, rect, focused);
     } else if w.history.contains_key(&id) {
