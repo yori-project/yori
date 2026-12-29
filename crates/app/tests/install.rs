@@ -270,16 +270,17 @@ fn a_trial_folder_that_links_to_the_real_bin_is_refused() {
 }
 
 #[test]
-fn an_install_said_real_goes_where_it_is_told_and_updates_the_agents() {
+fn an_install_said_real_goes_where_it_is_told_without_touching_agent_files() {
     // Outside the defaults and naming nothing, as a trial would be refused.
+    // Agent setup is owned by the daemon and `yori setup-agents`, not `yori-app-install`.
     let t = Trial::new("real");
     std::fs::create_dir_all(t.path("realhome/.gemini")).unwrap();
     let (ok, said) = t.install_with(Path::new("/usr/bin/true"), &["--real"], &t.path("bin"), &[], true);
     assert!(ok, "{said}");
     assert!(t.path("bin/yori-app").is_file() || t.path("realhome/Applications/Yori.app").is_dir(), "{said}");
     assert!(
-        t.path("realhome/.gemini/GEMINI.md").is_file(),
-        "the agents' files updated, as a real install does: {said}"
+        !t.path("realhome/.gemini/GEMINI.md").exists(),
+        "yori-app-install leaves agent files to the daemon / yori setup-agents: {said}"
     );
     let (ok, said) = t.install_with(Path::new("/usr/bin/true"), &["--real"], Path::new("bin"), &[], true);
     assert!(!ok && said.contains("a relative folder"), "still no relative folder: {said}");
