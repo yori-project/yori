@@ -141,7 +141,9 @@ fn draw_rows(canvas: &mut Canvas, rows: &[NewTabRow], opts: &RowsLayout<'_>, off
         }
         let row = Rect::new(inner, y, room, ROW);
         if let Some(hit) = super::scene::clip(row, inside) {
-            draw_row(canvas, (row, hit), item, i, opts.selected == Some(i));
+            let target = Target::NewTabItem(i, item.fingerprint());
+            draw_row(canvas, row, item, &target, opts.selected == Some(i));
+            canvas.s.hit_area(hit, target, row_hit_label(canvas.look, item));
         }
         y += ROW;
     }
@@ -161,16 +163,14 @@ fn draw_section(c: &mut Canvas, at: Rect, opts: &RowsLayout<'_>, section: NewTab
     menu_look::label(c.s, c.look, c.fonts, at, fitted);
 }
 
-fn draw_row(c: &mut Canvas, (row, hit): (Rect, Rect), item: &NewTabRow, index: usize, selected: bool) {
+fn draw_row(c: &mut Canvas, row: Rect, item: &NewTabRow, target: &Target, selected: bool) {
     let ui = c.ui();
     let base = c.look.ui_size;
-    let target = Target::NewTabItem(index, item.fingerprint());
-    let hovered = c.look.hover.as_ref() == Some(&target);
+    let hovered = c.look.hover.as_ref() == Some(target);
     let dimmed = item.dimmed.is_some();
     menu_look::row(c.s, ui, row, Lit::of(selected, !dimmed && hovered));
     if matches!(item.kind, NewTabRowKind::Customise) {
         draw_customise_row(c, row, selected || hovered);
-        c.s.hit_area(hit, target, row_hit_label(c.look, item));
         return;
     }
     let icon = Rect::new(row.x + 8.0, row.y + (ROW - 16.0) / 2.0, 16.0, 16.0);
@@ -180,7 +180,6 @@ fn draw_row(c: &mut Canvas, (row, hit): (Rect, Rect), item: &NewTabRow, index: u
     let shown = row_display_name(c.look, item);
     let name = c.fonts.fit_shown(Face::UiMedium, base, shown, (right - icon.right() - 10.0).max(0.0));
     c.text(Rect { x: icon.right() + 10., ..row }, Type { face: Face::UiMedium, size: base, colour }, name);
-    c.s.hit_area(hit, target, row_hit_label(c.look, item));
 }
 
 fn row_display_name(look: &Look, item: &NewTabRow) -> Shown {

@@ -1,4 +1,5 @@
 mod changes;
+mod empty_groups;
 mod visibility;
 
 use super::super::Effect;
@@ -8,6 +9,9 @@ use crate::model::commands::Command;
 use crate::model::layouts::read;
 use yori_client::TerminalState;
 
+pub(super) const SIDE: &str = r#"{"format":1,"root":{"type":"row","children":[
+    {"type":"panes","id":"left","size":360},{"type":"panes","id":"right"}
+]}}"#;
 const WORK: &str = r#"{ "format": 1, "root": { "type": "row", "children": [
     { "type": "panes" }, { "type": "agents", "id": "list", "size": 300, "drag-edge": "left" }
 ] } }"#;

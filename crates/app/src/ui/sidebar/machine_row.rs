@@ -41,12 +41,7 @@ pub(super) fn machine_row(c: &mut Canvas, w: &Workspace, m: &MachineView, row: R
     }
     machine_icon(s, device(m), row.x + 4.0, row.y + (rows::ROW - 16.0) / 2.0, 16.0, state_colour(look, &m.reach));
     let trusted = !matches!(m.reach, Reach::NotTrusted { .. });
-    let fixed_folders = s.drawing.as_ref().and_then(|id| s.places.get(id)).is_some_and(|p| p.fixed_folders());
-    let action_row = if fixed_folders {
-        ActionRow::FixedMachine(m.id.clone())
-    } else {
-        ActionRow::Machine { machine: m.id.clone() }
-    };
+    let action_row = machine_action_row(s, &m.id);
     let placed = if trusted { machine_placed(w, s.list_slot(), m, &action_row, row) } else { PlacedRow(Vec::new()) };
     let row_hovered = is_machine_hovered(w, look, m, &action_row, &placed);
     let button = if trusted {
@@ -75,6 +70,15 @@ pub(super) fn machine_row(c: &mut Canvas, w: &Workspace, m: &MachineView, row: R
         push_placed_hits(s, look, &placed);
         let b = Rect::new(name_x + name_w + 2.0, row.y + (rows::ROW - 18.0) / 2.0, 18.0, 18.0);
         star_button(s, (w, look), m, b, row_hovered);
+    }
+}
+
+fn machine_action_row(s: &Scene, machine: &MachineId) -> ActionRow {
+    let list = s.drawing.as_ref().and_then(|id| s.places.get(id));
+    if list.is_some_and(|place| place.fixed_folders()) {
+        ActionRow::FixedMachine(machine.clone())
+    } else {
+        ActionRow::Machine { machine: machine.clone() }
     }
 }
 
