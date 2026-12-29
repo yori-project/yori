@@ -7,12 +7,13 @@ set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
 out="${1:-$here/yori-vm}"
-mkdir -p "$(dirname "$out")"
+cache_dir="${TMPDIR:-/tmp}/yori-swift-cache-$(id -u)"
+mkdir -p "$(dirname "$out")" "$cache_dir"
 
 swiftc \
   -O \
   -parse-as-library \
-  -module-cache-path /tmp/yori-swift-cache \
+  -module-cache-path "$cache_dir" \
   -target arm64-apple-macosx14.0 \
   -framework Foundation \
   -framework Virtualization \
