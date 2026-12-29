@@ -170,7 +170,7 @@ functions of their own that take no text from outside.
 **A pane is on screen when a person can see it**, which `Placement` decides from
 its rectangle and nothing else does. Of its cells, the part that is inside the
 window, and inside the slot of every node its block is in, must have a piece
-free of all that is drawn over it, at least 4 columns by 1 row. Drawn over it is
+free of all that is drawn over it, at least 2 columns by 1 row. Drawn over it is
 every block of a later float but `empty`, every card of one, and a `chat`,
 `shells` or `extension` that covers its neighbour. A theme can make those
 see-through; they count all the same, so one layout works alike in every theme.

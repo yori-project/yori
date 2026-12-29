@@ -5,7 +5,7 @@ use crate::model::blocks::{Block, NodeId, Places, Sides};
 use crate::model::layout::Rect;
 
 /// The columns and rows in one piece a person can tell a terminal by.
-const LEAST_CELLS: (f32, f32) = (4.0, 1.0);
+const LEAST_CELLS: (f32, f32) = (2.0, 1.0);
 
 /// What a pane has round its cells, and how large each is.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -21,7 +21,7 @@ pub struct PaneInsides {
 impl PaneInsides {
     /// Until the window is measured: any pane with some size shows.
     pub const UNMEASURED: PaneInsides =
-        PaneInsides { around: Sides { left: 0.0, top: 0.0, right: 0.0, bottom: 0.0 }, cell: (0.25, 1.0), gap: 0.0 };
+        PaneInsides { around: Sides { left: 0.0, top: 0.0, right: 0.0, bottom: 0.0 }, cell: (0.5, 1.0), gap: 0.0 };
 
     /// Where the cells of the pane in `rect` are.
     pub fn cells_of(&self, rect: Rect) -> Rect {
