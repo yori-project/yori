@@ -1,0 +1,397 @@
+#!/usr/bin/env python3
+"""Minimal PID-1 init, VirtioVsock QUIC UDP bridge, and clone responder for
+Yori's Linux ARM64 sandbox VM."""
+
+import ctypes, json, os, pwd, selectors, shutil, signal, socket, struct, subprocess, sys, tempfile, threading, time
+
+HOST_CID, VSOCK_QUIC_PORT, VSOCK_CTRL_PORT, MAX_DGRAM = 2, 4710, 4711, 65507
+MAX_UDP_SOCKETS, UDP_IDLE_SECS, MAX_CLONE_BYTES = 256, 120.0, 2 * 1024 * 1024 * 1024
+SEED_DIR, YORI_USER, YORI_HOME = "/mnt/yori-seed", "yori", "/home/yori/.yori"
+shutdown_event = threading.Event()
+
+
+def log(msg: str) -> None:
+    sys.stderr.write(f"[yori-sandbox-init] {msg}\n")
+    sys.stderr.flush()
+
+
+def mount_fs(src: str, target: str, fstype: str, opts: str = "") -> bool:
+    os.makedirs(target, exist_ok=True)
+    cmd = ["mount", "-t", fstype] + (["-o", opts] if opts else []) + [src, target]
+    return subprocess.run(cmd).returncode == 0
+
+
+def setup_base_os() -> None:
+    for src, dst, fs, opts in [
+        ("proc", "/proc", "proc", ""), ("sysfs", "/sys", "sysfs", ""), ("devtmpfs", "/dev", "devtmpfs", ""),
+        ("devpts", "/dev/pts", "devpts", "gid=5,mode=620"), ("tmpfs", "/dev/shm", "tmpfs", ""),
+        ("tmpfs", "/run", "tmpfs", "mode=755"), ("tmpfs", "/tmp", "tmpfs", "mode=1777"),
+    ]:
+        if not os.path.ismount(dst):
+            mount_fs(src, dst, fs, opts)
+    subprocess.run(["ip", "link", "set", "lo", "up"])
+    if os.path.exists("/dev/vda"):
+        subprocess.run(["resize2fs", "/dev/vda"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+def configure_network(mode: str) -> None:
+    if mode == "offline" or not os.path.exists("/sys/class/net/eth0"):
+        return
+    subprocess.run(["ip", "link", "set", "eth0", "up"])
+    if mode == "internet":
+        subprocess.run(["ip", "addr", "flush", "dev", "eth0"])
+        subprocess.run(["ip", "addr", "add", "10.204.0.2/24", "dev", "eth0"])
+        subprocess.run(["ip", "route", "replace", "default", "via", "10.204.0.1"])
+        with open("/etc/resolv.conf", "w", encoding="utf-8") as f:
+            f.write("nameserver 10.204.0.1\n")
+    elif mode == "full":
+        if shutil.which("udhcpc"):
+            subprocess.run(["udhcpc", "-i", "eth0", "-q", "-n"])
+        elif shutil.which("dhclient"):
+            subprocess.run(["dhclient", "-1", "eth0"])
+
+
+def setup_rosetta(enabled: bool) -> None:
+    if not enabled or not mount_fs("rosetta", "/mnt/rosetta", "virtiofs", "ro"):
+        return
+    if not os.path.ismount("/proc/sys/fs/binfmt_misc"):
+        mount_fs("binfmt_misc", "/proc/sys/fs/binfmt_misc", "binfmt_misc")
+    reg = "/proc/sys/fs/binfmt_misc/register"
+    entry = (
+        ":rosetta:M::\\x7fELF\\x02\\x01\\x01\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00"
+        "\\x02\\x00\\x3e\\x00:\\xff\\xff\\xff\\xff\\xff\\xfe\\xfe\\x00\\xff\\xff\\xff\\xff"
+        "\\xff\\xff\\xff\\xff\\xfe\\xff\\xff\\xff:/mnt/rosetta/rosetta:OCF\n"
+    )
+    if os.path.exists(reg) and not os.path.exists("/proc/sys/fs/binfmt_misc/rosetta"):
+        try:
+            with open(reg, "w", encoding="utf-8") as f:
+                f.write(entry)
+        except OSError as exc:
+            log(f"rosetta binfmt skipped: {exc}")
+
+
+def setup_mounts_and_seed() -> tuple[dict, str]:
+    mount_fs("yori-seed", SEED_DIR, "virtiofs", "ro")
+    cfg = {"name": "Mac Sandbox", "host_name": "mac", "network": "internet", "rosetta": True, "mounts": []}
+    cfg_path = os.path.join(SEED_DIR, "sandbox-config.json")
+    if os.path.isfile(cfg_path):
+        with open(cfg_path, "r", encoding="utf-8") as f:
+            cfg.update(json.load(f))
+    host_pub_path = os.path.join(SEED_DIR, "host.pub")
+    host_pub = open(host_pub_path, "r", encoding="utf-8").read().strip() if os.path.isfile(host_pub_path) else ""
+    staged = os.path.join(SEED_DIR, "yori-linux-aarch64")
+    if os.path.isfile(staged):
+        shutil.copy2(staged, "/usr/local/bin/yori.tmp")
+        os.chmod("/usr/local/bin/yori.tmp", 0o755)
+        os.replace("/usr/local/bin/yori.tmp", "/usr/local/bin/yori")
+    if cfg.get("mounts"):
+        os.makedirs("/workspace", exist_ok=True)
+        mount_fs("yori-mounts", "/workspace", "virtiofs", "rw")
+    hostname = "".join(c if (c.isalnum() or c == "-") else "-" for c in cfg["name"].lower()).strip("-") or "yori-sandbox"
+    subprocess.run(["hostname", hostname[:63]])
+    return cfg, host_pub
+
+
+def run_as_yori(args: list[str], capture: bool = False) -> subprocess.CompletedProcess:
+    pw = pwd.getpwnam(YORI_USER)
+    env = {
+        "HOME": pw.pw_dir, "USER": YORI_USER, "LOGNAME": YORI_USER,
+        "YORI_HOME": YORI_HOME, "PATH": f"{YORI_HOME}/bin:/usr/local/bin:/usr/bin:/bin",
+        "TERM": "xterm-256color",
+    }
+    def demote() -> None:
+        os.setgid(pw.pw_gid)
+        os.setuid(pw.pw_uid)
+    return subprocess.run(args, cwd=pw.pw_dir, env=env, preexec_fn=demote, capture_output=capture, text=True)
+
+
+def bootstrap_yori_daemon(cfg: dict, host_pub: str) -> tuple[str, str]:
+    if not os.path.isfile("/usr/local/bin/yori"):
+        raise RuntimeError("missing /usr/local/bin/yori daemon binary in guest image")
+    if not host_pub:
+        raise RuntimeError("missing host public key in yori-seed/host.pub")
+    pw = pwd.getpwnam(YORI_USER)
+    projects = os.path.join(pw.pw_dir, "projects")
+    os.makedirs(YORI_HOME, mode=0o700, exist_ok=True)
+    os.makedirs(projects, mode=0o755, exist_ok=True)
+    os.chown(YORI_HOME, pw.pw_uid, pw.pw_gid)
+    os.chown(projects, pw.pw_uid, pw.pw_gid)
+
+    escaped_name = cfg["name"].replace("\\", "\\\\").replace('"', '\\"')
+    cfg_file = os.path.join(YORI_HOME, "config.toml")
+    with open(cfg_file, "w", encoding="utf-8") as f:
+        f.write(f'name = "{escaped_name}"\n\n[network]\nlisten = ["127.0.0.1"]\nannounce = false\nrelay = "off"\n')
+    os.chmod(cfg_file, 0o600)
+    os.chown(cfg_file, pw.pw_uid, pw.pw_gid)
+
+    ls_res = run_as_yori(["/usr/local/bin/yori", "ls"], capture=True)
+    if ls_res.returncode != 0:
+        raise RuntimeError(f"yori daemon start failed: {ls_res.stderr.strip() or ls_res.stdout.strip()}")
+    host_label = "".join(c if (c.isalnum() or c in "-_.") else "-" for c in cfg.get("host_name", "mac")) or "mac"
+    trust_res = run_as_yori(
+        ["/usr/local/bin/yori", "trust", "add", "--device", host_pub, "--name", host_label[:48]], capture=True
+    )
+    if trust_res.returncode != 0 and "already" not in (trust_res.stderr or trust_res.stdout).lower():
+        raise RuntimeError(f"yori trust add failed: {(trust_res.stderr or trust_res.stdout).strip()}")
+
+    key_out = run_as_yori(["/usr/local/bin/yori", "key", "--json"], capture=True)
+    if key_out.returncode != 0:
+        raise RuntimeError(f"yori key failed: {key_out.stderr.strip()}")
+    parsed = json.loads(key_out.stdout)
+    pubkey = str(parsed.get("key", "")).strip()
+    fp = "".join(c for c in str(parsed.get("fingerprint", "")) if c in "0123456789abcdefABCDEF").lower()
+    if not pubkey or len(fp) < 16:
+        raise RuntimeError("yori key --json returned incomplete identity")
+    log(f"daemon ready: fp={fp[:16]}")
+    return pubkey, fp[:16]
+
+
+def read_exact(sock: socket.socket, n: int) -> bytes | None:
+    chunks, remaining = [], n
+    while remaining > 0:
+        data = sock.recv(remaining)
+        if not data:
+            return None
+        chunks.append(data)
+        remaining -= len(data)
+    return b"".join(chunks)
+
+
+def run_vsock_quic_bridge() -> None:
+    while not shutdown_event.is_set():
+        try:
+            vs = socket.socket(socket.AF_VSOCK, socket.SOCK_STREAM)
+            vs.connect((HOST_CID, VSOCK_QUIC_PORT))
+            pump_quic_bridge(vs)
+        except OSError as exc:
+            log(f"quic vsock retry: {exc}")
+            time.sleep(0.5)
+
+
+def close_udp_entry(sel: selectors.BaseSelector, sock: socket.socket) -> None:
+    try:
+        sel.unregister(sock)
+    except (KeyError, ValueError):
+        pass
+    sock.close()
+
+
+def prune_idle_udp(sel: selectors.BaseSelector, table: dict[int, tuple[socket.socket, float]], now: float) -> None:
+    for port in [p for p, (_, ts) in table.items() if now - ts > UDP_IDLE_SECS]:
+        close_udp_entry(sel, table.pop(port)[0])
+
+
+def pump_quic_bridge(vs: socket.socket) -> None:
+    sel, udp_by_port, lock, stop_local = selectors.DefaultSelector(), {}, threading.Lock(), threading.Event()
+
+    def udp_reader() -> None:
+        while not stop_local.is_set() and not shutdown_event.is_set():
+            try:
+                events = sel.select(timeout=0.2)
+            except OSError:
+                continue
+            now = time.monotonic()
+            for key, _ in events:
+                us, cport = key.fileobj, key.data
+                try:
+                    data = us.recv(MAX_DGRAM)
+                except OSError:
+                    continue
+                if not data:
+                    continue
+                with lock:
+                    if cport in udp_by_port:
+                        udp_by_port[cport] = (us, now)
+                try:
+                    vs.sendall(struct.pack("!HH", cport, len(data)) + data)
+                except OSError:
+                    stop_local.set()
+                    return
+            with lock:
+                prune_idle_udp(sel, udp_by_port, now)
+
+    threading.Thread(target=udp_reader, daemon=True).start()
+    try:
+        while not stop_local.is_set() and not shutdown_event.is_set():
+            hdr = read_exact(vs, 4)
+            if not hdr:
+                break
+            cport, plen = struct.unpack("!HH", hdr)
+            payload = read_exact(vs, plen) if 0 < plen <= MAX_DGRAM else None
+            if payload is None:
+                break
+            us = get_or_open_udp(sel, udp_by_port, lock, cport)
+            if us is not None:
+                try:
+                    us.send(payload)
+                except OSError:
+                    pass
+    finally:
+        stop_local.set()
+        vs.close()
+        with lock:
+            for us, _ in udp_by_port.values():
+                close_udp_entry(sel, us)
+            udp_by_port.clear()
+        sel.close()
+
+
+def get_or_open_udp(
+    sel: selectors.BaseSelector, table: dict[int, tuple[socket.socket, float]], lock: threading.Lock, cport: int
+) -> socket.socket | None:
+    now = time.monotonic()
+    with lock:
+        entry = table.get(cport)
+        if entry is not None:
+            table[cport] = (entry[0], now)
+            return entry[0]
+        if len(table) >= MAX_UDP_SOCKETS:
+            prune_idle_udp(sel, table, now)
+        if len(table) >= MAX_UDP_SOCKETS:
+            return None
+        us = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        us.connect(("127.0.0.1", 4710))
+        table[cport] = (us, now)
+        sel.register(us, selectors.EVENT_READ, cport)
+        return us
+
+
+def handle_clone_project(header: dict, tmp_path: str) -> dict:
+    name, is_git = header.get("project_name", ""), bool(header.get("is_git", True))
+    if not name or "/" in name or ".." in name or name.startswith("."):
+        return {"ok": False, "error": "invalid project name"}
+    pw = pwd.getpwnam(YORI_USER)
+    dest = os.path.join(pw.pw_dir, "projects", name)
+    if os.path.exists(dest):
+        return {"ok": False, "error": f"project folder already exists at {dest}"}
+    os.chmod(tmp_path, 0o644)
+    if is_git:
+        res = run_as_yori(["git", "-c", "core.hooksPath=/dev/null", "clone", tmp_path, dest], capture=True)
+        return {"ok": True, "guest_path": dest, "method": "git"} if res.returncode == 0 else {
+            "ok": False, "error": res.stderr.strip() or "git clone failed",
+        }
+    os.makedirs(dest, exist_ok=True)
+    os.chown(dest, pw.pw_uid, pw.pw_gid)
+    res = run_as_yori(["tar", "-xzf", tmp_path, "-C", dest], capture=True)
+    if res.returncode != 0:
+        shutil.rmtree(dest, ignore_errors=True)
+        return {"ok": False, "error": res.stderr.strip() or "tar extract failed"}
+    return {"ok": True, "guest_path": dest, "method": "copy"}
+
+
+def stream_to_disk(vs: socket.socket, initial: bytes, size: int, is_git: bool) -> tuple[str, bytes]:
+    cache_dir = "/var/tmp/yori-clone"
+    os.makedirs(cache_dir, mode=0o755, exist_ok=True)
+    fd, tmp_path = tempfile.mkstemp(prefix="clone-", suffix=".bundle" if is_git else ".tar.gz", dir=cache_dir)
+    written = 0
+    try:
+        with os.fdopen(fd, "wb") as f:
+            take = min(len(initial), size)
+            if take:
+                f.write(initial[:take])
+                written += take
+            leftover = initial[take:]
+            while written < size:
+                chunk = vs.recv(min(65536, size - written))
+                if not chunk:
+                    raise OSError("unexpected EOF while streaming clone archive")
+                f.write(chunk)
+                written += len(chunk)
+    except Exception:
+        if os.path.exists(tmp_path):
+            os.unlink(tmp_path)
+        raise
+    return tmp_path, leftover
+
+
+def serve_control_stream(vs: socket.socket) -> None:
+    buf = b""
+    while not shutdown_event.is_set():
+        chunk = vs.recv(4096)
+        if not chunk:
+            return
+        buf += chunk
+        while b"\n" in buf:
+            raw_line, buf = buf.split(b"\n", 1)
+            header = json.loads(raw_line.decode("utf-8"))
+            cmd = header.get("cmd")
+            if cmd == "shutdown":
+                shutdown_event.set()
+                return
+            if cmd != "clone_project":
+                continue
+            size = int(header.get("size", 0))
+            if size < 0 or size > MAX_CLONE_BYTES:
+                vs.sendall((json.dumps({"ok": False, "error": "archive exceeds 2 GiB limit"}) + "\n").encode())
+                return
+            tmp_path, buf = stream_to_disk(vs, buf, size, bool(header.get("is_git", True)))
+            try:
+                reply = handle_clone_project(header, tmp_path)
+            finally:
+                if os.path.exists(tmp_path):
+                    os.unlink(tmp_path)
+            vs.sendall((json.dumps(reply) + "\n").encode())
+
+
+def run_vsock_control(pubkey: str, fingerprint: str) -> None:
+    while not shutdown_event.is_set():
+        try:
+            with socket.socket(socket.AF_VSOCK, socket.SOCK_STREAM) as vs:
+                vs.connect((HOST_CID, VSOCK_CTRL_PORT))
+                vs.sendall((json.dumps({"event": "ready", "pubkey": pubkey, "fingerprint": fingerprint}) + "\n").encode())
+                serve_control_stream(vs)
+        except OSError as exc:
+            log(f"ctrl vsock retry: {exc}")
+            time.sleep(0.5)
+
+
+def poweroff_vm() -> None:
+    try:
+        run_as_yori(["/usr/local/bin/yori", "stop"])
+    except Exception:
+        pass
+    os.sync()
+    ctypes.CDLL("libc.so.6").reboot(0x4321FEDC)
+
+
+def report_bootstrap_error(message: str) -> None:
+    log(f"bootstrap error: {message}")
+    for _ in range(10):
+        try:
+            with socket.socket(socket.AF_VSOCK, socket.SOCK_STREAM) as vs:
+                vs.connect((HOST_CID, VSOCK_CTRL_PORT))
+                vs.sendall((json.dumps({"event": "error", "error": message}) + "\n").encode())
+                return
+        except OSError:
+            time.sleep(0.3)
+
+
+def main() -> None:
+    for sig in (signal.SIGTERM, signal.SIGINT, signal.SIGPWR):
+        signal.signal(sig, lambda s, _: (log(f"signal {s}: shutting down"), shutdown_event.set()))
+    signal.signal(signal.SIGCHLD, lambda *_: None)
+    try:
+        setup_base_os()
+        cfg, host_pub = setup_mounts_and_seed()
+        configure_network(cfg.get("network", "internet"))
+        setup_rosetta(bool(cfg.get("rosetta", True)))
+        pubkey, fingerprint = bootstrap_yori_daemon(cfg, host_pub)
+    except Exception as exc:
+        report_bootstrap_error(str(exc))
+        shutdown_event.wait(2.0)
+        poweroff_vm()
+        return
+
+    threading.Thread(target=run_vsock_quic_bridge, daemon=True).start()
+    threading.Thread(target=run_vsock_control, args=(pubkey, fingerprint), daemon=True).start()
+    while not shutdown_event.is_set():
+        try:
+            os.waitpid(-1, os.WNOHANG)
+        except ChildProcessError:
+            pass
+        shutdown_event.wait(0.5)
+    poweroff_vm()
+
+
+if __name__ == "__main__":
+    main()

@@ -32,13 +32,14 @@ impl Workspace {
         let quick_start_pending = !remote_only && saved.as_ref().is_none_or(|s| s.window.quick_start_pending);
         let preferred_agent_asked = saved.as_ref().is_some_and(|s| s.window.preferred_agent_asked);
         let first_window = initial_window(saved.as_ref(), quick_start_pending);
-        let machines = initial_machines(machine, saved.as_ref());
+        let (machines, sandbox) = initial_machines_and_sandbox(machine, saved.as_ref());
         let before = saved.as_ref().filter(|s| !s.tabs.is_empty()).map(|s| (s.tabs.clone(), s.active));
         let mut w = Workspace {
             layout: Layout::new(),
             panes: BTreeMap::new(),
             browsers: super::super::browser::state::BrowserState::default(),
             machines,
+            sandbox,
             daemon: Daemon::Connecting,
             local_connection: None,
             working_since: HashMap::new(),
@@ -127,12 +128,29 @@ impl Workspace {
             quick_start_pending,
             preferred_agent_asked,
         };
-        if let Some(saved) = &saved {
-            w.restore_saved(saved);
-        }
+        w.restore_saved_if(saved.as_ref());
         w
     }
 
+    fn restore_saved_if(&mut self, saved: Option<&Saved>) {
+        if let Some(saved) = saved {
+            self.restore_saved(saved);
+        }
+    }
+}
+
+fn initial_machines_and_sandbox(
+    machine: String,
+    saved: Option<&Saved>,
+) -> (Machines, super::super::sandbox::SandboxModel) {
+    let sandbox = super::super::sandbox::SandboxModel::load_initial();
+    let mut machines = initial_machines(machine, saved);
+    machines.sandbox_hides_local = sandbox.hides_local();
+    machines.set_sandbox_id(sandbox.machine_id());
+    (machines, sandbox)
+}
+
+impl Workspace {
     fn restore_saved(&mut self, saved: &Saved) {
         self.restore_strip(saved);
         self.restore_windows(saved);
@@ -178,6 +196,7 @@ impl Workspace {
             || self.win().geometry.is_none()
             || self.daemon != Daemon::Connected
             || !self.machines.local().listed
+            || !self.sandbox.initial_loaded
         {
             return;
         }

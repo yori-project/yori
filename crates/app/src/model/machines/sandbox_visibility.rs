@@ -1,0 +1,23 @@
+//! Local sandbox visibility and starring rules for [`Machines`] (M10j).
+
+use super::{MachineId, Machines};
+
+impl Machines {
+    /// Whether `This machine` is hidden in the sidebar (either daemonless
+    /// remote-only mode or sandbox-only visibility mode).
+    pub fn local_hidden(&self) -> bool {
+        self.remote_only || self.sandbox_hides_local
+    }
+
+    /// Record which dialed machine is the local sandbox VM and refresh flags.
+    pub fn set_sandbox_id(&mut self, id: Option<MachineId>) {
+        self.sandbox_id = id;
+        self.apply_sandbox_flag();
+    }
+
+    pub(super) fn apply_sandbox_flag(&mut self) {
+        for m in &mut self.list {
+            m.is_sandbox = self.sandbox_id.as_ref().is_some_and(|sid| sid == &m.id);
+        }
+    }
+}

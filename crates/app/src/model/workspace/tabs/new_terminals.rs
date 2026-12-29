@@ -169,6 +169,9 @@ impl Workspace {
     /// running `run`.
     pub(in super::super) fn new_tab_in_session(&mut self, run: Run) -> Result<(), Said> {
         let Some((place, _, shown)) = self.focused_key() else { return self.new_session(run) };
+        if self.machines.local_hidden() && &place.machine == self.machines.local_id() {
+            return self.new_session(run);
+        }
         let folder = self.focused_folder();
         self.new_tab_after(place, folder, Some(shown), run).map(drop)
     }

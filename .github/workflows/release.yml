@@ -262,6 +262,7 @@ jobs:
             .github/actions/checked-draft/
             .github/actions/mac-image-tools/
             crates/app/assets/entitlements.plist
+            crates/sandbox/macos/yori-vm.entitlements
             scripts/build-dmg.sh
             tools/yori-browser/browser-manifest.toml
           sparse-checkout-cone-mode: false

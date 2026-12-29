@@ -55,6 +55,7 @@ mod quick_start;
 mod reach;
 mod resume;
 mod reveal;
+mod sandbox;
 mod saved;
 mod screen_replies;
 mod section_menu;
@@ -126,10 +127,10 @@ pub use system_open::SystemOpen;
 pub use tabs::{ForkRequest, Group, MAX_ATTACHED, MAX_TABS, TabSlot};
 pub use update_pill::{Pill, Pressed};
 pub use windows::{CASCADE, WindowState};
-use yori_client::{Ratio, SessionId, Size, TerminalId, TerminalState};
+use yori_client::{Ratio, SessionId, TerminalId, TerminalState};
 // The tests of `git_actions` and `tabs::start_tests` take these from here.
 #[cfg(test)]
-use yori_client::{StartTerminal, Started};
+use yori_client::{Size, StartTerminal, Started};
 
 /// The smallest a pane may be made, in cells.
 pub const MIN_COLS: u16 = 20;
@@ -147,6 +148,8 @@ pub struct Workspace {
     pub browsers: super::browser::state::BrowserState,
     /// Every machine the sidebar shows, this one first, with its sessions.
     pub machines: Machines,
+    /// Local hardware-isolated sandbox VM state and configuration (M10j).
+    pub sandbox: super::sandbox::SandboxModel,
     /// How this machine's daemon is reached.
     pub daemon: Daemon,
     /// This machine's client's connection to its daemon, as last told:
@@ -384,13 +387,6 @@ impl Workspace {
         self.chat_reads();
         self.mic_reconcile();
         std::mem::take(&mut self.effects)
-    }
-
-    fn new_pane_on(&self, id: PaneId, machine: MachineId) -> Pane {
-        let mut pane = Pane::new(id, Size::new(80, 24));
-        pane.set_setup(&self.setup);
-        pane.machine = machine;
-        pane
     }
 }
 

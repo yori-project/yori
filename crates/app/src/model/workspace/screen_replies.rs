@@ -2,26 +2,50 @@
 //! screen, sent back while the pane drives.
 
 use super::super::layout::PaneId;
-use super::super::pane::ScreenSetup;
+use super::super::machines::MachineId;
+use super::super::pane::{Pane, ScreenSetup};
 use super::Workspace;
+use yori_client::Size;
 
 impl Workspace {
+    /// Construct a fresh pane on `machine` with its effective [`ScreenSetup`].
+    pub(super) fn new_pane_on(&self, id: PaneId, machine: MachineId) -> Pane {
+        let mut pane = Pane::new(id, Size::new(80, 24));
+        let setup = self.screen_setup_for(&machine);
+        pane.set_setup(&setup);
+        pane.machine = machine;
+        pane
+    }
+
+    /// Effective [`ScreenSetup`] for a pane on `machine`: forces OSC 52
+    /// clipboard writes off on the local sandbox VM regardless of the global
+    /// `clipboard_writes` setting (M10j host guardrail).
+    pub(crate) fn screen_setup_for(&self, machine: &MachineId) -> ScreenSetup {
+        let mut effective = self.setup.clone();
+        if self.is_sandbox_machine(machine) {
+            effective.clipboard_writes = false;
+        }
+        effective
+    }
+
     /// Set up every pane's screen with `setup`, now and for panes made
     /// later. When the colour scheme changes, each program that asked
     /// (mode 2031) is told, while its pane drives.
     pub fn set_screen_setup(&mut self, setup: ScreenSetup) {
         let scheme = |s: &ScreenSetup| s.answers.as_ref().map(|a| a.scheme);
         let changed = scheme(&self.setup) != scheme(&setup);
+        self.setup = setup;
         let ids: Vec<PaneId> = self.panes.keys().copied().collect();
         for id in ids {
+            let Some(machine) = self.panes.get(&id).map(|p| p.machine.clone()) else { continue };
+            let effective = self.screen_setup_for(&machine);
             let Some(pane) = self.panes.get_mut(&id) else { continue };
-            pane.set_setup(&setup);
+            pane.set_setup(&effective);
             let report = if changed { pane.screen.color_scheme_report() } else { None };
             if let Some(report) = report {
                 self.send_to(id, report, false);
             }
         }
-        self.setup = setup;
     }
 
     /// Send what `pane`'s program's queries got from its screen:

@@ -90,6 +90,7 @@ impl App {
             // A refusal is said on the card.
             Target::CardRelay(machine) => drop(self.workspace.press_relay(&machine)),
             Target::KeepRelayOn => self.workspace.keep_relay_on(),
+            Target::Sandbox(hit) => self.workspace.press_sandbox(hit),
             _ => unreachable!("only the targets `press` routes to `press_card_update` reach it"),
         }
     }

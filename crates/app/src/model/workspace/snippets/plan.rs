@@ -77,12 +77,14 @@ impl Workspace {
     }
 
     /// The machine `snippet` runs on: the one it names, else the focused
-    /// terminal's, else the starred one.
+    /// terminal's (skipping a hidden local host in `SandboxOnly` mode), else
+    /// the starred one.
     pub(super) fn snippet_machine(&self, snippet: &Snippet) -> Result<MachineId, Said> {
         if let Some(named) = snippet.targeting.machine() {
             return self.machines.pinned(named).map(|m| m.id.clone());
         }
-        match self.focused_terminal() {
+        let hide_local = self.machines.local_hidden();
+        match self.focused_terminal().filter(|p| !(hide_local && &p.machine == self.machines.local_id())) {
             Some(pane) => Ok(pane.machine.clone()),
             None => self.machines.starred_now().map(|m| m.id.clone()),
         }

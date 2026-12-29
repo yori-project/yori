@@ -169,6 +169,8 @@ jobs:
             -framework Cocoa \
             -o "$app/YoriBrowser" \
             tools/yori-browser/main.mm
+          crates/sandbox/macos/build-yori-vm.sh "$app/yori-vm"
+          "$app/yori-vm" self-test
           ditto -c -k "$app" "$out/Yori-macos-aarch64.zip"
           said="$("$app/yori-app" --version)"
           echo "$said"

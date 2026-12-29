@@ -327,3 +327,27 @@ S-219 through S-221 cover the combined app and daemon. See the
   `reconnecting` grace when only `yori-mic/1` drops, and synthetic-tone
   harness hooks. Scenarios S-226 through S-230 cover the app and end-to-end
   audio delivery.
+
+## M10j — Sandboxed local machine, macOS first ([gate](gates/M10j.md), locked 2026-12-29)
+
+- **T10j.1 Cross-platform sandbox API & config (`crates/sandbox`)**:
+  `SandboxProvider` trait, per-OS recipe registry (`macos`, with `linux` and
+  `windows` stubs), validated `sandbox.toml` config, APFS `clonefile`
+  disk cloning/reset, base image SHA-256 verification, and Unix control
+  socket protocol ([design](designs/sandbox.md)).
+- **T10j.2 macOS `Virtualization.framework` helper (`yori-vm`)**:
+  detached Swift helper signed with `com.apple.security.virtualization`,
+  Linux ARM64 boot + Rosetta 2, VirtioVsock ↔ loopback UDP QUIC tunnel,
+  VirtioFS RW project mounts, repo clone-in, and configurable networking
+  (`internet` with host-side LAN/RFC1918 filter, `offline`, `full`).
+- **T10j.3 Guest Linux ARM64 image & bootstrap**:
+  reproducible Debian minimal ARM64 (glibc) base image with kernel,
+  initramfs, unmodified static `yori-linux-aarch64` daemon, vsock UDP
+  bridge, and one-way device-key trust seeding.
+- **T10j.4 App integration, dynamic toggle, visibility & host guardrails**:
+  Settings → Machines sandbox card, dynamic on/off toggle, `both` /
+  `sandbox_only` visibility modes, project mount & clone-in actions,
+  isolated browser profile, and OSC 52 write block on sandbox panes.
+- **T10j.5 Packaging & macOS entitlements**:
+  bundle `yori-vm` inside `Yori.app/Contents/MacOS/yori-vm` with its own
+  virtualization entitlements in `scripts/build-dmg.sh` and app installer.

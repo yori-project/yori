@@ -132,7 +132,7 @@ pub(super) fn draw(s: &mut Scene, look: &Look, fonts: &mut Fonts, p: &RelayPlan,
 
 /// The switch: its track in the accent when on, its knob at that side;
 /// dimmer when it can't be used.
-fn draw_switch(s: &mut Scene, look: &Look, at: Rect, on: bool, enabled: bool) {
+pub(super) fn draw_switch(s: &mut Scene, look: &Look, at: Rect, on: bool, enabled: bool) {
     let ui = &look.theme.ui;
     let (track, knob) = match (on, enabled) {
         (true, _) => (ui.accent, ui.text_on_accent),

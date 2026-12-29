@@ -198,7 +198,7 @@ fn settings_machines() {
     app.until("back at the top", |s| s["settings"]["machines"]["scroll"].as_f64() == Some(0.0));
 
     // The name field takes keys; Escape puts the name back, nothing renamed.
-    click(&app, "Name of build");
+    scroll_to_and_click(&app, "Name of build");
     app.until("typing build's name", |s| s["settings"]["machines"]["typing"]["field"] == "name");
     app.type_text("-x");
     app.until("typed", |s| s["settings"]["machines"]["typing"]["text"] == "build-x");
@@ -208,7 +208,7 @@ fn settings_machines() {
 
     // A rename to another machine's name: refused, in the daemon's words,
     // the text kept to fix.
-    click(&app, "Name of build");
+    scroll_to_and_click(&app, "Name of build");
     for _ in 0.."build".len() {
         app.key("backspace");
     }
@@ -223,7 +223,7 @@ fn settings_machines() {
     app.until("put back", |s| s["settings"]["machines"]["typing"].is_null());
 
     // The SSH address field takes keys too, and its suggestions show.
-    click(&app, "SSH address for build");
+    scroll_to_and_click(&app, "SSH address for build");
     let s = app.until("typing build's SSH address", |s| s["settings"]["machines"]["typing"]["field"] == "ssh");
     assert_eq!(s["settings"]["machines"]["typing"]["text"], "alice@build");
     app.until("its suggestions", |s| yori_automation::state::button(s, "Use build-box").is_some());

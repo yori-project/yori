@@ -11,6 +11,8 @@ mod home_relay;
 mod plan;
 mod relay;
 pub(crate) mod relay_warning;
+mod sandbox;
+mod sandbox_folders;
 mod setup;
 mod this_machine;
 mod version;

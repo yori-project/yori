@@ -64,6 +64,9 @@ mod pointer;
 mod quick_actions;
 #[path = "smoke/relay.rs"]
 mod relay;
+#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+#[path = "smoke/sandbox_ux.rs"]
+mod sandbox_ux;
 #[path = "smoke/settings_machines.rs"]
 mod settings_machines;
 #[path = "smoke/snippets.rs"]

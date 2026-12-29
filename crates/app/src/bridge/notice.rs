@@ -390,4 +390,6 @@ pub enum Notice {
     MicStarted(PaneId, Result<crate::model::mic::MicStartedInfo, Said>),
     /// Answer to a filesystem mutation, OS upload, or terminal file probe (M5w).
     FileOp(crate::model::workspace::files::FileOpNotice),
+    /// Local sandbox VM lifecycle, configuration, and clone notices (M10j).
+    Sandbox(crate::model::sandbox::SandboxNotice),
 }

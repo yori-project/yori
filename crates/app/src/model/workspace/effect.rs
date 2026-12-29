@@ -390,4 +390,6 @@ pub enum Effect {
     Mic(super::super::mic::MicEffect),
     /// Filesystem mutations, dropped OS uploads, and terminal file probes (M5w).
     FileOp(super::files::FileOpEffect),
+    /// Local sandbox VM lifecycle, mounts, and project cloning (M10j).
+    Sandbox(super::super::sandbox::SandboxEffect),
 }

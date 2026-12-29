@@ -193,9 +193,10 @@ impl Workspace {
 
     /// The machine a new tab opens on: the focused pane's, else the
     /// starred one (⌘N's).
-    fn new_tab_machine(&self) -> Option<MachineId> {
-        let focused = self.layout.focused().filter(|p| self.settings_tab != Some(*p));
-        match focused.and_then(|p| self.panes.get(&p)) {
+    pub(super) fn new_tab_machine(&self) -> Option<MachineId> {
+        let hide_local = self.machines.local_hidden();
+        let pane = self.layout.focused().filter(|p| self.settings_tab != Some(*p)).and_then(|p| self.panes.get(&p));
+        match pane.filter(|p| !(hide_local && &p.machine == self.machines.local_id())) {
             Some(p) => Some(p.machine.clone()),
             None => self.machines.starred_now().ok().map(|m| m.id.clone()),
         }

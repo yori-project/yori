@@ -59,6 +59,7 @@ pub mod resume;
 pub mod role_words;
 pub mod row_text;
 pub mod run;
+pub mod sandbox;
 pub mod settings;
 pub mod settings_width;
 pub mod setup;

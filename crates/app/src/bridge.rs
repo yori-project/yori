@@ -59,6 +59,7 @@ mod open_apart;
 #[cfg(test)]
 mod played_daemon;
 mod run;
+mod sandbox;
 mod setup;
 mod share;
 mod shells;

@@ -383,6 +383,8 @@ pub enum Target {
     SidebarInlineField,
     /// A rich viewer pane-bar control or Markdown preview link.
     ViewerControl(crate::ui::viewer_controls::ControlHit),
+    /// A control on the Settings → Machines local sandbox VM card (M10j).
+    Sandbox(crate::model::sandbox::SandboxHit),
 }
 
 impl Target {

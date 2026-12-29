@@ -8,7 +8,7 @@
 //! the rail: 44 px of icons (its look is put to the owner).
 
 mod chat_count;
-mod icons;
+pub(super) mod icons;
 mod machine_row;
 pub(super) mod note;
 mod rail;

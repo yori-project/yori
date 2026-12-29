@@ -213,7 +213,8 @@ impl App {
             | Target::CardConfirm
             | Target::CardCancel
             | Target::CardRelay(_)
-            | Target::KeepRelayOn) => self.press_card_update(t),
+            | Target::KeepRelayOn
+            | Target::Sandbox(_)) => self.press_card_update(t),
             t @ (Target::Folders(_)
             | Target::HiddenFiles(_)
             | Target::Entry { .. }

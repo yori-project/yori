@@ -2,6 +2,7 @@
 //! its fingerprint, then the version it runs and its relay.
 
 use super::home_relay::{draw_home_relay, home_relay_plan};
+use super::sandbox::{draw_sandbox_section, sandbox_section_height};
 use super::setup::{SetupArea, draw_setup, setup_plan};
 use super::version::{draw_version, version_plan};
 use super::{Ink, LABEL, LINE, PAD, ROW, WIDE, button, text};
@@ -25,6 +26,7 @@ pub(super) fn this_height(w: &Workspace, look: &Look, fonts: &mut Fonts, width: 
     let version = version_plan(w, look, fonts, m, inner);
     let home_relay = home_relay_plan(w, look, fonts, m, inner);
     let setup = setup_plan(w, look, m, inner);
+    let sandbox_h = sandbox_section_height(w, look, fonts, inner);
     PAD + LINE
         + 26.0
         + 8.0
@@ -38,6 +40,7 @@ pub(super) fn this_height(w: &Workspace, look: &Look, fonts: &mut Fonts, width: 
         + version.height
         + home_relay.map_or(0.0, |relay| relay.height)
         + setup.height
+        + sandbox_h
         + PAD
         - 8.0
 }
@@ -159,5 +162,6 @@ fn this_settings(ink: Ink, (left, right): (f32, f32), mut y: f32) {
     y += 1.0 + 8.0;
     let y = draw_version(s, w, look, fonts, &version, m, left, right, y);
     let y = draw_home_relay(Ink { s, w, look, fonts }, home_relay.as_ref(), m, (left, right), y);
-    draw_setup(Ink { s, w, look, fonts }, &setup, SetupArea { left, right, y });
+    let y = draw_setup(Ink { s, w, look, fonts }, &setup, SetupArea { left, right, y });
+    draw_sandbox_section(Ink { s, w, look, fonts }, (left, right), y);
 }

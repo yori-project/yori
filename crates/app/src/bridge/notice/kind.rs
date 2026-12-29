@@ -115,6 +115,7 @@ notices! {
     MicSupported(..) => "notice: whether a machine supports mic", Machine;
     MicStarted(..) => "notice: microphone started", Window;
     FileOp(_) => "notice: a file operation finished", Window;
+    Sandbox(_) => "notice: local sandbox VM", Feature;
 }
 
 /// Which pane event this is, in a few words, as [`Notice::kind`] says.
