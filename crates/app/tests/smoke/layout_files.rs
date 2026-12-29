@@ -77,7 +77,9 @@ fn layout_files() {
     app.keep_shot("mistake");
     app.click("Copy for agent");
     let copied = clipboard_text(&app);
-    assert!(copied.contains("layouts/work/layout.json") && copied.contains("\"size\": \"big\""), "{copied}");
+    let (said, fenced) = copied.split_once("```").unwrap();
+    assert!(said.contains("layout.json") && !said.contains("work"), "{copied}");
+    assert!(fenced.contains("folder: work") && fenced.contains("\"size\": \"big\""), "{copied}");
     app.key("escape");
     app.until("the card closed", |s| s["window"]["layout"]["card"].is_null());
     std::fs::write(&file, WORK).unwrap();
