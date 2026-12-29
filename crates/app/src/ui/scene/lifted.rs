@@ -15,7 +15,7 @@ use crate::ui::text::{Face, Fonts};
 /// icon and title at the pointer, over everything.
 pub(super) fn lifted_pane(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fonts, rects: &[(PaneId, Rect)]) {
     let Some(StripDrag::Pane { pane, at, onto, .. }) = look.dragging else { return };
-    let Some(p) = w.panes.get(&pane) else { return };
+    let Some(p) = &w.seen_pane(pane) else { return };
     let ui = &look.theme.ui;
     let radius = look.theme.pane.radius;
     if let Some((_, r)) = rects.iter().find(|(id, _)| *id == pane) {

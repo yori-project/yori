@@ -148,8 +148,8 @@ fn moves_by_its_top(s: &mut Scene, w: &Workspace) {
 /// The pane `id` at `place`: a terminal's card, or the tab it is.
 fn pane(s: &mut Scene, fonts: &mut Fonts, f: &Frame, id: PaneId, place: Place) {
     let (w, look, Place { rect, focused }) = (f.w, f.look, place);
-    if let Some(pane) = w.panes.get(&id) {
-        pane_card(s, fonts, f, pane, place);
+    if let Some(pane) = w.seen_pane(id) {
+        pane_card(s, fonts, f, &pane, place);
     } else if w.settings_tab == Some(id)
         && let Some(form) = &look.form
     {
@@ -237,16 +237,16 @@ fn modal_dialog_open(w: &Workspace) -> bool {
 /// says which terminal it is about.
 fn asks(s: &mut Scene, fonts: &mut Fonts, f: &Frame) {
     let mut canvas = Canvas { s, look: f.look, fonts };
-    for pane in f.w.panes_asked_for().iter().filter_map(|id| f.w.panes.get(id)) {
+    for pane in f.w.panes_asked_for().iter().filter_map(|id| f.w.seen_pane(*id)) {
         if let Some(over) = f.w.room_to_ask_in(pane.id) {
-            driver_card::draw(&mut canvas, f.w, &Ask { pane, over, terminal: None });
+            driver_card::draw(&mut canvas, f.w, &Ask { pane: &pane, over, terminal: None });
         }
     }
-    if let Some(pane) = f.w.asked_for_without_room().and_then(|id| f.w.panes.get(&id)) {
+    if let Some(pane) = f.w.asked_for_without_room().and_then(|id| f.w.seen_pane(id)) {
         let middle = middle(f.w.win().window);
         let w = middle.w.min(UNSEEN_ASK);
         let over = Rect { x: (middle.w - w) / 2.0, w, ..middle };
-        driver_card::draw(&mut canvas, f.w, &Ask { pane, over, terminal: Some(called(f.w, pane)) });
+        driver_card::draw(&mut canvas, f.w, &Ask { pane: &pane, over, terminal: Some(called(f.w, &pane)) });
     }
 }
 

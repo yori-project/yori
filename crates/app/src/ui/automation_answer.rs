@@ -177,18 +177,18 @@ impl App {
     fn add_pane_fonts(&self, s: &mut Value, styles: bool) {
         if let Some(panes) = s["panes"].as_array_mut() {
             for p in panes.iter_mut() {
-                let Some(pane) = p["id"].as_str().and_then(PaneId::parse).and_then(|id| self.workspace.panes.get(&id))
+                let Some(pane) = p["id"].as_str().and_then(PaneId::parse).and_then(|id| self.workspace.seen_pane(id))
                 else {
                     continue;
                 };
-                let (fonts, missing) = self.terminals.fonts_of(pane);
+                let (fonts, missing) = self.terminals.fonts_of(&pane);
                 let mut families: Vec<&str> = fonts.iter().map(|f| self.fonts.family_of(*f)).collect();
                 families.sort_unstable();
                 families.dedup();
                 p["drawn"]["fonts"] = json!(families);
                 p["drawn"]["missing"] = json!(missing);
                 if styles {
-                    p["drawn"]["runs"] = state::styled_rows(pane);
+                    p["drawn"]["runs"] = state::styled_rows(&pane);
                 }
             }
         }

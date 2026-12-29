@@ -25,7 +25,7 @@ use crate::model::columns::first_columns;
 use crate::model::commands::Command;
 use crate::model::keymap::with_keys;
 use crate::model::layout::{PaneId, Rect};
-use crate::model::pane::{Pane, Status};
+use crate::model::pane::{Pane, SeenPane, Status};
 use crate::model::panebar::{self, Bar, Fit, Icon, Piece, TITLE_LEAST, Widths};
 use crate::model::quick_actions::Surface;
 use crate::model::shells::Button as ShellsButton;
@@ -64,7 +64,7 @@ const COUNTS_SIZE: f32 = 11.0 / 13.0;
 
 /// Draw `pane`'s bar in the card at `rect`. What a narrow pane left out,
 /// in the order it dropped.
-pub(super) fn draw(s: &mut Scene, fonts: &mut Fonts, f: &Frame, pane: &Pane, rect: Rect) -> Vec<Piece> {
+pub(super) fn draw(s: &mut Scene, fonts: &mut Fonts, f: &Frame, pane: &SeenPane, rect: Rect) -> Vec<Piece> {
     let (w, look) = (f.w, f.look);
     let ui = &look.theme.ui;
     let at = Rect::new(rect.x + 1.0, rect.y + 1.0, rect.w - 2.0, look.theme.pane.bar_height);

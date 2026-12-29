@@ -3,6 +3,8 @@
 //! is the one type every part of the workspace and the app share, so it stands
 //! alone.
 
+mod by_terminal;
+
 use super::super::connect::ConnectEffect;
 use super::super::layout::PaneId;
 use super::super::machines::MachineId;

@@ -26,7 +26,7 @@ impl Workspace {
         // A call refused while this pane's paste was going out: some of it
         // may be lost, so the rest isn't sent and the paste is ended.
         if matches!(event, Event::Error(_) | Event::InputRefused(_))
-            && self.pasting.as_ref().is_some_and(|p| p.pane == pane)
+            && self.pasting.as_ref().is_some_and(|p| self.panes.are_one(p.pane, pane))
         {
             self.cut_paste();
         }

@@ -61,7 +61,7 @@ impl Workspace {
     /// The focused terminal pane while its find field is open: the field
     /// takes the keys.
     pub fn finding_in(&self) -> Option<PaneId> {
-        self.focused_pane().filter(|p| p.find.is_open()).map(|p| p.id)
+        self.keyboard_pane().filter(|pane| self.panes.get(pane).is_some_and(|p| p.find.is_open()))
     }
 
     fn focused_pane(&self) -> Option<&Pane> {

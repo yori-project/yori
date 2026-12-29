@@ -107,7 +107,7 @@ pub enum ViewerAsked {
 
 impl Workspace {
     pub(super) fn ask_to_end(&mut self) -> Result<(), Said> {
-        let Some(pane) = self.keyboard_pane().and_then(|p| self.panes.get(&p)) else {
+        let Some(pane) = self.keyboard_pane().and_then(|p| self.seen_pane(p)) else {
             return Err(refusals::no_terminal().into());
         };
         if pane.terminal.is_none() {

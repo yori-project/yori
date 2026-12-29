@@ -15,11 +15,11 @@
 
 use super::text::{FontId, Fonts};
 use crate::model::layout::PaneId;
-use crate::model::pane::Pane;
+use crate::model::pane::{Pane, SeenPane};
 use crate::model::predict;
 use crate::model::render::{CellView, RowCache, RowView};
 use crate::model::workspace::Workspace;
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use yori_vt::{RowId, Underline, Width};
 
 mod draw;
@@ -201,6 +201,7 @@ impl Terminals {
         let before = self.shaped_total;
         fonts.begin_frame();
         for id in shown {
+            let Some(seen) = w.seen_pane(id).map(|pane| pane.cells) else { continue };
             let Some(pane) = w.panes.get_mut(&id) else { continue };
             if let Some(since) = pane.screen.render_hold() {
                 out.holds.push(since);
@@ -210,42 +211,45 @@ impl Terminals {
                 self.torn += 1;
             }
             let cache = self.rows.entry(id).or_default();
-            let (_, top) = pane.crop();
+            let (_, top) = pane.seen_in(id, seen).crop();
             let shaped = cache.shaped;
-            for row in pane.frame.rows.iter().skip(usize::from(top)).take(usize::from(pane.cells.rows)) {
+            for row in pane.frame.rows.iter().skip(usize::from(top)).take(usize::from(seen.rows)) {
                 let shaped = cache.get_unless(row, |s| s.provisional, |r| shape(r, fonts, metrics));
                 out.provisional |= shaped.provisional;
             }
             cache.retain(&pane.frame.rows);
             self.shaped_total += cache.shaped - shaped;
-            // Its predicted cells, in rows of their own:
-            // shaped again only when they or the rows under them change.
-            if pane.predict.shows() && !self.predicted.get(&id).is_some_and(|p| p.fits(pane)) {
-                let overlay = pane.predict.overlay(&pane.frame);
-                let mut rows: Vec<usize> = overlay.cells.iter().map(|c| usize::from(c.row)).collect();
-                rows.sort_unstable();
-                rows.dedup();
-                let made = rows
-                    .into_iter()
-                    .filter_map(|i| {
-                        let row = pane.frame.rows.get(i)?;
-                        let cells: Vec<predict::Cell> =
-                            overlay.cells.iter().filter(|c| usize::from(c.row) == i).copied().collect();
-                        let shaped = shape(&predicted_row(row, &cells), fonts, metrics);
-                        self.shaped_total += 1;
-                        out.provisional |= shaped.provisional;
-                        Some((i, row.id, row.version, shaped))
-                    })
-                    .collect();
-                self.predicted.insert(id, Predicted { generation: pane.predict.generation(), rows: made });
-            }
+            out.provisional |= self.predict(id, w, fonts, metrics);
         }
         self.shaped_last = self.shaped_total - before;
         out
     }
 
+    /// Shape the predicted cells of `id`, in rows of their own: again only
+    /// when they or the rows under them change. Whether any is in a font that
+    /// stands in for one not found yet.
+    fn predict(&mut self, id: PaneId, w: &Workspace, fonts: &mut Fonts, metrics: Metrics) -> bool {
+        let Some(pane) = w.panes.get(&id).filter(|pane| pane.predict.shows()) else { return false };
+        if self.predicted.get(&id).is_some_and(|p| p.fits(pane)) {
+            return false;
+        }
+        let overlay = pane.predict.overlay(&pane.frame);
+        let on_row = |i: usize| overlay.cells.iter().filter(move |c| usize::from(c.row) == i).copied();
+        let indices: BTreeSet<usize> = overlay.cells.iter().map(|c| usize::from(c.row)).collect();
+        let mut rows = Vec::new();
+        for i in indices {
+            let Some(row) = pane.frame.rows.get(i) else { continue };
+            let cells: Vec<predict::Cell> = on_row(i).collect();
+            rows.push((i, row.id, row.version, shape(&predicted_row(row, &cells), fonts, metrics)));
+        }
+        self.shaped_total += rows.len() as u64;
+        let provisional = rows.iter().any(|(.., shaped)| shaped.provisional);
+        self.predicted.insert(id, Predicted { generation: pane.predict.generation(), rows });
+        provisional
+    }
+
     /// The fonts the rows `pane` drew are in, and how many of its cells no font has.
-    pub fn fonts_of(&self, pane: &Pane) -> (Vec<FontId>, u32) {
+    pub fn fonts_of(&self, pane: &SeenPane) -> (Vec<FontId>, u32) {
         let Some(cache) = self.rows.get(&pane.id) else { return (Vec::new(), 0) };
         let mut fonts = Vec::new();
         let mut missing = 0;

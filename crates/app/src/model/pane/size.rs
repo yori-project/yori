@@ -1,7 +1,6 @@
-//! A pane's size against its terminal's: who sizes it, what is sent to
-//! the daemon, and which part of the screen the pane shows.
+//! A pane's size against its terminal's: who sizes it, and what is sent to
+//! the daemon.
 
-use super::super::render::crop;
 use super::{Pane, Status, clamp};
 use yori_client::Size;
 
@@ -10,15 +9,6 @@ impl Pane {
     /// (D26), so its own screen follows its size at once.
     pub fn sizes_it(&self) -> bool {
         self.presence.leads()
-    }
-
-    /// Whether someone else drives (or another window of this pane's
-    /// person leads) at another size, bigger than the pane: the pane shows
-    /// part of the screen.
-    pub fn is_cropped(&self) -> bool {
-        !self.sizes_it()
-            && (self.terminal_size.cols > self.cells.cols || self.terminal_size.rows > self.cells.rows)
-            && matches!(self.status, Status::Live | Status::Unreachable)
     }
 
     /// The pane is now `cells` big. Driving, its own screen follows at
@@ -52,18 +42,5 @@ impl Pane {
         self.predict.reset();
         self.sent = Some(cells);
         Some(cells)
-    }
-
-    /// Which part of the screen the pane shows, `(first column, first
-    /// row)`: all of it when it fits, else the part following the cursor.
-    pub fn crop(&self) -> (u16, u16) {
-        crop(self.screen.size(), (self.cells.cols, self.cells.rows), self.screen.cursor())
-    }
-
-    /// The rows the pane last drew, cropped to the pane, as text.
-    pub fn drawn_rows(&self) -> Vec<String> {
-        let (left, top) = self.crop();
-        let (cols, rows) = (usize::from(self.cells.cols), usize::from(self.cells.rows));
-        self.frame.rows.iter().skip(usize::from(top)).take(rows).map(|r| r.plain(usize::from(left), cols)).collect()
     }
 }

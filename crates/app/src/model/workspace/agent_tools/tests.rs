@@ -49,7 +49,7 @@ fn helper_uses_ancestor_without_inheriting_its_focus_and_local_divider_stays_loc
     assert_eq!(w.viewer_host(pane), Some((host, 0.5)));
     assert_eq!(w.layout.stored_focus(), Some(host));
     assert!(w.pane_lifts(host));
-    assert!(!crate::model::panebar::bar(&w, &w.panes[&host]).to_tab);
+    assert!(!crate::model::panebar::bar(&w, &w.seen_pane(host).unwrap()).to_tab);
     assert!(!w.pane_lifts(pane));
     assert!(w.pane_to_tab(host, TabSlot::End).is_err());
     let saved = w.saved();

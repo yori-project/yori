@@ -6,7 +6,7 @@ use super::grid::Grid;
 use super::ink::{Ink, resolve, rgba};
 use super::{Line, find, link_mark};
 use crate::model::layout::Rect;
-use crate::model::pane::Pane;
+use crate::model::pane::SeenPane;
 use crate::model::predict;
 use crate::model::render::RowView;
 use crate::model::theme::Rgba;
@@ -35,7 +35,7 @@ pub enum CursorLook {
 }
 
 /// Draw `pane`'s terminal in `inner` (the card's inside, padding taken off).
-pub fn draw(s: &mut Scene, pane: &Pane, inner: Rect, look: &Look, fonts: &Fonts, cursor_look: CursorLook) -> Drawn {
+pub fn draw(s: &mut Scene, pane: &SeenPane, inner: Rect, look: &Look, fonts: &Fonts, cursor_look: CursorLook) -> Drawn {
     let theme = look.theme;
     let (cell_w, cell_h) = look.cell;
     let mut drawn = Drawn { cursor: None };

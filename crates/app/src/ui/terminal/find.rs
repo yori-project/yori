@@ -8,7 +8,7 @@ use super::grid::Grid;
 use crate::language::messages::{commands, files};
 use crate::language::{Message, Theirs};
 use crate::model::layout::{PaneId, Rect};
-use crate::model::pane::Pane;
+use crate::model::pane::{Pane, SeenPane};
 use crate::model::theme::Rgba;
 use crate::ui::find_box::{self, FindBox};
 use crate::ui::scene::{Item, Look, Scene, Target, baseline, over};
@@ -53,7 +53,7 @@ pub(super) fn light_row(s: &mut Scene, grid: &Grid, pane: &Pane, row: usize, acc
 
 /// The find field of `pane`, while open, over the top right of its
 /// terminal `inner`.
-pub fn draw_field(s: &mut Scene, look: &Look, fonts: &mut Fonts, pane: &Pane, inner: Rect) {
+pub fn draw_field(s: &mut Scene, look: &Look, fonts: &mut Fonts, pane: &SeenPane, inner: Rect) {
     let Some(field) = &pane.find.field else { return };
     let query = &pane.find.query;
     let width = WIDTH.min(inner.w - 8.0).max(0.0);

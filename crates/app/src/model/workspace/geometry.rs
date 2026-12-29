@@ -6,6 +6,7 @@ use super::effect::Effect;
 use super::windows::WindowState;
 use super::{MIN_COLS, MIN_ROWS, Workspace};
 use crate::model::blocks::Sides;
+use crate::model::pane::SeenPane;
 use crate::model::placement::{PaneInsides, PanesView};
 use yori_client::Size;
 
@@ -119,32 +120,59 @@ impl Workspace {
         self.version += 1;
         // Each window's tabs at that window's size, its zoomed pane filling
         // its tab.
-        for Sizing { window, geometry: g, view, zoomed } in self.sizings() {
-            let tabs: Vec<Node> = self.layout.tabs_in(window).iter().map(|t| t.root.clone()).collect();
-            for root in tabs {
-                for (pane, rect) in g.pane_rects(&root) {
-                    let rect = match zoomed {
-                        Some((z, area)) if z == pane => area,
-                        _ => rect,
-                    };
-                    if view.shows(rect, &g.insides())
-                        && let Some(p) = self.panes.get_mut(&pane)
-                        && let Some(size) = p.set_cells(g.cells(rect))
-                    {
-                        self.effects.push(Effect::Resize { pane, size });
-                    }
-                }
+        let sized: Vec<(PaneId, Size)> = self.sizings().iter().flat_map(|sizing| self.sized_in(sizing)).collect();
+        for (pane, cells) in &sized {
+            if self.panes.sizes(*pane, sized.iter().map(|(pane, _)| *pane))
+                && let Some(p) = self.panes.get_mut(pane)
+                && let Some(size) = p.set_cells(*cells)
+            {
+                self.effects.push(Effect::Resize { pane: *pane, size });
             }
         }
         // A program that asked for in-band size reports (mode 2048) hears
         // the new size from the pane's screen.
-        for pane in self.panes.keys().copied().collect::<Vec<_>>() {
+        for pane in self.panes.values().map(|p| p.id).collect::<Vec<_>>() {
             self.send_replies(pane);
         }
         self.attach_waiting_panes(None);
         self.relayout_viewers();
         self.sync_browser_sizes();
         self.note_used();
+    }
+
+    /// Each pane of `sizing`'s window that a person could see, were its tab
+    /// shown, and how many cells it has.
+    fn sized_in(&self, sizing: &Sizing) -> Vec<(PaneId, Size)> {
+        let Sizing { window, geometry: g, view, zoomed } = sizing;
+        let rects = self.layout.tabs_in(*window).into_iter().flat_map(|tab| g.pane_rects(&tab.root));
+        let rects = rects.map(|(pane, rect)| match zoomed {
+            Some((zoomed, area)) if *zoomed == pane => (pane, *area),
+            _ => (pane, rect),
+        });
+        rects.filter(|(_, rect)| view.shows(*rect, &g.insides())).map(|(pane, rect)| (pane, g.cells(rect))).collect()
+    }
+
+    /// The terminal of the pane with the keyboard, in the window used last,
+    /// has that pane's size from now on.
+    pub(super) fn size_where_used(&mut self) {
+        if !self.panes.any_in_several() {
+            return;
+        }
+        let used = self.placement_of(self.front_window()).and_then(|placement| placement.keyboard());
+        if used.is_some_and(|pane| self.panes.use_in(pane)) {
+            self.relayout();
+        }
+    }
+
+    /// The terminal `pane` shows, with the cells it has there.
+    pub fn seen_pane(&self, pane: PaneId) -> Option<SeenPane<'_>> {
+        let shown = self.panes.get(&pane)?;
+        let here = || {
+            let (_, rect) = self.pane_rects().into_iter().find(|(id, _)| *id == pane)?;
+            Some(self.win().geometry?.cells(rect))
+        };
+        let cells = if self.panes.any_in_several() { here() } else { None };
+        Some(shown.seen_in(pane, cells.unwrap_or(shown.cells)))
     }
 
     /// What each window that is measured and draws its panes sizes them by.

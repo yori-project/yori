@@ -245,7 +245,7 @@ fn far_listens_on(w: &mut Workspace, build: &MachineId, ports: &[u16]) {
 }
 
 fn chips(w: &Workspace, pane: PaneId) -> Vec<String> {
-    crate::model::panebar::bar(w, &w.panes[&pane]).ports.iter().map(|c| c.text()).collect()
+    crate::model::panebar::bar(w, &w.seen_pane(pane).unwrap()).ports.iter().map(|c| c.text()).collect()
 }
 
 #[test]
@@ -274,7 +274,7 @@ fn past_two_ports_more_opens_a_menu_of_the_rest_each_opening_as_its_chip() {
     use crate::model::workspace::PaneMenuAction;
     let (mut w, build, pane) = far_shell(3);
     far_listens_on(&mut w, &build, &[3000, 5173, 8080]);
-    let bar = crate::model::panebar::bar(&w, &w.panes[&pane]);
+    let bar = crate::model::panebar::bar(&w, &w.seen_pane(pane).unwrap());
     assert_eq!(crate::model::panebar::ports::more_text(&bar.ports).as_deref(), Some("+2"));
     w.forwards_click(Hit::MorePorts(pane), (40.0, 30.0)).unwrap();
     let rows: Vec<(String, String)> =

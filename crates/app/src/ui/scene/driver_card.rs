@@ -10,7 +10,7 @@ use crate::language::{Said, Shown, Theirs};
 use crate::model::commands::Command;
 use crate::model::keymap::with_keys;
 use crate::model::layout::{PaneId, Rect};
-use crate::model::pane::{self, Pane};
+use crate::model::pane::{self, Pane, SeenPane};
 use crate::model::person_card::Place;
 use crate::model::presence::Avatar;
 use crate::model::sidebar::address;
@@ -34,7 +34,7 @@ const ROW_GAP: f32 = 12.0;
 /// Who asks to drive a pane, and where that is said.
 pub(super) struct Ask<'a> {
     /// The pane.
-    pub(super) pane: &'a Pane,
+    pub(super) pane: &'a SeenPane<'a>,
     /// What the card is over, at its bottom right.
     pub(super) over: Rect,
     /// What its terminal is called, where the card isn't over it.

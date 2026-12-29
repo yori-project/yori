@@ -89,7 +89,8 @@ use super::jump::Target;
 use super::keymap::Keymap;
 use super::layout::{Layout, PaneId, TabId, WindowId};
 use super::machines::{MachineId, Machines, Place, Reach, SessionView};
-use super::pane::{Pane, ScreenSetup};
+use super::pane::ScreenSetup;
+use super::panes::Panes;
 use super::persist::SavedTab;
 use super::run::Run;
 use super::settings::LocalEcho;
@@ -147,8 +148,8 @@ pub use reach::Daemon;
 pub struct Workspace {
     /// The tabs and splits.
     pub layout: Layout,
-    /// Every pane, of every tab.
-    pub panes: BTreeMap<PaneId, Pane>,
+    /// Every terminal open, and the panes that show them.
+    pub panes: Panes,
     /// Device-local embedded Browser panes (Gate M8g).
     pub browsers: super::browser::state::BrowserState,
     /// Every machine the sidebar shows, this one first, with its sessions.
@@ -384,11 +385,12 @@ pub struct Workspace {
 impl Workspace {
     /// Take pending effects after updating what the pane looks at, views, and chat reads.
     pub fn take_effects(&mut self) -> Vec<Effect> {
+        self.size_where_used();
         self.tell_looking();
         self.note_viewed();
         self.chat_reads();
         self.mic_reconcile();
-        std::mem::take(&mut self.effects)
+        self.effects_by_terminal()
     }
 }
 

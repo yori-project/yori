@@ -10,7 +10,7 @@ use crate::language::messages::{commands, footer, panes};
 use crate::language::{Said, Shown, Theirs};
 use crate::model::commands::Command;
 use crate::model::layout::Rect;
-use crate::model::pane::Pane;
+use crate::model::pane::SeenPane;
 use crate::model::workspace::{Daemon, Workspace};
 use crate::ui::sidebar::plus;
 use crate::ui::text::{Face, Fonts};
@@ -109,7 +109,7 @@ pub(super) struct Place {
 
 /// `pane`'s card at `place`: its border and bar, its terminal, its find
 /// field, and the note over it.
-pub(super) fn pane_card(s: &mut Scene, fonts: &mut Fonts, f: &Frame, pane: &Pane, place: Place) {
+pub(super) fn pane_card(s: &mut Scene, fonts: &mut Fonts, f: &Frame, pane: &SeenPane, place: Place) {
     let (theme, rect) = (f.look.theme, place.rect);
     let ui = &theme.ui;
     let border = if place.focused { over(ui.focus, ui.pane) } else { ui.border };
@@ -132,7 +132,7 @@ pub(super) fn pane_card(s: &mut Scene, fonts: &mut Fonts, f: &Frame, pane: &Pane
 }
 
 /// `pane`'s terminal in `place`, and what an input method is composing.
-fn terminal(s: &mut Scene, fonts: &mut Fonts, look: &Look, pane: &Pane, place: Place) {
+fn terminal(s: &mut Scene, fonts: &mut Fonts, look: &Look, pane: &SeenPane, place: Place) {
     use crate::ui::terminal::CursorLook;
     let Place { rect: inner, focused } = place;
     // Solid in every pane of a focused window, someone else driving or
@@ -180,7 +180,7 @@ fn marked(s: &mut Scene, fonts: &mut Fonts, look: &Look, text: String, fill: Rec
 /// Over `pane`'s terminal at `inner`: a change of control, an ask's end,
 /// or keys going nowhere, as a note at its bottom for 3 s (the needs-you
 /// note in the needs-you colour).
-fn over_terminal(s: &mut Scene, fonts: &mut Fonts, f: &Frame, pane: &Pane, inner: Rect) {
+fn over_terminal(s: &mut Scene, fonts: &mut Fonts, f: &Frame, pane: &SeenPane, inner: Rect) {
     let look = f.look;
     if let Some(note) = pane.announcement() {
         let lines = note_card(s, look, fonts, inner, note);

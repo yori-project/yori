@@ -259,4 +259,6 @@ mod adoption_tests;
 #[cfg(test)]
 mod emptied_tests;
 #[cfg(test)]
+mod shown_twice_tests;
+#[cfg(test)]
 mod tests;

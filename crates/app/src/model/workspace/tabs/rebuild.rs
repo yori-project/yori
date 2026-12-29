@@ -4,7 +4,7 @@
 
 use super::super::super::layout::{Axis, Node, PaneId, Tab, TabId, WindowId};
 use super::super::super::machines::{MachineId, Place};
-use super::super::super::pane::Status;
+use super::super::super::pane::{Pane, Status};
 use super::super::super::structure::{SNode, STab};
 use super::super::Workspace;
 use super::super::effect::Effect;
@@ -187,18 +187,14 @@ impl Workspace {
             self.panes.keys().copied().filter(|p| !seen.contains(p) && !self.strip.endings.hides(*p)).collect();
         let mut left: BTreeSet<Place> = BTreeSet::new();
         for id in gone {
-            if let Some(p) = self.panes.remove(&id) {
-                if p.attach_sent {
-                    self.effects.push(Effect::Detach { pane: id });
+            self.let_go_of(id);
+            if let Some((place, sp)) = self.strip.pane_keys.remove(&id) {
+                // Adoption may already have assigned this key to a different pane.
+                let key = (place.clone(), sp);
+                if self.strip.pane_ids.get(&key) == Some(&id) {
+                    self.strip.pane_ids.remove(&key);
                 }
-                if let Some((place, sp)) = self.strip.pane_keys.remove(&id) {
-                    // Adoption may already have assigned this key to a different pane.
-                    let key = (place.clone(), sp);
-                    if self.strip.pane_ids.get(&key) == Some(&id) {
-                        self.strip.pane_ids.remove(&key);
-                    }
-                    left.insert(place);
-                }
+                left.insert(place);
             }
         }
         left
@@ -285,41 +281,55 @@ impl Workspace {
     /// the first time.
     fn app_pane(&mut self, place: &Place, pane: SPaneId, terminal: Option<&TerminalId>) -> PaneId {
         let key = (place.clone(), pane);
-        let existing = self.strip.pane_ids.get(&key).copied();
-        let id = match existing {
-            // Showing another terminal now (a `Show` from elsewhere): a fresh pane.
-            Some(id)
-                if self
-                    .panes
-                    .get(&id)
-                    .is_some_and(|p| p.terminal.is_some() && terminal.is_some() && p.terminal.as_ref() != terminal) =>
-            {
-                if self.panes.remove(&id).is_some_and(|p| p.attach_sent) {
-                    self.effects.push(Effect::Detach { pane: id });
-                }
-                id
-            }
-            Some(id) => id,
-            None => {
-                let id = self.layout.new_pane_id();
-                self.strip.pane_ids.insert(key.clone(), id);
-                self.strip.pane_keys.insert(id, key);
-                id
-            }
-        };
+        let mut id = self.strip.pane_ids.get(&key).copied();
+        // Showing another terminal now (a `Show` from elsewhere).
+        let shows_another = |p: &Pane| p.terminal.is_some() && terminal.is_some() && p.terminal.as_ref() != terminal;
+        if let Some(shown) = id.filter(|id| self.panes.get(id).is_some_and(shows_another)) {
+            self.let_go_of(shown);
+            // Another pane may show the terminal called after this one still.
+            id = Some(shown).filter(|shown| !self.panes.contains_key(shown));
+        }
+        let id = id.unwrap_or_else(|| {
+            let id = self.layout.new_pane_id();
+            self.strip.pane_ids.insert(key.clone(), id);
+            self.strip.pane_keys.insert(id, key);
+            id
+        });
         if !self.panes.contains_key(&id) {
-            let mut p = self.new_pane_on(id, place.machine.clone());
-            p.machine_note = self.machine_note(&place.machine);
-            p.session = (!is_provisional(place)).then(|| place.session.clone());
-            p.terminal = terminal.cloned();
-            // Its machine was forgotten: it never attaches.
-            if let Some(why) = self.removed(&place.machine) {
-                p.status = Status::Detached(Some(why));
-            }
-            self.panes.insert(id, p);
-            self.on_sessions_names(id, place);
+            self.show_in(id, place, terminal);
         }
         id
+    }
+
+    /// `pane` of `place`, which shows nothing yet, shows `terminal`: the one
+    /// open already, where another pane has it.
+    fn show_in(&mut self, pane: PaneId, place: &Place, terminal: Option<&TerminalId>) {
+        if let Some(open) = terminal.and_then(|terminal| self.panes.named(&place.machine, terminal)) {
+            self.panes.show_too(pane, open);
+            if let Some(p) = self.panes.get_mut(&pane).filter(|_| !is_provisional(place)) {
+                p.session = Some(place.session.clone());
+            }
+            return;
+        }
+        let mut p = self.new_pane_on(pane, place.machine.clone());
+        p.machine_note = self.machine_note(&place.machine);
+        p.session = (!is_provisional(place)).then(|| place.session.clone());
+        p.terminal = terminal.cloned();
+        // Its machine was forgotten: it never attaches.
+        if let Some(why) = self.removed(&place.machine) {
+            p.status = Status::Detached(Some(why));
+        }
+        self.panes.insert(pane, p);
+        self.on_sessions_names(pane, place);
+    }
+
+    /// `pane` shows its terminal no more, which is detached if no other does.
+    fn let_go_of(&mut self, pane: PaneId) {
+        if let Some(p) = self.panes.remove(&pane)
+            && p.attach_sent
+        {
+            self.effects.push(Effect::Detach { pane: p.id });
+        }
     }
 
     /// Attach `pane` if it has a terminal, isn't attached yet, and its

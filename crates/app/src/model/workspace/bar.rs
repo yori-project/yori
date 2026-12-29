@@ -10,6 +10,7 @@ use crate::model::git::{Ask, QUIET, Why};
 use crate::model::layout::{PaneId, Rect};
 use crate::model::machines::MachineId;
 use crate::model::pane::Status;
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 use yori_client::GitRead;
@@ -59,7 +60,8 @@ impl Workspace {
         }
         // Every window's tab shown, whichever window is acted in: a pane is
         // hidden only when no window shows it.
-        let shown = self.shown_panes();
+        let shown: BTreeSet<PaneId> =
+            self.shown_panes().into_iter().filter_map(|pane| self.panes.name_of(pane)).collect();
         let mut quiet_due: Option<Instant> = None;
         for (id, pane) in self.panes.iter_mut() {
             if !shown.contains(id) {
@@ -244,7 +246,7 @@ mod tests {
         // Alone: no avatars and no ring, as before.
         p.presence.watchers = vec![me.clone()];
         p.presence.driver = Some(crate::model::pane::driver_for_tests("me", true, me.fingerprint));
-        let alone = bar(&w, &w.panes[&pane]);
+        let alone = bar(&w, &w.seen_pane(pane).unwrap());
         assert!(alone.people.is_empty() && alone.ring.is_none(), "{alone:?}");
         // Four others join (kai on two connections), kai looking: you last.
         let (kai, kai2, mia) = (member(2, "kai", 13, false), member(3, "kai", 13, false), member(4, "mia", 4, false));
@@ -252,7 +254,7 @@ mod tests {
         let p = w.panes.get_mut(&pane).unwrap();
         p.presence.watchers = vec![me.clone(), kai.clone(), kai2.clone(), mia, bob, ana];
         p.presence.looking = vec![kai2];
-        let b = bar(&w, &w.panes[&pane]);
+        let b = bar(&w, &w.seen_pane(pane).unwrap());
         let names: Vec<&str> = b.people.iter().map(|a| a.name.as_str()).collect();
         assert_eq!(names, ["kai", "mia", "bob", "ana", "me"]);
         assert_eq!(b.drawn().len(), 3);
@@ -267,7 +269,7 @@ mod tests {
         // Kai drives: his colour on the dot and the ring.
         let p = w.panes.get_mut(&pane).unwrap();
         p.presence.driver = Some(crate::model::pane::driver_for_tests("kai", false, kai.fingerprint));
-        let b = bar(&w, &w.panes[&pane]);
+        let b = bar(&w, &w.seen_pane(pane).unwrap());
         assert_eq!(b.driver_colour, Some(b.people[0].colour));
         assert_eq!(b.ring, Some(Ring::Driver(b.people[0].colour)));
         // The board's words, the link last: an owner takes.
@@ -276,17 +278,17 @@ mod tests {
         // You drive while others watch: "you drive · hand back".
         let p = w.panes.get_mut(&pane).unwrap();
         p.presence.driver = Some(crate::model::pane::driver_for_tests("me", true, me.fingerprint));
-        let b = bar(&w, &w.panes[&pane]);
+        let b = bar(&w, &w.seen_pane(pane).unwrap());
         assert_eq!(driver(&b).as_deref(), Some("you drive · hand back"));
         // Nobody drives: the first key takes it (D26).
         w.panes.get_mut(&pane).unwrap().presence.driver = None;
-        let b = bar(&w, &w.panes[&pane]);
+        let b = bar(&w, &w.seen_pane(pane).unwrap());
         assert_eq!((driver(&b).as_deref(), action(&b)), (Some("nobody drives · type to drive"), None));
         // Keys typed while someone else drives: said in the needs-you colour.
         let p = w.panes.get_mut(&pane).unwrap();
         p.presence.driver = Some(crate::model::pane::driver_for_tests("kai", false, kai.fingerprint));
         assert!(w.type_bytes(b"x".to_vec()).is_none(), "nothing sent");
-        let b = bar(&w, &w.panes[&pane]);
+        let b = bar(&w, &w.seen_pane(pane).unwrap());
         assert!(b.needs_you, "{b:?}");
         assert_eq!(driver(&b).as_deref(), Some("kai drives: your keys go nowhere · ⌘J take"));
     }
@@ -295,7 +297,8 @@ mod tests {
     fn zoom_fills_the_tab_with_the_focused_pane_until_zoomed_again_or_another_is_focused() {
         let (mut w, first) = connected_one();
         // Its button only once there's another pane in the tab.
-        let zoomable = |w: &Workspace, pane: PaneId| crate::model::panebar::bar(w, &w.panes[&pane]).zoomable;
+        let zoomable =
+            |w: &Workspace, pane: PaneId| crate::model::panebar::bar(w, &w.seen_pane(pane).unwrap()).zoomable;
         assert!(!zoomable(&w, first), "a tab of one pane: no zoom button");
         w.run(crate::model::commands::Command::SplitRight, &[]).unwrap();
         let second = w.layout.stored_focus().unwrap();

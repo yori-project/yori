@@ -312,6 +312,17 @@ impl Workspace {
         self.raise.take()
     }
 
+    /// Each pane in a window's tab shown whose terminal is called `name`, by
+    /// its window.
+    pub fn shown_where(&self, name: PaneId) -> Vec<(WindowId, PaneId)> {
+        let shows = |window: &WindowId| {
+            let panes = self.layout.active_in(*window).map(|tab| tab.root.panes()).unwrap_or_default();
+            let pane = panes.into_iter().find(|pane| self.panes.are_one(*pane, name));
+            Some((*window, pane?))
+        };
+        self.layout.windows().iter().filter_map(shows).collect()
+    }
+
     /// The panes of every window's tab shown that are in view there, whether
     /// or not the window can be seen.
     pub fn shown_panes(&self) -> Vec<PaneId> {

@@ -13,6 +13,7 @@ use crate::language::{Message, Said, Theirs};
 use crate::model::layout_card::Asked;
 use crate::model::layouts::YORI;
 use crate::model::sidebar;
+use yori_client::TerminalId;
 
 impl Workspace {
     /// What Jump anywhere lists, in its own order: each machine's sessions
@@ -306,12 +307,8 @@ impl Workspace {
     pub fn open_terminal(&mut self, machine: &str, session: &str, terminal: &str) -> Result<(), Said> {
         self.place_for(Asked::terminal())?;
         let machine = MachineId::new(machine);
-        let shows = |w: &Workspace| {
-            w.panes
-                .values()
-                .find(|p| p.machine == machine && p.terminal.as_ref().is_some_and(|t| t.as_str() == terminal))
-                .map(|p| p.id)
-        };
+        let id = TerminalId::new(terminal);
+        let shows = |w: &Workspace| w.panes.showing(&machine, &id).next();
         if shows(self).is_none() {
             self.open_session(session, Some(&machine))?;
         }

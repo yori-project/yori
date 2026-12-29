@@ -2,7 +2,7 @@
 //! status, who drives and asks, its screen and what it last drew.
 
 use super::super::layout::{PaneId, Rect, TabId};
-use super::super::pane::{Pane, Status};
+use super::super::pane::{Pane, SeenPane, Status};
 use super::super::workspace::Workspace;
 use super::{UiFacts, bar_json};
 use crate::language::Said;
@@ -29,7 +29,7 @@ pub(super) fn panes_json(w: &Workspace, ui: &UiFacts) -> Vec<Value> {
         .iter()
         .flat_map(|t| t.root.panes().into_iter().map(move |p| (t.id, p)))
         .filter_map(|(tab, id)| {
-            let p = w.panes.get(&id)?;
+            let p = &w.seen_pane(id)?;
             let place = PanePlace {
                 tab,
                 id,
@@ -45,7 +45,7 @@ pub(super) fn panes_json(w: &Workspace, ui: &UiFacts) -> Vec<Value> {
 
 /// One pane: where it is, its terminal's status, who drives, its screen,
 /// its bar and find, its names and its typed guesses.
-fn pane_json(w: &Workspace, ui: &UiFacts, p: &Pane, place: &PanePlace) -> Value {
+fn pane_json(w: &Workspace, ui: &UiFacts, p: &SeenPane, place: &PanePlace) -> Value {
     let mut pane =
         joined([place_json(p, place), status_json(w, p), control_json(w, p), screen_json(w, p, place.terminal_rect)]);
     pane["bar"] = bar_json(w, ui, p);
@@ -73,7 +73,7 @@ fn joined<const N: usize>(parts: [Value; N]) -> Value {
 }
 
 /// Which pane, its terminal, and where it is.
-fn place_json(p: &Pane, place: &PanePlace) -> Value {
+fn place_json(p: &SeenPane, place: &PanePlace) -> Value {
     json!({
         "id": place.id.to_string(),
         "tab": place.tab.to_string(),
@@ -137,7 +137,7 @@ fn control_json(w: &Workspace, p: &Pane) -> Value {
 
 /// Its own screen: bells, its agent, selection, cursor and scroll, and
 /// what it last drew.
-fn screen_json(w: &Workspace, p: &Pane, terminal_rect: Option<Rect>) -> Value {
+fn screen_json(w: &Workspace, p: &SeenPane, terminal_rect: Option<Rect>) -> Value {
     let (cursor_col, cursor_row) = p.screen.cursor();
     let scroll = p.screen.scrollbar();
     json!({
@@ -169,7 +169,7 @@ fn screen_json(w: &Workspace, p: &Pane, terminal_rect: Option<Rect>) -> Value {
 }
 
 /// What the pane last drew: its frame, cropped to the pane.
-fn drawn_json(p: &Pane) -> Value {
+fn drawn_json(p: &SeenPane) -> Value {
     let hex = |c: yori_vt::Rgb| format!("#{:02X}{:02X}{:02X}", c.r, c.g, c.b);
     let (left, top) = p.crop();
     let c = p.frame.cursor;

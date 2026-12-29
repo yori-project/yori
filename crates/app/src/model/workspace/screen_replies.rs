@@ -39,7 +39,7 @@ impl Workspace {
     /// held while a paste into the pane is being sent, so no answer lands
     /// inside it (mode 2048's size reports too).
     fn send_replies_at(&mut self, pane: PaneId, now: std::time::Instant) {
-        let pasting = self.pasting.as_ref().is_some_and(|p| p.pane == pane);
+        let pasting = self.pasting.as_ref().is_some_and(|p| self.panes.are_one(p.pane, pane));
         let Some(p) = self.panes.get_mut(&pane) else { return };
         let mut replies = std::mem::take(&mut p.held_replies);
         replies.extend(p.take_replies());

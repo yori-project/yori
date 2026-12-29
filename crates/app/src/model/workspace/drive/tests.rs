@@ -170,7 +170,7 @@ fn cmd_j_takes_for_an_owner_cancels_while_asking_and_takes_announced() {
     assert_eq!(control(&mut w), vec![Effect::Ask { pane }]);
     w.on_pane_event(pane, Event::Asking(vec![me.clone()]));
     assert_eq!(w.run(Command::Ask, &[]).in_english(), Err("you're asking to drive this already".into()));
-    let bar = crate::model::panebar::bar(&w, &w.panes[&pane]);
+    let bar = crate::model::panebar::bar(&w, &w.seen_pane(pane).unwrap());
     assert_eq!(bar.driver.map(|driver| driver.whole()).in_english().as_deref(), Some("asked kai · cancel"));
     w.run(Command::TakeOrHandBack, &[]).unwrap();
     assert_eq!(control(&mut w), vec![Effect::CancelAsk { pane }]);
@@ -260,7 +260,7 @@ fn the_owners_window_on_the_machines_own_socket_is_you_not_another_person() {
     w.on_pane_event(pane, Event::Watchers(vec![me.clone(), desktop.clone()]));
     w.on_pane_event(pane, Event::Driver(Some(me.clone())));
     // Alone: no avatars, no ring, nothing on the bar about driving.
-    let bar = crate::model::panebar::bar(&w, &w.panes[&pane]);
+    let bar = crate::model::panebar::bar(&w, &w.seen_pane(pane).unwrap());
     assert!(bar.people.is_empty(), "{:?}", bar.people.iter().map(|a| &a.name).collect::<Vec<_>>());
     assert!(bar.ring.is_none());
     assert_eq!(bar.driver, None);
@@ -279,7 +279,7 @@ fn the_owners_window_on_the_machines_own_socket_is_you_not_another_person() {
     // Kai, an editor, comes: one other person, and the bar says so.
     let kai = member(3, "kai", Role::Editor, false);
     w.on_pane_event(pane, Event::Watchers(vec![me, desktop, kai]));
-    let bar = crate::model::panebar::bar(&w, &w.panes[&pane]);
+    let bar = crate::model::panebar::bar(&w, &w.seen_pane(pane).unwrap());
     let names: Vec<&str> = bar.people.iter().map(|a| a.name.as_str()).collect();
     assert_eq!(names.iter().filter(|n| **n != "me").collect::<Vec<_>>(), [&"kai"], "{names:?}");
     assert_eq!(bar.driver.map(|driver| driver.whole()).in_english().as_deref(), Some("you drive · hand back"));

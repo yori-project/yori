@@ -194,10 +194,15 @@ impl Workspace {
         out
     }
 
-    /// Whether `pane` is shown now: in the tab shown, where a person can see
-    /// it.
+    /// Whether `pane`, or another with its terminal, is shown now: in the tab
+    /// shown, where a person can see it.
     pub fn is_shown(&self, pane: PaneId) -> bool {
-        self.placement().in_view().contains(&pane)
+        self.is_among(pane, self.placement().in_view())
+    }
+
+    /// Whether `pane`, or another with its terminal, is one of `panes`.
+    pub(super) fn is_among(&self, pane: PaneId, panes: &[PaneId]) -> bool {
+        panes.iter().any(|one| *one == pane || self.panes.are_one(*one, pane))
     }
 
     /// Whom `tab`'s label shows asking to drive: the first

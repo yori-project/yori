@@ -48,7 +48,7 @@ impl Workspace {
     /// live elsewhere (D26), turns off if already live on it, or turns global mic ON.
     pub fn mic_toggle_pane(&mut self, pane: PaneId) -> Result<(), Said> {
         self.focus(pane);
-        if self.mic.toggled_on && self.mic.phase.active_pane() == Some(pane) {
+        if self.mic.toggled_on && self.mic.phase.active_pane().is_some_and(|active| self.panes.are_one(active, pane)) {
             self.mic_turn_off(None);
             return Ok(());
         }

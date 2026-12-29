@@ -172,7 +172,8 @@ impl Workspace {
         // Only while the person is still there for it: the pane focused, a
         // moment after the click. A take that came minutes later, after
         // they had moved on, would take control from someone unasked.
-        if self.keyboard_pane() != Some(pane) || asked.elapsed() > DRIVE_WAIT {
+        let is_there = self.keyboard_pane().is_some_and(|there| self.panes.are_one(there, pane));
+        if !is_there || asked.elapsed() > DRIVE_WAIT {
             return;
         }
         if let Err(why) = self.drive_from_view(pane, drive) {

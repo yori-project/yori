@@ -251,7 +251,7 @@ impl Workspace {
 
     /// One row for each of `pane`'s ports in "+N"'s menu.
     fn ports_menu_items(&self, pane: PaneId) -> Vec<PaneMenuItem> {
-        let Some(p) = self.panes.get(&pane) else { return Vec::new() };
+        let Some(p) = &self.seen_pane(pane) else { return Vec::new() };
         let machine = self.machines.get(&p.machine).map_or("", |m| m.name.as_str());
         let bar = crate::model::panebar::bar(self, p);
         let row = |chip: &PortChip| PaneMenuItem {

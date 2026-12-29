@@ -306,13 +306,8 @@ impl Workspace {
     /// its end is answered doesn't.
     fn shown_elsewhere(&self, pane: PaneId, terminal: &yori_client::TerminalId, alongside: &[PaneId]) -> bool {
         let Some(machine) = self.panes.get(&pane).map(|p| &p.machine) else { return false };
-        self.panes.values().any(|q| {
-            q.id != pane
-                && !alongside.contains(&q.id)
-                && &q.machine == machine
-                && q.terminal.as_ref() == Some(terminal)
-                && !self.strip.endings.hides(q.id)
-        })
+        let mut showing = self.panes.showing(machine, terminal);
+        showing.any(|other| other != pane && !alongside.contains(&other) && !self.strip.endings.hides(other))
     }
 
     /// Whether this person may end `pane`'s terminal (`listed`), as its
