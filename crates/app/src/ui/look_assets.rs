@@ -2,6 +2,7 @@
 //! receiver, so even a very late answer cannot replace a newer picture.
 mod decode;
 mod texture;
+mod webp;
 
 type GpuProxy = Arc<std::sync::Mutex<winit::event_loop::EventLoopProxy<UserEvent>>>;
 use super::{UserEvent, event_loop, gpu::Gpu};

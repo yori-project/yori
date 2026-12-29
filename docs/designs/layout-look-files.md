@@ -44,7 +44,11 @@ SVG, told by being text whose root element is `svg`.
 - **An SVG** goes through the viewer's bounded renderer, with two differences. A
   picture packed inside it (`data:`) isn't drawn: another SVG in there would be
   read before Yori's limits on elements and depth apply. And text in it isn't
-  drawn: it would look different on each device.
+  drawn: it would look different on each device. Natural size is checked
+  before rendering. Transformed pattern tiles and isolated groups share
+  a 256 MiB intermediate budget. Filters, masks, clips and nested isolated
+  groups are refused because their extra allocations cannot be bounded
+  from a single transformed box.
 
 | What | Limit | Why this number |
 |---|---|---|
@@ -57,8 +61,9 @@ SVG, told by being text whose root element is `svg`.
 | Time | 10 s each | A slow disk; a picture takes well under one |
 | Memory while one is read | 1 GiB over what Yori has | Below |
 
-**The memory one takes.** The decoders' own limit doesn't bind for JPEG or WebP,
-so the header's size is what holds them. The worst is a JPEG of 67 million
+**The memory one takes.** The header bounds decoded pixels.
+WebP chunk lengths, including frame contents, must fit the actual file before
+the decoder reads any metadata. Its metadata limit is the file size limit. The worst is a JPEG of 67 million
 pixels saved in steps ("progressive"): about 400 MB of its own working, then 200
 MB of pixels. It is made smaller straight from those, never copied whole with an
 opacity added. One file is read at a time. S-251 reads that file and asserts the

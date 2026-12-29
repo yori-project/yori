@@ -1,6 +1,6 @@
 //! Check dimensions before allocating pixels. Keep the oriented original
 //! size apart from the texture size, so a smaller copy has the same scale.
-use super::Failure;
+use super::{Failure, webp};
 use crate::model::viewer::{
     image::{MAX_IMAGE_ALLOC, MAX_IMAGE_DIM, sniff_format},
     svg,
@@ -15,6 +15,9 @@ pub(super) struct Pixels {
 
 pub(super) fn decode(bytes: &[u8], side: u32) -> Result<Pixels, Failure> {
     if let Some(format) = sniff_format(Path::new(""), bytes) {
+        if format == crate::model::viewer::image::ImageFormat::Webp {
+            return webp::decode(bytes, side);
+        }
         let mut reader = ImageReader::with_format(Cursor::new(bytes), format.decoder());
         let mut limits = Limits::default();
         limits.max_image_width = Some(MAX_IMAGE_DIM);
@@ -40,7 +43,6 @@ fn decode_svg(bytes: &[u8], side: u32) -> Result<Pixels, Failure> {
     }
     let source = std::str::from_utf8(bytes).map_err(|_| Failure::Invalid)?;
     let (size, pixmap) = svg::background(source, side).ok_or(Failure::Invalid)?;
-    check(size[0] as u32, size[1] as u32)?;
     let pixels = RgbaImage::from_raw(pixmap.width(), pixmap.height(), pixmap.take()).ok_or(Failure::Invalid)?;
     Ok(Pixels { original: size, pixels })
 }
@@ -52,24 +54,30 @@ fn invalid(error: image::ImageError) -> Failure {
     }
 }
 
-fn check(w: u32, h: u32) -> Result<(), Failure> {
+pub(super) fn check(w: u32, h: u32) -> Result<(), Failure> {
     if w == 0 || h == 0 || w > MAX_IMAGE_DIM || h > MAX_IMAGE_DIM || u64::from(w) * u64::from(h) > MAX_IMAGE_ALLOC / 4 {
         return Err(Failure::Large);
     }
     Ok(())
 }
 
-fn scaled(image: DynamicImage, turn: image::metadata::Orientation, side: u32) -> Pixels {
+pub(super) fn scaled(image: DynamicImage, turn: image::metadata::Orientation, side: u32) -> Pixels {
     let (w, h) = image.dimensions();
     let original = if turn.to_exif() >= 5 { [h as f32, w as f32] } else { [w as f32, h as f32] };
+    // Keep opaque photographs in their compact format until after filtering.
+    let image =
+        if image.color().has_alpha() { DynamicImage::ImageRgba8(premultiplied(image.into_rgba8())) } else { image };
     let mut small = if w.max(h) > side { image.thumbnail(side, side) } else { image };
     small.apply_orientation(turn);
-    let mut pixels = small.into_rgba8();
+    Pixels { original, pixels: small.into_rgba8() }
+}
+
+fn premultiplied(mut pixels: RgbaImage) -> RgbaImage {
     for pixel in pixels.pixels_mut() {
         let alpha = u16::from(pixel[3]);
         for c in &mut pixel.0[..3] {
             *c = ((u16::from(*c) * alpha + 127) / 255) as u8;
         }
     }
-    Pixels { original, pixels }
+    pixels
 }

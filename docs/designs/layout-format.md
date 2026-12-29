@@ -10,7 +10,8 @@ is read, checked and written. Paths are in `crates/app/src`.
 ## Promises
 
 1. **A layout runs nothing.** No field names a program, a script or an
-   address, and no string in it is opened, fetched or run (Q2).
+   address. Only a validated picture path can open a file, inside that
+   layout's own folder. Nothing is fetched or run (Q2).
 2. **Any arrangement in the bounds is accepted.** No block is required, any
    may repeat, and a tree Yori wouldn't choose isn't an error (Q5).
 3. **Every field has one meaning wherever it is allowed**, and is an error where

@@ -2,6 +2,7 @@
 //! in the app's own fonts and zero external network/file loads.
 
 mod bounds;
+mod intermediates;
 
 use super::image::next_texture_id;
 use crate::language::messages::files;
@@ -148,8 +149,10 @@ pub(crate) fn background(source: &str, side: u32) -> Option<([f32; 2], Pixmap)> 
     let tree = Tree::from_xmltree(&xml, &options).ok()?;
     bounds::check_tree(&tree).ok()?;
     let (w, h) = (tree.size().width(), tree.size().height());
-    let scale = side as f32 / w.max(h);
+    let scale = side.min(MAX_SVG_RASTER_SIDE) as f32 / w.max(h);
+    let transform = Transform::from_scale(scale, scale);
+    intermediates::check(&tree, transform)?;
     let mut output = Pixmap::new((w * scale).round().max(1.0) as u32, (h * scale).round().max(1.0) as u32)?;
-    resvg::render(&tree, Transform::from_scale(scale, scale), &mut output.as_mut());
+    resvg::render(&tree, transform, &mut output.as_mut());
     Some(([w, h], output))
 }

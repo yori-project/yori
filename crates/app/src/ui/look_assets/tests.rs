@@ -57,3 +57,17 @@ fn a_sideways_photo_keeps_its_oriented_size_when_scaled_down() {
     assert!(result.pixels[(4, 2)][0] > 240);
     assert!(result.pixels[(4, 14)][0] < 15);
 }
+
+#[test]
+fn transparent_blue_does_not_enter_a_downsampled_red_edge() {
+    let mut bytes = std::io::Cursor::new(Vec::new());
+    image::RgbaImage::from_raw(2, 1, vec![255, 0, 0, 255, 0, 0, 255, 0])
+        .unwrap()
+        .write_to(&mut bytes, image::ImageFormat::Png)
+        .unwrap();
+    let result = decode::decode(bytes.get_ref(), 1).unwrap();
+    let [red, _, blue, alpha] = result.pixels[(0, 0)].0;
+    assert_eq!(blue, 0);
+    assert_eq!(red, alpha);
+    assert!(alpha.abs_diff(128) <= 1);
+}
