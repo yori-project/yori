@@ -154,3 +154,9 @@ impl Pipeline {
         Pipeline { pipeline, edge: sampler(wgpu::AddressMode::ClampToEdge), tile: sampler(wgpu::AddressMode::Repeat) }
     }
 }
+
+#[test]
+fn centered_at_one_keeps_the_original_size() {
+    let picture = Picture { path: "photo.jpg".into(), fit: Fit::Center, anchor: [0.5; 2], scale: 1., opacity: 1. };
+    assert_eq!(placement(&picture, [8192., 4096.], [1000., 600.]), [-3596., -1748., 8192., 4096.]);
+}

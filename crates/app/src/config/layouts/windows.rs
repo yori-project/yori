@@ -23,7 +23,8 @@ pub(in crate::config) fn open_in(folder: &Path, path: &str) -> Result<File, Wron
         _ => Wrong::cant_read(e),
     };
     let folder = std::fs::canonicalize(folder).map_err(wrong)?;
-    let expected = folder.join(path);
+    // Verbatim Windows paths do not treat forward slashes as separators.
+    let expected = path.split('/').fold(folder, |parent, part| parent.join(part));
     // A link itself is opened, not what it leads to.
     let mut options = std::fs::OpenOptions::new();
     let file = options.read(true).custom_flags(FILE_FLAG_OPEN_REPARSE_POINT).open(&expected).map_err(wrong)?;

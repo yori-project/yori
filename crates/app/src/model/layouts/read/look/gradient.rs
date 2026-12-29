@@ -18,6 +18,11 @@ impl<'t> Reading<'_, 't> {
             }
         };
         let opacity = self.opacity(obj)?;
+        let stops = self.stops(obj)?;
+        Ok((stops.len() >= 2).then_some(Paint::Gradient(Gradient { shape, stops, opacity })))
+    }
+
+    fn stops(&mut self, obj: &mut NodeFields<'t>) -> Read<Vec<(f32, Colour)>> {
         let value = obj.take("stops").ok_or_else(|| obj.missing("stops"))?;
         let stops = value
             .list()
@@ -32,8 +37,7 @@ impl<'t> Reading<'_, 't> {
             self.rest(fields);
             points.push((at, color));
         }
-        let stops = spread(points).ok_or_else(|| self.invalid(value, says::takes_stops()))?;
-        Ok((stops.len() >= 2).then_some(Paint::Gradient(Gradient { shape, stops, opacity })))
+        spread(points).ok_or_else(|| self.invalid(value, says::takes_stops()))
     }
     fn radial(&self, fields: &mut NodeFields) -> Read<Shape> {
         let mut from = [0.5; 2];

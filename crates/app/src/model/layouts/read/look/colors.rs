@@ -27,6 +27,19 @@ impl<'t> Reading<'_, 't> {
     }
 
     fn assignment(&mut self, name: &str, v: Value<'t>) -> Read<Option<Assignment>> {
+        let Some(entries) = self.entries(name, v)? else { return Ok(None) };
+        let mut colors = Vec::new();
+        for entry in entries {
+            if let Some(c) = self.colour(entry)? {
+                colors.push(c)
+            } else {
+                return Ok(None);
+            }
+        }
+        Ok(Some(Assignment { name: name.into(), colors }))
+    }
+
+    fn entries(&mut self, name: &str, v: Value<'t>) -> Read<Option<Vec<Value<'t>>>> {
         let Some(value) = self.variant(v)? else { return Ok(None) };
         let entries = match name {
             "look.palette" => value.list().filter(|c| matches!(c.len(), 16 | 256)),
@@ -40,14 +53,6 @@ impl<'t> Reading<'_, 't> {
             }
         }
         .ok_or_else(|| self.invalid(value, says::takes_palette()))?;
-        let mut colors = Vec::new();
-        for entry in entries {
-            if let Some(c) = self.colour(entry)? {
-                colors.push(c)
-            } else {
-                return Ok(None);
-            }
-        }
-        Ok(Some(Assignment { name: name.into(), colors }))
+        Ok(Some(entries))
     }
 }

@@ -143,8 +143,10 @@ impl Dressing {
             None => person.clone(),
             Some(crate::model::theme_choice::ThemeChoice::Named(name)) if !themes.iter().any(|t| t.id == *name) => {
                 self.problems.push(
-                    crate::language::messages::layouts::layout_theme_missing(crate::language::Theirs::code(name))
-                        .into(),
+                    crate::language::messages::layouts::layout_theme_missing(crate::language::Theirs::code(
+                        crate::model::layouts::shown_word(name),
+                    ))
+                    .into(),
                 );
                 person.clone()
             }
@@ -169,19 +171,7 @@ impl App {
                 changed |= ui.dressing.received(&key, &result, now);
             }
         }
-        if let Some(gpu) = &mut self.gpu
-            && self.assets.due().is_none()
-        {
-            let next = self.wins.values().find_map(|ui| ui.dressing.waiting.first());
-            if let Some(key) = next {
-                self.assets.request(key.clone(), gpu, &self.proxy, now);
-            } else {
-                self.assets.idle();
-                if !self.wins.values().any(|ui| ui.dressing.shown.is_some()) {
-                    gpu.drop_paint();
-                }
-            }
-        }
+        self.request_next_picture(now);
         for ui in self.wins.values_mut().filter(|ui| !ui.dressing.waiting()) {
             shots.append(&mut ui.dressing.shots)
         }
@@ -196,6 +186,22 @@ impl App {
         self.wins.values().filter_map(|ui| ui.dressing.until).chain(self.assets.due()).min()
     }
 
+    fn request_next_picture(&mut self, now: Instant) {
+        if let Some(gpu) = &mut self.gpu
+            && self.assets.due().is_none()
+        {
+            let next = self.wins.values().find_map(|ui| ui.dressing.waiting.first());
+            if let Some(key) = next {
+                self.assets.request(key.clone(), gpu, &self.proxy, now);
+            } else {
+                self.assets.idle();
+                if !self.wins.values().any(|ui| ui.dressing.shown.is_some()) {
+                    gpu.drop_paint();
+                }
+            }
+        }
+    }
+
     pub(super) fn look_problems(&self) -> impl Iterator<Item = Said> + '_ {
         self.wins.values().flat_map(|ui| {
             let d = &ui.dressing;
@@ -206,3 +212,6 @@ impl App {
         })
     }
 }
+
+#[cfg(test)]
+mod tests;

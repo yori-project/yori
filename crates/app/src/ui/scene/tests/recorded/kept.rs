@@ -14,7 +14,7 @@ pub(super) fn same_as_recorded(name: &str, text: &str) -> Result<(), String> {
     if let Some((line, (was, is))) = differ {
         return Err(format!("{name}, line {}:\n  was {was}\n  is  {is}", line + 1));
     }
-    if recorded.len() != text.len() {
+    if recorded != text {
         return Err(format!("{name}: another length"));
     }
     Ok(())

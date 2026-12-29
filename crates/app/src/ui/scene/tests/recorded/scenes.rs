@@ -75,3 +75,24 @@ fn a_sidebar_being_pointed_at_and_edited_is_drawn_as_it_was_recorded() {
     }
     kept::none_differ(differences);
 }
+
+#[test]
+fn layout_reset_restores_the_entire_recorded_frame() {
+    use crate::model::layouts::{Found, read};
+    let mut w = fixture::window();
+    let mut drawer = Drawer::new(crate::model::theme::Theme::dark(), &mut w);
+    let before = written(&drawer.frame(&mut w, Pointed::default()));
+    let mut found = Found { names: vec!["hills".into()], files: Vec::new() };
+    w.layouts_read(found.clone());
+    w.switch_layout("hills").unwrap();
+    found.use_only(w.layouts_in_use());
+    let text =
+        r##"{"format":1,"root":{"type":"panes","look":{"background":"#123456","colors":{"ui.pane":"#aabbcc"}}}}"##;
+    let entry = found.files.iter_mut().find(|f| f.name == "hills").unwrap();
+    entry.text = Some(text.into());
+    entry.says = read(text).map(std::sync::Arc::new);
+    w.layouts_read(found);
+    assert_ne!(written(&drawer.frame(&mut w, Pointed::default())), before);
+    w.reset_layout();
+    assert_eq!(written(&drawer.frame(&mut w, Pointed::default())), before);
+}

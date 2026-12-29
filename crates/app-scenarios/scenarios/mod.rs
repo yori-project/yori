@@ -17,6 +17,7 @@ mod find;
 mod forwards;
 mod git_actions;
 mod languages;
+mod layout_look;
 mod links;
 mod mic;
 mod native_fork;
@@ -143,6 +144,7 @@ fn files_in_the_sidebar_and_the_viewer() -> Vec<&'static Scenario> {
         &sidebar_drags::FILES_DROPPED_FROM_THE_OS_OPEN_OR_GO_INTO_A_FOLDER,
         &terminal_files::A_PATH_IN_A_TERMINAL_OPENS_BESIDE_IT_AT_ITS_LINE,
         &saved_windows::WINDOWS_AND_TABS_SURVIVE_AN_OLDER_RELEASE_AND_THIS_ONE_TURN_ABOUT,
+        &layout_look::A_STRANGERS_PICTURE_IS_REFUSED_WITH_A_NOTICE_AND_THE_WINDOW_STILL_WORKS,
     ]
 }
 

@@ -63,7 +63,9 @@ impl Assets {
         self.active.as_ref().map(|a| a.due)
     }
     pub fn idle(&mut self) {
-        self.thread = None;
+        if self.thread.take().is_none() {
+            return;
+        }
         self.cache.retain(|_, t| t.strong_count() != 0);
         self.live.retain(|t| t.strong_count() != 0);
     }
@@ -163,3 +165,9 @@ impl Failure {
         .into()
     }
 }
+
+#[cfg(test)]
+mod tests;
+
+#[cfg(all(test, target_os = "linux"))]
+mod hostile;

@@ -25,6 +25,19 @@ pub(crate) fn read(folder: &Path, path: &str, previous: Option<&Stamp>) -> Resul
         return Err(Failure::Missing);
     }
     let file = super::layouts::open_in(folder, path).map_err(|_| Failure::Missing)?;
+    let stamp = stamp_of(&file)?;
+    if Some(&stamp) == previous {
+        return Ok(ReadPicture::Unchanged);
+    }
+    let mut bytes = Vec::with_capacity(stamp.len as usize + 1);
+    file.take(MAX_BYTES + 1).read_to_end(&mut bytes).map_err(|_| Failure::Missing)?;
+    if bytes.len() as u64 > MAX_BYTES {
+        return Err(Failure::Large);
+    }
+    Ok(ReadPicture::Bytes(stamp, bytes))
+}
+
+fn stamp_of(file: &File) -> Result<Stamp, Failure> {
     let meta = file.metadata().map_err(|_| Failure::Missing)?;
     if !meta.is_file() {
         return Err(Failure::Missing);
@@ -32,20 +45,7 @@ pub(crate) fn read(folder: &Path, path: &str, previous: Option<&Stamp>) -> Resul
     if meta.len() > MAX_BYTES {
         return Err(Failure::Large);
     }
-    let stamp = Stamp {
-        len: meta.len(),
-        modified: meta.modified().map_err(|_| Failure::Missing)?,
-        id: identity(&file, &meta)?,
-    };
-    if Some(&stamp) == previous {
-        return Ok(ReadPicture::Unchanged);
-    }
-    let mut bytes = Vec::with_capacity(meta.len() as usize + 1);
-    file.take(MAX_BYTES + 1).read_to_end(&mut bytes).map_err(|_| Failure::Missing)?;
-    if bytes.len() as u64 > MAX_BYTES {
-        return Err(Failure::Large);
-    }
-    Ok(ReadPicture::Bytes(stamp, bytes))
+    Ok(Stamp { len: meta.len(), modified: meta.modified().map_err(|_| Failure::Missing)?, id: identity(file, &meta)? })
 }
 
 #[derive(Debug, Copy, Clone, PartialEq)]
@@ -93,3 +93,6 @@ pub(super) fn watch(config: &Path, found: &crate::model::layouts::Found, mut add
         }
     }
 }
+
+#[cfg(test)]
+mod tests;

@@ -146,6 +146,8 @@ fn layout_picture() {
     std::fs::write(images.join("day.svg"), landscape("#8FCDE6", "#74BBA9")).unwrap();
     std::fs::write(images.join("night.svg"), landscape("#342959", "#705490")).unwrap();
     let layout = json!({"format":1,"root":{"type":"panes","padding":20,"look":{
+    "theme":{"dark":"dark","light":"light"},
+    "colors":{"look.background":{"dark":"#101620","light":"#FFFDF7"},"ui.pane":{"dark":"#201735","light":"#FFF6E6"}},
     "background":[{"gradient":"linear","angle":90,"stops":[{"color":"ui.accent"},{"color":"none"}]},
     {"dark":{"image":"images/night.svg"},"light":{"image":"images/day.svg"}},
     {"gradient":"radial","from":[0.5,1],"radius":0.3,"stops":[{"color":"#FF00AA55"},{"color":"none"}]}],
@@ -155,10 +157,17 @@ fn layout_picture() {
     app.until("the folder listed", |s| s["window"]["layout"]["names"].to_string().contains("hills"));
     assert_eq!(app.try_run("layout.switch", &["hills"])["ok"], true);
     app.until("the picture layout", |s| shows_layout(s, "hills"));
+    app.run("pane.split-right");
+    app.until("the second terminal has its layout colours", |s| {
+        focused(s).is_some_and(|p| p["drawn"]["colors"]["background"] == "#101620")
+    });
     sky_under_cell(&app, "#342959");
     app.keep_task_shot("look", "dark");
     assert_eq!(app.try_run("theme.switch", &["light"])["ok"], true);
     app.until("light theme", |s| s["theme"]["scheme"] == "light");
+    app.until("the terminal changes colour", |s| {
+        focused(s).is_some_and(|p| p["drawn"]["colors"]["background"] == "#FFFDF7")
+    });
     sky_under_cell(&app, "#8FCDE6");
     app.keep_task_shot("look", "light");
     std::fs::write(images.join("day.svg"), landscape("#F0C090", "#D87777")).unwrap();
@@ -172,4 +181,18 @@ fn layout_picture() {
         app.until("program colour", |s| focused(s).is_some_and(|p| p["drawn"]["colors"]["background"] == "#123456"));
     let shot = pixels(&app.shot("program").unwrap());
     assert_eq!(cell_colour(&shot, &s, focused(&s).unwrap(), 8, 7), rgb("#123456"));
+    let mut softer = layout;
+    softer["root"]["look"]["each-pane"]["program-background"] = json!(0.6);
+    softer["root"]["look"]["colors"]["ui.pane"] = json!("#FFF6E8");
+    std::fs::write(folder.join("layout.json"), softer.to_string()).unwrap();
+    app.until("the edited look", |s| s["theme"]["ui"]["pane"] == "#FFF6E8");
+    let shot = pixels(&app.shot("softer").unwrap());
+    let seen = cell_colour(&shot, &s, focused(&s).unwrap(), 8, 7);
+    let expected = std::array::from_fn::<_, 3, _>(|i| {
+        ((2 * (u16::from(rgb("#F0C090")[i]) + u16::from(rgb("#FFF6E8")[i])) + 6 * u16::from(rgb("#123456")[i])) / 10)
+            as u8
+    });
+    assert!(seen.iter().zip(expected).all(|(a, b)| a.abs_diff(b) <= 2), "{seen:?} vs {expected:?}");
+    app.run("layout.reset");
+    app.until("the person's theme", |s| s["theme"]["ui"]["pane"] != "#FFF6E8");
 }

@@ -136,12 +136,7 @@ fn run_with(paths: Paths, lock: persist::StateLock) -> Result<(), String> {
         echo_due: None,
         mic_capture: None,
         mic_capture_gen: 0,
-        _mic_power: {
-            let p = proxy.clone();
-            super::mic::power::PowerWatcher::start(move || {
-                send(&p, UserEvent::Mic(super::mic::MicUiEvent::SystemSleepOrLock));
-            })
-        },
+        _mic_power: watch_mic_power(proxy.clone()),
         automation_request: false,
         seen_due: None,
         age_due: None,
@@ -231,6 +226,12 @@ fn run_with(paths: Paths, lock: persist::StateLock) -> Result<(), String> {
     event_loop.set_control_flow(ControlFlow::Wait);
     let result = event_loop.run_app(&mut app);
     shutdown(app, result, lock)
+}
+
+fn watch_mic_power(proxy: Arc<Mutex<EventLoopProxy<UserEvent>>>) -> super::mic::power::PowerWatcher {
+    super::mic::power::PowerWatcher::start(move || {
+        send(&proxy, UserEvent::Mic(super::mic::MicUiEvent::SystemSleepOrLock));
+    })
 }
 
 /// The release a harness build is tested with, compared with its machines in

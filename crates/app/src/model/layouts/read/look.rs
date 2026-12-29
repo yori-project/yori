@@ -40,17 +40,22 @@ impl<'t> Reading<'_, 't> {
             ..Look::default()
         };
         if let Some(v) = root.take("each-pane") {
-            let mut pane = self.open(v)?;
-            look.panes = self.background(&mut pane)?;
-            if let Some(v) = pane.take("program-background")
-                && let Some(v) = self.variant(v)?
-            {
-                look.program = Some(self.number(v, 0.0..=1.0)?);
-            }
-            self.rest(pane);
+            self.each_pane(&mut look, v)?;
         }
         self.rest(root);
         Ok(look)
+    }
+
+    fn each_pane(&mut self, look: &mut Look, v: Value<'t>) -> Read<()> {
+        let mut pane = self.open(v)?;
+        look.panes = self.background(&mut pane)?;
+        if let Some(v) = pane.take("program-background")
+            && let Some(v) = self.variant(v)?
+        {
+            look.program = Some(self.number(v, 0.0..=1.0)?);
+        }
+        self.rest(pane);
+        Ok(())
     }
 
     fn open(&self, value: Value<'t>) -> Read<NodeFields<'t>> {
@@ -118,18 +123,22 @@ impl<'t> Reading<'_, 't> {
             return Ok(self.colour(v)?.map(Paint::Color));
         }
         let mut obj = self.open(v)?;
+        let paint = self.layer_kind(v, &mut obj)?;
+        self.rest(obj);
+        Ok(paint)
+    }
+
+    fn layer_kind(&mut self, v: Value<'t>, obj: &mut NodeFields<'t>) -> Read<Option<Paint>> {
         let color = obj.take("color");
         let image = obj.take("image");
         let gradient = obj.take("gradient");
-        let paint = match (color, image, gradient) {
-            (Some(c), None, None) => self.tinted(c, self.opacity(&mut obj)?)?.map(Paint::Color),
-            (None, Some(path), None) => Some(Paint::Image(self.image(path, &mut obj)?)),
-            (None, None, Some(kind)) => self.gradient(kind, &mut obj)?,
+        Ok(match (color, image, gradient) {
+            (Some(c), None, None) => self.tinted(c, self.opacity(obj)?)?.map(Paint::Color),
+            (None, Some(path), None) => Some(Paint::Image(self.image(path, obj)?)),
+            (None, None, Some(kind)) => self.gradient(kind, obj)?,
             (None, None, None) if !obj.left.is_empty() => None,
             _ => return Err(self.invalid(v, says::takes_layer())),
-        };
-        self.rest(obj);
-        Ok(paint)
+        })
     }
     fn colour(&mut self, v: Value<'t>) -> Read<Option<Colour>> {
         let Some(v) = self.variant(v)? else { return Ok(None) };
@@ -169,6 +178,11 @@ impl<'t> Reading<'_, 't> {
             return Err(self.invalid(v, says::takes_picture_path()));
         }
         let fit = obj.take("fit").map_or(Ok(Fit::Cover), |v| self.fit(v))?;
+        let anchor = self.anchor(obj)?;
+        let scale = obj.take("scale").map_or(Ok(1.0), |v| self.number(v, 0.01..=100.0))?;
+        Ok(Picture { path, fit, anchor, scale, opacity: self.opacity(obj)? })
+    }
+    fn anchor(&mut self, obj: &mut NodeFields) -> Read<[f32; 2]> {
         let mut anchor = [0.5; 2];
         if let Some(v) = obj.take("at") {
             let fraction = |n| match n {
@@ -182,9 +196,9 @@ impl<'t> Reading<'_, 't> {
                 self.notice(v, NoticeOf::Word(self.word(v)?));
             }
         }
-        let scale = obj.take("scale").map_or(Ok(1.0), |v| self.number(v, 0.01..=100.0))?;
-        Ok(Picture { path, fit, anchor, scale, opacity: self.opacity(obj)? })
+        Ok(anchor)
     }
+
     fn fit(&mut self, v: Value) -> Read<Fit> {
         let word = self.word(v)?;
         Ok(match word.as_str() {

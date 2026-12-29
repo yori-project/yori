@@ -29,15 +29,7 @@ impl Gpu {
         for item in &scene.items {
             match item {
                 Item::Paint(p) => surfaces.push((out.len() as u32, self.paint(p, view, area))),
-                Item::Clip(c) => {
-                    area = match c {
-                        Some(c) => {
-                            let r = snap(Rect::new(px(c.x, offset.0), px(c.y, offset.1), c.w * scale, c.h * scale));
-                            [r.x, r.y, r.x + r.w, r.y + r.h]
-                        }
-                        None => NO_CLIP,
-                    };
-                }
+                Item::Clip(c) => area = view.clip(*c),
                 Item::Rect { rect, fill, border, border_width, radius } => {
                     let r = snap(Rect::new(px(rect.x, offset.0), px(rect.y, offset.1), rect.w * scale, rect.h * scale));
                     out.push(Instance {
@@ -56,23 +48,8 @@ impl Gpu {
                 }
                 Item::Line { from, to, width, colour } => {
                     let (a, b) =
-                        ((px(from.0, offset.0), px(from.1, offset.1)), (px(to.0, offset.0), px(to.1, offset.1)));
-                    let w = width * scale;
-                    let pad = w + 1.0;
-                    let r = Rect::new(
-                        a.0.min(b.0) - pad,
-                        a.1.min(b.1) - pad,
-                        (a.0 - b.0).abs() + 2.0 * pad,
-                        (a.1 - b.1).abs() + 2.0 * pad,
-                    );
-                    out.push(Instance {
-                        rect: [r.x, r.y, r.w, r.h],
-                        fill: colour.to_f32(),
-                        border: [0.0; 4],
-                        extra: [a.0, a.1, b.0, b.1],
-                        params: [0.0, 0.0, 2.0, w],
-                        clip: area,
-                    });
+                        ([px(from.0, offset.0), px(from.1, offset.1)], [px(to.0, offset.0), px(to.1, offset.1)]);
+                    out.push(line(a, b, width * scale, *colour, area));
                 }
                 Item::Text { x, baseline, face, size, spacing, colour, text } => {
                     let shaped = fonts.shape(*face, *size, *spacing, text.text());
@@ -94,13 +71,7 @@ impl Gpu {
                 }
                 Item::Glyph { x, baseline, font, glyph, size, colour, clip } => {
                     let (gx, gy) = (px(*x, offset.0).round(), px(*baseline, offset.1).round());
-                    let clip = match clip {
-                        Some(c) => {
-                            let r = snap(Rect::new(px(c.x, offset.0), px(c.y, offset.1), c.w * scale, c.h * scale));
-                            [r.x, r.y, r.x + r.w, r.y + r.h]
-                        }
-                        None => NO_CLIP,
-                    };
+                    let clip = view.clip(*clip);
                     self.glyph(&mut out, fonts, *font, *glyph, size * scale, gx, gy, *colour, clip);
                 }
                 Item::Svg { rect, svg, dulled, alpha } => {
@@ -254,6 +225,34 @@ pub(super) fn raster_size(w: u32, h: u32) -> (u32, u32) {
     }
     let side = |v: u32| ((v as f32 * k).round() as u32).max(1);
     (side(w), side(h))
+}
+
+impl View {
+    fn clip(&self, clip: Option<Rect>) -> [f32; 4] {
+        let Some(c) = clip else { return NO_CLIP };
+        let (x, y) = self.offset;
+        let scale = self.scale;
+        let r = snap(Rect::new((c.x - x) * scale, (c.y - y) * scale, c.w * scale, c.h * scale));
+        [r.x, r.y, r.x + r.w, r.y + r.h]
+    }
+}
+
+fn line(a: [f32; 2], b: [f32; 2], w: f32, colour: Rgba, clip: [f32; 4]) -> Instance {
+    let pad = w + 1.0;
+    let r = Rect::new(
+        a[0].min(b[0]) - pad,
+        a[1].min(b[1]) - pad,
+        (a[0] - b[0]).abs() + 2.0 * pad,
+        (a[1] - b[1]).abs() + 2.0 * pad,
+    );
+    Instance {
+        rect: [r.x, r.y, r.w, r.h],
+        fill: colour.to_f32(),
+        border: [0.0; 4],
+        extra: [a[0], a[1], b[0], b[1]],
+        params: [0.0, 0.0, 2.0, w],
+        clip,
+    }
 }
 
 fn snap(r: Rect) -> Rect {

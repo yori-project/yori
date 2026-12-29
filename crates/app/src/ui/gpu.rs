@@ -85,7 +85,51 @@ impl Gpu {
             label: Some("yori"),
             source: wgpu::ShaderSource::Wgsl(SHADER.into()),
         });
-        let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+        let layout = Self::binding_layout(&device);
+        let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+            label: Some("yori"),
+            bind_group_layouts: &[Some(&layout)],
+            ..Default::default()
+        });
+        let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
+            mag_filter: wgpu::FilterMode::Nearest,
+            min_filter: wgpu::FilterMode::Nearest,
+            ..Default::default()
+        });
+        let smooth_sampler = device.create_sampler(&wgpu::SamplerDescriptor {
+            mag_filter: wgpu::FilterMode::Linear,
+            min_filter: wgpu::FilterMode::Linear,
+            ..Default::default()
+        });
+        let globals = device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("globals"),
+            size: 16,
+            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
+        let atlas = Self::glyph_atlas(&device);
+        Ok(Gpu {
+            instance,
+            adapter,
+            device,
+            queue,
+            layout,
+            pipeline_layout,
+            shader,
+            pipelines: HashMap::new(),
+            sampler,
+            smooth_sampler,
+            globals,
+            atlas,
+            instances: None,
+            mark_ids: HashMap::new(),
+            surfaces: SurfaceStore::default(),
+            paint: Default::default(),
+        })
+    }
+
+    fn binding_layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
+        device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("yori"),
             entries: &[
                 wgpu::BindGroupLayoutEntry {
@@ -121,28 +165,10 @@ impl Gpu {
                     count: None,
                 },
             ],
-        });
-        let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
-            label: Some("yori"),
-            bind_group_layouts: &[Some(&layout)],
-            ..Default::default()
-        });
-        let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
-            mag_filter: wgpu::FilterMode::Nearest,
-            min_filter: wgpu::FilterMode::Nearest,
-            ..Default::default()
-        });
-        let smooth_sampler = device.create_sampler(&wgpu::SamplerDescriptor {
-            mag_filter: wgpu::FilterMode::Linear,
-            min_filter: wgpu::FilterMode::Linear,
-            ..Default::default()
-        });
-        let globals = device.create_buffer(&wgpu::BufferDescriptor {
-            label: Some("globals"),
-            size: 16,
-            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
-            mapped_at_creation: false,
-        });
+        })
+    }
+
+    fn glyph_atlas(device: &wgpu::Device) -> Atlas {
         let texture = device.create_texture(&wgpu::TextureDescriptor {
             label: Some("glyphs"),
             size: wgpu::Extent3d { width: ATLAS, height: ATLAS, depth_or_array_layers: 1 },
@@ -154,25 +180,7 @@ impl Gpu {
             view_formats: &[],
         });
         let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
-        let atlas = Atlas { texture, view, packer: Packer::new(ATLAS) };
-        Ok(Gpu {
-            instance,
-            adapter,
-            device,
-            queue,
-            layout,
-            pipeline_layout,
-            shader,
-            pipelines: HashMap::new(),
-            sampler,
-            smooth_sampler,
-            globals,
-            atlas,
-            instances: None,
-            mark_ids: HashMap::new(),
-            surfaces: SurfaceStore::default(),
-            paint: Default::default(),
-        })
+        Atlas { texture, view, packer: Packer::new(ATLAS) }
     }
 
     /// Upload a `width × height` BGRA8888 frame for surface `id`.

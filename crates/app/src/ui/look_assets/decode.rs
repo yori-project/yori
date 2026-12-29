@@ -31,6 +31,10 @@ pub(super) fn decode(bytes: &[u8], side: u32) -> Result<Pixels, Failure> {
         let image = DynamicImage::from_decoder(decoder).map_err(invalid)?;
         return Ok(scaled(image, turn, side));
     }
+    decode_svg(bytes, side)
+}
+
+fn decode_svg(bytes: &[u8], side: u32) -> Result<Pixels, Failure> {
     if bytes.len() > svg::MAX_SVG_BYTES {
         return Err(Failure::Large);
     }

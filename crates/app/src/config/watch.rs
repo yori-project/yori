@@ -159,6 +159,7 @@ mod linux {
 
     pub struct Os {
         fd: Option<OwnedFd>,
+        watched: std::collections::HashSet<i32>,
     }
 
     // Content and names only: never attributes, which the thread's own
@@ -177,19 +178,21 @@ mod linux {
             let fd = unsafe { libc::inotify_init1(libc::IN_NONBLOCK | libc::IN_CLOEXEC) };
             // SAFETY: a fresh fd, ours alone.
             let fd = (fd >= 0).then(|| unsafe { OwnedFd::from_raw_fd(fd) });
-            let mut os = Os { fd };
+            let mut os = Os { fd, watched: Default::default() };
             os.add_all(config);
             os
         }
 
         fn add(&mut self, dir: &Path) {
-            let (Some(fd), Ok(path)) = (&self.fd, std::ffi::CString::new(dir.as_os_str().as_encoded_bytes().to_vec()))
-            else {
+            let (Some(fd), Ok(path)) = (&self.fd, std::ffi::CString::new(dir.as_os_str().as_encoded_bytes())) else {
                 return;
             };
             // SAFETY: a valid fd and NUL-terminated path; a path watched
             // already, or missing, is fine (the call fails or reuses it).
-            unsafe { libc::inotify_add_watch(fd.as_raw_fd(), path.as_ptr(), MASK) };
+            let watch = unsafe { libc::inotify_add_watch(fd.as_raw_fd(), path.as_ptr(), MASK) };
+            if watch >= 0 {
+                self.watched.insert(watch);
+            }
         }
 
         fn add_all(&mut self, config: &Path) {
@@ -200,12 +203,18 @@ mod linux {
         }
 
         pub fn watch_files(&mut self, config: &Path, loaded: &super::Loaded) {
-            // A folder may have been made or made again since.
+            let old = std::mem::take(&mut self.watched);
             self.add_all(config);
             layouts::folders(config, &loaded.layouts).iter().for_each(|folder| self.add(folder));
             crate::config::layout_files::watch(config, &loaded.layouts, |file| {
                 self.add(Path::new(&format!("/proc/self/fd/{}", file.as_raw_fd())));
             });
+            if let Some(fd) = &self.fd {
+                for &id in old.difference(&self.watched) {
+                    // SAFETY: our own watch. A removed folder may have lost it already.
+                    unsafe { libc::inotify_rm_watch(fd.as_raw_fd(), id) };
+                }
+            }
         }
 
         pub fn wait(&mut self, wake: RawFd, timeout: Option<std::time::Duration>) -> Event {

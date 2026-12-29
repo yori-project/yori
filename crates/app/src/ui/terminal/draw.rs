@@ -41,18 +41,12 @@ pub fn draw(s: &mut Scene, pane: &Pane, inner: Rect, look: &Look, fonts: &Fonts,
     let mut drawn = Drawn { cursor: None };
     let colors = &pane.frame.colors;
     let fg = rgba(colors.foreground);
+    let (base, opacity) = look.program_background();
     let bg = rgba(colors.background);
-    let (base, program) = look.program_background();
-    let resolve = |ink: Ink, alpha: f32| resolve(colors, ink, alpha);
-    // A program's own default background (OSC 11) fills the terminal's area.
     if bg != base && pane.frame.size != (0, 0) {
-        let pad = (theme.pane.padding_y, theme.pane.padding_x);
-        s.rect(
-            Rect::new(inner.x - pad.1, inner.y - pad.0, inner.w + 2.0 * pad.1, inner.h + 2.0 * pad.0),
-            bg.with_alpha(program),
-            0.0,
-        );
+        s.rect(background_area(inner, look), bg.with_alpha(opacity), 0.0);
     }
+    let resolve = |ink: Ink, alpha: f32| resolve(colors, ink, alpha);
     let Some(cache) = look.terminals.rows.get(&pane.id) else { return drawn };
     let grid = Grid::new(pane, inner, look, fonts);
     let Grid { lift, lines, cols: max_cols, rows: max_rows, left, top, .. } = grid;
@@ -72,7 +66,7 @@ pub fn draw(s: &mut Scene, pane: &Pane, inner: Rect, look: &Look, fonts: &Fonts,
         for &(c0, c1, ink) in &shaped.backgrounds {
             let (a, b) = ((c0 as usize).max(left), (c1 as usize).min(left + max_cols));
             if a < b {
-                s.rect(Rect::new(x_of(a as u16), y, (b - a) as f32 * cell_w, cell_h), resolve(ink, program), 0.0);
+                s.rect(Rect::new(x_of(a as u16), y, (b - a) as f32 * cell_w, cell_h), resolve(ink, opacity), 0.0);
             }
         }
         // The pane's own selection, behind the text.
@@ -191,6 +185,17 @@ pub fn draw(s: &mut Scene, pane: &Pane, inner: Rect, look: &Look, fonts: &Fonts,
         }
     }
     drawn
+}
+
+/// An OSC 11 colour covers the terminal and its padding.
+fn background_area(inner: Rect, look: &Look) -> Rect {
+    let pad = &look.theme.pane;
+    Rect::new(
+        inner.x - pad.padding_x,
+        inner.y - pad.padding_y,
+        inner.w + 2.0 * pad.padding_x,
+        inner.h + 2.0 * pad.padding_y,
+    )
 }
 
 /// Draw one line along a row: an underline in its style, a strikethrough,

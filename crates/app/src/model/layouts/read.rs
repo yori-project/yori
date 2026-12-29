@@ -182,10 +182,7 @@ impl<'t> Reader<'t> {
 
     /// The node `value`: none if this version doesn't draw it.
     fn node(&mut self, value: Value<'t>, site: &Site) -> Read<Option<Written>> {
-        let mut node = self.counted(value, site)?;
-        if site.within == Within::Window {
-            self.look = node.take("look").map(|v| self.root_look(v)).transpose()?;
-        }
+        let mut node = self.node_fields(value, site)?;
         let Some(holds) = self.holds(&mut node, site)? else { return Ok(None) };
         let along = self.along(&mut node, site.within)?;
         let written = Written {
@@ -202,7 +199,7 @@ impl<'t> Reader<'t> {
     }
 
     /// The fields of one more node, `value`: within what a layout may have.
-    fn counted(&mut self, value: Value<'t>, site: &Site) -> Read<NodeFields<'t>> {
+    fn node_fields(&mut self, value: Value<'t>, site: &Site) -> Read<NodeFields<'t>> {
         self.nodes += 1;
         if self.nodes > MAX_NODES {
             return Err(self.at(value, &site.path, Wrong::too_many_nodes()));
@@ -211,6 +208,9 @@ impl<'t> Reader<'t> {
             return Err(self.at(value, &site.path, Wrong::too_deep()));
         }
         let mut node = self.open(value, &site.path)?;
+        if site.within == Within::Window {
+            self.look = node.take("look").map(|v| self.root_look(v)).transpose()?;
+        }
         if site.within == Within::Over {
             // Its place over the other was read.
             let _ = ["at", "x", "y", "width", "height"].map(|field| node.take(field));

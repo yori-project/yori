@@ -59,10 +59,15 @@ impl Drawer {
         sidebar::note::measure(w, TEXT, &mut self.fonts);
         w.settle_sidebar_anchor();
         let languages = crate::language::Languages::default();
+        let dressed = w.win().layout.shown.as_ref().and_then(|l| l.look.as_ref()).map(|variants| {
+            let mut theme = self.theme.clone();
+            let backgrounds = variants.in_scheme(theme.scheme()).resolve(&mut theme);
+            crate::ui::dressed::Dressed { theme, person: self.theme.clone(), backgrounds, pictures: Default::default() }
+        });
         let look = Look {
             languages: &languages,
-            theme: &self.theme,
-            dressed: None,
+            theme: dressed.as_ref().map_or(&self.theme, |d| &d.theme),
+            dressed: dressed.as_ref(),
             mono_size: TEXT,
             ui_size: TEXT,
             cell: CELL,
