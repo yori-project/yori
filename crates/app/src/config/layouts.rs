@@ -8,6 +8,7 @@ mod tests;
 mod unix;
 #[cfg(windows)]
 mod windows;
+mod writing;
 
 use crate::language::messages::{config as config_says, layouts as says};
 use crate::language::{Said, Theirs};
@@ -23,6 +24,7 @@ use std::sync::Arc;
 use unix::layout_file;
 #[cfg(windows)]
 use windows::layout_file;
+pub(super) use writing::write;
 
 /// The folder, in the config folder.
 pub(super) const FOLDER: &str = "layouts";

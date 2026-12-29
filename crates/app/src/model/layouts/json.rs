@@ -5,6 +5,7 @@
 use serde::de::{Deserialize, Deserializer, Error as _, MapAccess, Visitor};
 use serde_json::value::RawValue;
 use std::fmt;
+use std::ops::Range;
 
 /// The longest number, word or small object a field has.
 const LONGEST_FIELD: usize = 4096;
@@ -37,11 +38,16 @@ impl<'t> Value<'t> {
         self.0.get()
     }
 
+    /// Which bytes of `text`, which it is a part of, it is.
+    pub(super) fn range_in(self, text: &str) -> Range<usize> {
+        let at = (self.written().as_ptr() as usize).saturating_sub(text.as_ptr() as usize).min(text.len());
+        at..(at + self.written().len()).min(text.len())
+    }
+
     /// Its line and column in `text`, which it is a part of: from 1, the
     /// column in characters.
     pub(super) fn place_in(self, text: &str) -> (usize, usize) {
-        let at = (self.written().as_ptr() as usize).saturating_sub(text.as_ptr() as usize).min(text.len());
-        let before = &text[..at];
+        let before = &text[..self.range_in(text).start];
         let line_start = before.rfind('\n').map_or(0, |end| end + 1);
         (before.matches('\n').count() + 1, before[line_start..].chars().count() + 1)
     }
@@ -77,6 +83,11 @@ impl<'t> Value<'t> {
     pub(super) fn fields(self) -> Option<Vec<(String, Value<'t>)>> {
         let Fields(fields) = serde_json::from_str(self.written()).ok()?;
         Some(fields)
+    }
+
+    /// The value of its field `name`, if it has one.
+    pub(super) fn field(self, name: &str) -> Option<Value<'t>> {
+        self.fields()?.into_iter().find_map(|(field, value)| (field == name).then_some(value))
     }
 
     /// The value of its one field, if that is `name`.

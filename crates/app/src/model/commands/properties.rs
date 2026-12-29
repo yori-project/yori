@@ -20,6 +20,8 @@ impl Command {
                 | Command::AddQuickActionIcon
                 | Command::ForkConversation
                 | Command::MicToggle
+                | Command::SaveLayoutAs
+                | Command::DuplicateLayout
         )
     }
 

@@ -42,6 +42,7 @@ impl<'t> Reader<'t> {
             edge: self.edge(node, within, among)?,
             without_room: node.read("if-no-room", says::takes_no_room, fields::without_room)?,
             priority: node.read("priority", says::takes_priority, fields::priority)?,
+            folded: node.read("folded", says::takes_switch, Value::switch)?,
         })
     }
 

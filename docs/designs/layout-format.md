@@ -42,6 +42,7 @@ is read, checked and written. Paths are in `crates/app/src`.
 | `gap` | not a float or a first child | pixels, `"gap"`, `"inset"`: before it, after its sibling | `"gap"` |
 | `padding` | all | one length, or `left`, `top`, `right`, `bottom` | 0; `"inset"` for the root |
 | `hidden` | all | `true`, `false` | `false` |
+| `folded` | not a float | `true`: a strip until it is unfolded | `false` |
 | `drag-edge` | in a row | `"left"`, `"right"`: that edge can be dragged | None |
 | | in a column | `"top"`, `"bottom"` | None |
 | `if-no-room` | not a float | `"shrink"`, `"fold"`, `"close"`, `{"cover": pixels}` | Its type's |
@@ -302,4 +303,6 @@ A table test holds a file for each rule and says which of the two refuses it.
 - **An `id` in the file wins** over one made from a type, wherever each is.
 - **A group's own least** leaves out children that close or cover, and counts
   those that fold at the width of their strip.
+- **`folded` on a node**, and not only in `narrow`: a saved layout must be able
+  to say that its sidebar is folded.
 - **Left for later:** the schema and the guide.

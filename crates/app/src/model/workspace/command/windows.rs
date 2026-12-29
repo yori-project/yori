@@ -8,6 +8,7 @@ use super::super::Workspace;
 use crate::language::messages::refusals;
 use crate::language::{Said, Theirs};
 use crate::model::layout_card::Asked;
+use crate::model::layouts::Copying;
 
 impl Workspace {
     /// The app's windows and the views it opens: Jump anywhere, Settings,
@@ -33,6 +34,8 @@ impl Workspace {
                 self.reset_layout();
                 Ok(())
             }
+            Command::SaveLayoutAs => self.copy_layout_command(Copying::AsShown, args),
+            Command::DuplicateLayout => self.copy_layout_command(Copying::AsWritten, args),
             Command::NewTab => self.new_tab_in_session(Run::Shell),
             Command::NewSession => self.new_session(Run::Shell),
             other => self.window_nav_command(other, args),

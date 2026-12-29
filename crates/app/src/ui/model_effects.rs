@@ -26,6 +26,7 @@ impl App {
             self.dispatch_effect(effect);
         }
         self.flush_config_changes();
+        self.write_layout_copies();
         self.follow_layouts();
     }
 
@@ -63,6 +64,15 @@ impl App {
             && let Err(why) = self.config.change_quick_actions(change)
         {
             self.workspace.on_quick_actions_changed(Err(why));
+        }
+    }
+
+    fn write_layout_copies(&mut self) {
+        for file in self.workspace.layouts.copies.take_asked() {
+            let name = file.name.clone();
+            if let Err(why) = self.config.write_layout(file) {
+                self.workspace.on_layout_copied(&name, Err(why));
+            }
         }
     }
 

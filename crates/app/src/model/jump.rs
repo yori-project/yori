@@ -14,9 +14,11 @@
 //! ([`super::jump_order::keep`]).
 
 use super::jump_order::group;
+use super::layouts::Copying;
 use super::snippets::Targeting;
 use crate::language::{Languages, Said, Shown};
 
+mod naming;
 mod score;
 mod target;
 
@@ -140,6 +142,8 @@ impl Candidate {
 /// Jump anywhere while it's open.
 #[derive(Debug, Clone)]
 pub struct Jump {
+    /// It takes a name for a copy of a layout, and lists that alone.
+    pub naming: Option<Copying>,
     /// What's typed.
     pub query: String,
     /// What an input method is composing into the query (never searched).
@@ -163,6 +167,7 @@ impl Jump {
     /// `recent` (most recent first) ranking first while nothing is typed.
     pub fn new(items: Vec<Item>, recent: &[Target], languages: &Languages) -> Jump {
         let mut jump = Jump {
+            naming: None,
             query: String::new(),
             marked: None,
             candidates: Vec::new(),
@@ -285,7 +290,8 @@ impl Jump {
             .iter()
             .enumerate()
             .filter_map(|(i, c)| {
-                let (score, matched) = c.score(&query, &mut work)?;
+                let named = self.naming.map(|_| (0, Vec::new()));
+                let (score, matched) = named.or_else(|| c.score(&query, &mut work))?;
                 Some((Found { item: i, score, matched }, rank(&c.item.target)))
             })
             .collect();

@@ -113,6 +113,8 @@ const BEFORE_GIT_MENU: &[(&str, &str)] = &[
     ("theme.switch", "Switch theme"),
     ("layout.switch", "Switch layout"),
     ("layout.reset", "Reset layout"),
+    ("layout.save-as", "Save as layout…"),
+    ("layout.duplicate", "Duplicate layout…"),
     ("language.edit", "Edit language file"),
     ("session.open", "Open session"),
     ("agent.start", "Start an agent"),

@@ -161,6 +161,11 @@ pub enum Command {
     SwitchLayout,
     /// Show Yori's own layout in this window, all of its blocks shown.
     ResetLayout,
+    /// Make the layout this window shows, as it is there, one of the person's
+    /// own, by its name: without one, Jump anywhere takes it.
+    SaveLayoutAs,
+    /// Copy the file of the layout this window shows, likewise.
+    DuplicateLayout,
     /// Open the file that changes the chosen language's words, made if there
     /// is none.
     EditLanguageFile,

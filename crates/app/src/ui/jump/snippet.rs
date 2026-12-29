@@ -2,7 +2,7 @@
 //! under the results more of the selected one's, since Enter runs it, and
 //! what Enter does in the footer.
 
-use crate::language::messages::{jump as opens, snippets as says};
+use crate::language::messages::{jump as opens, layouts, snippets as says};
 use crate::language::{Message, Shown, Theirs};
 use crate::model::jump::Jump;
 use crate::model::layout::Rect;
@@ -74,6 +74,9 @@ pub(super) fn preview(c: &mut Canvas, jump: &Jump, at: Rect) {
 /// What Enter does with what is selected: a snippet runs where `w` says it
 /// would now; the rest opens.
 pub(in crate::ui) fn enter_does(jump: &Jump, w: &Workspace) -> Message {
+    if jump.naming.is_some() {
+        return layouts::copy_key();
+    }
     let Some(handle) = jump.selected_handle() else { return opens::open_key() };
     let plan = w.snippets.find(handle).and_then(|snippet| w.snippet_plan(snippet).ok());
     let on = |machine| Theirs::name(w.machines.get(machine).map(|m| m.name.clone()).unwrap_or_default());

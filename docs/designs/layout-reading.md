@@ -121,15 +121,17 @@ put them in its fence (layout-no-place.md).
 
 ## Writing
 
-Only for "Save to layout", "Duplicate" and T5x.5's editor.
+Only for "Save as layout", "Duplicate layout" and T5x.5's editor.
 
 - **It replaces the text of the values that changed**, at the places the reader
   kept. Order, spacing, notes and unknown fields stay. A new field goes after
   the node's last.
 - **The result is read again** before it is saved. If it doesn't give the tree
   meant, nothing is written.
-- **Only if the file still holds what was last read**, by its bytes; else it
-  says the file changed.
+- **A file there already goes only once the person has agreed**, and only if it
+  still holds what was last read, by its bytes; else it says the file changed.
+- **A new layout's name** is one every system can have as a folder's: besides
+  the rules above, none of `< > : " | ? *` and no dot at its end.
 - **Whole or not at all**, to a new file beside it, renamed over `layout.json`.
   `write_atomic` writes through a link (`led_to`); this doesn't. A rename
   replaces a link and never follows it, and a link is refused before that.
@@ -158,8 +160,11 @@ Only for "Save to layout", "Duplicate" and T5x.5's editor.
 ## What is built
 
 Reading and checking, with every limit and refusal, on the three systems; the
-folder watched; names listed. **Left for later:** the schema file and the
-guide, and all of Yori's writing (saving to a layout, duplicating one).
+folder watched; names listed; a layout saved or duplicated. **Left for later:**
+the schema file and the guide.
+
+- **Each change is written, and read back, by itself.** One the format has no
+  words for (a block folded that floats) is left out, and the others are kept.
 
 - **What the JSON parser says** of a file that isn't JSON is shown in its own
   words, which are English.

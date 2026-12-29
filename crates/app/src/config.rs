@@ -27,10 +27,10 @@ use crate::language::messages::config as says;
 use crate::language::{Languages, Said, Tag, Theirs};
 use crate::model::Problem;
 use crate::model::keymap::{Keymap, Platform};
-use crate::model::layouts::Found;
+use crate::model::layouts::{Found, NewFile as NewLayout};
 use crate::model::quick_actions::icon_file::{self, ActionIcon};
 use crate::model::quick_actions::{self as actions, QuickActions};
-use crate::model::settings::{self, Settings, UsageReports};
+use crate::model::settings::{Settings, UsageReports};
 use crate::model::snippets::{Change, Snippet};
 use crate::model::theme::Theme;
 use crate::paths::Paths;
@@ -143,6 +143,8 @@ pub enum Notice {
     /// The file asked for with [`Config::language_file`]: where it is, or why
     /// it couldn't be made. After the [`Notice::Loaded`] that has read it.
     LanguageFile(Result<PathBuf, Said>),
+    /// The layout of this name asked of [`Config::write_layout`], likewise.
+    LayoutWritten(String, Result<(), Said>),
     /// The change to the quick actions asked of
     /// [`Config::change_quick_actions`], likewise.
     QuickActionsChanged(Result<(), String>),
@@ -158,6 +160,7 @@ enum Request {
     QuickActions(actions::Change),
     AddIcon(PathBuf),
     UseLayouts(Vec<String>),
+    WriteLayout(NewLayout),
     Set { id: u64, key: String, value: toml::Value },
     Reload,
 }
@@ -347,6 +350,14 @@ impl Config {
         told
     }
 
+    /// Write a layout's file; [`Notice::LayoutWritten`] says how it went.
+    /// Refused at once as [`Config::change_snippets`] is.
+    pub fn write_layout(&self, file: NewLayout) -> Result<(), Said> {
+        self.requests.try_send(Request::WriteLayout(file)).map_err(|_| says::too_many_changes())?;
+        self.waker.wake();
+        Ok(())
+    }
+
     /// Read the folder again (the window gained focus).
     pub fn reload(&self) {
         if self.requests.try_send(Request::Reload).is_ok() {
@@ -362,18 +373,6 @@ impl Drop for Config {
             let _ = thread.join();
         }
     }
-}
-
-/// Write `key = value` into the settings file at `path`, as an edit of
-/// its text read now.
-fn set(path: &Path, key: &str, value: &toml::Value) -> Result<(), Said> {
-    let text = read(path).map_err(|why| says::of_file(Theirs::path("settings.toml"), why))?.unwrap_or_default();
-    let new = settings::edit(&text, key, value).map_err(|p| says::fix_first(p.of("settings.toml")))?;
-    if new == text && path.exists() {
-        return Ok(());
-    }
-    write_atomic(path, new.as_bytes(), NewFile::Usual)
-        .map_err(|e| says::cant_write(Theirs::path("settings.toml"), Theirs::error(e)).into())
 }
 
 pub(crate) use files::{NewFile, write_atomic};

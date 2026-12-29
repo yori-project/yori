@@ -4,6 +4,7 @@
 
 use super::WindowState;
 use crate::model::blocks::{Ask, Length, Node, NodeId, SIDEBAR, SIDEBAR_DEFAULT};
+use crate::model::layouts::{Changed, Says};
 use std::collections::HashMap;
 
 /// A window's changes to the blocks of the layout it shows.
@@ -95,6 +96,26 @@ impl BlockState {
         }
     }
 
+    /// All of it a layout's file can say, by the nodes' names.
+    fn changed(&self) -> Vec<Changed> {
+        let mut changes: Vec<_> = self.changes.iter().collect();
+        changes.sort_by_key(|((node, narrowed), _)| (node.as_str(), *narrowed));
+        let each = changes.into_iter().flat_map(|((node, narrowed), change)| {
+            let size = change.len.map(Says::Size);
+            let said = [size, change.folded.map(Says::Folded), change.hidden.map(Says::Hidden)];
+            let below = narrowed.map(f32::from_bits);
+            said.into_iter().flatten().map(move |says| Changed { node: node.clone(), below, says })
+        });
+        let mut turned: Vec<_> = self.turned.iter().collect();
+        turned.sort_by_key(|(stack, _)| stack.as_str());
+        let turned = turned.into_iter().map(|(stack, node)| Changed {
+            node: stack.clone(),
+            below: None,
+            says: Says::First(node.clone()),
+        });
+        each.chain(turned).collect()
+    }
+
     /// Every block the person hid shows again.
     pub(in super::super) fn show_all(&mut self) {
         self.changes.values_mut().for_each(|change| change.hidden = None);
@@ -166,6 +187,24 @@ impl WindowState {
         }
         let narrowed = node.narrowed_below(self.window.0).map(f32::to_bits);
         change(self.blocks.changes.entry((node.id.clone(), narrowed)).or_default());
+    }
+
+    /// What the person changed about the layout it shows, as a file says it.
+    pub(in super::super) fn changed(&self) -> Vec<Changed> {
+        self.blocks_elsewhere().changed()
+    }
+
+    /// What the person changed about the blocks of the layout it shows, for
+    /// another layout with the same nodes: of Yori's own too, whose sidebar's
+    /// changes aren't kept with the others.
+    pub(in super::super) fn blocks_elsewhere(&self) -> BlockState {
+        let mut blocks = self.blocks.opened_again();
+        if self.tree.is_none() {
+            let sidebar =
+                Change { folded: Some(!self.sidebar_visible), len: Some(self.sidebar_width), ..Change::default() };
+            blocks.changes.insert((SIDEBAR.into(), None), sidebar);
+        }
+        blocks
     }
 
     /// Whether `node` is the sidebar of Yori's own layout, whose width and

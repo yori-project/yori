@@ -47,6 +47,10 @@ impl App {
                 self.workspace.on_action_icon_added(result, draft);
                 self.redraw_all();
             }
+            config::Notice::LayoutWritten(name, result) => {
+                self.workspace.on_layout_copied(&name, result);
+                self.redraw_all();
+            }
             config::Notice::LanguageFile(file) => {
                 self.workspace.open_language_file(file);
                 self.redraw_all();

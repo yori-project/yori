@@ -78,6 +78,8 @@ pub enum Asked {
     DeleteQuickAction(crate::model::quick_actions::Action),
     /// Confirm a destructive or conflict action on an edited viewer tab.
     Viewer(ViewerAsked),
+    /// Write a copy of a layout over the one of its name.
+    ReplaceLayout(Box<super::layout_copies::Copy>),
     /// Open a visible terminal on `machine` running the verified TailRemote installer.
     InstallTailRemote {
         /// The owned machine to install TailRemote on.
@@ -215,6 +217,7 @@ impl Workspace {
             Asked::DiscardHandoverQuit => self.answer_handover_quit(true),
             Asked::DiscardHandoverWindow(window) => self.answer_handover_window(window),
             Asked::DeleteSnippet(snippet) => self.delete_snippet(snippet),
+            Asked::ReplaceLayout(copy) => self.write_copy(*copy),
             Asked::DeleteQuickAction(action) => self.delete_quick_action(action),
             Asked::Viewer(action) => self.answer_viewer(action),
             Asked::InstallTailRemote { machine } => self.run_tailremote_install(machine),

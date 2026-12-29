@@ -167,6 +167,8 @@ commands! {
         SwitchTheme => "theme.switch", switch_theme, Window;
         SwitchLayout => "layout.switch", switch_layout, Window;
         ResetLayout => "layout.reset", reset_layout, Window;
+        SaveLayoutAs => "layout.save-as", save_layout_as, Window;
+        DuplicateLayout => "layout.duplicate", duplicate_layout, Window;
         EditLanguageFile => "language.edit", edit_language_file, Window;
         OpenSession => "session.open", open_session, Tab;
         StartAgent => "agent.start", start_agent, Tab;

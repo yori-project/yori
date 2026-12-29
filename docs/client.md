@@ -4273,6 +4273,11 @@ the tabs, and the lists on the right:
   The window has it again at the next launch.
 - **Saved, it applies at once.** A file with a mistake changes nothing: a card
   says what is wrong and where, and copies it for an agent.
+- **"Save as layout…"** in Jump anywhere makes what the window shows, sizes
+  dragged and all, a layout of your own under the name you type, and shows it.
+  **"Duplicate layout…"** copies its file as it is, to edit. Both work from Yori's
+  own layout. A name you have already asks before its file is replaced; `yori`,
+  `focus`, `agents` and `scene` are Yori's.
 - **Ctrl+Alt+Shift+Escape** shows Yori's own layout again, whatever is open or
   has the keyboard. Jump anywhere and the card have "Reset layout" too.
 - **A terminal is typed into only while some of it can be seen.** One that a
@@ -5129,8 +5134,8 @@ device's own, never in a structure, never sent.
 - **A window's layout** is `state`'s `window.layout`: `name`, the person's
   pick; `showing`, the one whose blocks show (`yori` until the pick's file has
   been right once); `names`, all there are; and `card`, null or its `layout`,
-  `title`, `sentence` and `place`. `do` has `layout.switch <name>` and
-  `layout.reset`.
+  `title`, `sentence` and `place`. `do` has `layout.switch <name>`,
+  `layout.save-as [name]`, `layout.duplicate [name]` and `layout.reset`.
 
 **The sidebar** is this machine only: the logo and the Jump
 anywhere button (its key shown; it opens Jump anywhere; both gone

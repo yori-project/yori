@@ -6,6 +6,7 @@
 //! A file may be a stranger's, so all of it is bounded: [`MAX_NODES`] deep to
 //! [`MAX_DEPTH`], and each field by its own range.
 
+mod copy;
 mod fields;
 mod found;
 mod json;
@@ -15,14 +16,18 @@ pub mod names;
 mod read;
 #[cfg(test)]
 mod tests;
+mod write;
 
+pub use copy::{Copying, NewFile, Over};
 pub use found::{FileRead, Found};
 pub use mistake::{At, Mistake, Notice, NoticeOf, Step, Wrong, is_unseen, shown_word, spelled};
 pub use read::read;
+pub use write::{Changed, Says, with_changes};
 
 use crate::model::blocks::{
     Block, Extent, HeadPiece, Length, LookNumbers, Narrow, Near, Node, NodeId, Side, WithoutRoom,
 };
+use std::sync::Arc;
 
 /// The most blocks, rows, columns and stacks in one layout.
 pub const MAX_NODES: usize = 1000;
@@ -49,6 +54,8 @@ pub fn yoris_tree(look: &LookNumbers) -> Node {
 /// A layout as its file says it, whatever the theme.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Layout {
+    /// The file, which a copy is made from.
+    pub text: Arc<str>,
     root: Written,
     /// What in its file this version passes over, the first of them.
     pub notices: Vec<Notice>,
@@ -77,6 +84,15 @@ enum WrittenHolds {
     Block(Block),
 }
 
+impl WrittenHolds {
+    fn nodes_mut(&mut self) -> &mut [Written] {
+        match self {
+            WrittenHolds::Row(nodes) | WrittenHolds::Column(nodes) | WrittenHolds::Stack { nodes, .. } => nodes,
+            WrittenHolds::Block(_) => &mut [],
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq)]
 enum SwitcherAt {
     Top,
@@ -94,6 +110,8 @@ struct Along {
     edge: Option<Side>,
     without_room: Option<WithoutRoom>,
     priority: Option<u8>,
+    /// It is folded until the person unfolds it, or the other way round.
+    folded: Option<bool>,
 }
 
 /// A length a node is at least, or at most.

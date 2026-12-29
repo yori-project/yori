@@ -42,6 +42,7 @@ mod jump_anywhere;
 mod keep;
 mod language_file;
 mod language_font;
+mod layout_copies;
 mod layouts;
 mod looking;
 mod machine_settings;

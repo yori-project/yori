@@ -2,7 +2,9 @@
 //! write what the window asks.
 
 use super::confirming::Confirming;
-use super::{Last, Notice, Request, action_icons, languages, load, quick_actions, set, settings_file, snippets, watch};
+use super::{
+    Last, Notice, Request, action_icons, languages, layouts, load, quick_actions, settings_file, snippets, watch,
+};
 use crate::model::keymap::Platform;
 use crate::paths::Paths;
 use std::ops::ControlFlow;
@@ -56,7 +58,7 @@ impl<N: Fn(Notice)> Follower<N> {
     fn handle_request(&mut self, request: Request, reloaded: &mut bool) {
         match request {
             Request::Set { id, key, value } => {
-                let saved = set(&self.paths.config.join("settings.toml"), &key, &value);
+                let saved = settings_file::set(&self.paths.config.join("settings.toml"), &key, &value);
                 if saved.is_ok() {
                     self.reload();
                     *reloaded = true;
@@ -78,6 +80,10 @@ impl<N: Fn(Notice)> Follower<N> {
             Request::AddIcon(path) => {
                 let added = action_icons::add(&self.paths.config, &path, &self.last.action_icons);
                 self.show_after(Notice::IconAdded(added), reloaded);
+            }
+            Request::WriteLayout(file) => {
+                let result = layouts::write(&self.paths.config, &file);
+                self.show_after(Notice::LayoutWritten(file.name, result), reloaded);
             }
             Request::UseLayouts(names) => {
                 self.last.layouts.use_only(names);

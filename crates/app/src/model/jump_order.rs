@@ -50,6 +50,7 @@ pub fn group(target: &Target) -> Group {
         Target::Command(_)
         | Target::Theme(_)
         | Target::Layout(_)
+        | Target::NameLayout(_)
         | Target::SshAddress(_)
         | Target::HandOver(_)
         | Target::ToWindow(_)

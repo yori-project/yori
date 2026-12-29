@@ -2,6 +2,7 @@
 
 use super::super::commands::Command;
 use super::super::layout::TabId;
+use super::super::layouts::Copying;
 
 /// What picking an item does.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -39,6 +40,9 @@ pub enum Target {
     Theme(String),
     /// Show this layout in the window (`layout.switch`).
     Layout(String),
+    /// Copy the layout shown, under what is typed (`layout.save-as`,
+    /// `layout.duplicate`).
+    NameLayout(Copying),
     /// Open the SSH address card for this machine (`machine.set-ssh`).
     SshAddress(String),
     /// Hand the focused pane over to this person (`drive.hand-over`).
@@ -110,6 +114,7 @@ impl Target {
             Target::Command(_)
             | Target::Theme(_)
             | Target::Layout(_)
+            | Target::NameLayout(_)
             | Target::SshAddress(_)
             | Target::HandOver(_)
             | Target::ToWindow(_)
@@ -125,6 +130,7 @@ impl Target {
         match self {
             Target::Theme(_) => "theme",
             Target::Layout(_) => "layout",
+            Target::NameLayout(_) => "name-layout",
             Target::SshAddress(_) => "ssh",
             Target::HandOver(_) => "hand-over",
             Target::ToWindow(_) => "to-window",
@@ -142,6 +148,7 @@ impl Target {
             Target::Tab(tab) => tab.to_string(),
             Target::Pin { pin, .. } => pin.to_string(),
             Target::Command(command) => command.id(),
+            Target::NameLayout(copying) => copying.command().id(),
             Target::Forward(forwarding) => forwarding.id(),
             Target::Session { session: id, .. }
             | Target::Terminal { terminal: id, .. }

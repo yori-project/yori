@@ -45,6 +45,7 @@ impl Lowering {
         let draws = self.draws(written);
         let folds = without_room == WithoutRoom::Fold
             || draws.head.contains(&HeadPiece::Collapse)
+            || written.along.folded.is_some()
             || written.narrow.iter().any(|narrow| narrow.folded.is_some());
         let folded = if folds { folded(among.axis, inset, &draws) } else { Folded::default() };
         let node = Node {
@@ -56,6 +57,7 @@ impl Lowering {
             gap: among.gap,
             floats: written.floats.iter().map(|float| self.float(float)).collect(),
             hidden: written.hidden,
+            starts_folded: written.along.folded == Some(true),
             narrow: written.narrow.clone(),
             ..Node::new(written.id.as_str(), self.holds(written))
         };

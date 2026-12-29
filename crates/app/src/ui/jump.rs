@@ -152,7 +152,7 @@ fn field(s: &mut Scene, look: &Look, fonts: &mut Fonts, jump: &Jump, at: Rect) {
     let esc = menu_look::keycap(s, look, fonts, Rect::new(at.right() - 12.0, at.y + at.h / 2.0, 0.0, 0.0), "esc");
     let room = esc - 12.0 - x;
     if jump.query.is_empty() && jump.marked.is_none() {
-        let hint = fonts.fit_shown(Face::Ui, size, look.show(says::hint()), room - 4.0);
+        let hint = fonts.fit_shown(Face::Ui, size, look.show(jump.hint()), room - 4.0);
         text(s, fonts, Face::Ui, size, x + 4.0, at.y, at.h, ui.label, hint);
         caret(s, look, x, at.y, at.h);
         return;

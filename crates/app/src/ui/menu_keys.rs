@@ -66,7 +66,10 @@ impl App {
     fn jump_enter(&mut self, action: KeyAction) {
         let guarded = self.workspace.win().jump.as_ref().is_some_and(|j| {
             j.selected_snippet().is_some()
-                || matches!(j.selected_item().map(|i| &i.target), Some(JumpTarget::QuickAction { .. }))
+                || matches!(
+                    j.selected_item().map(|i| &i.target),
+                    Some(JumpTarget::QuickAction { .. } | JumpTarget::NameLayout(_))
+                )
         });
         if !(guarded && action == KeyAction::Repeat) {
             self.jump_pick();
@@ -85,7 +88,10 @@ impl App {
         if let JumpTarget::Theme(id) = &target {
             return self.pick_theme(jump, id.clone());
         }
-        let result = self.go_to(&target);
+        let result = match target {
+            JumpTarget::NameLayout(copying) => self.workspace.copy_layout(copying, &jump.query),
+            _ => self.go_to(&target),
+        };
         match result {
             Ok(()) => self.workspace.used(target),
             Err(why) => {
@@ -118,7 +124,7 @@ impl App {
             JumpTarget::Command(command) => self.run_command(*command, &[]),
             JumpTarget::Snippet(id) => self.run_command(Command::RunSnippet, std::slice::from_ref(id)),
             JumpTarget::QuickAction { id, .. } => self.run_command(Command::RunQuickAction, std::slice::from_ref(id)),
-            _ => unreachable!("a command with arguments ran above, and a theme is `pick_theme`'s"),
+            _ => unreachable!("a command with arguments ran above, and `jump_pick` has the rest"),
         }
     }
 

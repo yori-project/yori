@@ -1,4 +1,6 @@
+use super::settings_file::set;
 use super::*;
+use crate::model::settings;
 use crate::model::snippets::{FILE, Text};
 use std::path::PathBuf;
 use std::time::Instant;

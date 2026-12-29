@@ -43,11 +43,18 @@ type Read<T> = Result<T, Mistake>;
 
 /// What `text`, a layout's file, says.
 pub fn read(text: &str) -> Read<Layout> {
+    read_placed(text).map(|(layout, _)| layout)
+}
+
+/// What `text` says, and where in it each node this version draws is: those a
+/// node holds, then those over it, then itself.
+pub(super) fn read_placed(text: &str) -> Read<(Layout, Vec<Value<'_>>)> {
     let whole = Value::all_of(text).map_err(|NotJson { why, line, column }| Mistake {
         wrong: Wrong::not_json(why),
         at: Some(At { line, column, path: String::new() }),
     })?;
-    let mut reader = Reader { text, nodes: 0, ids: HashSet::new(), shown: HashSet::new(), notices: vec![], more: 0 };
+    let mut reader =
+        Reader { text, nodes: 0, placed: vec![], ids: HashSet::new(), shown: HashSet::new(), notices: vec![], more: 0 };
     let mut file = reader.open(whole, "")?;
     reader.known_format(&mut file)?;
     file.passed_over_text("$schema")?;
@@ -56,9 +63,9 @@ pub fn read(text: &str) -> Read<Layout> {
     let site = Site { path: "root".into(), depth: 1, within: Within::Window };
     let nothing_known = reader.at(root, "root", Wrong::nothing_known());
     let root = reader.node(root, &site)?.filter(has_a_block).ok_or(nothing_known)?;
-    let mut layout = Layout { root, notices: reader.notices, more_notices: reader.more };
+    let mut layout = Layout { text: text.into(), root, notices: reader.notices, more_notices: reader.more };
     name_the_nameless(&mut layout.root, &mut reader.ids);
-    Ok(layout)
+    Ok((layout, reader.placed))
 }
 
 fn has_a_block(node: &Written) -> bool {
@@ -81,12 +88,7 @@ fn name_the_nameless(node: &mut Written, taken: &mut HashSet<String>) {
         node.id = name.as_str().into();
         taken.insert(name);
     }
-    match &mut node.holds {
-        WrittenHolds::Row(nodes) | WrittenHolds::Column(nodes) | WrittenHolds::Stack { nodes, .. } => {
-            nodes.iter_mut().for_each(|node| name_the_nameless(node, taken));
-        }
-        WrittenHolds::Block(_) => {}
-    }
+    node.holds.nodes_mut().iter_mut().for_each(|node| name_the_nameless(node, taken));
     node.floats.iter_mut().for_each(|float| name_the_nameless(&mut float.node, taken));
 }
 
@@ -131,6 +133,8 @@ struct Among {
 struct Reader<'t> {
     text: &'t str,
     nodes: usize,
+    /// Each node drawn, as it was gone through.
+    placed: Vec<Value<'t>>,
     /// The names nodes were given.
     ids: HashSet<String>,
     /// The blocks met that are drawn once.
@@ -192,7 +196,9 @@ impl<'t> Reader<'t> {
             holds,
             along,
         };
-        self.rest_of(node).map(|()| Some(written))
+        self.rest_of(node)?;
+        self.placed.push(value);
+        Ok(Some(written))
     }
 
     /// The fields of one more node, `value`: within what a layout may have.

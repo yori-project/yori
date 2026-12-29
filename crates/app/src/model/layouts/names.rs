@@ -32,6 +32,19 @@ pub fn allowed(name: &str) -> Result<bool, NameRefused> {
     Ok(true)
 }
 
+/// What a folder's name can't have on every system.
+const NOT_EVERYWHERE: [char; 7] = ['<', '>', ':', '"', '|', '?', '*'];
+
+/// Whether `name` can be a new layout's: any [`allowed`] one that is a
+/// folder's name on every system, as layouts are passed on.
+pub fn new_name(name: &str) -> Result<(), NameRefused> {
+    let everywhere = !name.contains(NOT_EVERYWHERE) && !name.ends_with(['.', ' ']) && !name.starts_with(' ');
+    match allowed(name)? {
+        true if everywhere => Ok(()),
+        _ => Err(NameRefused::NotAName),
+    }
+}
+
 /// Whether two names are one layout's: without regard to case, on every
 /// system.
 pub fn same(a: &str, b: &str) -> bool {

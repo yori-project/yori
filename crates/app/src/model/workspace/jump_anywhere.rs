@@ -285,7 +285,8 @@ impl Workspace {
             self.windows().filter(|(_, v)| v.jump.is_some()).map(|(w, _)| w).collect();
         for window in open {
             self.layout.set_current(window);
-            let items = self.jump_items();
+            let naming = self.win().jump.as_ref().and_then(|jump| jump.naming);
+            let items = naming.map_or_else(|| self.jump_items(), |copying| vec![Item::naming(copying)]);
             let (recent, languages) = (self.recent.clone(), self.languages.clone());
             if let Some(j) = self.win_mut().jump.as_mut() {
                 j.set_items(items, &recent, &languages);

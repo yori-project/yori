@@ -6,6 +6,7 @@ use super::super::layout::WindowId;
 use super::super::layout_card::{CardAbout, LayoutCard};
 use super::super::layouts::{FileRead, Found, Layout, Mistake, YORI, names, yoris_tree};
 use super::Workspace;
+use super::layout_copies::Copies;
 use super::windows::{BlockState, WindowState};
 use crate::language::messages::layouts as says;
 use crate::language::{Said, Theirs};
@@ -18,13 +19,15 @@ pub struct Layouts {
     pub yoris: Arc<Node>,
     look: LookNumbers,
     /// The person's, as last read.
-    found: Found,
+    pub(super) found: Found,
+    /// The copies being made.
+    pub copies: Copies,
 }
 
 impl Default for Layouts {
     fn default() -> Layouts {
         let look = LookNumbers::default();
-        Layouts { yoris: yoris_tree(&look).into(), look, found: Found::default() }
+        Layouts { yoris: yoris_tree(&look).into(), look, found: Found::default(), copies: Copies::default() }
     }
 }
 
@@ -61,6 +64,11 @@ impl Picked {
     /// The name of the layout whose blocks show.
     pub fn showing(&self) -> &str {
         if self.shown.is_some() { &self.name } else { YORI }
+    }
+
+    /// The file of the layout whose blocks show: none where that is Yori's own.
+    pub(super) fn text(&self) -> Option<&str> {
+        self.shown.as_ref().map(|layout| &*layout.text)
     }
 
     /// As a window that opens showing the same has it.
@@ -169,6 +177,16 @@ impl Workspace {
         self.win_mut().layout.asked = Some(found);
         self.follow_asked(window);
         Ok(())
+    }
+
+    /// `window` shows the layout `name`, which was just written, with
+    /// `blocks` for what the person changed that its file doesn't say.
+    pub(super) fn show_copy(&mut self, window: WindowId, name: &str, blocks: BlockState) {
+        self.change_view(window, |view| {
+            view.layout.others.insert(name.into(), blocks);
+            view.layout.asked = Some(name.into());
+        });
+        self.follow_asked(window);
     }
 
     /// Show Yori's own layout in this window, with every block of it the

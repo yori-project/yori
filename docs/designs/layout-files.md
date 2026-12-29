@@ -97,10 +97,15 @@ A new window takes the layout, and its changes, of the one it was opened from
 **Dragging** an edge changes `size` in the window's changes, live. Hiding is
 `block.hide <id>`, and `block.show <id>` brings one back; Jump anywhere lists both.
 
-**"Save to layout"** (`layout.save`) writes the window's changes into its file and
-forgets them. Yori's layouts have no file, so it says to duplicate. **"Duplicate
-layout"** (`layout.duplicate <name>`) makes `layouts/<name>/` from what the window
-shows, and shows it. T5x.5 gives both buttons.
+**"Save as layout"** (`layout.save-as [name]`) writes what the window shows, the
+person's changes in it, as `layouts/<name>/`, and the window shows that.
+**"Duplicate layout"** (`layout.duplicate [name]`) writes the file as it is, and
+the window keeps its changes over the copy. Either way nothing on screen moves,
+and both work from Yori's own layout. Without a name, Jump anywhere's field takes
+one. Under a name there is already, the person is asked before its file goes, so
+"Save to layout" is saving under the layout's own name: its other windows then
+take the new file. A name Yori keeps for its own is refused. T5x.5 gives the
+buttons.
 
 **A layout that hides who drives or the microphone** is question 8. The
 recommended line is asked for by one function, `hides_quietly(tree)`, at a pick
@@ -254,11 +259,11 @@ has answered before the app acts, and there is no message back.
 Parts a and b, and the first slice of c: a person's layouts are read, applied
 as they are saved, switched for each window with `layout.switch` or in Jump
 anywhere, and got away from with the reset key or `layout.reset`; a wrong file
-keeps the last tree that worked and shows the card.
+keeps the last tree that worked and shows the card. The layout shown is saved
+or duplicated under a name of the person's.
 
 **Left of c:**
 
-- "Save to layout" and "Duplicate layout".
 - `block.hide` and `block.show`.
 - `layout_changes`: the person's drags in a layout of their own are kept for
   each window and layout while Yori runs, and not across launches. In Yori's
