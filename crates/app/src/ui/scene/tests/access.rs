@@ -349,3 +349,23 @@ fn handover_result_is_personal_for_both_selection_and_pointer() {
         assert_eq!(normal.items[start..], nasty.items[start..]);
     }
 }
+
+#[test]
+#[ignore = "requires a graphics adapter"]
+fn window_only_personal_panel_is_opaque() {
+    let mut gpu = crate::ui::gpu::Gpu::new(wgpu::Instance::default(), None).unwrap();
+    with_look(None, |look, fonts| {
+        let mut theme = Theme::dark();
+        theme.ui.pane.a = 20;
+        let look = look.for_region(&theme);
+        for behind in ["see-through", "blur"] {
+            let layout =
+                read(&format!(r#"{{"format":1,"window":{{"behind":"{behind}"}},"root":{{"type":"panes"}}}}"#)).unwrap();
+            assert!(!layout.has_look);
+            let mut scene = Scene { kind: layout.window.kind, size: (80., 50.), ..Default::default() };
+            look.personal_panel(&mut scene, Rect::new(0., 0., 80., 50.));
+            let png = gpu.shot(&scene, fonts, 1., None).finish().unwrap().0;
+            assert!(image::load_from_memory(&png).unwrap().into_rgba8().pixels().all(|p| p[3] == 255));
+        }
+    });
+}

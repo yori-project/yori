@@ -198,3 +198,13 @@ fn remade_device_keeps_uploaded_surfaces() {
     let shot = new.shot(&scene, &mut Fonts::bundled(), 1., None).finish().unwrap().0;
     assert_eq!(image::load_from_memory(&shot).unwrap().into_rgba8()[(5, 5)].0, [3, 2, 1, 255]);
 }
+
+#[test]
+#[ignore = "requires a graphics adapter"]
+fn gpu_uses_the_scene_clear_for_readability_and_drawing() {
+    let mut gpu = Gpu::new(wgpu::Instance::default(), None).unwrap();
+    let mut scene = Scene { size: (10., 10.), clear: crate::model::theme::Rgba::rgb(40, 50, 60), ..Default::default() };
+    scene.kind.behind = crate::model::layouts::window::Behind::SeeThrough;
+    let shot = gpu.shot(&scene, &mut Fonts::bundled(), 1., None).finish().unwrap().0;
+    assert_eq!(image::load_from_memory(&shot).unwrap().into_rgba8()[(5, 5)].0, [40, 50, 60, 255]);
+}

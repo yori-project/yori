@@ -165,3 +165,30 @@ a smoke check can tell "solid because asked" from "solid because it can't".
 | The compositor stops while Yori runs (X11) | Yori looks again each time the window gets the focus, and then makes it solid |
 | The person moves it to another screen | Nothing changes: none of this depends on the screen |
 | The layout is reset | The window has its bar and is solid again, by the same path |
+
+## Replacement and recovery
+
+A replacement starts inactive, hidden, with its final frame style and the
+normal client bounds. The current window still receives events. Once fonts
+are ready Yori draws directly to the candidate before mapping it. Only a
+successful submission and presentation replaces the window, input producer
+and shared drawing device. Failure keeps the working window and reports a
+notice. A failed live change restores its previous configuration. If that
+fails, or a surface is lost, Yori creates a fresh surface.
+
+Focus follows only a still focused original. On X11 the request waits for
+visibility. Maximisation follows mapping and desktop full screen changes
+follow the window manager's state. Native input ends only for the retiring
+window. Socket input has its own lifetime.
+
+A rejected blur request uses the layout's fallback. Wayland changes of
+capability choose the common effect, then the desktop's own, then the
+fallback. The system can still suspend an accepted effect without telling
+the application. Access questions keep opaque personal colours even when
+the layout sets only the window. Backdrop blur replaces the covered
+fraction of each pixel, including its opacity. Further fills blend over it.
+
+Native edges take precedence over content, including cards, like the frame
+of a decorated window. Moving uses only uncovered gaps. Neither operation
+changes an edit or the active group. Full screen and maximised windows have
+no resize targets. Two clicks must be nearby and a drag ends the sequence.

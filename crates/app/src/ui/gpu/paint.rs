@@ -12,7 +12,7 @@ use uniforms::Uniforms;
 pub(super) enum Draw {
     Snapshot([f32; 2]),
     Surface(u64),
-    Paint(wgpu::RenderPipeline, wgpu::BindGroup, u32),
+    Paint { erase: Option<wgpu::RenderPipeline>, fill: wgpu::RenderPipeline, bind: wgpu::BindGroup, offset: u32 },
 }
 
 pub(super) struct View {
@@ -33,6 +33,8 @@ pub(super) struct Pipelines {
 }
 struct Pipeline {
     pipeline: wgpu::RenderPipeline,
+    erase: wgpu::RenderPipeline,
+    add: wgpu::RenderPipeline,
     uniforms: Uniforms,
     edge: wgpu::Sampler,
     tile: wgpu::Sampler,
@@ -157,7 +159,13 @@ impl Gpu {
         }
         let result = pipeline.uniforms.add(&self.device, texture, sampler, &values);
         match result {
-            Ok((bind, offset)) => Some(Draw::Paint(pipeline.pipeline.clone(), bind, offset)),
+            Ok((bind, offset)) => {
+                let (erase, fill) = match p.ink {
+                    Ink::Frost(_) => (Some(pipeline.erase.clone()), &pipeline.add),
+                    _ => (None, &pipeline.pipeline),
+                };
+                Some(Draw::Paint { erase, fill: fill.clone(), bind, offset })
+            }
             Err(()) => {
                 self.paint.failed = true;
                 None
@@ -256,31 +264,7 @@ impl Pipeline {
             bind_group_layouts: &[Some(&uniforms.layout)],
             ..Default::default()
         });
-        let pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-            label: Some("layout paint"),
-            layout: Some(&layout),
-            vertex: wgpu::VertexState {
-                module: &shader,
-                entry_point: Some("vs"),
-                buffers: &[],
-                compilation_options: Default::default(),
-            },
-            fragment: Some(wgpu::FragmentState {
-                module: &shader,
-                entry_point: Some("fs"),
-                compilation_options: Default::default(),
-                targets: &[Some(wgpu::ColorTargetState {
-                    format,
-                    blend: Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING),
-                    write_mask: wgpu::ColorWrites::ALL,
-                })],
-            }),
-            primitive: wgpu::PrimitiveState { topology: wgpu::PrimitiveTopology::TriangleStrip, ..Default::default() },
-            depth_stencil: None,
-            multisample: Default::default(),
-            multiview_mask: None,
-            cache: None,
-        });
+        let make = |entry, blend| layer_pipeline(device, &layout, &shader, format, (entry, blend));
         let sampler = |mode| {
             device.create_sampler(&wgpu::SamplerDescriptor {
                 address_mode_u: mode,
@@ -291,13 +275,50 @@ impl Pipeline {
                 ..Default::default()
             })
         };
+        use wgpu::BlendFactor::{One, OneMinusSrcAlpha, Zero};
+        let blend = |src_factor, dst_factor| {
+            let component = wgpu::BlendComponent { src_factor, dst_factor, operation: wgpu::BlendOperation::Add };
+            wgpu::BlendState { color: component, alpha: component }
+        };
         Pipeline {
-            pipeline,
+            pipeline: make("fs", wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING),
+            erase: make("coverage", blend(Zero, OneMinusSrcAlpha)),
+            add: make("fs", blend(One, One)),
             uniforms,
             edge: sampler(wgpu::AddressMode::ClampToEdge),
             tile: sampler(wgpu::AddressMode::Repeat),
         }
     }
+}
+
+fn layer_pipeline(
+    device: &wgpu::Device,
+    layout: &wgpu::PipelineLayout,
+    shader: &wgpu::ShaderModule,
+    format: wgpu::TextureFormat,
+    (entry, blend): (&str, wgpu::BlendState),
+) -> wgpu::RenderPipeline {
+    device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+        label: Some("layout paint"),
+        layout: Some(layout),
+        vertex: wgpu::VertexState {
+            module: shader,
+            entry_point: Some("vs"),
+            buffers: &[],
+            compilation_options: Default::default(),
+        },
+        fragment: Some(wgpu::FragmentState {
+            module: shader,
+            entry_point: Some(entry),
+            compilation_options: Default::default(),
+            targets: &[Some(wgpu::ColorTargetState { format, blend: Some(blend), write_mask: wgpu::ColorWrites::ALL })],
+        }),
+        primitive: wgpu::PrimitiveState { topology: wgpu::PrimitiveTopology::TriangleStrip, ..Default::default() },
+        depth_stencil: None,
+        multisample: Default::default(),
+        multiview_mask: None,
+        cache: None,
+    })
 }
 
 #[test]

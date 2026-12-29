@@ -303,7 +303,7 @@ impl Gpu {
         let mut encoder = self.device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("frame") });
         self.encode_pass(
             &mut encoder,
-            PassTarget { target, clear: scene.clear_color(), blur: self.paint.backdrop(format, &draws) },
+            PassTarget { target, clear: scene.clear, blur: self.paint.backdrop(format, &draws) },
             PassDraw {
                 pipeline: &pipeline,
                 bind: &bind,

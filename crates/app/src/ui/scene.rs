@@ -290,6 +290,7 @@ pub fn geometry(w: &Workspace, theme: &Theme, cell: (f32, f32)) -> Geometry {
 }
 
 /// Everything the scene needs besides the model.
+#[derive(Clone)]
 pub struct Look<'a> {
     pub(super) dressed: Option<super::dressed::AtNode<'a>>,
     /// The language the app is in, and what makes its messages into words.

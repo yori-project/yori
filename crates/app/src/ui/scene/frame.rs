@@ -56,7 +56,6 @@ pub(in crate::ui) fn build_at_scale(
     let clear = look.theme.chrome.as_ref().map_or(ui.window, |c| c.desk);
     let (rows, placement) = (ListRows::of(w), w.placement());
     let places = Arc::new(rows.places());
-    let keyboard = placement.keyboard();
     let mut s = Scene {
         window_id: Some(w.layout.current()),
         device_scale,
@@ -64,14 +63,14 @@ pub(in crate::ui) fn build_at_scale(
         size: w.win().window,
         clear,
         places: places.clone(),
-        keyboard,
+        keyboard: placement.keyboard(),
         ..Scene::default()
     };
-    let g = match w.win().geometry {
-        Some(g) => g,
-        None => geometry(w, look.theme, look.cell),
-    };
+    let g = w.win().geometry.unwrap_or_else(|| geometry(w, look.theme, look.cell));
     s.items.active = look.dressed.and_then(|at| at.window.active.as_ref().map(|(active, _)| active.clone()));
+    let protected = look.protected_theme(&s);
+    let scoped = protected.as_ref().map(|theme| Look { theme, ..look.clone() });
+    let look = scoped.as_ref().unwrap_or(look);
     s.clear = s.clear_color();
     s.window_background(look);
     crate::ui::window_edges::movement(&mut s, w);

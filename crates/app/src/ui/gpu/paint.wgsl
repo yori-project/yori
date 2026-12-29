@@ -56,6 +56,16 @@ fn distance_to_box(p: vec2f, size: vec2f) -> f32 {
     return length(max(d, vec2f(0.))) + min(max(d.x, d.y), 0.) - r;
 }
 
+fn clipped(pixel: vec2f) -> bool {
+    return any(pixel < layer.clip.xy) || any(pixel >= layer.clip.zw);
+}
+
+@fragment fn coverage(@builtin(position) pixel: vec4f) -> @location(0) vec4f {
+    if clipped(pixel.xy) { discard; }
+    let edge = distance_to_box(pixel.xy - layer.rect.xy, layer.rect.zw);
+    return vec4f(clamp(0.5 - edge, 0., 1.));
+}
+
 @fragment fn fs(@builtin(position) pixel: vec4f) -> @location(0) vec4f {
     let p = pixel.xy - layer.rect.xy;
     let size = layer.rect.zw;
@@ -86,6 +96,6 @@ fn distance_to_box(p: vec2f, size: vec2f) -> f32 {
         let noise = fract(52.982 * fract(dot(pixel.xy, vec2f(0.06711, 0.00584)))) - 0.5;
         colour = vec4f(clamp(colour.rgb + noise / 255., vec3f(0.), vec3f(colour.a)), colour.a);
     }
-    if any(pixel.xy < layer.clip.xy) || any(pixel.xy >= layer.clip.zw) { discard; }
+    if clipped(pixel.xy) { discard; }
     return colour * layer.params.y * mask;
 }

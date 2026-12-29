@@ -168,7 +168,7 @@ impl Scene {
         }
         if let Some(slot) = frost {
             let start = self.items.len();
-            self.effect(shape, Ink::Frost(slot), self.area(rect));
+            self.effect(shape, Ink::Frost(slot), 2. * self.area(rect));
             self.record_layers(start..self.items.len());
         }
     }

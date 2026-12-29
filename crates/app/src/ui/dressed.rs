@@ -44,7 +44,17 @@ pub(super) struct Dressed {
     pub pictures: HashMap<crate::model::look::Source, Arc<Texture>>,
 }
 
+fn protected(mut person: Theme) -> Theme {
+    person.ui.dialog.a = 255;
+    person
+}
+
 impl super::scene::Look<'_> {
+    pub(super) fn protected_theme(&self, scene: &super::scene::Scene) -> Option<Theme> {
+        (scene.transparent() && self.dressed.is_none() && self.theme.ui.dialog.a != 255)
+            .then(|| protected(self.theme.clone()))
+    }
+
     /// Inline questions can sit directly over a picture, even with a translucent personal pane.
     pub(super) fn personal_panel(
         &self,
@@ -52,7 +62,7 @@ impl super::scene::Look<'_> {
         rect: crate::model::layout::Rect,
     ) -> Scoped<'_> {
         let own = self.person_look();
-        if self.dressed.is_some() {
+        if self.dressed.is_some() || scene.transparent() {
             scene.rect(rect, crate::model::theme::Rgba { a: 255, ..own.theme.ui.pane }, 0.);
         }
         own
@@ -184,17 +194,15 @@ impl Dressing {
         if !self.select(layout, revision) {
             return;
         }
-        let mut person = person.clone();
-        let nodes = layout.resolve_looks(&person, |choice| self.theme(Some(choice), &person, system_dark, user_themes));
+        let nodes = layout.resolve_looks(person, |choice| self.theme(Some(choice), person, system_dark, user_themes));
         let root = &nodes[layout.root_id()];
         let (theme, backgrounds) = (root.theme.clone(), root.backgrounds.clone());
-        person.ui.dialog.a = 255;
         let dressed = Dressed {
             active: None,
             sizes: super::chrome::node_sizes(&nodes),
             root_id: Some(layout.root_id().clone()),
             nodes,
-            person,
+            person: protected(person.clone()),
             theme,
             backgrounds,
             pictures: HashMap::new(),

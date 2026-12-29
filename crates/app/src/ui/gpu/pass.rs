@@ -50,9 +50,15 @@ impl Gpu {
                     }
                     cursor += 1;
                 }
-                paint::Draw::Paint(pipeline, bind, offset) => {
-                    pass.set_pipeline(pipeline);
+                paint::Draw::Paint { erase, fill, bind, offset } => {
                     pass.set_bind_group(0, bind, &[*offset]);
+                    // Replace a fraction of all four channels. Coverage and the
+                    // blurred alpha are independent, so use two blend operations.
+                    if let Some(mask) = erase {
+                        pass.set_pipeline(mask);
+                        pass.draw(0..4, 0..1);
+                    }
+                    pass.set_pipeline(fill);
                     pass.draw(0..4, 0..1);
                     pass.set_pipeline(draw.pipeline);
                 }

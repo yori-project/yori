@@ -589,3 +589,60 @@ fn window_shot_keeps_clear_and_half_white_pixels() {
     assert_eq!(pixels[(1, 1)].0, [0; 4]);
     assert_eq!(pixels[(80, 80)].0, [255, 255, 255, 128]);
 }
+
+#[test]
+#[ignore = "requires a graphics adapter"]
+fn frost_replaces_half_transparent_pixels_through_rounded_edges() {
+    let mut gpu = crate::ui::gpu::Gpu::new(wgpu::Instance::default(), None).unwrap();
+    let mut w = fixture::window();
+    let mut drawer = Drawer::new(crate::model::theme::Theme::dark(), &mut w);
+    w.win_mut().window = (400., 300.);
+    select(
+        &mut w,
+        r##"{"format":1,"window":{"behind":"see-through"},
+        "root":{"type":"row","padding":40,"look":{"background":"#FF00FF80"},
+        "children":[{"type":"empty","look":{"corners":32,"blur-behind":20}}]}}"##,
+    );
+    w.win_mut().layout_notice = None;
+    let scene = drawer.frame(&mut w, Pointed::default());
+    assert!(scene.snapshots());
+    let png = gpu.shot(&scene, &mut drawer.fonts, 1., None).finish().unwrap().0;
+    let pixels = image::load_from_memory(&png).unwrap().into_rgba8();
+    assert_eq!(pixels[(1, 1)].0, [255, 0, 255, 128]);
+    assert_eq!(pixels[(150, 150)], pixels[(1, 1)]);
+    for pixel in pixels.pixels() {
+        assert!(pixel[3].abs_diff(128) <= 1, "{pixel:?}");
+        assert_eq!(&pixel.0[..3], &[255, 0, 255]);
+    }
+}
+
+#[test]
+#[ignore = "requires a graphics adapter"]
+fn window_only_access_cards_hide_translucent_panes() {
+    use crate::model::theme::{Rgba, Theme};
+    let mut gpu = crate::ui::gpu::Gpu::new(wgpu::Instance::default(), None).unwrap();
+    for behind in ["see-through", "blur"] {
+        let (mut w, _) = super::super::asked::asked(r#"{"type":"panes"}"#);
+        let mut theme = Theme::dark();
+        theme.ui.dialog.a = 32;
+        theme.ui.pane.a = 32;
+        let mut drawer = Drawer::new(theme, &mut w);
+        select(&mut w, &format!(r#"{{"format":1,"window":{{"behind":"{behind}"}},"root":{{"type":"panes"}}}}"#));
+        let mut scene = drawer.frame(&mut w, Pointed::default());
+        assert!(drawer.dressing.shown.is_none());
+        assert!(scene.transparent());
+        let card = scene.hits.iter().find(|h| h.target == Target::DriverCard).unwrap().rect;
+        let offset =
+            scene.items.iter().position(|i| matches!(i,crate::ui::scene::Item::Rect{rect,..} if *rect==card)).unwrap();
+        scene.items = scene.items[offset..].to_vec().into();
+        let mut over = |color| {
+            let mut background = Scene::default();
+            background.rect(card, color, 0.);
+            let mut frame = scene.clone();
+            frame.items.insert(0, background.items[0].clone());
+            let inside = Rect::new(card.x + 15., card.y + 15., card.w - 30., card.h - 30.);
+            gpu.shot(&frame, &mut drawer.fonts, 1., Some(inside)).finish().unwrap().0
+        };
+        assert!(over(Rgba::rgb(255, 0, 0)) == over(Rgba::rgb(0, 255, 255)));
+    }
+}
