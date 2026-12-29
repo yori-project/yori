@@ -39,7 +39,7 @@ pub(super) struct Original {
     key: Key,
     side: u32,
     stamp: Stamp,
-    pixels: decode::Pixels,
+    pixels: Result<decode::Pixels, Failure>,
 }
 
 impl Job {
@@ -50,7 +50,7 @@ impl Job {
             && source.side == self.side
             && source.key.source.path == self.key.source.path
         {
-            return Ok(self.variant(source));
+            return self.variant(source);
         }
         *last = None;
         let read = layout_files::read(&self.key.folder, &self.key.source.path, self.previous.as_ref()).map_err(
@@ -62,19 +62,22 @@ impl Job {
         match read {
             ReadPicture::Unchanged => Ok(None),
             ReadPicture::Bytes(stamp, bytes) => {
-                let pixels = decode::decode(&bytes, self.side)?;
+                let pixels = isolated(|| decode::decode(&bytes, self.side));
                 let source = last.insert(Original { key: self.key.clone(), side: self.side, stamp, pixels });
-                Ok(self.variant(source))
+                self.variant(source)
             }
         }
     }
-}
 
-impl Job {
-    fn variant(&self, original: &Original) -> Option<Mipmaps> {
+    fn variant(&self, original: &Original) -> Reply {
         if Some(&original.stamp) == self.previous.as_ref() {
-            return None;
+            return Ok(None);
         }
-        Some(Mipmaps::from_pixels(original.stamp.clone(), original.pixels.clone(), self.side, self.key.source.blur()))
+        Ok(Some(Mipmaps::from_pixels(
+            original.stamp.clone(),
+            original.pixels.clone()?,
+            self.side,
+            self.key.source.blur(),
+        )))
     }
 }

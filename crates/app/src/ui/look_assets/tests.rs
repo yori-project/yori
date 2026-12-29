@@ -120,3 +120,25 @@ fn neighbouring_variants_share_one_read_and_decode_within_a_revision() {
     job.key.revision += 1;
     assert!(matches!(job.load(&mut last), Err(Failure::Missing)));
 }
+
+#[test]
+fn a_failed_decode_also_serves_all_blur_variants() {
+    let key = picture("invalid-variants");
+    std::fs::write(std::env::temp_dir().join(&key.source.path), b"not an image").unwrap();
+    let (reply, _) = mpsc::sync_channel(1);
+    let mut job = Job { key: key.clone(), side: 32, previous: None, reply };
+    let mut last = None;
+    assert!(matches!(job.load(&mut last), Err(Failure::Invalid)));
+    remove(&key);
+    job.key.source = Source::new(key.source.path, 0.1);
+    assert!(matches!(job.load(&mut last), Err(Failure::Invalid)));
+}
+
+#[test]
+fn variants_share_the_pixel_allowance_across_windows() {
+    let most = crate::model::layout::MAX_WINDOWS * crate::model::look::MAX_VARIANTS;
+    for count in 1..=most {
+        let side = u64::from(mipmaps::side(count, 8192));
+        assert!(side * side * count as u64 <= 24 * 1024 * 1024);
+    }
+}

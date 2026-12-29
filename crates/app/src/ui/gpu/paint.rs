@@ -320,7 +320,7 @@ mod tests {
     fn alternating_windows_reuse_their_targets() {
         let mut gpu = Gpu::new(wgpu::Instance::default(), None).unwrap();
         let mut fonts = crate::ui::text::Fonts::bundled();
-        let mut frames = std::collections::HashSet::new();
+        let mut frames = Vec::new();
         for window in [1, 2, 1, 2] {
             let scene = crate::ui::scene::Scene {
                 window_id: Some(crate::model::layout::WindowId(window)),
@@ -330,9 +330,10 @@ mod tests {
                 ..Default::default()
             };
             gpu.shot(&scene, &mut fonts, 1., None).finish().unwrap();
-            frames.insert(gpu.paint.blur[&wgpu::TextureFormat::Rgba8Unorm].frame().clone());
+            frames.push(gpu.paint.blur[&wgpu::TextureFormat::Rgba8Unorm].frame().clone());
         }
-        assert_eq!(frames.len(), 2);
+        assert_ne!(frames[0], frames[1]);
+        assert_eq!(frames[..2], frames[2..]);
         gpu.forget_window(Some(WindowId(1)));
         assert_eq!(gpu.layout_pipelines().1, 1);
         gpu.forget_window(Some(WindowId(2)));

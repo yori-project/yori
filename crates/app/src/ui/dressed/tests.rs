@@ -57,4 +57,11 @@ fn a_picture_never_delays_the_new_bar_or_visits_the_root_twice() {
     state.change(next);
     assert_eq!(state.shown.as_ref().unwrap().theme.pane.bar_height, 61.);
     assert_eq!(state.shown.as_ref().unwrap().boxes().count(), 1);
+    let current = state.waiting[0].clone();
+    let stale = Key { revision: 0, ..current.clone() };
+    let failed = Err(crate::ui::look_assets::Failure::Invalid);
+    assert!(!state.received(&stale, &failed));
+    assert!(state.waiting());
+    assert!(state.received(&current, &failed));
+    assert!(!state.waiting());
 }
