@@ -133,13 +133,14 @@ impl Gpu {
                 Paint::Image(image) => {
                     let t = picture.as_ref()?;
                     texture = &t.view;
-                    let tile = image.fit == Fit::Tile;
-                    if tile {
-                        sampler = &pipeline.tile;
-                    }
-                    values[3] = placement(image, t.original, [p.rect.w, p.rect.h]).map(|v| v * view.scale);
-                    values[4][1] = image.opacity;
-                    values[4][3] = if tile { 3. } else { 2. };
+                    let rect = placement(image, t.original, [p.rect.w, p.rect.h]);
+                    sampler = picture_parameters(
+                        image,
+                        rect.map(|v| v * view.scale),
+                        &mut values,
+                        &pipeline.edge,
+                        &pipeline.tile,
+                    );
                 }
                 Paint::Gradient(g) => gradient(g, &mut values),
                 Paint::Color(c) => solid(&mut values, *c, 4.),
@@ -154,6 +155,24 @@ impl Gpu {
                 None
             }
         }
+    }
+}
+
+fn picture_parameters<'a>(
+    image: &Picture,
+    rect: [f32; 4],
+    values: &mut uniforms::Values,
+    edge: &'a wgpu::Sampler,
+    tile: &'a wgpu::Sampler,
+) -> &'a wgpu::Sampler {
+    values[3] = rect;
+    values[4][1] = image.opacity;
+    if image.fit == Fit::Tile {
+        values[4][3] = 3.;
+        tile
+    } else {
+        values[4][3] = 2.;
+        edge
     }
 }
 

@@ -72,13 +72,14 @@ impl<'t> Reading<'_, 't> {
             look.focused_edges = self.edges(&mut focused)?;
             self.rest(focused);
         }
-        if let Some(v) = pane.take("program-background")
-            && let Some(v) = self.variant(v)?
-        {
-            look.program = Some(self.number(v, 0.0..=1.0)?);
-        }
+        look.program = self.program_background(&mut pane)?;
         self.rest(pane);
         Ok(())
+    }
+
+    fn program_background(&mut self, pane: &mut NodeFields<'t>) -> Read<Option<f32>> {
+        let Some(v) = pane.take("program-background") else { return Ok(None) };
+        self.variant(v)?.map(|v| self.number(v, 0.0..=1.0)).transpose()
     }
 
     fn open(&self, value: Value<'t>) -> Read<NodeFields<'t>> {

@@ -8,7 +8,21 @@ use super::{Gpu, Instance, NO_CLIP};
 use crate::model::layout::Rect;
 use crate::model::theme::Rgba;
 use crate::ui::scene::{Item, Scene};
-use crate::ui::text::{FontId, Fonts};
+use crate::ui::text::{FontId, Fonts, Shaped};
+
+struct Batch<'a> {
+    out: Vec<Instance>,
+    draws: Vec<(u32, Draw)>,
+    area: [f32; 4],
+    fonts: &'a mut Fonts,
+    view: &'a View,
+}
+
+struct Run {
+    origin: [f32; 2],
+    size: f32,
+    colour: Rgba,
+}
 
 impl Gpu {
     /// Turn `scene` into instances at `scale` device pixels per logical
@@ -20,59 +34,69 @@ impl Gpu {
         fonts: &mut Fonts,
         view: &View,
     ) -> (Vec<Instance>, Vec<(u32, Draw)>) {
-        let (scale, offset) = (view.scale, view.offset);
-        let mut out = Vec::with_capacity(scene.items.len());
-        let mut draws = Vec::new();
+        let mut batch =
+            Batch { out: Vec::with_capacity(scene.items.len()), draws: Vec::new(), area: NO_CLIP, fonts, view };
         self.begin_paint(scene, view);
-        let px = |v: f32, o: f32| (v - o) * scale;
-        let mut area = NO_CLIP;
         for item in &scene.items {
-            match item {
-                Item::Snapshot(radii) => draws.push((out.len() as u32, Draw::Snapshot(radii.map(|r| r * scale)))),
-                Item::Paint(p) => draws.extend(self.paint(p, view, area).map(|draw| (out.len() as u32, draw))),
-                Item::Clip(c) => area = view.clip(*c),
-                Item::Rect { rect, fill, border, border_width, radius } => {
-                    let stroke = Border { colour: *border, width: *border_width * scale };
-                    out.push(rectangle(view.rect(*rect), *fill, stroke, radius * scale, area));
-                }
-                Item::Line { from, to, width, colour } => {
-                    let (a, b) =
-                        ([px(from.0, offset.0), px(from.1, offset.1)], [px(to.0, offset.0), px(to.1, offset.1)]);
-                    out.push(line(a, b, width * scale, *colour, area));
-                }
-                Item::Text { x, baseline, face, size, spacing, colour, text } => {
-                    let shaped = fonts.shape(*face, *size, *spacing, text.text());
-                    let (bx, by) = (px(*x, offset.0), px(*baseline, offset.1).round());
-                    // Each glyph in its own font: a fallback's for a character the face lacks.
-                    for g in &shaped.glyphs {
-                        self.glyph(
-                            &mut out,
-                            fonts,
-                            g.font,
-                            g.id,
-                            *size * g.scale * scale,
-                            (bx + g.x * scale).round(),
-                            (by + g.y * scale).round(),
-                            *colour,
-                            area,
-                        );
-                    }
-                }
-                Item::Glyph { x, baseline, font, glyph, size, colour, clip } => {
-                    let (gx, gy) = (px(*x, offset.0).round(), px(*baseline, offset.1).round());
-                    self.glyph(&mut out, fonts, *font, *glyph, size * scale, gx, gy, *colour, view.clip(*clip));
-                }
-                Item::Svg { rect, svg, dulled, alpha } => {
-                    self.push_svg(&mut out, *rect, svg, (*dulled, *alpha), (scale, offset, area));
-                }
-                Item::Surface { id, rect, radius } => {
-                    push_surface(&mut out, &mut draws, (*id, *rect, *radius), (scale, offset, area));
-                }
-                Item::Triangle { points, colour } => push_triangle(&mut out, *points, *colour, (scale, offset, area)),
-            }
+            self.push_item(&mut batch, item);
         }
-        self.finish_paint(view, &mut draws);
-        (out, draws)
+        self.finish_paint(view, &mut batch.draws);
+        (batch.out, batch.draws)
+    }
+
+    fn push_item(&mut self, batch: &mut Batch, item: &Item) {
+        let view = batch.view;
+        let (scale, offset) = (view.scale, view.offset);
+        let (out, draws, area) = (&mut batch.out, &mut batch.draws, batch.area);
+        let px = |v: f32, o: f32| (v - o) * scale;
+        match item {
+            Item::Snapshot(radii) => draws.push((out.len() as u32, Draw::Snapshot(radii.map(|r| r * scale)))),
+            Item::Paint(p) => draws.extend(self.paint(p, view, area).map(|draw| (out.len() as u32, draw))),
+            Item::Clip(c) => batch.area = view.clip(*c),
+            Item::Rect { rect, fill, border, border_width, radius } => {
+                let stroke = Border { colour: *border, width: *border_width * scale };
+                out.push(rectangle(view.rect(*rect), *fill, stroke, radius * scale, area));
+            }
+            Item::Line { from, to, width, colour } => {
+                let (a, b) = ([px(from.0, offset.0), px(from.1, offset.1)], [px(to.0, offset.0), px(to.1, offset.1)]);
+                out.push(line(a, b, width * scale, *colour, area));
+            }
+            Item::Text { x, baseline, face, size, spacing, colour, text } => {
+                let shaped = batch.fonts.shape(*face, *size, *spacing, text.text());
+                let origin = [px(*x, offset.0), px(*baseline, offset.1).round()];
+                self.push_run(batch, &shaped, Run { origin, size: *size, colour: *colour });
+            }
+            Item::Glyph { x, baseline, font, glyph, size, colour, clip } => {
+                let (gx, gy) = (px(*x, offset.0).round(), px(*baseline, offset.1).round());
+                self.glyph(out, batch.fonts, *font, *glyph, size * scale, gx, gy, *colour, view.clip(*clip));
+            }
+            Item::Svg { rect, svg, dulled, alpha } => {
+                self.push_svg(out, *rect, svg, (*dulled, *alpha), (scale, offset, area));
+            }
+            Item::Surface { id, rect, radius } => {
+                push_surface(out, draws, (*id, *rect, *radius), (scale, offset, area));
+            }
+            Item::Triangle { points, colour } => push_triangle(out, *points, *colour, (scale, offset, area)),
+        }
+    }
+
+    fn push_run(&mut self, batch: &mut Batch, shaped: &Shaped, run: Run) {
+        let scale = batch.view.scale;
+        let [x, y] = run.origin;
+        // A fallback glyph can have both a different font and a different scale.
+        for g in &shaped.glyphs {
+            self.glyph(
+                &mut batch.out,
+                batch.fonts,
+                g.font,
+                g.id,
+                run.size * g.scale * scale,
+                (x + g.x * scale).round(),
+                (y + g.y * scale).round(),
+                run.colour,
+                batch.area,
+            );
+        }
     }
 
     fn push_svg(

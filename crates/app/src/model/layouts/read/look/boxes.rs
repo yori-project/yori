@@ -10,11 +10,7 @@ impl<'t> Reading<'_, 't> {
     pub(super) fn edges(&mut self, obj: &mut NodeFields<'t>) -> Read<Edges> {
         let mut edges = Edges::default();
         if let Some(v) = obj.take("border") {
-            let mut b = self.open(v)?;
-            let width = self.number(self.required(&mut b, "width")?, 0.0..=200.)?;
-            let color = self.required(&mut b, "color")?;
-            edges.border = self.colour(color)?.map(|color| Border { color, width });
-            self.rest(b);
+            edges.border = self.border(v)?;
         }
         if let Some(v) = obj.take("corners") {
             edges.corners = Some(self.corners(v)?);
@@ -24,6 +20,14 @@ impl<'t> Reading<'_, 't> {
         }
         edges.blur = obj.take("blur-behind").map(|v| self.number(v, 0.0..=200.)).transpose()?;
         Ok(edges)
+    }
+
+    fn border(&mut self, v: Value<'t>) -> Read<Option<Border<Colour>>> {
+        let mut obj = self.open(v)?;
+        let width = self.number(self.required(&mut obj, "width")?, 0.0..=200.)?;
+        let color = self.colour(self.required(&mut obj, "color")?)?;
+        self.rest(obj);
+        Ok(color.map(|color| Border { color, width }))
     }
 
     fn corners(&mut self, v: Value<'t>) -> Read<[Option<f32>; 4]> {
@@ -56,21 +60,21 @@ impl<'t> Reading<'_, 't> {
         }
         let mut shadows = Vec::new();
         for value in &list {
-            let mut obj = self.open(*value)?;
-            let mut metric =
-                |name, range: RangeInclusive<f64>| obj.take(name).map_or(Ok(0.), |x| self.number(x, range));
-            let offset = ["x", "y"].map(|name| metric(name, -1000.0..=1000.));
-            let [x, y] = offset;
-            let offset = [x?, y?];
-            let blur = metric("blur", 0.0..=400.)?;
-            let spread = metric("spread", -400.0..=400.)?;
-            let color = self.required(&mut obj, "color")?;
-            if let Some(color) = self.colour(color)? {
-                shadows.push(Shadow { offset, blur, spread, color })
-            }
-            self.rest(obj);
+            shadows.extend(self.shadow(*value)?);
         }
         Ok((list.is_empty() || !shadows.is_empty()).then_some(shadows))
+    }
+
+    fn shadow(&mut self, v: Value<'t>) -> Read<Option<Shadow<Colour>>> {
+        let mut obj = self.open(v)?;
+        let mut metric = |name, range: RangeInclusive<f64>| obj.take(name).map_or(Ok(0.), |x| self.number(x, range));
+        let x = metric("x", -1000.0..=1000.)?;
+        let y = metric("y", -1000.0..=1000.)?;
+        let blur = metric("blur", 0.0..=400.)?;
+        let spread = metric("spread", -400.0..=400.)?;
+        let color = self.colour(self.required(&mut obj, "color")?)?;
+        self.rest(obj);
+        Ok(color.map(|color| Shadow { offset: [x, y], blur, spread, color }))
     }
 
     pub(super) fn sizes(&mut self, root: &mut NodeFields<'t>) -> Read<Vec<(String, f32)>> {
