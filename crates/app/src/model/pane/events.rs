@@ -91,6 +91,10 @@ impl Pane {
 
     /// The terminal's size, as the daemon says it.
     fn sized(&mut self, cols: u16, rows: u16) {
+        #[cfg(feature = "harness")]
+        {
+            self.size_events += 1;
+        }
         let size = clamp(Size::new(cols, rows));
         if self.sizes_it() && self.sent.is_some_and(|sent| sent != size) {
             // The daemon confirming an earlier size while this pane

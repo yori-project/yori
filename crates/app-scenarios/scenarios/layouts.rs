@@ -237,8 +237,17 @@ async fn check_output(api: &Terminal, people: [&Person; 2], previous: &mut [u64;
 async fn pane_sizes_change_a_shared_terminal_once(w: &mut World) -> Result<()> {
     let (_, api, alice, kai) = kai_edits_api(w).await?;
     let initial = bare_size(&alice, &api).await?;
+    leave_only_watched_pane(&kai).await?;
     let watching = watcher_switch(&alice, &kai, &api, &initial).await?;
+    let (sent, heard) = kai.resize_counts().await?;
     let changed = driver_switch(&alice, &kai, &api, &initial, watching).await?;
+    let after = kai.resize_counts().await?;
+    ensure!(after == (sent, heard + 1), "expected one daemon size event, saw {after:?} after {sent}, {heard}");
+    kai.saves_layout("small", r#"{"format":1,"root":{"type":"panes","look":{"terminal-font":{"size":9}}}}"#).await?;
+    pick(&kai, "small").await?;
+    kai.layout_frame().await?;
+    ensure!(kai.watching_attachments(&api, changed.size).await? == watching, "watcher reattached");
+    ensure!(kai.resize_counts().await? == after, "watcher sent a resize");
     let restored = remove_padding(&alice, &kai, &api, &initial).await?;
     let end = hide_sizing_copy(&alice, &api, &changed, &restored).await?;
     ensure!(end.identity == initial.identity && end.attachments == initial.attachments, "driver reattached");
@@ -272,12 +281,19 @@ async fn driver_switch(
     watching: u64,
 ) -> Result<DrivingPane> {
     alice.copies_layout_picture(&super::layout_look::sky()?).await?;
-    let picture = PADDED.replace(r#""sizes""#, r#""background":{"image":"sky.png","blur":0.1},"sizes""#);
+    alice.copies_layout_fonts("hills").await?;
+    let picture = PADDED.replace(
+        r#""sizes""#,
+        r#""background":{"image":"sky.png","blur":0.1},"terminal-font":{"file":"regular.ttf","size":22},"sizes""#,
+    );
     alice.saves_layout("hills", &picture).await?;
     pick(alice, "hills").await?;
     alice.layout_frame().await?;
     let changed = alice.sees_size_settle(api, initial.sent + 1).await?;
-    ensure!(changed.sent == initial.sent + 1 && changed.size.0 < initial.size.0, "expected a single change of width");
+    ensure!(
+        changed.sent == initial.sent + 1 && changed.size.0 < initial.size.0 && changed.size.1 < initial.size.1,
+        "expected one resize to fewer columns and rows"
+    );
     ensure!(kai.watching_attachments(api, changed.size).await? == watching, "watcher reattached");
     Ok(changed)
 }

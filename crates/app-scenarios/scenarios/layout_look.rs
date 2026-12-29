@@ -39,6 +39,7 @@ async fn every_look_field_and_back(w: &mut World) -> Result<()> {
     let alice = super::layouts::in_one_window(w).await?;
     alice.sees_panes(1).await?;
     alice.copies_layout_picture(&sky()?).await?;
+    alice.copies_layout_fonts("hills").await?;
     let layout = include_str!("../../app/src/model/layouts/tests/every-look.json");
     alice.saves_layout("hills", layout).await?;
     let before = alice.layout_frame().await?;
@@ -55,6 +56,7 @@ async fn frame_in(alice: &Person, name: &str) -> Result<image::RgbImage> {
 
 async fn check_picture(alice: &Person, layout: &str, image: &image::RgbImage) -> Result<()> {
     let mut plain: serde_json::Value = serde_json::from_str(layout)?;
+    alice.copies_layout_fonts("plain").await?;
     let panes = &mut plain["root"]["children"][1]["look"];
     panes.as_object_mut().unwrap().remove("background");
     alice.saves_layout("plain", &plain.to_string()).await?;

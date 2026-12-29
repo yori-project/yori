@@ -92,6 +92,9 @@ pub struct Pane {
     pub marked: Option<String>,
     /// Completed attachments, including reconnects. Each starts with one redraw.
     pub attachments: u64,
+    /// Size messages received from the daemon on this attachment.
+    #[cfg(feature = "harness")]
+    pub size_events: u64,
     /// History from before it attached has been fed to its screen, for the
     /// first redraw to follow.
     history: bool,
@@ -226,6 +229,8 @@ impl Pane {
             folder: None,
             marked: None,
             attachments: 0,
+            #[cfg(feature = "harness")]
+            size_events: 0,
             history: false,
             bells: 0,
             last_bell: None,

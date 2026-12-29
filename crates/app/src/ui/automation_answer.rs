@@ -194,6 +194,10 @@ impl App {
                 else {
                     continue;
                 };
+                #[cfg(feature = "harness")]
+                {
+                    p["size_events"] = json!(pane.size_events);
+                }
                 let set = self.pane_set(pane.id).map_or(0, |s| s.id);
                 let (fonts, missing) = self.terminals.fonts_of(&pane, set);
                 let mut families: Vec<&str> = fonts.iter().map(|f| self.fonts.family_of(*f)).collect();

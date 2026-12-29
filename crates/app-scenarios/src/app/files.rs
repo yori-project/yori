@@ -127,4 +127,19 @@ impl App {
         std::fs::write(folder.join("sky.png"), picture)?;
         Ok(())
     }
+
+    /// Give both sides of an image comparison identical font files.
+    pub fn writes_layout_fonts(&self, layout: &str) -> Result<()> {
+        let folder = self.dir.join("config/layouts").join(layout);
+        std::fs::create_dir_all(&folder)?;
+        for (name, bytes) in [
+            ("regular", include_bytes!("../../../app/fonts/JetBrainsMono-Regular.ttf").as_slice()),
+            ("bold", include_bytes!("../../../app/fonts/JetBrainsMono-Bold.ttf").as_slice()),
+            ("italic", include_bytes!("../../../app/fonts/JetBrainsMono-Italic.ttf").as_slice()),
+            ("both", include_bytes!("../../../app/fonts/JetBrainsMono-BoldItalic.ttf").as_slice()),
+        ] {
+            std::fs::write(folder.join(format!("{name}.ttf")), bytes)?;
+        }
+        Ok(())
+    }
 }
