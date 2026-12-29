@@ -64,6 +64,14 @@ pub(super) const CASES: &[Case] = &[
         Text("manrope"),
     ),
     (
+        "folder_mode",
+        "\"browse\"",
+        "\"browse\"",
+        "\"flat\"",
+        "`folder_mode` should be \"tree\" or \"browse\"",
+        Text("tree"),
+    ),
+    (
         "cursor_style",
         "\"bar\"",
         "\"bar\"",
@@ -97,14 +105,6 @@ pub(super) const CASES: &[Case] = &[
         "\"chrome\"",
         "`open_links_in` should be \"yori\" or \"system\"",
         Text("yori"),
-    ),
-    (
-        "folder_mode",
-        "\"browse\"",
-        "\"browse\"",
-        "\"flat\"",
-        "`folder_mode` should be \"tree\" or \"browse\"",
-        Text("tree"),
     ),
     (
         "editor",
