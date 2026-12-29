@@ -13,6 +13,8 @@ use crate::language::messages::layouts as says;
 use crate::language::{Message, Theirs};
 use crate::model::blocks::{Block, Near, NodeId};
 #[cfg(test)]
+pub(super) use along::MOST_NARROW;
+#[cfg(test)]
 pub(super) use node_fields::KNOWN;
 use node_fields::NodeFields;
 use std::collections::HashSet;
@@ -22,7 +24,7 @@ const FORMAT: f64 = 1.0;
 /// The most notices kept for a file; the rest are counted.
 const MOST_NOTICES: usize = 5;
 /// Each block a file can name.
-const BLOCKS: [Block; 10] = [
+pub(super) const BLOCKS: [Block; 10] = [
     Block::Machines,
     Block::Files,
     Block::Agents,

@@ -1,0 +1,168 @@
+//! The schema editors check a layout by, `layouts/layout-schema-1.json` in
+//! the app's sources: made here by the reader's own limits and words, and
+//! compared with the reader.
+
+mod made;
+mod validator;
+
+use super::super::read::{BLOCKS, KNOWN};
+use super::mistakes::MISTAKES;
+use super::*;
+use made::{NOT_YET, Site, schema};
+use serde_json::{Value, json};
+use validator::Validator;
+
+const SHIPPED: &str = include_str!("../../../../layouts/layout-schema-1.json");
+
+/// The mistakes only the reader finds: JSON Schema can't say them.
+const READER_ONLY: [&str; 5] = ["field-twice", "id-twice", "min-over-max", "edge-with-nothing-beside", "no-such-child"];
+
+fn as_file(schema: &Value) -> String {
+    serde_json::to_string_pretty(schema).unwrap() + "\n"
+}
+
+#[test]
+fn the_shipped_schema_is_the_one_the_reader_goes_by() {
+    assert!(SHIPPED == as_file(&schema()), "out of date: `just layout-schema` writes it");
+}
+
+#[test]
+#[ignore = "writes the shipped schema: just layout-schema"]
+fn write_the_shipped_schema() {
+    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/layouts/layout-schema-1.json");
+    std::fs::write(path, as_file(&schema())).unwrap();
+}
+
+/// Whether the reader takes `text` and knows all of it.
+fn reads(text: &str) -> Result<(), String> {
+    match read(text) {
+        Ok(layout) if layout.notices.is_empty() => Ok(()),
+        Ok(layout) => Err(format!("{:?}", layout.notices)),
+        Err(mistake) => Err(mistake.wrong.kind.into()),
+    }
+}
+
+#[test]
+fn a_file_with_a_mistake_is_wrong_by_the_schema_too_but_for_what_it_cant_say() {
+    let schema = schema();
+    let validator = Validator::of(&schema);
+    for (root, kind, _) in MISTAKES {
+        // Some of them no parser takes.
+        let valid = serde_json::from_str(&file(root)).is_ok_and(|file| validator.accepts(&file));
+        assert_eq!(valid, READER_ONLY.contains(kind), "{kind}: {root}");
+    }
+    for (text, valid) in [
+        (r#"{ "root": { "type": "panes" } }"#, false),
+        (r#"{ "format": 1 }"#, false),
+        (r#"{ "format": 2, "root": { "type": "panes" } }"#, false),
+        (r#"{ "format": 1, "root": { "type": "panes" }, "glow": 1 }"#, false),
+        (r#"{ "format": 1, "$schema": "a", "note": "b", "root": { "type": "panes" } }"#, true),
+        (YORIS_FILE, true),
+    ] {
+        assert_eq!(validator.accepts(&serde_json::from_str(text).unwrap()), valid, "{text}");
+        assert_eq!(reads(text).is_ok(), valid, "{text}");
+    }
+}
+
+/// Values of every kind a field takes, and beside each one it doesn't.
+fn values() -> Vec<Value> {
+    let words = ["rest", "gap", "inset", "left", "right", "top", "bottom", "center", "top-left", "none", "all"];
+    let more = ["window", "shrink", "fold", "close", "a", "Not an id", ""];
+    let words = words.into_iter().chain(more).map(|word| json!(word));
+    let others = [
+        json!(-1),
+        json!(0),
+        json!(0.5),
+        json!(1),
+        json!(100),
+        json!(101),
+        json!(10000),
+        json!(10001),
+        json!(true),
+        json!(null),
+        json!({ "rest": 2 }),
+        json!({ "rest": 0 }),
+        json!({ "rest": 1001 }),
+        json!({ "rest": 1, "content": 1 }),
+        json!({ "content": 0.4 }),
+        json!({ "content": 1.1 }),
+        json!({ "inside": 0 }),
+        json!({ "inside": "a" }),
+        json!({ "cover": 684 }),
+        json!({ "cover": -1 }),
+        json!({ "share": 0.5 }),
+        json!({ "share": 0 }),
+        json!({}),
+        json!({ "left": 1, "top": "gap" }),
+        json!({ "middle": 1 }),
+        json!([]),
+        json!(["logo", "collapse"]),
+        json!(["logo", "logo"]),
+        json!([{ "below": 900 }]),
+        json!([{ "below": 0 }]),
+        json!([{ "below": 900, "hidden": true }]),
+        json!([{ "below": 900, "size": 300, "folded": true }]),
+        json!([{ "below": 900, "size": { "content": 0.5 } }]),
+        json!([{ "below": 900, "width": 300, "height": { "share": 1 } }]),
+        json!([{ "hidden": true }]),
+        json!([{ "below": 900, "glow": 1 }]),
+        json!([{ "type": "empty" }]),
+        json!([{ "type": "empty", "width": 9, "height": 9 }]),
+        json!(vec![json!({ "below": 900 }); 17]),
+    ];
+    words.chain(others).collect()
+}
+
+/// A file whose node of the type `kind` has `field` said as `value`, where
+/// `site` says, with a node on each side.
+fn with_field(site: Site, kind: &str, field: &str, value: &Value) -> Value {
+    let mut node = json!({ "type": kind });
+    if ["row", "column", "stack"].contains(&kind) {
+        node["children"] = json!([{ "type": "empty", "id": "a" }]);
+    }
+    if site == Site::Over {
+        node["width"] = json!(100);
+        node["height"] = json!(100);
+    }
+    node[field] = value.clone();
+    let beside = json!({ "type": "empty" });
+    let root = match site {
+        Site::Window => node,
+        Site::Row => json!({ "type": "row", "children": [beside, node, beside] }),
+        Site::Column => json!({ "type": "column", "children": [beside, node, beside] }),
+        Site::Stack => json!({ "type": "stack", "children": [beside, node, beside] }),
+        Site::Over => json!({ "type": "empty", "floats": [node] }),
+    };
+    json!({ "format": 1, "root": root })
+}
+
+#[test]
+fn the_schema_and_the_reader_take_the_same_of_every_field_wherever_it_is() {
+    let schema = schema();
+    let validator = Validator::of(&schema);
+    let kinds: Vec<&str> = ["row", "column", "stack"].into_iter().chain(BLOCKS.map(|block| block.as_str())).collect();
+    let mut values = values();
+    let mut taken = std::collections::HashSet::new();
+    values.dedup();
+    for site in Site::ALL {
+        for kind in &kinds {
+            for field in KNOWN.iter().filter(|field| **field != "type") {
+                for value in &values {
+                    let file = with_field(site, kind, field, value);
+                    let read = reads(&file.to_string());
+                    if read.is_ok() {
+                        taken.insert(*field);
+                    }
+                    let only_reader = read.as_ref().is_err_and(|kind| READER_ONLY.contains(&kind.as_str()));
+                    assert_eq!(validator.accepts(&file), read.is_ok() || only_reader, "{read:?}: {file}");
+                    if read.is_err_and(|kind| kind == "field-means-nothing") {
+                        break;
+                    }
+                }
+            }
+        }
+    }
+    let unmet: Vec<_> = KNOWN.iter().filter(|field| !taken.contains(*field) && **field != "type").collect();
+    // `below` and `folded` in `narrow` are met there.
+    assert_eq!(unmet, NOT_YET.iter().collect::<Vec<_>>(), "a value that each other field takes");
+}

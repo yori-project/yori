@@ -5,11 +5,14 @@ use super::{Distance, Least, Padding, SwitcherAt};
 use crate::model::blocks::{Extent, HeadPiece, Length, Near, Side, WithoutRoom};
 
 /// The most of any length.
-const MOST_PIXELS: f32 = 10_000.0;
+pub(super) const MOST_PIXELS: f32 = 10_000.0;
 /// The most a node weighs beside its siblings.
-const MOST_WEIGHT: f32 = 1000.0;
+pub(super) const MOST_WEIGHT: f32 = 1000.0;
 /// The highest priority.
-const MOST_PRIORITY: f64 = 100.0;
+pub(super) const MOST_PRIORITY: f64 = 100.0;
+
+/// The longest name of a node, in characters.
+pub(super) const LONGEST_ID: usize = 64;
 
 /// The words of the fields that take one of a few.
 pub(super) const SWITCHERS: &[&str] = &["top", "bottom", "none"];
@@ -155,8 +158,8 @@ pub(super) fn place(value: Value) -> Option<(Near, Near)> {
     Some((near[at % 3], near[at / 3]))
 }
 
-/// A node's name: 1 to 64 of a few plain characters.
+/// A node's name: 1 to [`LONGEST_ID`] of a few plain characters.
 pub(super) fn id(value: Value) -> Option<String> {
     let plain = |c: char| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-' || c == '_';
-    value.word().filter(|id| (1..=64).contains(&id.len()) && id.chars().all(plain))
+    value.word().filter(|id| (1..=LONGEST_ID).contains(&id.len()) && id.chars().all(plain))
 }

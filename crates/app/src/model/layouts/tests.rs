@@ -1,5 +1,6 @@
 mod hostile;
 mod mistakes;
+mod schema;
 mod usual;
 mod writing;
 

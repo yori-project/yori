@@ -8,7 +8,7 @@ use crate::language::messages::layouts as says;
 use crate::model::blocks::{Block, Length, Narrow, Side};
 
 /// The most widths a node changes under.
-const MOST_NARROW: usize = 16;
+pub(in super::super) const MOST_NARROW: usize = 16;
 
 impl<'t> Reader<'t> {
     pub(super) fn padding(&self, node: &mut NodeFields<'t>, within: Within) -> Read<Padding> {

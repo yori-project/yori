@@ -305,4 +305,7 @@ A table test holds a file for each rule and says which of the two refuses it.
   those that fold at the width of their strip.
 - **`folded` on a node**, and not only in `narrow`: a saved layout must be able
   to say that its sidebar is folded.
-- **Left for later:** the schema and the guide.
+- **The schema** is generated in the reader's tests from its limits and
+  vocabulary. `just layout-schema` writes it. Draft 7 tuple validation rules
+  out a gap on the first child of a row or column. The tests check the shipped
+  file and compare the reader and schema on each field in each position.

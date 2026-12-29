@@ -1,0 +1,2183 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "A layout of Yori's window",
+  "description": "What is in a window and where: a tree of rows, columns, stacks and blocks. The guide beside this file has an example of each field.",
+  "type": "object",
+  "required": [
+    "format",
+    "root"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": {
+      "type": "string",
+      "description": "This schema, for editors. Yori never opens it."
+    },
+    "format": {
+      "const": 1,
+      "description": "The format of this file: 1."
+    },
+    "note": {
+      "type": "string",
+      "description": "For people: Yori passes over it."
+    },
+    "root": {
+      "$ref": "#/definitions/root"
+    }
+  },
+  "definitions": {
+    "pixels": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 10000.0
+    },
+    "share": {
+      "type": "number",
+      "exclusiveMinimum": 0,
+      "maximum": 1
+    },
+    "width": {
+      "type": "number",
+      "exclusiveMinimum": 0,
+      "maximum": 10000.0
+    },
+    "distance": {
+      "anyOf": [
+        {
+          "$ref": "#/definitions/pixels"
+        },
+        {
+          "enum": [
+            "gap",
+            "inset"
+          ]
+        }
+      ]
+    },
+    "size": {
+      "anyOf": [
+        {
+          "$ref": "#/definitions/pixels"
+        },
+        {
+          "const": "rest"
+        },
+        {
+          "type": "object",
+          "required": [
+            "rest"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "rest": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "maximum": 1000.0
+            }
+          }
+        }
+      ]
+    },
+    "size-by-rows": {
+      "anyOf": [
+        {
+          "$ref": "#/definitions/pixels"
+        },
+        {
+          "const": "rest"
+        },
+        {
+          "type": "object",
+          "required": [
+            "rest"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "rest": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "maximum": 1000.0
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "content"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "content": {
+              "$ref": "#/definitions/share"
+            }
+          }
+        }
+      ]
+    },
+    "bound": {
+      "anyOf": [
+        {
+          "$ref": "#/definitions/pixels"
+        },
+        {
+          "type": "object",
+          "required": [
+            "inside"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "inside": {
+              "$ref": "#/definitions/pixels"
+            }
+          }
+        }
+      ]
+    },
+    "extent": {
+      "anyOf": [
+        {
+          "$ref": "#/definitions/width"
+        },
+        {
+          "type": "object",
+          "required": [
+            "share"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "share": {
+              "$ref": "#/definitions/share"
+            }
+          }
+        }
+      ]
+    },
+    "padding": {
+      "anyOf": [
+        {
+          "$ref": "#/definitions/distance"
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "left": {
+              "$ref": "#/definitions/distance"
+            },
+            "top": {
+              "$ref": "#/definitions/distance"
+            },
+            "right": {
+              "$ref": "#/definitions/distance"
+            },
+            "bottom": {
+              "$ref": "#/definitions/distance"
+            }
+          }
+        }
+      ]
+    },
+    "root": {
+      "type": "object",
+      "required": [
+        "type"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "enum": [
+            "row",
+            "column",
+            "stack",
+            "machines",
+            "files",
+            "agents",
+            "account",
+            "tabs",
+            "panes",
+            "chat",
+            "shells",
+            "extension",
+            "empty"
+          ],
+          "description": "A row, a column, a stack that shows one of its children, or a block."
+        },
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z0-9_-]{1,64}$",
+          "description": "Its name, once in the file. What a person drags and folds is kept by it."
+        },
+        "note": {
+          "type": "string",
+          "description": "For people: Yori passes over it."
+        },
+        "padding": {
+          "description": "Kept free inside its edges: pixels, \"gap\", \"inset\", or one each for left, top, right and bottom.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/padding"
+            }
+          ]
+        },
+        "hidden": {
+          "type": "boolean",
+          "description": "It isn't shown."
+        },
+        "narrow": {
+          "type": "array",
+          "maxItems": 16,
+          "items": {
+            "type": "object",
+            "required": [
+              "below"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "below": {
+                "description": "The width of the window, in pixels.",
+                "allOf": [
+                  {
+                    "$ref": "#/definitions/width"
+                  }
+                ]
+              },
+              "hidden": {
+                "type": "boolean"
+              }
+            }
+          },
+          "description": "What it is instead in a window narrower than `below`: the smallest `below` that holds has the say."
+        },
+        "floats": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/floating-node"
+          },
+          "description": "Nodes over this one."
+        },
+        "children": {
+          "description": "What it holds, in order."
+        },
+        "card": {
+          "type": "boolean",
+          "description": "The sidebar's card behind it."
+        },
+        "head": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "enum": [
+              "logo",
+              "collapse"
+            ]
+          },
+          "description": "What its top has: the logo, the button that folds it."
+        },
+        "first": {
+          "type": "string",
+          "pattern": "^[a-z0-9_-]{1,64}$",
+          "description": "The `id` of the child it shows at first."
+        },
+        "switcher": {
+          "enum": [
+            "top",
+            "bottom",
+            "none"
+          ],
+          "description": "Where its row of names is."
+        },
+        "folders": {
+          "type": "boolean",
+          "description": "Whether the machines' folders are among the rows."
+        },
+        "lists": {
+          "enum": [
+            "all",
+            "window"
+          ],
+          "description": "Every agent, or those of this window's tabs."
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "enum": [
+                  "row"
+                ]
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "required": [
+              "children"
+            ],
+            "properties": {
+              "children": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "$ref": "#/definitions/node-in-row"
+                },
+                "allOf": [
+                  {
+                    "items": [
+                      {
+                        "properties": {
+                          "gap": false
+                        }
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "enum": [
+                  "column"
+                ]
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "required": [
+              "children"
+            ],
+            "properties": {
+              "children": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "$ref": "#/definitions/node-in-column"
+                },
+                "allOf": [
+                  {
+                    "items": [
+                      {
+                        "properties": {
+                          "gap": false
+                        }
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "enum": [
+                  "stack"
+                ]
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "required": [
+              "children"
+            ],
+            "properties": {
+              "children": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "$ref": "#/definitions/node-in-stack"
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "enum": [
+                  "row",
+                  "column",
+                  "stack"
+                ]
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "else": {
+            "properties": {
+              "children": false
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "enum": [
+                  "row",
+                  "column"
+                ]
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "else": {
+            "properties": {
+              "card": false
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "enum": [
+                  "column"
+                ]
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "else": {
+            "properties": {
+              "head": false
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "enum": [
+                  "stack"
+                ]
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "else": {
+            "properties": {
+              "first": false,
+              "switcher": false
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "enum": [
+                  "machines"
+                ]
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "else": {
+            "properties": {
+              "folders": false
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "enum": [
+                  "agents"
+                ]
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "else": {
+            "properties": {
+              "lists": false
+            }
+          }
+        }
+      ]
+    },
+    "node-in-row": {
+      "type": "object",
+      "required": [
+        "type"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "enum": [
+            "row",
+            "column",
+            "stack",
+            "machines",
+            "files",
+            "agents",
+            "account",
+            "tabs",
+            "panes",
+            "chat",
+            "shells",
+            "extension",
+            "empty"
+          ],
+          "description": "A row, a column, a stack that shows one of its children, or a block."
+        },
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z0-9_-]{1,64}$",
+          "description": "Its name, once in the file. What a person drags and folds is kept by it."
+        },
+        "note": {
+          "type": "string",
+          "description": "For people: Yori passes over it."
+        },
+        "padding": {
+          "description": "Kept free inside its edges: pixels, \"gap\", \"inset\", or one each for left, top, right and bottom.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/padding"
+            }
+          ]
+        },
+        "hidden": {
+          "type": "boolean",
+          "description": "It isn't shown."
+        },
+        "narrow": {
+          "type": "array",
+          "maxItems": 16,
+          "items": {
+            "type": "object",
+            "required": [
+              "below"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "below": {
+                "description": "The width of the window, in pixels.",
+                "allOf": [
+                  {
+                    "$ref": "#/definitions/width"
+                  }
+                ]
+              },
+              "hidden": {
+                "type": "boolean"
+              },
+              "size": {
+                "$ref": "#/definitions/size"
+              },
+              "folded": {
+                "type": "boolean"
+              }
+            }
+          },
+          "description": "What it is instead in a window narrower than `below`: the smallest `below` that holds has the say."
+        },
+        "floats": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/floating-node"
+          },
+          "description": "Nodes over this one."
+        },
+        "children": {
+          "description": "What it holds, in order."
+        },
+        "card": {
+          "type": "boolean",
+          "description": "The sidebar's card behind it."
+        },
+        "head": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "enum": [
+              "logo",
+              "collapse"
+            ]
+          },
+          "description": "What its top has: the logo, the button that folds it."
+        },
+        "first": {
+          "type": "string",
+          "pattern": "^[a-z0-9_-]{1,64}$",
+          "description": "The `id` of the child it shows at first."
+        },
+        "switcher": {
+          "enum": [
+            "top",
+            "bottom",
+            "none"
+          ],
+          "description": "Where its row of names is."
+        },
+        "folders": {
+          "type": "boolean",
+          "description": "Whether the machines' folders are among the rows."
+        },
+        "lists": {
+          "enum": [
+            "all",
+            "window"
+          ],
+          "description": "Every agent, or those of this window's tabs."
+        },
+        "size": {
+          "description": "How long it is along the row or column: pixels, \"rest\", {\"rest\": weight}, or for a list in a column {\"content\": share}.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/size"
+            }
+          ]
+        },
+        "min": {
+          "description": "It gets no shorter than this, padding included: pixels, or {\"inside\": pixels} without the padding.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/bound"
+            }
+          ]
+        },
+        "max": {
+          "description": "It gets no longer than this: as `min`.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/bound"
+            }
+          ]
+        },
+        "gap": {
+          "description": "Between it and the node before it. The first has none.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/distance"
+            }
+          ]
+        },
+        "drag-edge": {
+          "enum": [
+            "left",
+            "right"
+          ],
+          "description": "The edge a person drags to size it."
+        },
+        "if-no-room": {
+          "anyOf": [
+            {
+              "enum": [
+                "shrink",
+                "fold",
+                "close"
+              ]
+            },
+            {
+              "type": "object",
+              "required": [
+                "cover"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "cover": {
+                  "$ref": "#/definitions/pixels"
+                }
+              }
+            }
+          ],
+          "description": "What it does once even its `min` doesn't fit."
+        },
+        "priority": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100.0,
+          "description": "The higher keeps its room longer."
+        },
+        "folded": {
+          "type": "boolean",
+          "description": "It starts as a strip of icons."
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "enum": [
+                  "row"
+                ]
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "required": [
+              "children"
+            ],
+            "properties": {
+              "children": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "$ref": "#/definitions/node-in-row"
+                },
+                "allOf": [
+                  {
+                    "items": [
+                      {
+                        "properties": {
+                          "gap": false
+                        }
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "enum": [
+                  "column"
+                ]
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "required": [
+              "children"
+            ],
+            "properties": {
+              "children": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "$ref": "#/definitions/node-in-column"
+                },
+                "allOf": [
+                  {
+                    "items": [
+                      {
+                        "properties": {
+                          "gap": false
+                        }
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "enum": [
+                  "stack"
+                ]
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "required": [
+              "children"
+            ],
+            "properties": {
+              "children": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "$ref": "#/definitions/node-in-stack"
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "enum": [
+                  "row",
+                  "column",
+                  "stack"
+                ]
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "else": {
+            "properties": {
+              "children": false
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "enum": [
+                  "row",
+                  "column"
+                ]
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "else": {
+            "properties": {
+              "card": false
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "enum": [
+                  "column"
+                ]
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "else": {
+            "properties": {
+              "head": false
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "enum": [
+                  "stack"
+                ]
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "else": {
+            "properties": {
+              "first": false,
+              "switcher": false
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "enum": [
+                  "machines"
+                ]
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "else": {
+            "properties": {
+              "folders": false
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "enum": [
+                  "agents"
+                ]
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "else": {
+            "properties": {
+              "lists": false
+            }
+          }
+        }
+      ]
+    },
+    "node-in-column": {
+      "type": "object",
+      "required": [
+        "type"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "enum": [
+            "row",
+            "column",
+            "stack",
+            "machines",
+            "files",
+            "agents",
+            "account",
+            "tabs",
+            "panes",
+            "chat",
+            "shells",
+            "extension",
+            "empty"
+          ],
+          "description": "A row, a column, a stack that shows one of its children, or a block."
+        },
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z0-9_-]{1,64}$",
+          "description": "Its name, once in the file. What a person drags and folds is kept by it."
+        },
+        "note": {
+          "type": "string",
+          "description": "For people: Yori passes over it."
+        },
+        "padding": {
+          "description": "Kept free inside its edges: pixels, \"gap\", \"inset\", or one each for left, top, right and bottom.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/padding"
+            }
+          ]
+        },
+        "hidden": {
+          "type": "boolean",
+          "description": "It isn't shown."
+        },
+        "narrow": {
+          "type": "array",
+          "maxItems": 16,
+          "items": {
+            "type": "object",
+            "required": [
+              "below"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "below": {
+                "description": "The width of the window, in pixels.",
+                "allOf": [
+                  {
+                    "$ref": "#/definitions/width"
+                  }
+                ]
+              },
+              "hidden": {
+                "type": "boolean"
+              },
+              "size": true,
+              "folded": {
+                "type": "boolean"
+              }
+            }
+          },
+          "description": "What it is instead in a window narrower than `below`: the smallest `below` that holds has the say."
+        },
+        "floats": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/floating-node"
+          },
+          "description": "Nodes over this one."
+        },
+        "children": {
+          "description": "What it holds, in order."
+        },
+        "card": {
+          "type": "boolean",
+          "description": "The sidebar's card behind it."
+        },
+        "head": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "enum": [
+              "logo",
+              "collapse"
+            ]
+          },
+          "description": "What its top has: the logo, the button that folds it."
+        },
+        "first": {
+          "type": "string",
+          "pattern": "^[a-z0-9_-]{1,64}$",
+          "description": "The `id` of the child it shows at first."
+        },
+        "switcher": {
+          "enum": [
+            "top",
+            "bottom",
+            "none"
+          ],
+          "description": "Where its row of names is."
+        },
+        "folders": {
+          "type": "boolean",
+          "description": "Whether the machines' folders are among the rows."
+        },
+        "lists": {
+          "enum": [
+            "all",
+            "window"
+          ],
+          "description": "Every agent, or those of this window's tabs."
+        },
+        "size": {
+          "description": "How long it is along the row or column: pixels, \"rest\", {\"rest\": weight}, or for a list in a column {\"content\": share}."
+        },
+        "min": {
+          "description": "It gets no shorter than this, padding included: pixels, or {\"inside\": pixels} without the padding.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/bound"
+            }
+          ]
+        },
+        "max": {
+          "description": "It gets no longer than this: as `min`.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/bound"
+            }
+          ]
+        },
+        "gap": {
+          "description": "Between it and the node before it. The first has none.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/distance"
+            }
+          ]
+        },
+        "drag-edge": {
+          "enum": [
+            "top",
+            "bottom"
+          ],
+          "description": "The edge a person drags to size it."
+        },
+        "if-no-room": {
+          "anyOf": [
+            {
+              "enum": [
+                "shrink",
+                "fold",
+                "close"
+              ]
+            },
+            {
+              "type": "object",
+              "required": [
+                "cover"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "cover": {
+                  "$ref": "#/definitions/pixels"
+                }
+              }
+            }
+          ],
+          "description": "What it does once even its `min` doesn't fit."
+        },
+        "priority": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100.0,
+          "description": "The higher keeps its room longer."
+        },
+        "folded": {
+          "type": "boolean",
+          "description": "It starts as a strip of icons."
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "enum": [
+                  "row"
+                ]
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "required": [
+              "children"
+            ],
+            "properties": {
+              "children": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "$ref": "#/definitions/node-in-row"
+                },
+                "allOf": [
+                  {
+                    "items": [
+                      {
+                        "properties": {
+                          "gap": false
+                        }
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "enum": [
+                  "column"
+                ]
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "required": [
+              "children"
+            ],
+            "properties": {
+              "children": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "$ref": "#/definitions/node-in-column"
+                },
+                "allOf": [
+                  {
+                    "items": [
+                      {
+                        "properties": {
+                          "gap": false
+                        }
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "enum": [
+                  "stack"
+                ]
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "required": [
+              "children"
+            ],
+            "properties": {
+              "children": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "$ref": "#/definitions/node-in-stack"
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "enum": [
+                  "row",
+                  "column",
+                  "stack"
+                ]
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "else": {
+            "properties": {
+              "children": false
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "enum": [
+                  "row",
+                  "column"
+                ]
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "else": {
+            "properties": {
+              "card": false
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "enum": [
+                  "column"
+                ]
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "else": {
+            "properties": {
+              "head": false
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "enum": [
+                  "stack"
+                ]
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "else": {
+            "properties": {
+              "first": false,
+              "switcher": false
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "enum": [
+                  "machines"
+                ]
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "else": {
+            "properties": {
+              "folders": false
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "enum": [
+                  "agents"
+                ]
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "else": {
+            "properties": {
+              "lists": false
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "enum": [
+                  "machines",
+                  "files",
+                  "agents",
+                  "account"
+                ]
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "size": {
+                "$ref": "#/definitions/size-by-rows"
+              },
+              "narrow": {
+                "items": {
+                  "properties": {
+                    "size": {
+                      "$ref": "#/definitions/size-by-rows"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "size": {
+                "$ref": "#/definitions/size"
+              },
+              "narrow": {
+                "items": {
+                  "properties": {
+                    "size": {
+                      "$ref": "#/definitions/size"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "node-in-stack": {
+      "type": "object",
+      "required": [
+        "type"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "enum": [
+            "row",
+            "column",
+            "stack",
+            "machines",
+            "files",
+            "agents",
+            "account",
+            "tabs",
+            "panes",
+            "chat",
+            "shells",
+            "extension",
+            "empty"
+          ],
+          "description": "A row, a column, a stack that shows one of its children, or a block."
+        },
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z0-9_-]{1,64}$",
+          "description": "Its name, once in the file. What a person drags and folds is kept by it."
+        },
+        "note": {
+          "type": "string",
+          "description": "For people: Yori passes over it."
+        },
+        "padding": {
+          "description": "Kept free inside its edges: pixels, \"gap\", \"inset\", or one each for left, top, right and bottom.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/padding"
+            }
+          ]
+        },
+        "hidden": {
+          "type": "boolean",
+          "description": "It isn't shown."
+        },
+        "narrow": {
+          "type": "array",
+          "maxItems": 16,
+          "items": {
+            "type": "object",
+            "required": [
+              "below"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "below": {
+                "description": "The width of the window, in pixels.",
+                "allOf": [
+                  {
+                    "$ref": "#/definitions/width"
+                  }
+                ]
+              },
+              "hidden": {
+                "type": "boolean"
+              }
+            }
+          },
+          "description": "What it is instead in a window narrower than `below`: the smallest `below` that holds has the say."
+        },
+        "floats": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/floating-node"
+          },
+          "description": "Nodes over this one."
+        },
+        "children": {
+          "description": "What it holds, in order."
+        },
+        "card": {
+          "type": "boolean",
+          "description": "The sidebar's card behind it."
+        },
+        "head": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "enum": [
+              "logo",
+              "collapse"
+            ]
+          },
+          "description": "What its top has: the logo, the button that folds it."
+        },
+        "first": {
+          "type": "string",
+          "pattern": "^[a-z0-9_-]{1,64}$",
+          "description": "The `id` of the child it shows at first."
+        },
+        "switcher": {
+          "enum": [
+            "top",
+            "bottom",
+            "none"
+          ],
+          "description": "Where its row of names is."
+        },
+        "folders": {
+          "type": "boolean",
+          "description": "Whether the machines' folders are among the rows."
+        },
+        "lists": {
+          "enum": [
+            "all",
+            "window"
+          ],
+          "description": "Every agent, or those of this window's tabs."
+        },
+        "min": {
+          "description": "It gets no shorter than this, padding included: pixels, or {\"inside\": pixels} without the padding.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/bound"
+            }
+          ]
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "enum": [
+                  "row"
+                ]
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "required": [
+              "children"
+            ],
+            "properties": {
+              "children": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "$ref": "#/definitions/node-in-row"
+                },
+                "allOf": [
+                  {
+                    "items": [
+                      {
+                        "properties": {
+                          "gap": false
+                        }
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "enum": [
+                  "column"
+                ]
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "required": [
+              "children"
+            ],
+            "properties": {
+              "children": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "$ref": "#/definitions/node-in-column"
+                },
+                "allOf": [
+                  {
+                    "items": [
+                      {
+                        "properties": {
+                          "gap": false
+                        }
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "enum": [
+                  "stack"
+                ]
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "required": [
+              "children"
+            ],
+            "properties": {
+              "children": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "$ref": "#/definitions/node-in-stack"
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "enum": [
+                  "row",
+                  "column",
+                  "stack"
+                ]
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "else": {
+            "properties": {
+              "children": false
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "enum": [
+                  "row",
+                  "column"
+                ]
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "else": {
+            "properties": {
+              "card": false
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "enum": [
+                  "column"
+                ]
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "else": {
+            "properties": {
+              "head": false
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "enum": [
+                  "stack"
+                ]
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "else": {
+            "properties": {
+              "first": false,
+              "switcher": false
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "enum": [
+                  "machines"
+                ]
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "else": {
+            "properties": {
+              "folders": false
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "enum": [
+                  "agents"
+                ]
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "else": {
+            "properties": {
+              "lists": false
+            }
+          }
+        }
+      ]
+    },
+    "floating-node": {
+      "type": "object",
+      "required": [
+        "type",
+        "width",
+        "height"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "enum": [
+            "row",
+            "column",
+            "stack",
+            "machines",
+            "files",
+            "agents",
+            "account",
+            "tabs",
+            "panes",
+            "chat",
+            "shells",
+            "extension",
+            "empty"
+          ],
+          "description": "A row, a column, a stack that shows one of its children, or a block."
+        },
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z0-9_-]{1,64}$",
+          "description": "Its name, once in the file. What a person drags and folds is kept by it."
+        },
+        "note": {
+          "type": "string",
+          "description": "For people: Yori passes over it."
+        },
+        "padding": {
+          "description": "Kept free inside its edges: pixels, \"gap\", \"inset\", or one each for left, top, right and bottom.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/padding"
+            }
+          ]
+        },
+        "hidden": {
+          "type": "boolean",
+          "description": "It isn't shown."
+        },
+        "narrow": {
+          "type": "array",
+          "maxItems": 16,
+          "items": {
+            "type": "object",
+            "required": [
+              "below"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "below": {
+                "description": "The width of the window, in pixels.",
+                "allOf": [
+                  {
+                    "$ref": "#/definitions/width"
+                  }
+                ]
+              },
+              "hidden": {
+                "type": "boolean"
+              },
+              "width": {
+                "$ref": "#/definitions/extent"
+              },
+              "height": {
+                "$ref": "#/definitions/extent"
+              }
+            }
+          },
+          "description": "What it is instead in a window narrower than `below`: the smallest `below` that holds has the say."
+        },
+        "floats": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/floating-node"
+          },
+          "description": "Nodes over this one."
+        },
+        "children": {
+          "description": "What it holds, in order."
+        },
+        "card": {
+          "type": "boolean",
+          "description": "The sidebar's card behind it."
+        },
+        "head": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "enum": [
+              "logo",
+              "collapse"
+            ]
+          },
+          "description": "What its top has: the logo, the button that folds it."
+        },
+        "first": {
+          "type": "string",
+          "pattern": "^[a-z0-9_-]{1,64}$",
+          "description": "The `id` of the child it shows at first."
+        },
+        "switcher": {
+          "enum": [
+            "top",
+            "bottom",
+            "none"
+          ],
+          "description": "Where its row of names is."
+        },
+        "folders": {
+          "type": "boolean",
+          "description": "Whether the machines' folders are among the rows."
+        },
+        "lists": {
+          "enum": [
+            "all",
+            "window"
+          ],
+          "description": "Every agent, or those of this window's tabs."
+        },
+        "at": {
+          "enum": [
+            "top-left",
+            "top",
+            "top-right",
+            "left",
+            "center",
+            "right",
+            "bottom-left",
+            "bottom",
+            "bottom-right"
+          ],
+          "description": "Where over the node: the middle where it doesn't say."
+        },
+        "x": {
+          "description": "How far in from the side it is at.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/pixels"
+            }
+          ]
+        },
+        "y": {
+          "description": "How far in from the top or bottom it is at.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/pixels"
+            }
+          ]
+        },
+        "width": {
+          "description": "Pixels, or {\"share\": 0.5} of the node under it.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/extent"
+            }
+          ]
+        },
+        "height": {
+          "description": "Pixels, or {\"share\": 0.5} of the node under it.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/extent"
+            }
+          ]
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "enum": [
+                  "row"
+                ]
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "required": [
+              "children"
+            ],
+            "properties": {
+              "children": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "$ref": "#/definitions/node-in-row"
+                },
+                "allOf": [
+                  {
+                    "items": [
+                      {
+                        "properties": {
+                          "gap": false
+                        }
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "enum": [
+                  "column"
+                ]
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "required": [
+              "children"
+            ],
+            "properties": {
+              "children": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "$ref": "#/definitions/node-in-column"
+                },
+                "allOf": [
+                  {
+                    "items": [
+                      {
+                        "properties": {
+                          "gap": false
+                        }
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "enum": [
+                  "stack"
+                ]
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "required": [
+              "children"
+            ],
+            "properties": {
+              "children": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "$ref": "#/definitions/node-in-stack"
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "enum": [
+                  "row",
+                  "column",
+                  "stack"
+                ]
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "else": {
+            "properties": {
+              "children": false
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "enum": [
+                  "row",
+                  "column"
+                ]
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "else": {
+            "properties": {
+              "card": false
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "enum": [
+                  "column"
+                ]
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "else": {
+            "properties": {
+              "head": false
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "enum": [
+                  "stack"
+                ]
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "else": {
+            "properties": {
+              "first": false,
+              "switcher": false
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "enum": [
+                  "machines"
+                ]
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "else": {
+            "properties": {
+              "folders": false
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "enum": [
+                  "agents"
+                ]
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "else": {
+            "properties": {
+              "lists": false
+            }
+          }
+        }
+      ]
+    }
+  }
+}

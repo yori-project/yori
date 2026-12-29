@@ -136,3 +136,9 @@ panels-disabled: rustup before-build
     cargo build --locked -p yori-app --bin yori-app
     scripts/capped.sh xvfb-run -a env -u WAYLAND_DISPLAY strace -f -qq -e connect,sendto -o "${CARGO_TARGET_DIR:-target}/panel-default.trace" "${CARGO_TARGET_DIR:-target}/debug/examples/panel-try" "${CARGO_TARGET_DIR:-target}/debug/yori-app" disabled
     test -s "${CARGO_TARGET_DIR:-target}/panel-default.trace" && ! grep -E 'sa_family=AF_INET6?' "${CARGO_TARGET_DIR:-target}/panel-default.trace"
+
+# Write crates/app/layouts/layout-schema-<n>.json again, from the rules the
+# app reads a layout by (crates/app/layouts/README.md). In a capped scope on
+# Linux.
+layout-schema: rustup before-build
+    scripts/capped.sh cargo test --locked --workspace --lib -- --ignored --exact model::layouts::tests::schema::write_the_shipped_schema

@@ -5,7 +5,7 @@ use crate::language::{Languages, Said};
 
 /// Each root, the kind of its mistake, its column (all are on line 1) and the
 /// way to it.
-const MISTAKES: &[(&str, &str, &str)] = &[
+pub(super) const MISTAKES: &[(&str, &str, &str)] = &[
     (r#"[]"#, "not-an-object", "root"),
     (r#"{ "id": "a" }"#, "missing-field", "root"),
     (r#"{ "type": 4 }"#, "wrong-value", "root.type"),
@@ -51,6 +51,11 @@ const MISTAKES: &[(&str, &str, &str)] = &[
         r#"{ "type": "row", "children": [{ "type": "chat", "priority": 1.5 }] }"#,
         "wrong-value",
         "root.children[0].priority",
+    ),
+    (
+        r#"{ "type": "column", "children": [{ "type": "files", "gap": 4 }, { "type": "panes" }] }"#,
+        "field-means-nothing",
+        "root.children[0].gap",
     ),
     (r#"{ "type": "row", "children": [{ "type": "chat", "gap": 4 }] }"#, "field-means-nothing", "root.children[0].gap"),
     (
