@@ -271,7 +271,8 @@ Yori's tree outside `model/blocks/` and tests.
   change of focus and for scrolling to a row, and shared by all the lists of that
   kind; the window is arranged once in a pass, and once more where a list is
   folded. The tests count both for the largest layouts, and no time. Drawing
-  still takes as long as what is in view.
+  still takes as long as what is in view. What is over a pane is weighed at a cost
+  near the number of floats, which the tests count too.
 - **A placement is kept by comparing all it was made from**, not by a list of
   what might change it.
 - **Yori's sidebar keeps its two saved fields**, its width and its fold, which

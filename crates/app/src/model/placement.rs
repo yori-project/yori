@@ -4,6 +4,7 @@
 //! window can't change what it is arranged from.
 
 mod in_view;
+mod opening;
 
 pub use in_view::{PaneInsides, PanesView};
 

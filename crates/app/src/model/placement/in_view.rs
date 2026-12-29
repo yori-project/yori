@@ -1,6 +1,7 @@
 //! What a person can see of a window's panes: a pane's cells count where they
 //! are inside the window and all they are in, with nothing drawn over them.
 
+use super::opening::has_opening;
 use crate::model::blocks::{Block, NodeId, Places, Sides};
 use crate::model::layout::Rect;
 
@@ -63,65 +64,5 @@ impl PanesView {
         let cells = insides.cells_of(rect).shared(self.within);
         let least = (LEAST_CELLS.0 * insides.cell.0, LEAST_CELLS.1 * insides.cell.1);
         has_opening(cells, &self.over, least)
-    }
-}
-
-/// Whether `over` leaves a piece of `area` free that is `w` by `h`. The
-/// highest such piece starts at the area's top or at the foot of what is over
-/// it, so only those are tried.
-fn has_opening(area: Rect, over: &[Rect], (w, h): (f32, f32)) -> bool {
-    let mut over: Vec<Rect> = over.iter().map(|r| r.shared(area)).filter(|r| r.w > 0.0 && r.h > 0.0).collect();
-    over.sort_by(|a, b| a.x.total_cmp(&b.x));
-    let mut tops = std::iter::once(area.y).chain(over.iter().map(Rect::bottom));
-    tops.any(|top| {
-        let foot = top + h;
-        let mut free_from = area.x;
-        for r in over.iter().filter(|r| r.y < foot && r.bottom() > top) {
-            if r.x - free_from >= w {
-                return foot <= area.bottom();
-            }
-            free_from = free_from.max(r.right());
-        }
-        foot <= area.bottom() && area.right() - free_from >= w
-    })
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    const AREA: Rect = Rect::new(10.0, 10.0, 100.0, 80.0);
-
-    fn free(over: &[Rect]) -> bool {
-        has_opening(AREA, over, (30.0, 20.0))
-    }
-
-    #[test]
-    fn a_piece_large_enough_is_found_wherever_it_is() {
-        assert!(free(&[]));
-        assert!(!has_opening(AREA, &[], (101.0, 1.0)) && !has_opening(AREA, &[], (1.0, 81.0)));
-        let whole = Rect::new(0.0, 0.0, 200.0, 200.0);
-        assert!(!free(&[whole]));
-        for hole in
-            [Rect::new(10.0, 10.0, 30.0, 20.0), Rect::new(80.0, 70.0, 30.0, 20.0), Rect::new(40.0, 40.0, 30.0, 20.0)]
-        {
-            let round = |hole: Rect| {
-                [
-                    Rect { h: hole.y, ..whole },
-                    Rect { y: hole.bottom(), ..whole },
-                    Rect { w: hole.x, ..whole },
-                    Rect { x: hole.right(), ..whole },
-                ]
-            };
-            assert!(free(&round(hole)), "{hole:?}");
-            assert!(!free(&round(Rect { w: 29.0, ..hole })) && !free(&round(Rect { h: 19.0, ..hole })), "{hole:?}");
-        }
-    }
-
-    #[test]
-    fn slivers_between_what_is_over_it_are_no_piece() {
-        let bars: Vec<Rect> = (0..5).map(|n| Rect::new(10.0 + 20.0 * n as f32, 0.0, 15.0, 200.0)).collect();
-        assert!(!free(&bars));
-        assert!(free(&bars[..3]));
     }
 }

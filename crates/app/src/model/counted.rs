@@ -12,10 +12,12 @@ pub struct Costs {
     pub gathered: usize,
     /// The rows of a list built.
     pub lists_built: usize,
+    /// What is over a pane weighed, looking for a piece of it to see.
+    pub covers_weighed: usize,
 }
 
 thread_local! {
-    static COSTS: Cell<Costs> = const { Cell::new(Costs { arranged: 0, gathered: 0, lists_built: 0 }) };
+    static COSTS: Cell<Costs> = const { Cell::new(Costs { arranged: 0, gathered: 0, lists_built: 0, covers_weighed: 0 }) };
 }
 
 /// One more of what `add` adds to.
