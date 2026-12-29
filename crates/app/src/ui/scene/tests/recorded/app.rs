@@ -93,6 +93,7 @@ impl Drawer {
             link: None,
         };
         let scene = build(w, &look, &mut self.fonts);
+        self.dressing.check_text(&scene, w);
         w.win_mut().strip_scroll = scene.strip_scroll;
         w.win_mut().sidebar_fields = scene.sidebar_fields;
         scene

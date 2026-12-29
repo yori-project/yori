@@ -471,3 +471,33 @@ fn scene_in_both_lights() {
         }
     }
 }
+
+#[test]
+#[ignore = "requires a graphics adapter"]
+fn readability_over_a_picture_is_remembered_after_reset() {
+    use crate::ui::look_assets::tests::{picture, remove};
+    let gpu = crate::ui::gpu::Gpu::new(wgpu::Instance::default(), None).unwrap();
+    let mut w = fixture::window();
+    let mut drawer = Drawer::new(crate::model::theme::Theme::dark(), &mut w);
+    for (color, warn) in [("black", false), ("white", true), ("white", false)] {
+        let key = picture(color);
+        let svg = format!(
+            r#"<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32">
+            <rect width="32" height="32" fill="{color}"/></svg>"#
+        );
+        std::fs::write(std::env::temp_dir().join(&key.source.path), svg).unwrap();
+        let layout = r##"{"format":1,"root":{"type":"column","look":{
+            "colors":{"look.foreground":"#FEFEFE"},"background":{"image":"sky.svg"},
+            "each-pane":{"background":"none"}},"children":[{"type":"tabs"},{"type":"panes"}]}}"##
+            .replace("sky.svg", &key.source.path);
+        select(&mut w, &layout);
+        drawer.resolve(&w);
+        drawer.dressing.load_pictures(&gpu);
+        remove(&key);
+        drawer.frame(&mut w, Pointed::default());
+        let warned = w.win().layout_notice.as_ref().is_some_and(|s| s.in_english().contains("hard to read"));
+        assert_eq!(warned, warn, "{color}");
+        w.reset_layout();
+        drawer.frame(&mut w, Pointed::default());
+    }
+}

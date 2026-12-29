@@ -71,6 +71,7 @@ pub struct Hit {
 /// One frame.
 #[derive(Debug, Clone, Default)]
 pub struct Scene {
+    pub(super) reading: Vec<super::readable::Area>,
     pub(super) access: access::Access,
     pub(super) window_id: Option<crate::model::layout::WindowId>,
     pub(super) painted: f64,

@@ -1175,6 +1175,7 @@ font_web = "{name} はウェブ用のフォントです。Yori は .ttf、.otf�
 font_large = "{name} はフォントの上限（1 ファイル 32 MiB、合計 64 MiB）を超えています。"
 font_slow = "レイアウトのフォントの読み込みに時間がかかりすぎています。設定のフォントを使用します。"
 font_unavailable = "この端末には {name} というフォントがないため、設定のフォントを使用します。"
+low_contrast = "このレイアウトの背景では文字が読みにくい場合があります。"
 font_limits = "フォントは 16 ファイル、端末のフォントは 8 ファミリーまで"
 terminal_width = "cell-width は terminal-font 専用です"
 font_weight = "100 から 900 までの整数"

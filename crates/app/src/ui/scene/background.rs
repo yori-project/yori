@@ -80,6 +80,9 @@ impl Scene {
 
     pub(in crate::ui) fn node_card(&mut self, look: &Look, rect: Rect, fill: Rgba, radius: f32) {
         self.node(look, rect, Base { fill: Some(fill), radius, border: None });
+        if look.dressed.is_some() {
+            self.read_area(rect, look.theme.ui.text, None);
+        }
     }
 
     pub(in crate::ui) fn extension_card(&mut self, look: &Look, rect: Rect, fill: Rgba, color: Rgba) {

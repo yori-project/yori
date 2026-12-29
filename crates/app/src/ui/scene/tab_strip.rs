@@ -49,6 +49,9 @@ pub(super) fn tab_strip(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut F
     strip.draw_fades(&laid);
     strip.s.items.push(Item::Clip(None));
     strip.draw_end(&laid, card_under, ends::StripEnds { jump: &jump, top_bar: &top_bar, mic: &mic_pill });
+    if look.dressed.is_some() {
+        s.read_area(band, look.theme.ui.text, None);
+    }
 }
 
 /// What each of the tab strip's pieces is.

@@ -200,6 +200,10 @@ pub fn draw(s: &mut Scene, pane: &SeenPane, view: Viewport, look: &Look, fonts: 
 /// Only an explicit program colour travels with the shared screen. Each
 /// copy keeps its own theme or picture when the screen uses its default.
 fn draw_background(s: &mut Scene, pane: &SeenPane, view: &Viewport, look: &Look) {
+    if look.dressed.is_some() {
+        let colors = &look.theme.look;
+        s.read_area(view.inner, colors.foreground, view.program_opacity.is_none().then_some(colors.background));
+    }
     let area = view.background;
     if pane.frame.size == (0, 0) || area.w <= 0. || area.h <= 0. {
         return;

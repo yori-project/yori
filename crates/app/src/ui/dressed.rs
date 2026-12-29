@@ -16,6 +16,7 @@ enum Turn {
 #[derive(Default)]
 pub(super) struct Dressing {
     fonts: fonts::FontLoad,
+    pub(super) checked_contrast: bool,
     selected: Option<(Arc<Layout>, u64)>,
     pub shown: Option<Dressed>,
     shown_folder: Option<crate::model::layouts::Folder>,
@@ -88,6 +89,7 @@ impl Dressing {
             return false;
         }
         self.selected = Some((layout.clone(), revision));
+        self.checked_contrast = false;
         self.problems.clear();
         self.over_budget = false;
         self.paint_failed = false;

@@ -78,6 +78,7 @@ impl App {
             link: ui.link.as_ref(),
         };
         let scene = scene::build_at_scale(&self.workspace, &look, &mut self.fonts, ui.scale as f32);
+        self.check_text(&scene);
         self.note_paint_cost(&scene);
         self.keep_what_was_drawn(&scene);
         scene

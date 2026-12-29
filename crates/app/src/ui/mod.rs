@@ -104,6 +104,7 @@ pub(crate) mod quick_actions_group;
 mod quick_actions_keys;
 mod quick_actions_settings;
 mod quick_start;
+mod readable;
 pub mod reopen;
 mod row_look;
 mod run_command;

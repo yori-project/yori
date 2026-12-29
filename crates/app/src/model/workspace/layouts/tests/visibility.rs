@@ -103,3 +103,16 @@ fn fully_covered_tabs_do_not_show_the_microphone() {
     );
     assert!(w.win().layout_notice.as_ref().unwrap().in_english().contains("microphone"));
 }
+
+#[test]
+fn contrast_and_hidden_presence_are_both_said_on_the_first_pick() {
+    let mut w = window();
+    pick(&mut w, "work", &[("work", WORK)]);
+    assert!(w.warn_contrast());
+    let notice = w.win().layout_notice.as_ref().unwrap().in_english();
+    assert!(notice.contains("microphone") && notice.contains("hard to read"));
+    let mut w = launched_again(&w);
+    pick(&mut w, "work", &[("work", WORK)]);
+    assert!(!w.warn_contrast());
+    assert_eq!(w.win().layout_notice, None);
+}

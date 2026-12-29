@@ -43,6 +43,7 @@ impl Workspace {
                 quick_start_pending: self.quick_start_pending,
                 preferred_agent_asked: self.preferred_agent_asked,
                 warned_layouts: self.layouts.warned.clone(),
+                low_contrast: self.layouts.low_contrast.clone(),
                 other: OtherKeys::default(),
             },
             groups,

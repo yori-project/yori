@@ -233,7 +233,7 @@ fn gradient(g: &crate::model::look::Gradient<crate::model::theme::Rgba>, values:
     }
 }
 
-fn placement(image: &Picture, [w, h]: [f32; 2], [width, height]: [f32; 2]) -> [f32; 4] {
+pub(in crate::ui) fn placement(image: &Picture, [w, h]: [f32; 2], [width, height]: [f32; 2]) -> [f32; 4] {
     let scale = match image.fit {
         Fit::Cover => (width / w).max(height / h),
         Fit::Contain => (width / w).min(height / h),

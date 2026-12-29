@@ -2,12 +2,14 @@
 //! one frame's allowance, including rows from smaller mip levels.
 use super::{Failure, Stamp, mipmaps::Mipmaps};
 use crate::ui::gpu::{Gpu, checked};
+use crate::ui::readable::SIDE;
 
 pub(super) const PER_FRAME: u32 = 4 << 20;
 
 #[derive(Debug, PartialEq)]
 pub(in crate::ui) struct Texture {
     pub view: wgpu::TextureView,
+    pub sample: image::RgbaImage,
     pub original: [f32; 2],
     pub(super) stamp: Stamp,
     pub(super) bytes: u64,
@@ -48,6 +50,16 @@ impl Upload {
             gpu.queue.submit([]);
             (self.level == pixels.levels.len()).then(|| Texture {
                 view: self.texture.create_view(&Default::default()),
+                sample: image::imageops::thumbnail(
+                    pixels
+                        .levels
+                        .iter()
+                        .rev()
+                        .find(|level| level.width().max(level.height()) >= SIDE)
+                        .unwrap_or(&pixels.levels[0]),
+                    SIDE,
+                    SIDE,
+                ),
                 stamp: pixels.stamp.clone(),
                 original: pixels.original,
                 bytes: pixels.bytes(),

@@ -102,6 +102,9 @@ fn draw_lists(c: &mut Canvas, w: &Workspace, lists: &[List], card: Card) {
         if !covers {
             c.s.items.push(Item::Clip(Some(list.view)));
         }
+        if look.dressed.is_some() {
+            c.s.read_area(list.view, look.theme.ui.text, None);
+        }
         draw_rows(&mut c, w, list);
         if !covers {
             c.s.items.push(Item::Clip(None));
@@ -187,6 +190,9 @@ fn draw_account(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fonts, ac
         s.node_background(&look, spot.content);
     }
     let footer = footer_of(&s.places, account, spot);
+    if look.dressed.is_some() {
+        s.read_area(footer, look.theme.ui.text, None);
+    }
     super::sidebar::note::draw(s, w, &look, fonts, footer);
     super::footer::draw(s, w, &look, fonts, footer);
 }

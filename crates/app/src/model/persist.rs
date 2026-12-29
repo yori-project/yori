@@ -263,6 +263,9 @@ pub struct SavedWindow {
     /// Layouts whose missing driver or microphone indicator was pointed out.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub warned_layouts: Vec<String>,
+    /// Layouts whose text contrast has already been pointed out.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub low_contrast: Vec<String>,
     /// The keys a later release added, written back as they were.
     #[serde(flatten)]
     pub other: OtherKeys,

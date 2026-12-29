@@ -225,7 +225,7 @@ driver's cell size can resize a shared terminal for everyone.
 
 **A stranger's terminal font can show a different command from the one
 that runs.** Switch back to Yori to check the text. Use enough opacity
-behind text to keep it readable.
+behind text to keep it readable. Yori warns once if contrast looks low.
 Check that a font's licence lets you share it and include the licence
 beside the files.
 

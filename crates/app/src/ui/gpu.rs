@@ -9,7 +9,7 @@ mod checked;
 pub(super) use checked::checked;
 mod blur;
 mod instances;
-mod paint;
+pub(super) mod paint;
 mod pass;
 use pass::{PassDraw, PassTarget};
 mod shader;

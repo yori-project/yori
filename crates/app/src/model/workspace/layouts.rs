@@ -2,6 +2,7 @@
 //! read, kept while the file is wrong, switched, and reset to Yori's own.
 
 mod changes;
+mod notices;
 
 use super::super::blocks::{LookNumbers, Node, NodeId};
 use super::super::layout::WindowId;
@@ -30,6 +31,7 @@ pub struct Layouts {
     pub copies: Copies,
     /// Layout names already warned about, across windows and launches.
     pub(super) warned: Vec<String>,
+    pub(super) low_contrast: Vec<String>,
 }
 
 impl Default for Layouts {
@@ -43,6 +45,7 @@ impl Default for Layouts {
             found: Found::default(),
             copies: Copies::default(),
             warned: Vec::new(),
+            low_contrast: Vec::new(),
         }
     }
 }
@@ -246,6 +249,7 @@ impl Workspace {
         let yoris = self.layouts.yoris_layout.clone();
         self.change_view(window, |view| {
             view.show_layout(name, Some((Arc::new(layout), tree)), &yoris);
+            view.layout_notice = None;
             view.layout_card = None;
         });
         self.layout_shown(window);
@@ -278,26 +282,6 @@ impl Workspace {
                 self.change_view(window, |view| view.layout.asked = None);
                 self.tell_of_file(window, &file, mistake);
             }
-        }
-    }
-
-    /// Only a deliberate pick gets this line, never a reload or a launch.
-    fn warn_on_pick(&mut self, window: WindowId, name: &str) {
-        use crate::model::blocks::Block;
-        let Some(placement) = self.placement_of(window) else { return };
-        let line = if self.layouts.warned.iter().any(|old| names::same(old, name)) {
-            None
-        } else if placement.in_view().is_empty() {
-            Some(says::hidden_presence())
-        } else if !placement.shows_block(Block::Tabs) {
-            Some(says::hidden_mic())
-        } else {
-            None
-        };
-        let Some(view) = self.windows.get_mut(&window) else { return };
-        view.layout_notice = line.map(Into::into);
-        if view.layout_notice.is_some() {
-            self.layouts.warned.push(name.into());
         }
     }
 

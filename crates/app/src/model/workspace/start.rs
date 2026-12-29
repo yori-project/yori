@@ -137,6 +137,7 @@ impl Workspace {
         self.restore_strip(saved);
         self.restore_closes(saved);
         self.layouts.warned.clone_from(&saved.window.warned_layouts);
+        self.layouts.low_contrast.clone_from(&saved.window.low_contrast);
         self.restore_windows(saved);
         self.restore_files(saved);
         self.restore_browsers(saved);

@@ -50,15 +50,20 @@ pub enum Hit {
 /// A quiet line has no trace or layout actions. It takes no focus.
 pub(super) fn notice(s: &mut Scene, line: &Said, look: &Look, fonts: &mut Fonts) {
     let width = (s.size.0 - 2.0 * FROM_EDGE).clamp(0.0, WIDTH);
-    let height = look.ui_size + 2.0 * PAD;
+    let available = (width - 3.0 * PAD).max(0.0);
+    let lines = fonts.wrap(Face::Ui, look.ui_size, &look.show(line.clone()), available);
+    let step = look.ui_size + LINE;
+    let height = look.ui_size + 2.0 * PAD + lines.len().saturating_sub(1) as f32 * step;
     let area = Rect::new((s.size.0 - width) / 2.0, s.size.1 - height - FROM_EDGE, width, height);
     let ui = &look.theme.ui;
     s.boxed(area, ui.dialog, ui.dialog_border, 1.0, 12.0);
     s.hit_area(area, Target::LayoutCard(Hit::Close), look.show(says::close()));
     let mut c = Canvas { s, look, fonts };
     let text = Type { face: Face::Ui, size: look.ui_size, colour: ui.text };
-    let room = Rect::new(area.x + PAD, area.y, (width - 3.0 * PAD).max(0.0), height);
-    c.fitted_shown(room, text, look.show(line.clone()));
+    let room = Rect::new(area.x + PAD, area.y, available, look.ui_size + 2.0 * PAD);
+    for (index, words) in lines.into_iter().enumerate() {
+        c.fitted_shown(Rect { y: room.y + index as f32 * step, ..room }, text, words);
+    }
     c.text(Rect { x: room.right(), w: PAD, ..room }, text, crate::language::Theirs::code("×"));
 }
 
