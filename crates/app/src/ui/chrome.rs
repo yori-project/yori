@@ -8,7 +8,7 @@ use super::scene::{Item, Layer, Look, Scene, size};
 use super::text::Fonts;
 use crate::language::messages::panes;
 use crate::language::{Said, Shown, Theirs};
-use crate::model::blocks::{Block, LookNumbers, NodeId, Places};
+use crate::model::blocks::{Block, LookNumbers, NodeId};
 use crate::model::layout::{Rect, TabId};
 use crate::model::machines::Place;
 use crate::model::sidebar::ListRows;
@@ -41,18 +41,6 @@ pub(super) fn look_numbers(theme: &Theme) -> LookNumbers {
         gap: theme.pane.gap,
         strip: size::TAB_STRIP + 2.0 * CARD_AROUND_STRIP,
     }
-}
-
-/// The strip's band: where the window's buttons are over it, on the desk and
-/// not in a card, it starts after them.
-pub(super) fn strip_band_rect(w: &Workspace, theme: &Theme, places: &Places) -> Rect {
-    let band = places.first(Block::Tabs).map(|tabs| tabs.content).unwrap_or_default();
-    let beside_buttons = match (&theme.chrome, w.win().window_buttons) {
-        (Some(c), Some(b)) if band.x < b.right() && band.y < b.bottom() => b.right() + c.inset,
-        _ => return band,
-    };
-    let x = band.x.max(beside_buttons);
-    Rect::new(x, band.y, (band.right() - x).max(0.0), band.h)
 }
 
 /// The tabs' row in the strip's `band`: floating, set in from the card's

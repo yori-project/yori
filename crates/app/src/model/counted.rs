@@ -8,6 +8,8 @@ use std::cell::Cell;
 pub struct Costs {
     /// A tree arranged.
     pub arranged: usize,
+    pub measured: usize,
+    pub parsed: usize,
     /// What a tree's nodes ask for gathered.
     pub gathered: usize,
     /// The rows of a list built.
@@ -17,7 +19,7 @@ pub struct Costs {
 }
 
 thread_local! {
-    static COSTS: Cell<Costs> = const { Cell::new(Costs { arranged: 0, gathered: 0, lists_built: 0, covers_weighed: 0 }) };
+    static COSTS: Cell<Costs> = const { Cell::new(Costs { measured: 0, parsed: 0, arranged: 0, gathered: 0, lists_built: 0, covers_weighed: 0 }) };
 }
 
 /// One more of what `add` adds to.

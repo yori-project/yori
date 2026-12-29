@@ -17,7 +17,8 @@ const HANDLE: f32 = 4.0;
 impl Layout {
     /// It in a theme whose numbers are `look`.
     pub fn tree(&self, look: &LookNumbers) -> Node {
-        let lowering = Lowering { look: *look, every_agent: !self.root.has(Block::Panes) };
+        let mut lowering =
+            Lowering { minima: Default::default(), look: *look, every_agent: !self.root.has(Block::Panes) };
         lowering.node(&self.root, &Among { axis: None, claim: 0, gap: 0.0, beside: Sides::default() })
     }
 }
@@ -33,13 +34,14 @@ struct Among {
 }
 
 struct Lowering {
+    minima: std::collections::HashMap<(crate::model::blocks::NodeId, Axis), f32>,
     look: LookNumbers,
     /// A list of agents that doesn't say has every one.
     every_agent: bool,
 }
 
 impl Lowering {
-    fn node(&self, written: &Written, among: &Among) -> Node {
+    fn node(&mut self, written: &Written, among: &Among) -> Node {
         let inset = self.inset(written, &among.beside);
         let without_room = self.without_room(written, among.axis);
         let draws = self.draws(written);
@@ -56,7 +58,7 @@ impl Lowering {
             claim: among.claim,
             gap: among.gap,
             floats: written.floats.iter().map(|float| self.float(float)).collect(),
-            hidden: written.hidden,
+            hidden: written.hidden.unwrap_or_default(),
             starts_folded: written.along.folded == Some(true),
             narrow: written.narrow.clone(),
             ..Node::new(written.id.as_str(), self.holds(written))
@@ -65,7 +67,7 @@ impl Lowering {
     }
 
     /// `node` as long as `written` says, and between what.
-    fn along(&self, node: Node, written: &Written, among: &Among) -> Node {
+    fn along(&mut self, node: Node, written: &Written, among: &Among) -> Node {
         let Some(axis) = among.axis else { return node };
         let Along { size, least, most, .. } = &written.along;
         let usual = self.usual(written, axis, among.gap);
@@ -92,7 +94,7 @@ impl Lowering {
         }
     }
 
-    fn holds(&self, written: &Written) -> Holds {
+    fn holds(&mut self, written: &Written) -> Holds {
         match &written.holds {
             WrittenHolds::Row(nodes) => Holds::Row(self.siblings(nodes, Axis::Across)),
             WrittenHolds::Column(nodes) => Holds::Column(self.siblings(nodes, Axis::Down)),
@@ -114,7 +116,7 @@ impl Lowering {
 
     /// The nodes of a row or a column, the gap beside a side that is dragged
     /// shared between the two: the dragged one has its first few pixels.
-    fn siblings(&self, nodes: &[Written], axis: Axis) -> Vec<Node> {
+    fn siblings(&mut self, nodes: &[Written], axis: Axis) -> Vec<Node> {
         let claims = claims(nodes);
         let mut among: Vec<Among> = claims
             .into_iter()
@@ -138,7 +140,7 @@ impl Lowering {
         nodes.iter().zip(&among).map(|(node, among)| self.node(node, among)).collect()
     }
 
-    fn float(&self, float: &WrittenFloat) -> Float {
+    fn float(&mut self, float: &WrittenFloat) -> Float {
         let alone = Among { axis: None, claim: 0, gap: 0.0, beside: Sides::default() };
         let WrittenFloat { at, from, width, height, .. } = *float;
         Float { node: self.node(&float.node, &alone), at, from, width, height }
@@ -170,7 +172,11 @@ impl Lowering {
     }
 
     fn without_room(&self, written: &Written, axis: Option<Axis>) -> WithoutRoom {
-        let usual = |axis| self.usual(written, axis, 0.0).without_room;
+        let usual = |axis| match written.block() {
+            Some(block) => usual(block, axis, 0., &self.look).without_room,
+            None if written.has(Block::Panes) => WithoutRoom::Shrink,
+            None => WithoutRoom::Fold,
+        };
         written.along.without_room.unwrap_or_else(|| axis.map_or(WithoutRoom::Shrink, usual))
     }
 
@@ -190,21 +196,33 @@ impl Lowering {
 
     /// What `written`, `gap` after its sibling, is along `axis` where it
     /// doesn't say.
-    fn usual(&self, written: &Written, axis: Axis, gap: f32) -> Usual {
+    fn usual(&mut self, written: &Written, axis: Axis, gap: f32) -> Usual {
         match written.block() {
             Some(block) => usual(block, axis, gap, &self.look),
             None => Usual {
                 size: Length::Rest(1.0),
-                least: self.needs(written, axis),
-                without_room: if written.has(Block::Panes) { WithoutRoom::Shrink } else { WithoutRoom::Fold },
+                least: self.minimum(written, axis),
+                without_room: self.without_room(written, Some(axis)),
             },
         }
+    }
+
+    fn minimum(&mut self, group: &Written, axis: Axis) -> f32 {
+        let key = (group.id.clone(), axis);
+        if let Some(&least) = self.minima.get(&key) {
+            return least;
+        }
+        let least = self.needs(group, axis);
+        self.minima.insert(key, least);
+        least
     }
 
     /// How long a row, column or stack is along `axis` for what is in it: a
     /// node that folds is a strip then, and one that closes or covers another
     /// needs nothing.
-    fn needs(&self, group: &Written, axis: Axis) -> f32 {
+    fn needs(&mut self, group: &Written, axis: Axis) -> f32 {
+        #[cfg(test)]
+        crate::model::counted::count(|costs| &mut costs.measured);
         let along = match &group.holds {
             WrittenHolds::Row(_) => Axis::Across,
             WrittenHolds::Column(_) => Axis::Down,
@@ -232,7 +250,7 @@ impl Lowering {
     }
 
     /// The least `node` is along `axis`, which is its parent's if `along`.
-    fn needs_one(&self, node: &Written, along: bool, axis: Axis) -> f32 {
+    fn needs_one(&mut self, node: &Written, along: bool, axis: Axis) -> f32 {
         match node.along.least.filter(|_| along) {
             Some(Least::Whole(px)) => px,
             Some(Least::Inside(px)) => px + sum(axis.ends(&self.inset(node, &Sides::default()))),
@@ -273,8 +291,8 @@ fn is_a_card(written: &Written) -> bool {
 /// highest first, and then by how near each is to the middle of them, as near
 /// the earlier.
 fn claims(nodes: &[Written]) -> Vec<u16> {
+    let has_panes = nodes.iter().any(|node| node.has(Block::Panes));
     let middle = |i: usize| {
-        let has_panes = nodes.iter().any(|node| node.has(Block::Panes));
         let is_rest = |node: &Written| matches!(node.along.size, Some(Length::Rest(_)));
         let unsaid = |node: &Written| node.along.size.is_none() && takes_the_rest(node);
         match has_panes {

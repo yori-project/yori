@@ -37,12 +37,32 @@ const NOT_EVERYWHERE: [char; 7] = ['<', '>', ':', '"', '|', '?', '*'];
 
 /// Whether `name` can be a new layout's: any [`allowed`] one that is a
 /// folder's name on every system, as layouts are passed on.
-pub fn new_name(name: &str) -> Result<(), NameRefused> {
+pub fn new_name(name: &str) -> Result<LayoutName, NameRefused> {
     let everywhere = !name.contains(NOT_EVERYWHERE) && !name.ends_with(['.', ' ']) && !name.starts_with(' ');
     match allowed(name)? {
-        true if everywhere => Ok(()),
+        true if everywhere && !device(name) => Ok(LayoutName(name.into())),
         _ => Err(NameRefused::NotAName),
     }
+}
+
+/// A portable single directory component, validated for writing.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LayoutName(String);
+
+impl LayoutName {
+    /// The directory spelling.
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+fn device(name: &str) -> bool {
+    let stem = name.split_once('.').map_or(name, |(stem, _)| stem).trim_end_matches(' ').to_ascii_uppercase();
+    if matches!(stem.as_str(), "CON" | "PRN" | "AUX" | "NUL" | "CONIN$" | "CONOUT$") {
+        return true;
+    }
+    let port = stem.strip_prefix("COM").or_else(|| stem.strip_prefix("LPT"));
+    port.is_some_and(|suffix| matches!(suffix, "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "¹" | "²" | "³"))
 }
 
 /// Whether two names are one layout's: without regard to case, on every

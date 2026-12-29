@@ -28,3 +28,17 @@ fn a_change_only_a_later_release_can_read_stays_once_and_the_others_go_when_undo
         ])
     );
 }
+
+#[test]
+fn later_fields_share_the_window_budget_and_survive_eviction() {
+    let future = json!({"layout":"work","node":"list","glow":4});
+    let last = window(json!([future]));
+    let now = window(json!(
+        (0..1000).map(|i| json!({"layout":"work","node":format!("n{i}"),"size":350.0,"was":"300"})).collect::<Vec<_>>()
+    ));
+    let written = carried(now, &last).0;
+    let changes = serde_json::to_value(&written.windows[0].layout_changes).unwrap();
+    assert_eq!(changes.as_array().unwrap().len(), 1000);
+    assert_eq!(changes[0]["node"], "n1");
+    assert_eq!(changes[999], future);
+}

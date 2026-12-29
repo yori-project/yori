@@ -34,9 +34,11 @@ byte order is used and the other named in the problems. `yori`, `focus`,
 Each is written **once**: only where there is no such name (`create_new`, which
 follows no link), and never again. So nobody's file is replaced, two versions
 don't fight, and a layout's `$schema` goes on naming the one it was written by.
-"Duplicate" names the newest. If one is deleted, the next start writes it.
+"Duplicate" preserves the source schema reference, including its absence. If one is deleted, the next start writes it.
 
 ## Reading
+
+Bounds are checked before narrowing to single precision. Positive weights, widths and shares start at `1e-45`.
 
 On the config thread, never the window's. The first step that fails ends it.
 

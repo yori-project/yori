@@ -91,6 +91,13 @@ impl Workspace {
         self.connect.open && self.connect_window.is_none_or(|w| w == self.layout.current())
     }
 
+    /// Add the machine using the key entered on the card.
+    pub fn add_machine_by_key(&mut self) -> Result<(), Said> {
+        let effects = self.connect.add()?;
+        self.connect_effects(effects);
+        Ok(())
+    }
+
     /// Queue what Add a machine's card asked for.
     pub(super) fn connect_effects(&mut self, effects: Vec<ConnectEffect>) {
         self.effects.extend(effects.into_iter().map(Effect::Connect));
@@ -128,6 +135,7 @@ impl Workspace {
     /// <name>] --events <file>` (ssh's questions still need a real
     /// terminal); the card follows it from its events.
     pub fn install(&mut self, dest: &str, name: Option<&str>) -> Result<(), Said> {
+        self.place_for(crate::model::layout_card::Asked::terminal())?;
         if self.machines.remote_only {
             let device_name = self.machines.local().name.clone();
             self.connect.start_bootstrap(dest, name, &device_name)?;
@@ -145,6 +153,24 @@ impl Workspace {
         if !self.connect.open {
             self.open_connect();
         }
+        Ok(())
+    }
+
+    /// Another window where the person can retry the remote step.
+    pub fn connect_elsewhere(&self) -> Option<crate::model::layout::WindowId> {
+        if self.panes_placed(self.layout.current()) {
+            return None;
+        }
+        self.layout.recent().iter().copied().find(|id| self.panes_placed(*id))
+    }
+
+    /// Move the card without starting a remote action.
+    pub fn move_connect(&mut self) -> Result<(), Said> {
+        let window = self.connect_elsewhere().ok_or_else(refusals::no_such_window)?;
+        self.win_mut().layout_card = None;
+        self.focus_window(window)?;
+        self.connect_window = Some(window);
+        self.connect.refused = None;
         Ok(())
     }
 

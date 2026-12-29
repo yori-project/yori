@@ -11,7 +11,7 @@ mod staging;
 mod switcher;
 mod view_input;
 
-use super::agent_tools::{Focus, Origin};
+use super::agent_tools::{Focus, Origin, RequestedBy};
 use super::{Effect, Workspace};
 use crate::language::messages::refusals;
 use crate::language::{Said, Theirs};
@@ -141,7 +141,12 @@ impl Workspace {
             return Ok(());
         }
         let place = self.place_of_pane(from).cloned();
-        self.open_changes_of(&machine, folder, Origin { place, host: Some(from), focus: Focus::User }, None)
+        self.open_changes_of(
+            &machine,
+            folder,
+            Origin { requested_by: RequestedBy::Person, place, host: Some(from), focus: Focus::User },
+            None,
+        )
     }
 
     /// Why the focused pane has no changes to show.
@@ -158,7 +163,7 @@ impl Workspace {
         origin: Origin,
         target_file: Option<String>,
     ) -> Result<(), Said> {
-        if origin.focus == Focus::User {
+        if origin.requested_by == RequestedBy::Person {
             self.place_for(Asked::view())?;
         }
         if let Some(why) = self.refused_on(machine) {
@@ -169,6 +174,7 @@ impl Workspace {
             self.changes.iter().find(|(_, v)| v.machine == *machine && (v.folder == root || v.root() == Some(&root)));
         let (pane, defer) = if let Some((pane, _)) = open {
             let pane = *pane;
+            self.check_viewer(pane)?;
             (pane, self.pane_active(pane))
         } else {
             self.room_for_a_tab()?;
@@ -202,6 +208,11 @@ impl Workspace {
         else {
             return false;
         };
+        // Resolving a subfolder must not redirect this new view into
+        // another window where the existing checkout cannot be shown.
+        if self.check_viewer(existing).is_err() {
+            return false;
+        }
         let focus = self.keyboard_pane() == Some(pane);
         let defer = self.pane_active(existing);
         let target = new.target_file.as_ref().map(|t| t.file.clone());

@@ -85,7 +85,7 @@ have. It needs no block. T5x.5 adds the picker.
 1. The layout is read, if no window uses it. An error is the card, and nothing
    changes.
 2. The window takes the tree, with the changes kept for that layout and node.
-3. Open menus and drags close; dialogs stay. The focus follows layout-blocks.md.
+3. Open menus close. Drags and dialogs stay active. The focus follows layout-blocks.md.
 4. The placement is made once, and the terminals sized from it.
 
 **At most one resize:** the app sends each pane's latest size at most once a frame

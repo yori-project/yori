@@ -17,7 +17,7 @@ pub(super) use along::MOST_NARROW;
 #[cfg(test)]
 pub(super) use node_fields::KNOWN;
 use node_fields::NodeFields;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 /// The format this version reads.
 const FORMAT: f64 = 1.0;
@@ -51,6 +51,8 @@ pub fn read(text: &str) -> Read<Layout> {
 /// What `text` says, and where in it each node this version draws is: those a
 /// node holds, then those over it, then itself.
 pub(super) fn read_placed(text: &str) -> Read<(Layout, Vec<Value<'_>>)> {
+    #[cfg(test)]
+    crate::model::counted::count(|costs| &mut costs.parsed);
     let whole = Value::all_of(text).map_err(|NotJson { why, line, column }| Mistake {
         wrong: Wrong::not_json(why),
         at: Some(At { line, column, path: String::new() }),
@@ -66,7 +68,7 @@ pub(super) fn read_placed(text: &str) -> Read<(Layout, Vec<Value<'_>>)> {
     let nothing_known = reader.at(root, "root", Wrong::nothing_known());
     let root = reader.node(root, &site)?.filter(has_a_block).ok_or(nothing_known)?;
     let mut layout = Layout { text: text.into(), root, notices: reader.notices, more_notices: reader.more };
-    name_the_nameless(&mut layout.root, &mut reader.ids);
+    name_the_nameless(&mut layout.root, &mut reader.ids, &mut HashMap::new());
     Ok((layout, reader.placed))
 }
 
@@ -76,7 +78,7 @@ fn has_a_block(node: &Written) -> bool {
 
 /// Give each node without a name of its own its type's, numbered where that
 /// is taken.
-fn name_the_nameless(node: &mut Written, taken: &mut HashSet<String>) {
+fn name_the_nameless(node: &mut Written, taken: &mut HashSet<String>, next: &mut HashMap<String, usize>) {
     if node.id.as_str().is_empty() {
         let kind = match &node.holds {
             WrittenHolds::Row(_) => "row",
@@ -84,14 +86,18 @@ fn name_the_nameless(node: &mut Written, taken: &mut HashSet<String>) {
             WrittenHolds::Stack { .. } => "stack",
             WrittenHolds::Block(block) => block.as_str(),
         };
-        let numbered = (2..).map(|n| format!("{kind}-{n}"));
-        let name = std::iter::once(kind.to_string()).chain(numbered).find(|name| !taken.contains(name));
-        let name = name.unwrap_or_default();
-        node.id = name.as_str().into();
-        taken.insert(name);
+        let n = next.entry(kind.into()).or_insert(1);
+        loop {
+            let name = if *n == 1 { kind.to_owned() } else { format!("{kind}-{n}") };
+            *n += 1;
+            if taken.insert(name.clone()) {
+                node.id = name.as_str().into();
+                break;
+            }
+        }
     }
-    node.holds.nodes_mut().iter_mut().for_each(|node| name_the_nameless(node, taken));
-    node.floats.iter_mut().for_each(|float| name_the_nameless(&mut float.node, taken));
+    node.holds.nodes_mut().iter_mut().for_each(|node| name_the_nameless(node, taken, next));
+    node.floats.iter_mut().for_each(|float| name_the_nameless(&mut float.node, taken, next));
 }
 
 /// Where a node is in its file.
@@ -191,7 +197,7 @@ impl<'t> Reader<'t> {
         let written = Written {
             id: node.own_id().into(),
             padding: self.padding(&mut node, site.within)?,
-            hidden: node.read("hidden", says::takes_switch, Value::switch)?.unwrap_or(false),
+            hidden: node.read("hidden", says::takes_switch, Value::switch)?,
             narrow: self.narrow(&mut node, site.within)?,
             draws: draws(&mut node, &holds)?,
             floats: self.floats(&mut node, site)?,

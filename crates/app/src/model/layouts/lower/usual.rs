@@ -11,7 +11,7 @@ const LIST_LEAST: f32 = 160.0;
 const AGENTS_SHARE: f32 = 0.4;
 
 /// The way a row or a column goes.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub(super) enum Axis {
     Across,
     Down,

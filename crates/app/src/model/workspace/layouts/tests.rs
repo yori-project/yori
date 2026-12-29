@@ -383,3 +383,69 @@ fn window_buttons_leave_yoris_panes_in_place_with_the_sidebar_open_or_folded() {
     w.close_sidebar();
     check(&mut w);
 }
+
+#[test]
+fn case_only_rename_restores_the_same_changes() {
+    let mut w = window();
+    show(&mut w, WORK);
+    w.size_node(&"list".into(), 355.);
+    let before = length(&w);
+    w.reset_layout();
+    pick(&mut w, "test", &[("Test", WORK)]);
+    assert_eq!(length(&w), before);
+    assert_eq!(w.win().layout.showing(), "Test");
+    assert!(w.layouts.found.file("test").is_some());
+    assert_eq!(w.win().layout_changes(&w.layouts.yoris_layout).len(), 1);
+}
+
+#[test]
+fn explicit_false_overrules_a_saved_hide() {
+    let mut w = window();
+    show(&mut w, WORK);
+    w.run(Command::HideBlock, &["list".into()]).unwrap();
+    let mut again = launched_again(&w);
+    let visible = WORK.replace("\"agents\"", "\"agents\",\"hidden\":false");
+    for view in [&mut w, &mut again] {
+        hear(view, &[("test", &visible)]);
+        assert!(view.places().spot("list").is_some());
+    }
+}
+
+const STACKED: &str = r#"{"format":1,"root":{"type":"stack","switcher":"top","children":[{"type":"agents"},{"type":"tabs"},{"type":"panes"}]}}"#;
+
+#[test]
+fn inactive_stack_entries_do_not_show_presence() {
+    let mut w = window();
+    show(&mut w, STACKED);
+    assert!(w.win().layout_notice.as_ref().unwrap().in_english().contains("driving"));
+}
+
+#[test]
+fn hidden_stack_children_leave_the_switcher() {
+    for id in ["agents", "tabs"] {
+        let mut w = window();
+        show(&mut w, STACKED);
+        w.run(Command::HideBlock, &[id.into()]).unwrap();
+        let places = w.places();
+        let stack = places.get("stack").unwrap();
+        assert_eq!(places.nodes_of(stack).count(), 2);
+        assert!(places.get(id).is_none());
+        assert!(places.get("panes").is_some());
+    }
+}
+
+#[test]
+fn top_controls_start_beside_the_window_buttons() {
+    for inset in [0., 10.] {
+        for text in [STACKED, r#"{"format":1,"root":{"type":"tabs"}}"#] {
+            let mut w = window();
+            w.use_look(LookNumbers { inset, ..Default::default() });
+            show(&mut w, text);
+            w.win_mut().window_buttons = Some(crate::model::layout::Rect::new(10., 6., 75., 16.));
+            let places = w.outside();
+            let first = &places.drawn[0];
+            let band = first.switcher.unwrap_or(first.spot.unwrap().content);
+            assert!(band.x >= 85., "{band:?}");
+        }
+    }
+}

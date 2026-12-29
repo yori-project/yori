@@ -10,9 +10,16 @@ pub(super) enum Focus {
 }
 
 pub(super) struct Origin {
+    pub requested_by: RequestedBy,
     pub place: Option<Place>,
     pub host: Option<PaneId>,
     pub focus: Focus,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+pub(super) enum RequestedBy {
+    Person,
+    Agent,
 }
 
 impl Workspace {
@@ -23,7 +30,9 @@ impl Workspace {
         }
         let caller = asked.terminal_id.map(|id| TerminalId::new(yori_proto::id_address(id)));
         let mut origin = self.origin_of(machine, caller.as_ref());
-        let Some(window) = self.place_unasked(&mut origin) else { return };
+        let caller =
+            origin.host.and_then(|pane| self.layout.window_of_pane(pane)).unwrap_or_else(|| self.front_window());
+        let Some(window) = self.place_unasked(&mut origin, caller) else { return };
         let requested = match &asked.target {
             OpenInApp::File(f) => f.focus,
             OpenInApp::Changes(c) => c.focus,
@@ -40,22 +49,20 @@ impl Workspace {
         };
         self.enter(before);
         if let Err(why) = result {
+            self.change_view(caller, |view| view.layout_notice = Some(why.clone()));
             self.say_in(window, why);
         }
     }
 
     /// A caller may split only its own pane. In another window the request
     /// can open a background tab, never take the keyboard.
-    fn place_unasked(&mut self, origin: &mut Origin) -> Option<WindowId> {
-        use crate::model::blocks::Block;
-        let host = origin.host.and_then(|p| self.layout.window_of_pane(p));
-        let preferred = host.unwrap_or_else(|| self.front_window());
-        if self.has_block(preferred, Block::Panes) {
+    fn place_unasked(&mut self, origin: &mut Origin, preferred: WindowId) -> Option<WindowId> {
+        if self.panes_placed(preferred) {
             return Some(preferred);
         }
         origin.host = None;
         origin.focus = Focus::Background;
-        let room = self.layout.recent().iter().copied().find(|w| self.has_block(*w, Block::Panes));
+        let room = self.layout.recent().iter().copied().find(|w| self.panes_placed(*w));
         if room.is_none() {
             let why = crate::language::messages::layouts::agent_no_panes();
             self.change_view(preferred, |view| view.layout_notice = Some(why.into()));
@@ -64,8 +71,20 @@ impl Workspace {
         room
     }
 
+    pub(super) fn check_viewer(&self, pane: PaneId) -> Result<(), crate::language::Said> {
+        let window = self.layout.window_of_pane(pane);
+        if window.is_some_and(|id| self.panes_placed(id)) {
+            return Ok(());
+        }
+        Err(crate::language::messages::layouts::view_hidden().into())
+    }
+
+    pub(super) fn panes_placed(&self, window: WindowId) -> bool {
+        self.placement_of(window).is_some_and(|p| !p.in_view().is_empty())
+    }
+
     fn origin_of(&self, machine: &MachineId, caller: Option<&TerminalId>) -> Origin {
-        let mut origin = Origin { place: None, host: None, focus: Focus::Background };
+        let mut origin = Origin { requested_by: RequestedBy::Agent, place: None, host: None, focus: Focus::Background };
         let Some(mut id) = caller else { return origin };
         let sessions = self.sessions_of(machine);
         let terminals = || sessions.iter().flat_map(|s| &s.terminals);

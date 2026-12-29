@@ -12,6 +12,9 @@ fn nesting_is_refused_at_its_bound_and_costs_nothing_past_it() {
         file(&format!("{open}{{ \"type\": \"panes\" }}{}", "] }".repeat(levels - 1)))
     };
     assert!(read(&nested(MAX_DEPTH)).is_ok());
+    let layout = read(&nested(MAX_DEPTH)).unwrap();
+    let costs = crate::model::counted::costs_of(|| assert_placed_in_bounds(&layout));
+    assert!((1..=2 * MAX_DEPTH).contains(&costs.measured));
     assert_eq!(read(&nested(MAX_DEPTH + 1)).unwrap_err().wrong.kind, "too-deep");
     assert_eq!(read(&nested(50_000)).unwrap_err().wrong.kind, "too-deep");
     assert_eq!(read(&"[".repeat(100_000)).unwrap_err().wrong.kind, "not-json");

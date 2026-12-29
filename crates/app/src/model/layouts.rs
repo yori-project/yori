@@ -35,6 +35,8 @@ use std::sync::Arc;
 pub const MAX_NODES: usize = 1000;
 /// The most levels of them.
 pub const MAX_DEPTH: usize = 32;
+/// Changes retained per window, including those only a later release understands.
+pub const MOST_CHANGES: usize = 1000;
 /// The most bytes in a layout's file.
 pub const MAX_FILE: u64 = 4 << 20;
 /// The name of Yori's own layout.
@@ -83,7 +85,7 @@ struct Written {
     holds: WrittenHolds,
     along: Along,
     padding: Padding,
-    hidden: bool,
+    hidden: Option<bool>,
     narrow: Vec<Narrow>,
     floats: Vec<WrittenFloat>,
     draws: WrittenDraws,

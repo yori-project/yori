@@ -45,7 +45,8 @@ fn layouts() -> [(&'static str, String); 7] {
 }
 
 /// The most either pass may cost, whatever the layout.
-const MOST: Costs = Costs { arranged: 3, gathered: 30, lists_built: 10, covers_weighed: 100 * MANY };
+const MOST: Costs =
+    Costs { measured: 0, parsed: 0, arranged: 3, gathered: 30, lists_built: 10, covers_weighed: 100 * MANY };
 
 #[track_caller]
 fn assert_within(costs: Costs, most: Costs, what: &str) {

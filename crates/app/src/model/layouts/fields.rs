@@ -5,9 +5,9 @@ use super::{Distance, Least, Padding, SwitcherAt};
 use crate::model::blocks::{Extent, HeadPiece, Length, Near, Side, WithoutRoom};
 
 /// The most of any length.
-pub(super) const MOST_PIXELS: f32 = 10_000.0;
+pub(super) const MOST_PIXELS: f64 = 10_000.0;
 /// The most a node weighs beside its siblings.
-pub(super) const MOST_WEIGHT: f32 = 1000.0;
+pub(super) const MOST_WEIGHT: f64 = 1000.0;
 /// The highest priority.
 pub(super) const MOST_PRIORITY: f64 = 100.0;
 
@@ -22,22 +22,23 @@ pub(super) const DOWN: &[&str] = &["top", "bottom"];
 pub(super) const PLACES: &[&str] =
     &["top-left", "top", "top-right", "left", "center", "right", "bottom-left", "bottom", "bottom-right"];
 
-/// The number `value` is as it is kept: a small enough one is 0 then.
-fn number(value: Value) -> Option<f32> {
-    value.number().map(|number| number as f32)
+/// Smallest positive input, including subnormal lengths.
+pub(super) const SMALLEST: f64 = 1e-45;
+
+fn bounded(value: Value, low: f64, high: f64) -> Option<f32> {
+    value.number().filter(|n| (low..=high).contains(n)).map(|n| n as f32)
 }
 
 pub(super) fn pixels(value: Value) -> Option<f32> {
-    number(value).filter(|px| (0.0..=MOST_PIXELS).contains(px))
+    bounded(value, 0., MOST_PIXELS)
 }
 
-/// A window's width: one of 0 is no window's.
 pub(super) fn width(value: Value) -> Option<f32> {
-    pixels(value).filter(|px| *px > 0.0)
+    bounded(value, SMALLEST, MOST_PIXELS)
 }
 
 fn share(value: Value) -> Option<f32> {
-    number(value).filter(|share| *share > 0.0 && *share <= 1.0)
+    bounded(value, SMALLEST, 1.)
 }
 
 pub(super) fn size(value: Value) -> Option<Length> {
@@ -50,8 +51,7 @@ pub(super) fn size(value: Value) -> Option<Length> {
     if let Some(content) = value.only("content") {
         return share(content).map(|share| Length::Content { share });
     }
-    let weight = number(value.only("rest")?)?;
-    (weight > 0.0 && weight <= MOST_WEIGHT).then_some(Length::Rest(weight))
+    bounded(value.only("rest")?, SMALLEST, MOST_WEIGHT).map(Length::Rest)
 }
 
 pub(super) fn least(value: Value) -> Option<Least> {

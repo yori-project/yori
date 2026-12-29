@@ -59,6 +59,8 @@ pub enum Hit {
     AddHost(String),
     /// "Add" by the address field.
     AddAddress,
+    /// Retry in a window with panes.
+    AnotherWindow,
     /// A suggestion under the address field.
     Suggest(String),
     /// A text field.
@@ -224,6 +226,12 @@ fn rest_of_list(s: &mut Scene, w: &Workspace, ink: &Ink, fonts: &mut Fonts, at: 
     }
     if let Some(why) = &c.refused {
         y = para(s, fonts, ink.small, x, y + 8.0, inner, ui.needs_you_text, &ink.show(why.clone()));
+    }
+
+    if w.connect_elsewhere().is_some() {
+        let label = ink.show(crate::language::messages::layouts::use_other());
+        link(s, ink, fonts, x, y, line_h, &label, Hit::AnotherWindow);
+        y += line_h;
     }
 
     // The foot.

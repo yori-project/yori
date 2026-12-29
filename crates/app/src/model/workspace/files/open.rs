@@ -1,5 +1,5 @@
 //! File requests from commands, Jump anywhere and the daemon share one placement decision.
-use super::super::agent_tools::{Focus, Origin};
+use super::super::agent_tools::{Focus, Origin, RequestedBy};
 use super::{MachineId, PaneId, Said, Theirs, Workspace, refusals};
 use crate::language::messages::files;
 use crate::model::layout_card::Asked;
@@ -41,7 +41,7 @@ impl Workspace {
         let background =
             file.focus == Some(false) || (file.placement == OpenPlacement::Split && self.zoomed_pane().is_some());
         let focus = if background { Focus::Background } else { Focus::User };
-        self.present_file(machine, file, Origin { place, host, focus })
+        self.present_file(machine, file, Origin { requested_by: RequestedBy::Person, place, host, focus })
     }
 
     pub(in super::super) fn present_file(
@@ -50,7 +50,7 @@ impl Workspace {
         file: OpenFile,
         origin: Origin,
     ) -> Result<(), Said> {
-        if origin.focus == Focus::User {
+        if origin.requested_by == RequestedBy::Person {
             self.place_for(Asked::file())?;
         }
         if let Some(why) = self.refused_on(machine) {
@@ -61,7 +61,10 @@ impl Workspace {
         }
         let existing = self.viewer_for(machine, &file.path);
         let (pane, cursor) = match existing {
-            Some(pane) => (pane, self.cursor_for(pane, origin.focus)),
+            Some(pane) => {
+                self.check_viewer(pane)?;
+                (pane, self.cursor_for(pane, origin.focus))
+            }
             None => (self.create_viewer(machine, &file, &origin)?, Cursor::Move),
         };
         let viewer = self.viewers.get_mut(&pane).expect("viewer just found or created");

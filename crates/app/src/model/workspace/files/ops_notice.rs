@@ -6,7 +6,7 @@
 use super::super::super::layout::PaneId;
 use super::super::super::machines::MachineId;
 use super::super::Workspace;
-use super::super::agent_tools::{Focus, Origin};
+use super::super::agent_tools::{Focus, Origin, RequestedBy};
 use super::ops::{DeleteAsk, FileOpError, FileOpNotice, RenameAsk};
 use crate::language::Said;
 use crate::language::messages::files;
@@ -130,7 +130,8 @@ impl Workspace {
                 let FileLocation { line, end_line, column } = at;
                 let file =
                     OpenFile { path, line, end_line, column, placement: OpenPlacement::Split, focus: Some(true) };
-                let origin = Origin { place, host: Some(host_pane), focus: Focus::User };
+                let origin =
+                    Origin { requested_by: RequestedBy::Person, place, host: Some(host_pane), focus: Focus::User };
                 if let Err(why) = self.present_file(machine, file, origin) {
                     self.say(why);
                 }

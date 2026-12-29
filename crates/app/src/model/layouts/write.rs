@@ -123,7 +123,8 @@ impl Written {
             (Says::Hidden(is), Some(Narrow { hidden, .. })) => {
                 anew(hidden, Some(*is)).then(|| ("hidden", is.to_string()))
             }
-            (Says::Hidden(is), None) => anew(&mut self.hidden, *is).then(|| ("hidden", is.to_string())),
+            (Says::Hidden(is), None) => ((*is || self.hidden.is_some()) && anew(&mut self.hidden, Some(*is)))
+                .then(|| ("hidden", is.to_string())),
             (Says::First(node), _) => match &mut self.holds {
                 WrittenHolds::Stack { first, .. } => {
                     anew(first, Some(node.as_str().into())).then(|| ("first", quoted(node)))

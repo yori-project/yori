@@ -76,9 +76,10 @@ fn a_folder_is_a_layout_by_its_name_and_the_first_of_two_alike_is_used() {
     }
     std::fs::write(dir.join(FOLDER).join("guide-1.md"), "").unwrap();
     let mut problems = Vec::new();
-    let found = load(&dir, &using(&["wOrK"]), &mut problems);
+    let found = load(&dir, &using(&["wOrK", "work"]), &mut problems);
+    assert_eq!(found.files.len(), 1);
     assert_eq!(found.names, ["Work", "日本 語"]);
-    assert!(found.file("wOrK").unwrap().says.is_ok(), "by any case");
+    assert!(found.file("WORK").unwrap().says.is_ok(), "by any case");
     let said: Vec<String> = problems.iter().map(Said::in_english).collect();
     assert_eq!(said.len(), 5, "{said:?}");
     assert!(said.iter().any(|said| said.contains("work") && said.contains("`Work`")), "{said:?}");

@@ -1,5 +1,5 @@
 use super::super::Effect;
-use super::super::agent_tools::{Focus, Origin};
+use super::super::agent_tools::{Focus, Origin, RequestedBy};
 use super::super::layouts::tests::{hear, show};
 use super::super::tests::{T, connected, geometry, local, terminal};
 use super::*;
@@ -126,7 +126,7 @@ fn what_an_agent_opens_is_no_card() {
     let mut w = window(LISTS);
     let host = w.layout.stored_focus();
     let place = host.and_then(|pane| w.place_of_pane(pane).cloned());
-    let origin = Origin { place, host, focus: Focus::Background };
+    let origin = Origin { requested_by: RequestedBy::Agent, place, host, focus: Focus::Background };
     w.present_file(&local(), OpenFile { path: "notes.txt".into(), ..OpenFile::default() }, origin).unwrap();
     assert_eq!(missing(&w), None);
 }
@@ -168,4 +168,37 @@ fn stepping_tabs_only_needs_panes() {
     assert_ne!(w.layout.stored_focus(), before);
     w.run(Command::NextTab, &[]).unwrap();
     assert_eq!(w.layout.stored_focus(), before);
+}
+
+#[test]
+fn background_file_and_add_machine_are_refused_before_any_effect() {
+    is_refused(LISTS, Block::Panes, "background", |w| {
+        let _ = w.run(Command::OpenFile, &["box".into(), "notes.txt".into(), "--background".into()]);
+        assert!(w.viewers.is_empty());
+    });
+    is_refused(LISTS, Block::Panes, "machine", |w| {
+        let _ = w.install("studio", None);
+    });
+}
+
+#[test]
+fn an_ssh_run_is_refused_before_start_and_the_card_can_move() {
+    let mut w = window(PANES);
+    let caller = w.layout.current();
+    let other = w.new_window().unwrap();
+    w.enter(caller);
+    show(&mut w, LISTS);
+    w.enter(other);
+    w.reset_layout();
+    w.enter(caller);
+    w.open_connect();
+    w.take_effects();
+    assert!(w.install("studio", None).is_err());
+    assert!(w.take_effects().is_empty());
+    assert!(w.connect.run.is_none());
+    assert_eq!(w.connect_elsewhere(), Some(other));
+    w.move_connect().unwrap();
+    assert_eq!(w.layout.current(), other);
+    assert!(w.connect_here());
+    assert!(w.take_effects().is_empty());
 }

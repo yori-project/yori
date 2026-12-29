@@ -3,14 +3,18 @@
 //! compared with the reader.
 
 mod made;
-mod validator;
 
 use super::super::read::{BLOCKS, KNOWN};
 use super::mistakes::MISTAKES;
 use super::*;
 use made::{NOT_YET, Site, schema};
 use serde_json::{Value, json};
-use validator::Validator;
+
+fn validator() -> jsonschema::Validator {
+    let schema = serde_json::from_str(SHIPPED).unwrap();
+    // Building a Draft 7 validator also validates against its meta-schema.
+    jsonschema::draft7::new(&schema).unwrap()
+}
 
 const SHIPPED: &str = include_str!("../../../../layouts/layout-schema-1.json");
 
@@ -44,11 +48,10 @@ fn reads(text: &str) -> Result<(), String> {
 
 #[test]
 fn a_file_with_a_mistake_is_wrong_by_the_schema_too_but_for_what_it_cant_say() {
-    let schema = schema();
-    let validator = Validator::of(&schema);
+    let validator = validator();
     for (root, kind, _) in MISTAKES {
         // Some of them no parser takes.
-        let valid = serde_json::from_str(&file(root)).is_ok_and(|file| validator.accepts(&file));
+        let valid = serde_json::from_str(&file(root)).is_ok_and(|file| validator.is_valid(&file));
         assert_eq!(valid, READER_ONLY.contains(kind), "{kind}: {root}");
     }
     for (text, valid) in [
@@ -59,7 +62,7 @@ fn a_file_with_a_mistake_is_wrong_by_the_schema_too_but_for_what_it_cant_say() {
         (r#"{ "format": 1, "$schema": "a", "note": "b", "root": { "type": "panes" } }"#, true),
         (YORIS_FILE, true),
     ] {
-        assert_eq!(validator.accepts(&serde_json::from_str(text).unwrap()), valid, "{text}");
+        assert_eq!(validator.is_valid(&serde_json::from_str(text).unwrap()), valid, "{text}");
         assert_eq!(reads(text).is_ok(), valid, "{text}");
     }
 }
@@ -138,8 +141,7 @@ fn with_field(site: Site, kind: &str, field: &str, value: &Value) -> Value {
 
 #[test]
 fn the_schema_and_the_reader_take_the_same_of_every_field_wherever_it_is() {
-    let schema = schema();
-    let validator = Validator::of(&schema);
+    let validator = validator();
     let kinds: Vec<&str> = ["row", "column", "stack"].into_iter().chain(BLOCKS.map(|block| block.as_str())).collect();
     let mut values = values();
     let mut taken = std::collections::HashSet::new();
@@ -154,7 +156,7 @@ fn the_schema_and_the_reader_take_the_same_of_every_field_wherever_it_is() {
                         taken.insert(*field);
                     }
                     let only_reader = read.as_ref().is_err_and(|kind| READER_ONLY.contains(&kind.as_str()));
-                    assert_eq!(validator.accepts(&file), read.is_ok() || only_reader, "{read:?}: {file}");
+                    assert_eq!(validator.is_valid(&file), read.is_ok() || only_reader, "{read:?}: {file}");
                     if read.is_err_and(|kind| kind == "field-means-nothing") {
                         break;
                     }
@@ -170,13 +172,27 @@ fn the_schema_and_the_reader_take_the_same_of_every_field_wherever_it_is() {
 #[test]
 fn every_example_in_the_guide_is_a_complete_layout() {
     let guide = include_str!("../../../../layouts/guide-1.md");
-    let schema = schema();
-    let validator = Validator::of(&schema);
+    let validator = validator();
     let examples = guide.split("```json\n").skip(1);
     assert!(examples.clone().count() > 0);
     for example in examples {
         let (text, _) = example.split_once("```").unwrap();
         reads(text).unwrap();
-        assert!(validator.accepts(&serde_json::from_str(text).unwrap()), "{text}");
+        assert!(validator.is_valid(&serde_json::from_str(text).unwrap()), "{text}");
+    }
+}
+
+#[test]
+fn numeric_bounds_are_checked_before_rounding() {
+    let validator = validator();
+    for size in [json!(10000), json!({"rest":1e-45}), json!({"rest":1000}), json!({"content":1})] {
+        let file = with_field(Site::Column, "agents", "size", &size);
+        reads(&file.to_string()).unwrap();
+        assert!(validator.is_valid(&file), "{file}");
+    }
+    for size in [json!(10000.0001), json!({"rest":1e-60}), json!({"rest":1000.00001}), json!({"content":1.00000001})] {
+        let file = with_field(Site::Column, "agents", "size", &size);
+        assert!(reads(&file.to_string()).is_err(), "{file}");
+        assert!(!validator.is_valid(&file), "{file}");
     }
 }

@@ -4,7 +4,7 @@
 use super::super::blocks::{LookNumbers, Node, NodeId};
 use super::super::layout::WindowId;
 use super::super::layout_card::{CardAbout, LayoutCard};
-use super::super::layouts::{FileRead, Found, Kept, Layout, Mistake, YORI, names, yoris};
+use super::super::layouts::{FileRead, Found, Kept, Layout, MOST_CHANGES, Mistake, YORI, names, yoris};
 use super::Workspace;
 use super::layout_copies::Copies;
 use super::windows::{BlockState, WindowState};
@@ -12,9 +12,6 @@ use crate::language::messages::layouts as says;
 use crate::language::{Said, Theirs};
 use std::collections::HashMap;
 use std::sync::Arc;
-
-/// The most changes kept for a window: more than one layout can have nodes.
-const MOST_CHANGES: usize = 1000;
 
 /// What every window's arrangement comes from.
 pub struct Layouts {
@@ -103,7 +100,7 @@ impl Picked {
     /// Set aside what the person changed in the layout `layout`, in place of
     /// what was before.
     fn set_aside(&mut self, aside: SetAside) {
-        self.others.retain(|other| other.layout != aside.layout);
+        self.others.retain(|other| !names::same(&other.layout, &aside.layout));
         self.others.push(aside);
     }
 
@@ -116,7 +113,7 @@ impl Picked {
     pub(super) fn saved(name: Option<&str>, changes: Vec<(String, Kept)>) -> Picked {
         let mut picked = Picked { name: name.unwrap_or(YORI).into(), ..Picked::default() };
         for (layout, kept) in changes {
-            match picked.others.iter_mut().find(|other| other.layout == layout) {
+            match picked.others.iter_mut().find(|other| names::same(&other.layout, &layout)) {
                 Some(aside) => aside.changes.push(kept),
                 None => picked.others.push(SetAside { layout, changes: vec![kept], ..SetAside::default() }),
             }
@@ -136,7 +133,7 @@ impl WindowState {
         self.layout.asked = None;
         self.layout.told = None;
         self.tree = tree.map(Arc::new);
-        if self.layout.showing() != before.layout {
+        if !names::same(self.layout.showing(), &before.layout) {
             self.restore_blocks(yoris);
             self.layout.set_aside(before);
             self.close_layout_menus();
@@ -146,7 +143,7 @@ impl WindowState {
     /// At launch Yori's own blocks show before any file has been read.
     pub(super) fn restore_blocks(&mut self, yoris: &Layout) {
         let now = self.layout.showing();
-        let back = self.layout.others.iter().position(|other| other.layout == now);
+        let back = self.layout.others.iter().position(|other| names::same(&other.layout, now));
         let SetAside { changes, scrolls, .. } = back.map(|at| self.layout.others.remove(at)).unwrap_or_default();
         let layout = self.layout.shown.as_deref().unwrap_or(yoris);
         self.blocks = BlockState::of(layout.still(&changes), scrolls);
@@ -166,7 +163,7 @@ impl WindowState {
     /// that is kept, oldest layout first and the one showing last.
     pub(super) fn layout_changes(&self, yoris: &Layout) -> Vec<(String, Kept)> {
         let shown = self.set_aside(yoris);
-        let all = self.layout.others.iter().filter(|other| other.layout != shown.layout).chain([&shown]);
+        let all = self.layout.others.iter().filter(|other| !names::same(&other.layout, &shown.layout)).chain([&shown]);
         let mut changes: Vec<_> =
             all.flat_map(|aside| aside.changes.iter().map(|kept| (aside.layout.clone(), kept.clone()))).collect();
         changes.drain(..changes.len().saturating_sub(MOST_CHANGES));
@@ -187,7 +184,9 @@ impl WindowState {
 
     /// The card is about the file of the layout `name`.
     fn is_told_of_file(&self, name: &str) -> bool {
-        self.layout_card.as_ref().is_some_and(|c| c.layout == name && matches!(c.about, CardAbout::BadFile(_)))
+        self.layout_card
+            .as_ref()
+            .is_some_and(|c| names::same(&c.layout, name) && matches!(c.about, CardAbout::BadFile(_)))
     }
 }
 
@@ -208,7 +207,7 @@ impl Workspace {
         let mut names: Vec<String> = Vec::new();
         for window in self.windows.values() {
             for name in std::iter::once(&window.layout.name).chain(&window.layout.asked) {
-                if name != YORI && !names.contains(name) {
+                if name != YORI && !names.iter().any(|other| names::same(other, name)) {
                     names.push(name.clone());
                 }
             }
@@ -300,11 +299,13 @@ impl Workspace {
     /// Only a deliberate pick gets this line, never a reload or a launch.
     fn warn_on_pick(&mut self, window: WindowId, name: &str) {
         use crate::model::blocks::Block;
+        let Some(placement) = self.placement_of(window) else { return };
         let line = if self.layouts.warned.iter().any(|old| names::same(old, name)) {
             None
-        } else if !self.has_block(window, Block::Panes) {
+        } else if placement.in_view().is_empty() {
             Some(says::hidden_presence())
-        } else if !self.has_block(window, Block::Tabs) {
+        } else if placement.places().first(Block::Tabs).is_none_or(|spot| spot.content.w <= 0. || spot.content.h <= 0.)
+        {
             Some(says::hidden_mic())
         } else {
             None
@@ -319,7 +320,14 @@ impl Workspace {
     /// that is wrong it keeps what it shows, and says so once for each
     /// mistake.
     fn follow_picked(&mut self, window: WindowId) {
-        let Some(picked) = self.view_of(window).map(|view| view.layout.clone()) else { return };
+        let Some(mut picked) = self.view_of(window).map(|view| view.layout.clone()) else { return };
+        if let Some(actual) = self.layouts.found.named(&picked.name)
+            && actual != picked.name
+        {
+            picked.name = actual.to_string();
+            self.change_view(window, |view| view.layout.name.clone_from(&picked.name));
+            self.layout_changed = true;
+        }
         let Some(file) = self.layouts.found.file(&picked.name).cloned() else { return };
         match &file.says {
             Err(mistake) if picked.told.as_ref() != Some(mistake) => {

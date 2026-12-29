@@ -74,8 +74,12 @@ pub(super) fn preview(c: &mut Canvas, jump: &Jump, at: Rect) {
 /// What Enter does with what is selected: a snippet runs where `w` says it
 /// would now; the rest opens.
 pub(in crate::ui) fn enter_does(jump: &Jump, w: &Workspace) -> Message {
-    if jump.naming.is_some() {
-        return layouts::copy_key();
+    if let Some(copying) = jump.naming {
+        use crate::model::layouts::Copying;
+        return match copying {
+            Copying::AsShown => layouts::copy_key(),
+            Copying::AsWritten => layouts::duplicate_key(),
+        };
     }
     let Some(handle) = jump.selected_handle() else { return opens::open_key() };
     let plan = w.snippets.find(handle).and_then(|snippet| w.snippet_plan(snippet).ok());
@@ -99,6 +103,15 @@ mod tests {
     use crate::model::snippets::{Snippet, SnippetTarget, Targeting};
     use crate::model::workspace::tests::connected_one;
     use yori_client::Program;
+
+    #[test]
+    fn naming_hints_match_the_operation() {
+        use crate::model::layouts::Copying;
+        let (w, _) = connected_one();
+        for (mode, hint) in [(Copying::AsShown, "save"), (Copying::AsWritten, "duplicate")] {
+            assert_eq!(enter_does(&Jump::naming(mode, &w.languages), &w).in_english(), hint);
+        }
+    }
 
     fn picking(target: Target, detail: &str) -> Jump {
         let detail = Some(Theirs::typed(detail).into());

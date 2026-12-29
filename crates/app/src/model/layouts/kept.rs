@@ -31,12 +31,7 @@ impl Layout {
     /// has nothing there to say it of.
     fn word(&self, changed: &Changed) -> Option<String> {
         let node = self.root.find(&changed.node)?;
-        let own = Narrow {
-            size: node.along.size,
-            folded: node.along.folded,
-            hidden: node.hidden.then_some(true),
-            ..Narrow::default()
-        };
+        let own = Narrow { size: node.along.size, folded: node.along.folded, hidden: node.hidden, ..Narrow::default() };
         let says = match changed.below {
             None => &own,
             Some(below) => node.narrow.iter().find(|narrow| narrow.below == below)?,

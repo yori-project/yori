@@ -20,6 +20,8 @@
 //!   understanding replaces it, and says so in the notes returned, so no
 //!   change is dropped silently.
 
+mod layout_changes;
+
 use super::{
     CTab, Saved, SavedAppWindow, SavedClose, SavedFiles, SavedFocus, SavedGroup, SavedLayout, SavedPlace, SavedTabRef,
     SavedViewer, SavedWindow,
@@ -133,10 +135,7 @@ fn carry_app_windows(new: &mut [SavedAppWindow], last: &[SavedAppWindow], kept: 
     for window in new {
         let Some(old) = last.iter().find(|old| old.id == window.id) else { continue };
         window.other = old.other.clone();
-        // A change only a later release can read.
-        let unread = old.layout_changes.iter().filter(|change| matches!(change, OrUnknown::Unknown(_)));
-        let missing: Vec<_> = unread.filter(|change| !window.layout_changes.contains(change)).cloned().collect();
-        window.layout_changes.extend(missing);
+        layout_changes::carry(window, old, notes);
         window.tabs = carry_refs(std::mem::take(&mut window.tabs), &old.tabs, kept, notes);
         let what = format!("the tab window {} shows", window.id);
         carry_selected(&mut window.selected, &old.selected, kept, &what, notes);

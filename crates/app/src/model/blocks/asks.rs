@@ -60,7 +60,7 @@ impl Asks {
     }
 
     /// A block that meets the window's buttons starts below them.
-    /// The tab strip makes room beside them itself.
+    /// The tab strip and stack switchers make room beside them.
     pub fn keep_clear_of(&mut self, buttons: Rect) {
         self.keep_clear = Some(buttons);
     }
@@ -87,11 +87,18 @@ impl Asks {
             overlap.w > 0.0 && overlap.h > 0.0
         };
         match self.keep_clear.filter(under) {
-            Some(buttons) if block != Block::Tabs => {
-                Rect { y: buttons.bottom(), h: (content.bottom() - buttons.bottom()).max(0.0), ..content }
-            }
+            Some(_) if block == Block::Tabs => self.beside_buttons(content),
+            Some(buttons) => Rect { y: buttons.bottom(), h: (content.bottom() - buttons.bottom()).max(0.0), ..content },
             _ => content,
         }
+    }
+
+    pub(super) fn beside_buttons(&self, band: Rect) -> Rect {
+        let Some(buttons) = self.keep_clear else { return band };
+        if band.y >= buttons.bottom() || band.x >= buttons.right() {
+            return band;
+        }
+        Rect { x: buttons.right(), w: (band.right() - buttons.right()).max(0.), ..band }
     }
 
     pub(super) fn turned(&self, stack: &NodeId) -> Option<&NodeId> {

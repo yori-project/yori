@@ -33,7 +33,7 @@ impl Found {
 
     /// The file of the layout `name`, if it is in use.
     pub fn file(&self, name: &str) -> Option<&FileRead> {
-        self.files.iter().find(|file| file.name == name)
+        self.files.iter().find(|file| same(&file.name, name))
     }
 
     /// `names` are in use from now on, and no others. One that wasn't is as
@@ -41,6 +41,12 @@ impl Found {
     pub fn use_only(&mut self, names: Vec<String>) {
         let unread = |name| FileRead { name, text: None, says: Err(Wrong::gone().into()) };
         let file = |name: String| self.file(&name).cloned().unwrap_or_else(|| unread(name));
-        self.files = names.into_iter().map(file).collect();
+        let mut files = Vec::new();
+        for name in names {
+            if !files.iter().any(|old: &FileRead| same(&old.name, &name)) {
+                files.push(file(name));
+            }
+        }
+        self.files = files;
     }
 }

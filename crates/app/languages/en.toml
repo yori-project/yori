@@ -1135,6 +1135,9 @@ theme = "theme"
 theme_named = "Theme: {theme}"
 
 [layouts]
+duplicate_key = "duplicate"
+view_hidden = "The requested view is open in a window without visible panes"
+use_other = "Use another window with panes"
 hide_named = "Hide block {name}"
 show_named = "Show block {name}"
 no_node = "No block has the id {name}"

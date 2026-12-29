@@ -33,12 +33,12 @@
     },
     "share": {
       "type": "number",
-      "exclusiveMinimum": 0,
+      "minimum": 1e-45,
       "maximum": 1
     },
     "width": {
       "type": "number",
-      "exclusiveMinimum": 0,
+      "minimum": 1e-45,
       "maximum": 10000.0
     },
     "distance": {
@@ -71,7 +71,7 @@
           "properties": {
             "rest": {
               "type": "number",
-              "exclusiveMinimum": 0,
+              "minimum": 1e-45,
               "maximum": 1000.0
             }
           }
@@ -95,7 +95,7 @@
           "properties": {
             "rest": {
               "type": "number",
-              "exclusiveMinimum": 0,
+              "minimum": 1e-45,
               "maximum": 1000.0
             }
           }

@@ -142,11 +142,16 @@ line too, remembered across launches by layout name. A command refusal with
 no visible account gets a dismissible line without copy or reset actions.
 Tab and session keys require panes even if the tab strip is present.
 
-**Not as the table says yet:**
+**Pending tabless windows**
 
 - **⌘N** from a layout without `panes` is refused with the card, and opens no
   window: one without tabs would close at once.
-- **Add a machine's remote step** starts in a tab behind its card as before.
+
+Add a machine checks for panes before starting its remote step. Its card
+offers another window with panes when available. Moving the card starts
+nothing. A background file open by a person gets the same check as a
+foreground open. An agent asking for an existing viewer in a window without
+visible panes gets a quiet refusal. The viewer keeps its edits.
 
 **The footer doesn't repeat the card.** Escape goes to a focused browser page
 before the card. The copy includes the local schema and guide paths.

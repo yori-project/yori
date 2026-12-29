@@ -2,7 +2,7 @@
 //! for editors to show; its limits and words are `fields`'s.
 
 use super::super::super::fields::{
-    ACROSS, DOWN, LISTS, LONGEST_ID, MOST_PIXELS, MOST_PRIORITY, MOST_WEIGHT, PLACES, SWITCHERS,
+    ACROSS, DOWN, LISTS, LONGEST_ID, MOST_PIXELS, MOST_PRIORITY, MOST_WEIGHT, PLACES, SMALLEST, SWITCHERS,
 };
 use super::super::super::read::{BLOCKS, MOST_NARROW};
 use serde_json::{Map, Value, json};
@@ -10,7 +10,7 @@ use serde_json::{Map, Value, json};
 /// The fields the reader knows that no block it draws has.
 pub(super) const NOT_YET: [&str; 1] = ["shows"];
 /// A node's name.
-pub(super) fn id_pattern() -> String {
+fn id_pattern() -> String {
     format!("^[a-z0-9_-]{{1,{LONGEST_ID}}}$")
 }
 
@@ -89,9 +89,9 @@ fn object_of(field: &str, value: Value) -> Value {
 /// The values fields share, by name.
 fn lengths() -> Map<String, Value> {
     let pixels = json!({ "type": "number", "minimum": 0, "maximum": MOST_PIXELS });
-    let share = json!({ "type": "number", "exclusiveMinimum": 0, "maximum": 1 });
-    let wide = json!({ "type": "number", "exclusiveMinimum": 0, "maximum": MOST_PIXELS });
-    let rest = object_of("rest", json!({ "type": "number", "exclusiveMinimum": 0, "maximum": MOST_WEIGHT }));
+    let share = json!({ "type": "number", "minimum": SMALLEST, "maximum": 1 });
+    let wide = json!({ "type": "number", "minimum": SMALLEST, "maximum": MOST_PIXELS });
+    let rest = object_of("rest", json!({ "type": "number", "minimum": SMALLEST, "maximum": MOST_WEIGHT }));
     let size = json!([{ "$ref": "#/definitions/pixels" }, { "const": "rest" }, rest]);
     let mut by_rows = size.as_array().unwrap().clone();
     by_rows.push(object_of("content", json!({ "$ref": "#/definitions/share" })));

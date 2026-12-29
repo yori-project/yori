@@ -86,8 +86,15 @@ impl<'a> Sharing<'a> {
         }
     }
 
+    fn size(&self, i: usize) -> Length {
+        match self.asks[i] {
+            Some(Ask::Chosen(len) | Ask::Held(len)) => Length::Fixed(len),
+            _ => self.nodes[i].size,
+        }
+    }
+
     fn turn(&self, i: usize) -> Turn {
-        match self.nodes[i].size {
+        match self.size(i) {
             Length::Fixed(_) => Turn::Fixed,
             Length::Content { .. } => Turn::Content,
             Length::Rest(_) => Turn::Rest,
@@ -149,9 +156,8 @@ impl<'a> Sharing<'a> {
 
     /// How long the `i`th node would be with room for it.
     fn wanted(&self, i: usize) -> f32 {
-        match (self.asks[i], self.nodes[i].size) {
+        match (self.asks[i], self.size(i)) {
             (Some(Ask::Expanded), _) | (_, Length::Rest(_)) => self.room,
-            (Some(Ask::Chosen(len) | Ask::Held(len)), _) => len,
             (_, Length::Fixed(len)) => len,
             (_, Length::Content { .. }) => self.content(i),
         }

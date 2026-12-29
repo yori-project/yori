@@ -2,7 +2,7 @@
 //! again whether it can run, and run, or refused with why.
 
 use super::super::Workspace;
-use super::super::agent_tools::{Focus, Origin};
+use super::super::agent_tools::{Focus, Origin, RequestedBy};
 use super::snippet_plan::QuickSnippetPlan;
 use super::spot::{PressedAt, Spot};
 use crate::model::catalog;
@@ -214,7 +214,7 @@ impl Workspace {
             (Panel::Changes, Some(row)) => self.open_changes_of(
                 &spot.machine,
                 row.folder.clone()?,
-                Origin { place: None, host: None, focus: Focus::User },
+                Origin { requested_by: RequestedBy::Person, place: None, host: None, focus: Focus::User },
                 None,
             ),
             (Panel::Changes, None) => self.open_changes(),
