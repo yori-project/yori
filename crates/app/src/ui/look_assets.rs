@@ -214,7 +214,7 @@ impl Failure {
 }
 
 #[cfg(test)]
-mod tests;
+pub(super) mod tests;
 
 #[cfg(all(test, target_os = "linux"))]
 mod hostile;

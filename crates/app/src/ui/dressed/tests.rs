@@ -65,3 +65,26 @@ fn theme_and_solid_only_looks_release_paint() {
     state.change(solid, now);
     assert!(!state.needs_paint());
 }
+
+#[test]
+fn a_deferred_shot_stays_with_the_measured_window_even_when_it_closes() {
+    let mut dressing = Dressing::default();
+    let window = crate::model::layout::WindowId(2);
+    let (reply, rx) = std::sync::mpsc::channel();
+    dressing.defer_shot(window, crate::automation::Request { body: serde_json::json!({"cmd":"shot"}), reply });
+    assert_eq!(dressing.shots[0].body["window"], window.to_string());
+    dressing.window_closed(window);
+    assert_eq!(rx.recv().unwrap()["ok"], false);
+}
+
+impl Dressing {
+    pub(in crate::ui) fn load_pictures(&mut self, gpu: &super::super::gpu::Gpu) {
+        use super::super::look_assets::{Assets, tests::upload};
+        let mut assets = Assets::default();
+        assets.plan(self.sources.iter(), 64);
+        while let Some(key) = self.waiting.first().cloned() {
+            let texture = upload(&mut assets, gpu, &key);
+            self.received(&key, &Ok(texture), Instant::now());
+        }
+    }
+}

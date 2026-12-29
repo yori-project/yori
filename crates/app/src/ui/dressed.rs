@@ -27,7 +27,7 @@ pub(super) struct Dressing {
     until: Option<Instant>,
     sources: Vec<Key>,
     waiting: Vec<Key>,
-    pub shots: Vec<crate::automation::Request>,
+    shots: Vec<crate::automation::Request>,
     problems: Vec<Said>,
     pub over_budget: bool,
     pub paint_failed: bool,
@@ -63,6 +63,11 @@ impl super::scene::Look<'_> {
 }
 
 impl Dressing {
+    pub(super) fn defer_shot(&mut self, window: crate::model::layout::WindowId, mut shot: crate::automation::Request) {
+        shot.body["window"] = serde_json::json!(window.to_string());
+        self.shots.push(shot);
+    }
+
     pub fn window_closed(self, window: crate::model::layout::WindowId) {
         for shot in self.shots {
             let _ = shot.reply.send(crate::automation::error(&format!("there's no window `{window}`")));
@@ -131,38 +136,53 @@ impl App {
     /// Called on a new pick as well as on reload. The layout itself changes
     /// immediately, independently of the pictures.
     pub(super) fn dress_window(&mut self, window: crate::model::layout::WindowId) {
-        let Some(view) = self.workspace.view_of(window) else { return };
-        let picked = &view.layout;
-        let revision = self.assets.revision;
+        let appearance = Appearance {
+            person: &self.theme,
+            system_dark: self.system_dark,
+            user_themes: &self.user_themes,
+            revision: self.assets.revision,
+        };
+        self.wins.entry(window).or_default().dressing.resolve(&self.workspace, appearance);
+    }
+}
+
+pub(super) struct Appearance<'a> {
+    pub person: &'a Theme,
+    pub system_dark: Option<bool>,
+    pub user_themes: &'a [crate::config::UserTheme],
+    pub revision: u64,
+}
+
+impl Dressing {
+    pub(super) fn resolve(&mut self, workspace: &crate::model::workspace::Workspace, appearance: Appearance) {
+        let picked = &workspace.win().layout;
+        let Appearance { person, system_dark, user_themes, revision } = appearance;
         let Some(layout) = picked.shown.as_ref().filter(|layout| layout.look.is_some()) else {
-            if let Some(ui) = self.wins.get_mut(&window)
-                && ui.dressing.selected.is_some()
-            {
-                let shots = std::mem::take(&mut ui.dressing.shots);
-                ui.dressing = Dressing { shots, ..Default::default() };
+            if self.selected.is_some() {
+                let shots = std::mem::take(&mut self.shots);
+                *self = Self { shots, ..Default::default() };
             }
             return;
         };
-        let Some(folder) = self.workspace.layout_folder(picked.showing()) else { return };
-        let state = &mut self.wins.entry(window).or_default().dressing;
-        if !state.select(layout, revision) {
+        let Some(folder) = workspace.layout_folder(picked.showing()) else { return };
+        if !self.select(layout, revision) {
             return;
         }
         let Some(variants) = &layout.look else { return };
-        let mut person = self.theme.clone();
+        let mut person = person.clone();
         let choice = variants.in_scheme(person.scheme()).theme.as_ref();
-        let mut theme = state.theme(choice, &person, self.system_dark, &self.user_themes);
+        let mut theme = self.theme(choice, &person, system_dark, user_themes);
         let look = variants.in_scheme(theme.scheme());
         let backgrounds = look.resolve(&mut theme);
         for path in look.images() {
-            if !state.waiting.iter().any(|k| k.path == path) {
-                state.waiting.push(Key { folder: folder.clone(), path: path.into(), revision });
+            if !self.waiting.iter().any(|k| k.path == path) {
+                self.waiting.push(Key { folder: folder.clone(), path: path.into(), revision });
             }
         }
-        state.sources.clone_from(&state.waiting);
+        self.sources.clone_from(&self.waiting);
         // A translucent personal dialog would expose the layout behind access controls.
         person.ui.dialog.a = 255;
-        state.change(Dressed { person, theme, backgrounds, pictures: HashMap::new() }, Instant::now());
+        self.change(Dressed { person, theme, backgrounds, pictures: HashMap::new() }, Instant::now());
     }
 }
 

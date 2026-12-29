@@ -18,6 +18,7 @@ pub(super) struct Drawer {
     pub theme: Theme,
     pub fonts: Fonts,
     terminals: Terminals,
+    pub dressing: crate::ui::dressed::Dressing,
 }
 
 /// What a frame is drawn with besides the model: what the pointer is over,
@@ -32,7 +33,7 @@ impl Drawer {
     /// `App::apply_theme`: the look's numbers the model needs.
     pub fn new(theme: Theme, w: &mut Workspace) -> Drawer {
         w.layouts.yoris = crate::model::layouts::yoris_tree(&chrome::look_numbers(&theme)).into();
-        Drawer { theme, fonts: Fonts::bundled(), terminals: Terminals::default() }
+        Drawer { theme, fonts: Fonts::bundled(), terminals: Terminals::default(), dressing: Default::default() }
     }
 
     /// `App::measure`: every window's.
@@ -40,14 +41,23 @@ impl Drawer {
         let here = w.layout.current();
         for window in w.layout.windows().to_vec() {
             w.enter(window);
-            let g = geometry(w, &self.theme, CELL);
+            let theme = self.dressing.shown.as_ref().map_or(&self.theme, |d| &d.theme);
+            let g = geometry(w, theme, CELL);
             w.set_geometry(g);
         }
         w.enter(here);
     }
 
+    pub fn resolve(&mut self, w: &Workspace) {
+        self.dressing.resolve(
+            w,
+            crate::ui::dressed::Appearance { person: &self.theme, system_dark: None, user_themes: &[], revision: 0 },
+        );
+    }
+
     /// `App::frame`, up to drawing the scene.
     pub fn frame(&mut self, w: &mut Workspace, pointed: Pointed) -> Scene {
+        self.resolve(w);
         self.measure(w);
         let metrics = Metrics { cell: CELL, size: TEXT, fonts: self.fonts.generation() };
         self.terminals.prepare(w, &mut self.fonts, metrics);
@@ -59,15 +69,11 @@ impl Drawer {
         sidebar::note::measure(w, TEXT, &mut self.fonts);
         w.settle_sidebar_anchor();
         let languages = crate::language::Languages::default();
-        let dressed = w.win().layout.shown.as_ref().and_then(|l| l.look.as_ref()).map(|variants| {
-            let mut theme = self.theme.clone();
-            let backgrounds = variants.in_scheme(theme.scheme()).resolve(&mut theme);
-            crate::ui::dressed::Dressed { theme, person: self.theme.clone(), backgrounds, pictures: Default::default() }
-        });
+        let dressed = self.dressing.shown.as_ref();
         let look = Look {
             languages: &languages,
-            theme: dressed.as_ref().map_or(&self.theme, |d| &d.theme),
-            dressed: dressed.as_ref(),
+            theme: dressed.map_or(&self.theme, |d| &d.theme),
+            dressed,
             mono_size: TEXT,
             ui_size: TEXT,
             cell: CELL,

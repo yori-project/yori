@@ -60,7 +60,7 @@ impl App {
         }
     }
 
-    pub(super) fn automation(&mut self, mut request: Request) {
+    pub(super) fn automation(&mut self, request: Request) {
         // In the window it names, else the focused one, else the one acted
         // in last.
         if let Err(why) = self.automation_window(&request.body["window"]) {
@@ -76,8 +76,8 @@ impl App {
             }
             if self.ui().dressing.waiting() {
                 // A deferred request must survive focus changes, never a change of window.
-                request.body["window"] = json!(self.ui_current.to_string());
-                self.ui_mut().dressing.shots.push(request);
+                let window = self.ui_current;
+                self.ui_mut().dressing.defer_shot(window, request);
                 return;
             }
             // Answered from a thread of its own once the PNG is written.

@@ -90,7 +90,7 @@ fn transparent_blue_does_not_enter_a_downsampled_red_edge() {
     assert!(alpha.abs_diff(128) <= 1);
 }
 
-fn picture(name: &str) -> Key {
+pub(in crate::ui) fn picture(name: &str) -> Key {
     let path = format!("yori-test-{name}-{}.svg", std::process::id());
     let file = std::fs::File::create_new(std::env::temp_dir().join(&path)).unwrap();
     use std::io::Write;
@@ -102,11 +102,11 @@ fn picture(name: &str) -> Key {
     Key { folder: crate::config::layout_files::test_folder(), path, revision: 0 }
 }
 
-fn remove(key: &Key) {
+pub(in crate::ui) fn remove(key: &Key) {
     std::fs::remove_file(std::env::temp_dir().join(&key.path)).unwrap();
 }
 
-fn upload(assets: &mut Assets, gpu: &Gpu, key: &Key) -> Arc<Texture> {
+pub(in crate::ui) fn upload(assets: &mut Assets, gpu: &Gpu, key: &Key) -> Arc<Texture> {
     let (reply, rx) = mpsc::sync_channel(1);
     let job =
         Job { key: key.clone(), side: assets.side, previous: assets.previous(key).map(|t| t.stamp.clone()), reply };
