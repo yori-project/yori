@@ -24,9 +24,13 @@ impl Layout {
         if let Some(a) = active.filter(|a| present.contains(a))
             && let Some(w) = self.window_of(a)
         {
+            if self.active.get(&w) != Some(&a) {
+                self.choose_group(w, a);
+            }
             self.active.insert(w, a);
         }
         self.show_where_shown_went(&shown_at);
+        self.forget_absent_tabs();
     }
 
     /// Where each window's shown tab is among its tabs.
@@ -233,6 +237,7 @@ impl Layout {
 
     /// The person chose `tab`, of `window`.
     fn choose(&mut self, window: WindowId, tab: TabId) {
+        self.choose_group(window, tab);
         self.active.insert(window, tab);
         self.aside.remove(&window);
     }
@@ -286,6 +291,7 @@ impl Layout {
                 let at = window.and_then(|w| self.index_in(w, id));
                 self.tabs.remove(index);
                 self.window_of.remove(&id);
+                self.forget_absent_tabs();
                 if let Some(w) = window
                     && self.active.get(&w) == Some(&id)
                 {

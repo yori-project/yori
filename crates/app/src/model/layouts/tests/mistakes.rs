@@ -144,14 +144,9 @@ fn what_a_later_version_knows_is_passed_over_and_named() {
     ))
     .unwrap();
     let of: Vec<_> = layout.notices.iter().map(|notice| notice.of.clone()).collect();
-    let expected = [
-        NoticeOf::Type("hologram".into()),
-        NoticeOf::Later("panes"),
-        NoticeOf::Later("terminal"),
-        NoticeOf::Field("glow".into()),
-    ];
+    let expected = [NoticeOf::Type("hologram".into()), NoticeOf::Later("terminal"), NoticeOf::Field("glow".into())];
     assert_eq!(of, expected);
-    assert_eq!(layout.tree(&LookNumbers::default()).nodes().len(), 3);
+    assert_eq!(layout.tree(&LookNumbers::default()).nodes().len(), 4);
 }
 
 #[test]

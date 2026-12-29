@@ -14,6 +14,7 @@
 
 mod block_panes;
 mod block_state;
+mod groups;
 mod saved;
 mod terminal_windows;
 mod window_state;
@@ -106,6 +107,7 @@ impl Workspace {
         };
         let state = WindowState::opened_from(self.win());
         self.windows.insert(id, state);
+        self.arrange_groups(id);
         Ok(id)
     }
 

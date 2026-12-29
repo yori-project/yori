@@ -14,3 +14,17 @@ pub struct SavedTerminal {
     /// Layout and node for a choice. The pick belongs to the window.
     pub chosen: Option<(String, String)>,
 }
+
+/// The last group of panes used in a layout and each group's tab.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SavedPanes {
+    /// Layout name on this device.
+    pub layout: String,
+    /// Node last used by the person.
+    pub active: String,
+    /// Tab shown by each node.
+    pub shown: std::collections::BTreeMap<String, super::SavedTabRef>,
+    /// Fields from a later release.
+    #[serde(flatten)]
+    pub other: yori_proto::keeping::OtherKeys,
+}

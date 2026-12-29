@@ -51,11 +51,12 @@ pub struct Picked {
     told: Option<Mistake>,
     /// The person's changes to the blocks of the layouts it showed before.
     others: HashMap<String, BlockState>,
+    pub(super) panes: Vec<crate::model::persist::SavedPanes>,
 }
 
 impl Default for Picked {
     fn default() -> Picked {
-        Picked { name: YORI.into(), shown: None, asked: None, told: None, others: HashMap::new() }
+        Picked { name: YORI.into(), shown: None, asked: None, told: None, others: HashMap::new(), panes: Vec::new() }
     }
 }
 
@@ -67,7 +68,7 @@ impl Picked {
 
     /// As a window that opens showing the same has it.
     pub(super) fn opened_again(&self) -> Picked {
-        Picked { asked: None, ..self.clone() }
+        Picked { asked: None, panes: Vec::new(), ..self.clone() }
     }
 
     /// The name to save, where it isn't Yori's own.
@@ -271,6 +272,7 @@ impl Workspace {
     /// `window` shows another layout, or its own said otherwise: it is saved
     /// with it, and measured again with its next frame.
     fn layout_shown(&mut self, window: WindowId) {
+        self.arrange_groups(window);
         self.version += 1;
         self.layout_changed = true;
         self.change_view(window, |view| view.strip_scroll = 0.0);
@@ -280,3 +282,6 @@ impl Workspace {
 
 #[cfg(test)]
 pub(super) mod tests;
+
+#[cfg(test)]
+mod multiple_tests;

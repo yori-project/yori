@@ -107,6 +107,9 @@ impl Workspace {
 
     fn open_visible(&self, pane: PaneId) -> bool {
         self.windows().any(|(window, view)| {
+            if self.layout.groups.contains_key(&window) {
+                return view.window_shown && self.placement_of(window).is_some_and(|p| p.shown(pane).is_some());
+            }
             let Some(tab) = self.layout.active_in(window) else { return false };
             view.window_shown
                 && tab.root.contains(pane)

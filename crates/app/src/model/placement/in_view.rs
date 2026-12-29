@@ -50,6 +50,8 @@ pub struct PanesView {
 pub struct Views {
     /// Of the tab shown, while they are drawn.
     pub tab: Option<PanesView>,
+    /// All other visible groups, in tree order.
+    pub others: Vec<(super::TabView, PanesView)>,
     /// Of the `terminal` blocks, each with the pane it shows.
     pub blocks: Vec<(PaneId, PanesView)>,
 }
@@ -74,6 +76,10 @@ impl PanesView {
         &self.node
     }
 
+    pub(crate) fn layer(&self) -> u16 {
+        self.layer
+    }
+
     /// Where they are drawn.
     pub fn area(&self) -> Rect {
         self.area
@@ -90,15 +96,31 @@ impl PanesView {
 impl Views {
     /// Where `places` draws panes, `given` being the pane of each `terminal`
     /// block that has one.
-    pub(super) fn of(places: &Places, given: &[(NodeId, PaneId)]) -> Views {
+    pub(super) fn of(places: &Places, given: &super::Given) -> Views {
         let in_block = |(node, pane): &(NodeId, PaneId)| {
             let place = places.get(node)?;
             Some((*pane, PanesView::of(places, (place, place.open()?))?))
         };
         Views {
-            tab: places.open(Block::Panes).next().and_then(|panes| PanesView::of(places, panes)),
-            blocks: given.iter().filter_map(in_block).collect(),
+            tab: places
+                .open(Block::Panes)
+                .find(|(p, _)| given.active_node.as_ref().is_none_or(|n| n == &p.id))
+                .and_then(|panes| PanesView::of(places, panes)),
+            others: given
+                .others
+                .iter()
+                .filter_map(|tab| {
+                    let place = places.get(&tab.node)?;
+                    Some((tab.clone(), PanesView::of(places, (place, place.open()?))?))
+                })
+                .collect(),
+            blocks: given.in_blocks.iter().filter_map(in_block).collect(),
         }
+    }
+
+    /// The active group first, so a second copy gets no keyboard.
+    pub(crate) fn groups(&self) -> impl Iterator<Item = &PanesView> {
+        self.tab.iter().chain(self.others.iter().map(|(_, view)| view))
     }
 
     /// Which layer `pane` is drawn in.

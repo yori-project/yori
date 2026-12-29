@@ -4,7 +4,7 @@
 use crate::model::blocks::{Block, Place, Places, Spot};
 
 /// The blocks a window draws once, wherever its layout first shows them.
-const ONCE: [Block; 5] = [Block::Tabs, Block::Panes, Block::Chat, Block::Shells, Block::Extension];
+const ONCE: [Block; 4] = [Block::Tabs, Block::Chat, Block::Shells, Block::Extension];
 
 /// A float with what is in it, or all that is in none.
 #[derive(Default)]

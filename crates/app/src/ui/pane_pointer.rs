@@ -35,8 +35,10 @@ impl App {
     /// with where in the cell, as fractions.
     pub(super) fn cell_in(&self, pane: PaneId, x: f32, y: f32) -> Option<CellHit> {
         let g = self.workspace.win().geometry?;
-        let (_, rect) = self.workspace.pane_rects().into_iter().find(|(p, _)| *p == pane)?;
-        let p = self.workspace.seen_pane(pane)?;
+        let rects = self.workspace.pane_rects();
+        let mut copies = rects.iter().filter(|(id, _)| *id == pane);
+        let (_, rect) = *copies.clone().find(|(_, rect)| rect.contains(x, y)).or_else(|| copies.next())?;
+        let p = self.workspace.panes.get(&pane)?.seen_in(pane, g.cells(rect));
         let t = g.terminal_rect(rect);
         let (cw, ch) = self.cell;
         let (cols_shown, rows_shown) = (f32::from(p.cells.cols.max(1)), f32::from(p.cells.rows.max(1)));

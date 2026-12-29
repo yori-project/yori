@@ -33,6 +33,7 @@ impl Workspace {
                     sidebar_visible: v.sidebar_visible,
                     layout: v.layout.to_save(),
                     terminals: self.saved_terminals(v),
+                    panes: self.saved_groups(w, v),
                     tabs: drawn.chain(self.closing_tabs(w)).chain(self.awaited_tabs(w)).collect(),
                     selected: self.saved_selected(w),
                     other: OtherKeys::default(),
@@ -230,11 +231,12 @@ fn state_as_saved(base: &WindowState, saved: &SavedAppWindow) -> WindowState {
     state.sidebar_width = saved.sidebar_width.clamp(SIDEBAR_MIN, SIDEBAR_MAX);
     state.full_screen = saved.full_screen;
     state.layout = Picked::saved(saved.layout.as_deref());
+    state.layout.panes = saved.panes.clone();
     state
 }
 
 /// The session and the id of the tab `saved` names, if it is an id.
-fn tab_key(saved: &SavedTabRef) -> Option<(Place, STabId)> {
+pub(super) fn tab_key(saved: &SavedTabRef) -> Option<(Place, STabId)> {
     let place = Place::new(MachineId::new(saved.machine.clone()), SessionId::new(saved.session.clone()));
     Some((place, STabId::parse(&saved.tab)?))
 }

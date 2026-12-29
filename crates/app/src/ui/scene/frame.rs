@@ -33,6 +33,7 @@ pub(in crate::ui) struct Frame<'a> {
     pub(in crate::ui) look: &'a Look<'a>,
     pub(in crate::ui) g: &'a Geometry,
     rows: &'a ListRows<'a>,
+    rects: &'a [(PaneId, Rect)],
     views: &'a crate::model::placement::Views,
 }
 
@@ -50,10 +51,10 @@ pub fn build(w: &Workspace, look: &Look, fonts: &mut Fonts) -> Scene {
     };
     moves_by_its_top(&mut s, w);
     let rects = w.pane_rects();
-    let frame = Frame { w, look, g: &g, rows: &rows, views: placement.views() };
+    let frame = Frame { w, look, g: &g, rows: &rows, rects: &rects, views: placement.views() };
     let layers = layers(&places);
     for (at, layer) in layers.iter().enumerate() {
-        blocks_in_layer(&mut s, fonts, &frame, &rects, layer);
+        blocks_in_layer(&mut s, fonts, &frame, layer);
         // What is held is over every block but an extension beside it.
         if at + 1 == layers.len() {
             lifted_pane(&mut s, w, look, fonts, &rects);
@@ -88,45 +89,75 @@ fn in_the_window(spot: Spot, inset: f32) -> Rect {
 
 /// The blocks of one layer: over those of the layers before, and an extension
 /// over them all.
-fn blocks_in_layer(s: &mut Scene, fonts: &mut Fonts, f: &Frame, rects: &[(PaneId, Rect)], layer: &Layer) {
+fn blocks_in_layer(s: &mut Scene, fonts: &mut Fonts, f: &Frame, layer: &Layer) {
     let (w, look) = (f.w, f.look);
     chrome::lists(s, f.rows, look, fonts, layer);
     if layer.spot(Block::Tabs).is_some() {
         chrome::in_strip_look(look, |strip_look| tab_strip(s, w, strip_look, fonts));
     }
-    let panes = layer.spot(Block::Panes).is_some();
-    if let Some(area) = f.g.pane_area.filter(|_| panes && w.layout.active().is_none()) {
-        empty(s, w, look, fonts, area);
-    }
-    let blocks = &f.views.blocks;
-    for node in layer.nodes.iter().filter(|node| node.block == Some(Block::Terminal)) {
-        let Some(spot) = node.open() else { continue };
-        if !blocks.iter().any(|(_, view)| view.node() == &node.id) {
-            super::pane_card::empty_terminal(s, look, fonts, node, spot.content);
-        }
-    }
-    let here = |id| match blocks.iter().find(|(p, _)| *p == id) {
-        Some((_, view)) => layer.nodes.iter().any(|node| &node.id == view.node()),
-        None => panes,
-    };
-    for (id, rect) in rects.iter().filter(|(id, _)| here(*id)) {
-        let place = Place { rect: *rect, focused: s.keyboard == Some(*id) };
-        pane(s, fonts, f, *id, place);
-    }
+    draw_panes(s, fonts, f, layer);
     if layer.spot(Block::Chat).is_some() {
         super::super::chat::draw(s, w, look, fonts);
     }
     if layer.spot(Block::Shells).is_some() {
         super::super::shells::draw(s, w, look, fonts);
     }
-    // A zoomed pane has no dividers beside it.
-    let tab = w.layout.active().filter(|_| panes && w.zoomed_pane().is_none());
-    if let (Some(area), Some(tab)) = (f.g.pane_area, tab) {
+    edges(s, layer);
+}
+
+/// Each group draws its tab at its own size, including a second copy.
+fn draw_panes(s: &mut Scene, fonts: &mut Fonts, f: &Frame, layer: &Layer) {
+    for node in &layer.nodes {
+        let Some(spot) = node.open() else { continue };
+        match node.block {
+            Some(Block::Terminal) => {
+                if let Some((id, view)) = f.views.blocks.iter().find(|(_, v)| v.node() == &node.id) {
+                    pane(s, fonts, f, *id, Place { rect: view.area(), focused: s.keyboard == Some(*id) });
+                } else {
+                    super::pane_card::empty_terminal(s, f.look, fonts, node, spot.content);
+                }
+            }
+            Some(Block::Panes) => {
+                let Some(id) = f.w.tab_shown_by(&node.id) else {
+                    empty(s, f.w, f.look, fonts, spot.content);
+                    continue;
+                };
+                let Some(tab) = f.w.layout.tab(id) else { continue };
+                let mut views = f.views.groups();
+                if let Some(view) = views.find(|v| v.node() == &node.id) {
+                    draw_tab(s, fonts, f, view, tab);
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+fn draw_tab(
+    s: &mut Scene,
+    fonts: &mut Fonts,
+    f: &Frame,
+    view: &crate::model::placement::PanesView,
+    tab: &crate::model::layout::Tab,
+) {
+    let active = f.views.tab.as_ref().is_some_and(|v| v.node() == view.node());
+    let (area, zoom) = if f.w.several_groups() {
+        for (id, rect) in f.w.rects_in_group(view) {
+            pane(s, fonts, f, id, Place { rect, focused: active && s.keyboard == Some(id) });
+        }
+        (view.area(), f.w.zoom_in_group(view, tab))
+    } else {
+        let Some(area) = f.g.pane_area else { return };
+        for &(id, rect) in f.rects.iter().filter(|(p, _)| !f.views.blocks.iter().any(|(b, _)| b == p)) {
+            pane(s, fonts, f, id, Place { rect, focused: s.keyboard == Some(id) });
+        }
+        (area, f.w.zoomed_pane())
+    };
+    if zoom.is_none() {
         for d in tab.root.dividers(area, f.g.gap) {
             s.unnamed_area(d.rect, Target::Divider(d.path, d.axis));
         }
     }
-    edges(s, layer);
 }
 
 /// The sides of `layer`'s nodes that are dragged to size them. Each crosses
@@ -160,7 +191,8 @@ fn moves_by_its_top(s: &mut Scene, w: &Workspace) {
 /// The pane `id` at `place`: a terminal's card, or the tab it is.
 fn pane(s: &mut Scene, fonts: &mut Fonts, f: &Frame, id: PaneId, place: Place) {
     let (w, look, Place { rect, focused }) = (f.w, f.look, place);
-    if let Some(pane) = w.seen_pane(id) {
+    if let Some(shown) = w.panes.get(&id) {
+        let pane = shown.seen_in(id, f.g.cells(rect));
         pane_card(s, fonts, f, &pane, place);
     } else if w.settings_tab == Some(id)
         && let Some(form) = &look.form

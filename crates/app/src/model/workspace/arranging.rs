@@ -111,7 +111,9 @@ impl Workspace {
             tree,
             insides: state.geometry.map_or(PaneInsides::UNMEASURED, |geometry| geometry.insides()),
             tab: tab.map(|tab| tab.root.clone()),
-            zoomed: tab.map(|tab| tab.stored_focus()).filter(|pane| state.zoomed == Some(*pane)),
+            zoomed: tab.map(|tab| tab.stored_focus()).filter(|pane| self.group_zoom(window) == Some(*pane)),
+            active_node: self.layout.groups.get(&window).map(|g| g.active.clone()),
+            others: self.other_tabs(window),
             in_blocks: self.panes_in_blocks(state),
             focus: self.chosen_pane_in(window),
         }

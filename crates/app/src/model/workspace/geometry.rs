@@ -37,6 +37,8 @@ pub struct Geometry {
     pub shells: Option<super::super::shells::PanelPlace>,
 }
 
+mod groups;
+
 /// What a window's panes are sized by.
 struct Sizing {
     window: WindowId,
@@ -102,6 +104,9 @@ impl Workspace {
     /// Each pane's rectangle in the window: the tab shown's, and those of the
     /// `terminal` blocks, one drawn over another before it.
     pub fn pane_rects(&self) -> Vec<(PaneId, Rect)> {
+        if self.several_groups() {
+            return self.all_group_rects();
+        }
         let mut rects = self.tab_pane_rects();
         let blocks = self.block_rects();
         if !blocks.is_empty() {
@@ -115,6 +120,10 @@ impl Workspace {
     /// Each pane's rectangle in the tab shown: the zoomed pane's alone,
     /// filling the tab, while one is.
     pub fn tab_pane_rects(&self) -> Vec<(PaneId, Rect)> {
+        if self.several_groups() {
+            let placement = self.placement();
+            return placement.views().tab.iter().flat_map(|v| self.rects_in_group(v)).collect();
+        }
         if let Some(zoomed) = self.zoomed_rect() {
             return vec![zoomed];
         }
@@ -157,7 +166,19 @@ impl Workspace {
     /// shown, and how many cells it has.
     fn sized_in(&self, sizing: &Sizing) -> Vec<(PaneId, Size)> {
         let Sizing { window, geometry: g, views, zoomed } = sizing;
-        let tabs = self.layout.tabs_in(*window).into_iter().filter(|_| views.tab.is_some());
+        let tabs = self.layout.tabs_in(*window);
+        if self.layout.groups.contains_key(window) {
+            let mut sizes: Vec<_> = tabs.into_iter().flat_map(|tab| self.group_sizes(sizing, tab)).collect();
+            sizes.extend(
+                views
+                    .blocks
+                    .iter()
+                    .filter(|(_, v)| v.shows(v.area(), &g.insides()))
+                    .map(|(p, v)| (*p, g.cells(v.area()))),
+            );
+            return sizes;
+        }
+        let tabs = tabs.into_iter().filter(|_| views.tab.is_some());
         let in_tabs = tabs.flat_map(|tab| g.pane_rects(&tab.root)).map(|(pane, rect)| match zoomed {
             Some((zoomed, area)) if *zoomed == pane => (pane, *area),
             _ => (pane, rect),
@@ -205,7 +226,7 @@ impl Workspace {
     /// The pane zoomed in `window` and the area it fills, while it is the one
     /// focused there.
     fn zoomed_in(&self, window: WindowId, geometry: &Geometry) -> Option<(PaneId, Rect)> {
-        let zoomed = self.view_of(window)?.zoomed?;
+        let zoomed = self.group_zoom(window)?;
         let tab = self.layout.active_in(window)?;
         let fills = tab.stored_focus() == zoomed && tab.root.contains(zoomed);
         Some((zoomed, geometry.pane_area.filter(|_| fills)?))
@@ -221,6 +242,14 @@ impl Workspace {
         }
         let Some(window) = self.layout.window_of_pane(pane) else { return false };
         let Some(geometry) = self.view_of(window).and_then(|view| view.geometry) else { return true };
+        if self.layout.groups.contains_key(&window) {
+            return self
+                .sizings()
+                .iter()
+                .find(|s| s.window == window)
+                .zip(self.layout.tab_of(pane))
+                .is_some_and(|(s, t)| self.group_sizes(s, t).iter().any(|(p, _)| *p == pane));
+        }
         let zoomed = self.zoomed_in(window, &geometry).filter(|(id, _)| *id == pane);
         let split = || {
             let rects = geometry.pane_rects(&self.layout.tab_of(pane)?.root);

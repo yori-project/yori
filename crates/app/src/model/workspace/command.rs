@@ -99,6 +99,10 @@ impl Workspace {
 
     pub(super) fn step_pane(&mut self, step: isize) -> Result<(), Said> {
         let Some(focused) = self.chosen_pane() else { return Err(refusals::no_pane().into()) };
+        if self.several_groups() {
+            self.step_between_groups(focused, step);
+            return Ok(());
+        }
         let order = super::super::layout::reading_order(&self.pane_rects_any());
         let Some(i) = order.iter().position(|p| *p == focused) else { return Ok(()) };
         let next = order[(i as isize + step).rem_euclid(order.len() as isize) as usize];

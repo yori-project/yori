@@ -27,6 +27,15 @@ impl Workspace {
     /// The panes of the tab shown that someone asks to drive, but for those
     /// behind a zoomed one, which wait until it is zoomed back.
     pub fn panes_asked_for(&self) -> Vec<PaneId> {
+        if self.several_groups() {
+            let mut asked = Vec::new();
+            for (pane, _) in self.pane_rects() {
+                if self.is_asked_for(pane) && !asked.contains(&pane) {
+                    asked.push(pane)
+                }
+            }
+            return asked;
+        }
         let zoomed = self.zoomed_pane();
         let mut panes = self.layout.active().map(|tab| tab.root.panes()).unwrap_or_default();
         panes.retain(|pane| zoomed.is_none_or(|zoomed| zoomed == *pane) && self.is_asked_for(*pane));

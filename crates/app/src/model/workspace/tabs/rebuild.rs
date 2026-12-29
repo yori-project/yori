@@ -50,6 +50,7 @@ impl Workspace {
             self.close_empty_windows();
         }
         self.settle_terminal_windows();
+        self.restore_groups();
         self.relayout();
         self.refresh_overlays();
         // Machines with tabs are kept connected, cached ones too, even past

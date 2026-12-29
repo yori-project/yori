@@ -281,7 +281,7 @@ Yori's tree outside `model/blocks/` and tests.
   what might change it.
 - **Yori's sidebar keeps its two saved fields**, its width and its fold, which
   older versions read.
-- **Only the first `tabs`, `panes`, `chat`, `shells` and `extension` is
+- **Only the first `tabs`, `chat`, `shells` and `extension` is
   drawn.** A second one takes no room, and a notice says it needs a later Yori.
 - **An empty list of agents closes** only where its size is its content.
 - **A folded block without icons** shows the first two letters of its name.
