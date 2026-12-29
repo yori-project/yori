@@ -53,7 +53,7 @@ pub(super) fn usual(block: Block, axis: Axis, gap: f32, look: &LookNumbers) -> U
     let fixed = |len, without_room| of(Length::Fixed(len), len, without_room);
     let rest = |least, without_room| of(Length::Rest(1.0), least, without_room);
     match (block, axis) {
-        (Block::Panes, _) | (Block::Tabs, Axis::Across) => rest(PANES_LEAST, Shrink),
+        (Block::Panes | Block::Terminal, _) | (Block::Tabs, Axis::Across) => rest(PANES_LEAST, Shrink),
         (Block::Tabs, Axis::Down) => fixed(look.strip, Shrink),
         (Block::Machines | Block::Files | Block::Account, Axis::Across) => of(Length::Fixed(260.0), LIST_LEAST, Fold),
         (Block::Machines | Block::Files, Axis::Down) | (Block::Empty, _) => rest(0.0, Shrink),

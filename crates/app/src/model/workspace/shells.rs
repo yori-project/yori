@@ -60,7 +60,7 @@ impl Workspace {
     /// As [`Workspace::shells_shown`], in window `window`.
     pub(super) fn shells_shown_in(&self, window: crate::model::layout::WindowId) -> Option<ShellPanel> {
         let panel = self.view_of(window)?.shells.as_ref()?;
-        let focused = self.panes.get(&self.layout.active_in(window)?.stored_focus())?;
+        let focused = self.panes.get(&self.chosen_pane_in(window)?)?;
         if shell_key_of(focused).as_ref() != Some(&panel.key) {
             return None;
         }

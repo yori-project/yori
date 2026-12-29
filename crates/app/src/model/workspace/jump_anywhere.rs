@@ -9,10 +9,12 @@ use super::Workspace;
 use crate::language::messages::jump as says;
 use crate::language::messages::layouts;
 use crate::language::messages::words::joined;
-use crate::language::{Message, Said, Theirs};
-use crate::model::layout_card::Asked;
+use crate::language::{Message, Theirs};
 use crate::model::layouts::YORI;
 use crate::model::sidebar;
+
+mod opening;
+mod stacks;
 
 impl Workspace {
     /// What Jump anywhere lists, in its own order: each machine's sessions
@@ -40,6 +42,7 @@ impl Workspace {
         items.extend(self.theme_items());
         items.extend(self.layout_items());
         items.extend(self.block_items());
+        items.extend(self.stack_items());
         items
     }
 
@@ -48,6 +51,7 @@ impl Workspace {
     fn session_items(&self) -> Vec<Item> {
         let local = self.machines.local_id();
         let mut items = Vec::new();
+        let picks = self.picked_block().is_some();
         for m in self.machines.owned().chain(self.machines.shared()) {
             let on = (&m.id != local).then(|| Theirs::name(&m.name));
             for s in &m.sessions {
@@ -55,12 +59,22 @@ impl Workspace {
                     return items;
                 }
                 items.push(session_item(m, s, on.clone()));
-                let terminals = if s.terminals.len() > 1 { s.terminals.as_slice() } else { &[] };
+                let terminals = if picks || s.terminals.len() > 1 { s.terminals.as_slice() } else { &[] };
                 let room = jump::MAX_CANDIDATES - items.len();
                 items.extend(terminals.iter().take(room).map(|t| terminal_item(m, s, t, on.clone())));
             }
         }
         items
+    }
+
+    /// Every terminal, for a block to show: at most [`jump::MAX_CANDIDATES`].
+    fn terminal_items(&self) -> Vec<Item> {
+        let local = self.machines.local_id();
+        let machines = self.machines.owned().chain(self.machines.shared());
+        let sessions = machines.flat_map(|m| m.sessions.iter().map(move |s| (m, s)));
+        let on = |m: &MachineView| (&m.id != local).then(|| Theirs::name(&m.name));
+        let terminals = sessions.flat_map(|(m, s)| s.terminals.iter().map(move |t| terminal_item(m, s, t, on(m))));
+        terminals.take(jump::MAX_CANDIDATES).collect()
     }
 
     /// Every machine (what the rail shows): "This machine" found by either
@@ -268,6 +282,8 @@ impl Workspace {
             target: Target::Layout(name.into()),
             title: match name {
                 YORI => layouts::yoris().into(),
+                "focus" => layouts::focus().into(),
+                "agents" => layouts::agents().into(),
                 name => layouts::layout_named(Theirs::name(name)).into(),
             },
             detail: Some(layouts::layout().into()),
@@ -304,8 +320,12 @@ impl Workspace {
             self.windows().filter(|(_, v)| v.jump.is_some()).map(|(w, _)| w).collect();
         for window in open {
             self.layout.set_current(window);
+            let choosing = self.win().jump.as_ref().is_some_and(|jump| jump.chooses_for.is_some());
             let naming = self.win().jump.as_ref().and_then(|jump| jump.naming);
-            let items = naming.map_or_else(|| self.jump_items(), |copying| vec![Item::naming(copying)]);
+            let items = naming.map_or_else(
+                || if choosing { self.terminal_items() } else { self.jump_items() },
+                |copying| vec![Item::naming(copying)],
+            );
             let (recent, languages) = (self.recent.clone(), self.languages.clone());
             if let Some(j) = self.win_mut().jump.as_mut() {
                 j.set_items(items, &recent, &languages);
@@ -319,34 +339,6 @@ impl Workspace {
         self.recent.retain(|t| *t != target);
         self.recent.insert(0, target);
         self.recent.truncate(jump::RECENT_KEPT);
-    }
-
-    /// Go to the pane showing `terminal`, or open its session and go
-    /// to the pane it got.
-    pub fn open_terminal(&mut self, machine: &str, session: &str, terminal: &str) -> Result<(), Said> {
-        self.place_for(Asked::terminal())?;
-        let machine = MachineId::new(machine);
-        let shows = |w: &Workspace| {
-            w.panes
-                .values()
-                .find(|p| p.machine == machine && p.terminal.as_ref().is_some_and(|t| t.as_str() == terminal))
-                .map(|p| p.id)
-        };
-        if shows(self).is_none() {
-            self.open_session(session, Some(&machine))?;
-        }
-        if shows(self).is_none() {
-            self.open_terminal_tab(&machine, session, terminal)?;
-        }
-        match shows(self) {
-            Some(pane) => {
-                self.layout.focus(pane);
-                self.relayout();
-                self.layout_changed = true;
-                Ok(())
-            }
-            None => Err(says::no_such_terminal(Theirs::id(terminal)).into()),
-        }
     }
 }
 

@@ -19,6 +19,9 @@ pub struct DrivingPane {
 
 /// Steps for a person arranging their windows.
 pub trait LayoutSteps {
+    /// The tabs in strip order, independent of which has the focus.
+    fn open_tabs(&self) -> impl Future<Output = Result<Vec<String>>> + Send;
+
     /// Save a layout and wait for its name to be listed.
     fn saves_layout(&self, name: &str, text: &str) -> impl Future<Output = Result<()>> + Send;
 
@@ -46,6 +49,14 @@ pub trait LayoutSteps {
 }
 
 impl LayoutSteps for Person {
+    async fn open_tabs(&self) -> Result<Vec<String>> {
+        let state = self.app()?.state().await?;
+        let tabs = state["tabs"].as_array().ok_or_else(|| anyhow::anyhow!("no tab list"))?;
+        tabs.iter()
+            .map(|tab| tab["id"].as_str().map(str::to_owned).ok_or_else(|| anyhow::anyhow!("no tab id")))
+            .collect()
+    }
+
     async fn saves_layout(&self, name: &str, text: &str) -> Result<()> {
         let app = self.app()?;
         self.step(format!("saves layout {name}"), async { app.write_layout(name, text) }).await?;

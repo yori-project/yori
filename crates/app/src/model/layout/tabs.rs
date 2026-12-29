@@ -24,9 +24,13 @@ impl Layout {
         if let Some(a) = active.filter(|a| present.contains(a))
             && let Some(w) = self.window_of(a)
         {
+            if self.active.get(&w) != Some(&a) {
+                self.choose_group(w, a);
+            }
             self.active.insert(w, a);
         }
         self.show_where_shown_went(&shown_at);
+        self.forget_absent_tabs();
     }
 
     /// Where each window's shown tab is among its tabs.
@@ -143,7 +147,7 @@ impl Layout {
             .map(|i| i + 1)
             .unwrap_or(self.tabs.len());
         self.tabs.insert(at, Tab { id, root, focus });
-        self.active.insert(self.current, id);
+        self.choose(self.current, id);
         id
     }
 
@@ -160,7 +164,7 @@ impl Layout {
     pub fn show(&mut self, id: TabId) -> bool {
         match self.window_of(id).filter(|_| self.tabs.iter().any(|t| t.id == id)) {
             Some(w) => {
-                self.active.insert(w, id);
+                self.choose(w, id);
                 self.want(w);
                 true
             }
@@ -191,7 +195,7 @@ impl Layout {
     pub fn show_index(&mut self, index: usize) -> bool {
         match self.window_tabs().get(index).map(|t| t.id) {
             Some(t) => {
-                self.active.insert(self.current, t);
+                self.choose(self.current, t);
                 true
             }
             None => false,
@@ -221,14 +225,42 @@ impl Layout {
 
     /// Focus `pane`, showing its tab in its window.
     pub fn focus(&mut self, pane: PaneId) -> bool {
-        let Some(tab) = self.tabs.iter_mut().find(|t| t.root.contains(pane)) else { return false };
-        tab.focus = pane;
-        let id = tab.id;
+        let Some(index) = self.tabs.iter().position(|t| t.root.contains(pane)) else { return false };
+        let id = self.tabs[index].id;
         if let Some(w) = self.window_of(id) {
-            self.active.insert(w, id);
+            self.choose(w, id);
+            if let Some(groups) = self.groups.get_mut(&w)
+                && groups.zoom.get(&groups.active).is_some_and(|(_, zoom)| *zoom != pane)
+            {
+                groups.zoom.remove(&groups.active);
+            }
             self.want(w);
         }
+        self.tabs[index].focus_on(pane);
         true
+    }
+
+    /// The person chose `tab`, of `window`.
+    pub(super) fn choose(&mut self, window: WindowId, tab: TabId) {
+        self.choose_group(window, tab);
+        if let Some(groups) = self.groups.get_mut(&window) {
+            groups.chosen.insert(groups.active.clone());
+        }
+        self.active.insert(window, tab);
+        self.aside.remove(&window);
+    }
+
+    /// The person chose `pane`, which `window` shows in none of its tabs.
+    /// Whether they had chosen something else.
+    pub fn focus_aside(&mut self, window: WindowId, pane: PaneId) -> bool {
+        self.want(window);
+        self.aside.insert(window, pane) != Some(pane)
+    }
+
+    /// The pane in no tab that the person last chose in `window`, unless they
+    /// chose a tab or a pane of one since.
+    pub fn aside_in(&self, window: WindowId) -> Option<PaneId> {
+        self.aside.get(&window).copied()
     }
 
     /// Split `target` with `new` (right of or below it), focusing `new`.
@@ -267,6 +299,7 @@ impl Layout {
                 let at = window.and_then(|w| self.index_in(w, id));
                 self.tabs.remove(index);
                 self.window_of.remove(&id);
+                self.forget_absent_tabs();
                 if let Some(w) = window
                     && self.active.get(&w) == Some(&id)
                 {

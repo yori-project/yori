@@ -3,6 +3,7 @@
 //! hidden or turned to.
 
 use super::WindowState;
+use crate::model::blocks::Holds;
 use crate::model::blocks::{Ask, Length, Node, NodeId, SIDEBAR, SIDEBAR_DEFAULT};
 use crate::model::layouts::{Changed, Layout, Says};
 use std::collections::HashMap;
@@ -13,6 +14,15 @@ pub struct BlockState {
     scrolls: HashMap<NodeId, f32>,
     changes: HashMap<(NodeId, Narrowed), Change>,
     turned: HashMap<NodeId, NodeId>,
+}
+
+fn default_child(tree: &Node, stack: &NodeId, child: &NodeId) -> Option<NodeId> {
+    let node = tree.walk().find(|n| n.id == *stack)?;
+    let Holds::Stack(stack) = &node.holds else { return None };
+    if !stack.nodes.iter().any(|n| n.id == *child) {
+        return None;
+    }
+    Some(stack.first.as_ref().unwrap_or(&stack.nodes.first()?.id).clone())
 }
 
 /// The window width a change was made under, where the node is something else
@@ -182,7 +192,12 @@ impl WindowState {
 
     /// `stack` shows its `node`.
     pub fn turn(&mut self, stack: NodeId, node: NodeId) {
-        self.blocks.turned.insert(stack, node);
+        let Some(first) = self.tree.as_ref().and_then(|tree| default_child(tree, &stack, &node)) else { return };
+        if first == node {
+            self.blocks.turned.remove(&stack);
+        } else {
+            self.blocks.turned.insert(stack, node);
+        }
     }
 
     /// What the person changed about `node`.

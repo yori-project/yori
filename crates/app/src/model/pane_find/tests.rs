@@ -107,10 +107,10 @@ fn output_is_found_again_when_due_and_the_view_stays_on_the_match() {
     pane.open_find(now);
     pane.type_in_find("needle", now);
     pane.frame.update(&mut pane.screen);
-    let drawn = pane.drawn_rows();
+    let drawn = pane.seen().drawn_rows();
     pane.apply(Event::Output(Bytes::from_static(b"needle four\r\nmore\r\nand more\r\n")));
     pane.frame.update(&mut pane.screen);
-    assert_eq!(pane.drawn_rows(), drawn, "output doesn't move a view on a match");
+    assert_eq!(pane.seen().drawn_rows(), drawn, "output doesn't move a view on a match");
     assert_eq!(found(&pane).said().in_english().as_deref(), Some("3 of 3"), "not found again before it is due");
     assert_eq!(pane.refind_if_due(now), Refind::Due(now + REFIND_EVERY));
     assert_eq!(pane.refind_if_due(now + REFIND_EVERY), Refind::Looked);
@@ -123,7 +123,7 @@ fn output_is_found_again_when_due_and_the_view_stays_on_the_match() {
     // Closed, the view stays where it is.
     pane.close_find();
     pane.frame.update(&mut pane.screen);
-    assert_eq!(pane.drawn_rows(), drawn);
+    assert_eq!(pane.seen().drawn_rows(), drawn);
     assert!(!pane.screen.viewport_at_bottom());
 }
 

@@ -3,6 +3,7 @@
 //! the other way text reaches a program.
 
 use super::App;
+use crate::model::layout::PaneId;
 use std::time::Instant;
 
 #[derive(Clone, Copy, PartialEq)]
@@ -152,6 +153,14 @@ impl App {
             || self.connect_field_open()
     }
 
+    /// Drop what is being composed in any terminal but the one `composing`
+    /// shows. Whether there was any.
+    fn clear_stale_marked(&mut self, composing: Option<PaneId>) -> bool {
+        let composing = composing.and_then(|pane| self.workspace.panes.name_of(pane));
+        let others = self.workspace.panes.iter_mut().filter(|(name, _)| Some(**name) != composing);
+        others.fold(false, |stale, (_, pane)| pane.marked.take().is_some() || stale)
+    }
+
     /// Keep the input method to the pane that can use it: it's on
     /// only while the focused pane drives. A composition left in a pane
     /// that lost the focus, or stopped driving, is dropped (it would
@@ -166,12 +175,7 @@ impl App {
         let wanted = field || drives || edits_file;
         let mut stale =
             self.clear_stale_viewer_marked(focused, edits_file && !field) | self.clear_stale_snippet_marked();
-        for (id, p) in self.workspace.panes.iter_mut() {
-            if p.marked.is_some() && (Some(*id) != focused || !drives || field) {
-                p.marked = None;
-                stale = true;
-            }
-        }
+        stale |= self.clear_stale_marked(focused.filter(|_| drives && !field));
         let Some(s) = &self.ui().surface else { return };
         if stale || self.ui().ime_allowed != Some(wanted) {
             if stale && self.ui().ime_allowed == Some(true) {

@@ -41,6 +41,16 @@ pub const MOST_CHANGES: usize = 1000;
 pub const MAX_FILE: u64 = 4 << 20;
 /// The name of Yori's own layout.
 pub const YORI: &str = "yori";
+/// Other shipped layouts, available without a config folder.
+pub const SHIPPED: [(&str, &str); 2] = [
+    ("focus", include_str!("../../layouts/focus/layout.json")),
+    ("agents", include_str!("../../layouts/agents/layout.json")),
+];
+
+/// The shipped layout called `name`, in its own spelling, and its file.
+pub fn shipped(name: &str) -> Option<(&'static str, &'static str)> {
+    SHIPPED.into_iter().find(|(id, _)| names::same(id, name))
+}
 /// The file in a layout's folder.
 pub const FILE: &str = "layout.json";
 
@@ -171,6 +181,7 @@ struct WrittenDraws {
     head: Vec<HeadPiece>,
     without_folders: bool,
     every_agent: Option<bool>,
+    shows_chosen: bool,
 }
 
 impl Written {
@@ -187,8 +198,17 @@ impl Written {
 
     /// Whether `block` is anywhere in it or over it.
     fn has(&self, block: Block) -> bool {
-        self.block() == Some(block)
-            || self.nodes().iter().any(|node| node.has(block))
-            || self.floats.iter().any(|float| float.node.has(block))
+        self.has_any(&|found| found == block)
+    }
+
+    /// Whether terminals are drawn anywhere in it or over it.
+    fn has_terminals(&self) -> bool {
+        self.has_any(&Block::shows_terminals)
+    }
+
+    fn has_any(&self, wanted: &dyn Fn(Block) -> bool) -> bool {
+        self.block().is_some_and(wanted)
+            || self.nodes().iter().any(|node| node.has_any(wanted))
+            || self.floats.iter().any(|float| float.node.has_any(wanted))
     }
 }

@@ -90,15 +90,13 @@ the rest.
 |---|---|---|
 | A block kind or field this version doesn't know | It takes no room, or does nothing | A notice |
 | `note` | Nothing | Nothing |
-| A block this **build** doesn't have yet: `terminal`, a second `panes` | As an unknown kind | "needs a later Yori" |
+| A block this **build** doesn't have yet: a second picked `terminal` | As an unknown kind | "needs a later Yori" |
 | No sibling is `rest` | Room is left at the end | |
 | Leasts wider than the window | The rule for a narrow window (Q12) | |
 | Every block hidden | An empty window; the reset key works | |
 
-**The third row is what keeps T5x.2c whole on its own.** Until T5x.2d the reader
-passes over a `terminal` and every `panes` after the first. The rest of the
-layout works, nothing is sized twice or attached twice, and the file is right as
-it stands once T5x.2d is there. If nothing is left that a person can use, the
+Each `panes` can show its own tab. A second picked `terminal` takes no room.
+If nothing is left that a person can use, the
 card says so at once, by the same rule as for any unknown kind: **a file whose
 every block is unknown is an error**, since the window would be empty by no
 choice of theirs.

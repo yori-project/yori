@@ -8,6 +8,8 @@
 //! reading order of panes, dividers and the smallest pane can be tested
 //! without a window.
 
+mod groups;
+pub(crate) use groups::Groups;
 mod node;
 mod tabs;
 mod window;
@@ -196,10 +198,14 @@ pub struct Layout {
     window_of: std::collections::HashMap<TabId, WindowId>,
     /// The tab each window shows.
     active: std::collections::HashMap<WindowId, TabId>,
+    pub(crate) groups: std::collections::HashMap<WindowId, Groups>,
     /// The open windows, in the order they were opened.
     windows: Vec<WindowId>,
     /// The window the app acts in now.
     current: WindowId,
+    /// The pane in none of its tabs that the person last chose in a window,
+    /// while they have chosen no tab or pane of one since.
+    aside: std::collections::HashMap<WindowId, PaneId>,
     /// The windows by when they last had the focus, the latest first.
     recent: Vec<WindowId>,
     /// The last window's number.
@@ -223,6 +229,8 @@ impl Layout {
             next: 1,
             window_of: Default::default(),
             active: Default::default(),
+            groups: Default::default(),
+            aside: Default::default(),
             windows: vec![WindowId::FIRST],
             current: WindowId::FIRST,
             recent: vec![WindowId::FIRST],

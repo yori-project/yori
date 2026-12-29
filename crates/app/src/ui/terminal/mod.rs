@@ -15,11 +15,11 @@
 
 use super::text::{FontId, Fonts};
 use crate::model::layout::PaneId;
-use crate::model::pane::Pane;
+use crate::model::pane::{Pane, SeenPane};
 use crate::model::predict;
 use crate::model::render::{CellView, RowCache, RowView};
 use crate::model::workspace::Workspace;
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use yori_vt::{RowId, Underline, Width};
 
 mod draw;
@@ -180,6 +180,23 @@ pub struct Prepared {
     pub provisional: bool,
 }
 
+/// Every crop follows the same cursor, so the ranges overlap and their
+/// union is contiguous. A pane id alone cannot identify a copy's rectangle.
+fn visible_rows(w: &Workspace) -> HashMap<PaneId, std::ops::Range<usize>> {
+    let mut shown = HashMap::new();
+    let Some(geometry) = w.win().geometry else { return shown };
+    for (id, rect) in w.pane_rects() {
+        let Some(pane) = w.panes.get(&id) else { continue };
+        let seen = pane.seen_in(id, geometry.cells(rect));
+        let top = usize::from(seen.crop().1);
+        let bottom = top + usize::from(seen.cells.rows);
+        let rows = shown.entry(pane.id).or_insert(top..bottom);
+        rows.start = rows.start.min(top);
+        rows.end = rows.end.max(bottom);
+    }
+    shown
+}
+
 impl Terminals {
     /// Bring the shown panes' frames up to date with their screens and
     /// shape the rows that changed. Panes of tabs not shown aren't touched:
@@ -194,13 +211,13 @@ impl Terminals {
             self.predicted.clear();
             self.metrics = Some(metrics);
         }
-        let shown: Vec<PaneId> = w.pane_rects().into_iter().map(|(p, _)| p).collect();
+        let shown = visible_rows(w);
         self.rows.retain(|p, _| w.panes.contains_key(p));
         self.predicted.retain(|p, _| w.panes.get(p).is_some_and(|p| p.predict.shows()));
         let mut out = Prepared::default();
         let before = self.shaped_total;
         fonts.begin_frame();
-        for id in shown {
+        for (id, rows) in shown {
             let Some(pane) = w.panes.get_mut(&id) else { continue };
             if let Some(since) = pane.screen.render_hold() {
                 out.holds.push(since);
@@ -210,43 +227,45 @@ impl Terminals {
                 self.torn += 1;
             }
             let cache = self.rows.entry(id).or_default();
-            let (_, top) = pane.crop();
             let shaped = cache.shaped;
-            for row in pane.frame.rows.iter().skip(usize::from(top)).take(usize::from(pane.cells.rows)) {
+            for row in pane.frame.rows.iter().skip(rows.start).take(rows.len()) {
                 let shaped = cache.get_unless(row, |s| s.provisional, |r| shape(r, fonts, metrics));
                 out.provisional |= shaped.provisional;
             }
             cache.retain(&pane.frame.rows);
             self.shaped_total += cache.shaped - shaped;
-            // Its predicted cells, in rows of their own:
-            // shaped again only when they or the rows under them change.
-            if pane.predict.shows() && !self.predicted.get(&id).is_some_and(|p| p.fits(pane)) {
-                let overlay = pane.predict.overlay(&pane.frame);
-                let mut rows: Vec<usize> = overlay.cells.iter().map(|c| usize::from(c.row)).collect();
-                rows.sort_unstable();
-                rows.dedup();
-                let made = rows
-                    .into_iter()
-                    .filter_map(|i| {
-                        let row = pane.frame.rows.get(i)?;
-                        let cells: Vec<predict::Cell> =
-                            overlay.cells.iter().filter(|c| usize::from(c.row) == i).copied().collect();
-                        let shaped = shape(&predicted_row(row, &cells), fonts, metrics);
-                        self.shaped_total += 1;
-                        out.provisional |= shaped.provisional;
-                        Some((i, row.id, row.version, shaped))
-                    })
-                    .collect();
-                self.predicted.insert(id, Predicted { generation: pane.predict.generation(), rows: made });
-            }
+            out.provisional |= self.predict(id, w, fonts, metrics);
         }
         self.shaped_last = self.shaped_total - before;
         out
     }
 
+    /// Shape the predicted cells of `id`, in rows of their own: again only
+    /// when they or the rows under them change. Whether any is in a font that
+    /// stands in for one not found yet.
+    fn predict(&mut self, id: PaneId, w: &Workspace, fonts: &mut Fonts, metrics: Metrics) -> bool {
+        let Some(pane) = w.panes.get(&id).filter(|pane| pane.predict.shows()) else { return false };
+        if self.predicted.get(&id).is_some_and(|p| p.fits(pane)) {
+            return false;
+        }
+        let overlay = pane.predict.overlay(&pane.frame);
+        let on_row = |i: usize| overlay.cells.iter().filter(move |c| usize::from(c.row) == i).copied();
+        let indices: BTreeSet<usize> = overlay.cells.iter().map(|c| usize::from(c.row)).collect();
+        let mut rows = Vec::new();
+        for i in indices {
+            let Some(row) = pane.frame.rows.get(i) else { continue };
+            let cells: Vec<predict::Cell> = on_row(i).collect();
+            rows.push((i, row.id, row.version, shape(&predicted_row(row, &cells), fonts, metrics)));
+        }
+        self.shaped_total += rows.len() as u64;
+        let provisional = rows.iter().any(|(.., shaped)| shaped.provisional);
+        self.predicted.insert(id, Predicted { generation: pane.predict.generation(), rows });
+        provisional
+    }
+
     /// The fonts the rows `pane` drew are in, and how many of its cells no font has.
-    pub fn fonts_of(&self, pane: &Pane) -> (Vec<FontId>, u32) {
-        let Some(cache) = self.rows.get(&pane.id) else { return (Vec::new(), 0) };
+    pub fn fonts_of(&self, pane: &SeenPane) -> (Vec<FontId>, u32) {
+        let Some(cache) = self.rows.get(&pane.attachment()) else { return (Vec::new(), 0) };
         let mut fonts = Vec::new();
         let mut missing = 0;
         for row in &pane.frame.rows {

@@ -1,7 +1,7 @@
 //! Where a pane's cells are drawn.
 
 use crate::model::layout::Rect;
-use crate::model::pane::Pane;
+use crate::model::pane::SeenPane;
 use crate::ui::scene::Look;
 use crate::ui::text::{Fonts, Lines};
 
@@ -23,7 +23,7 @@ pub(super) struct Grid {
 }
 
 impl Grid {
-    pub(super) fn new(pane: &Pane, inner: Rect, look: &Look, fonts: &Fonts) -> Grid {
+    pub(super) fn new(pane: &SeenPane, inner: Rect, look: &Look, fonts: &Fonts) -> Grid {
         let (cell_w, cell_h) = look.cell;
         let mono = fonts.mono(false, false);
         let (ascent, descent) = fonts.font_metrics(mono, look.mono_size);

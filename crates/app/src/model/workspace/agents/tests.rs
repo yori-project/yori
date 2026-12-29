@@ -311,3 +311,17 @@ fn the_new_tab_menu_lists_a_terminal_then_the_installed_agents_and_starts_the_on
         w.run(Command::StartAgent, &["yori-fake-editor".into()]).unwrap_err().in_english().contains("no agent called")
     );
 }
+
+#[test]
+fn regression_agent_menu_does_not_follow_focus_to_another_session() {
+    let (mut w, first) = connected_one();
+    w.run(Command::NewSession, &[]).unwrap();
+    super::super::tests::started(&mut w);
+    with_stand_in(&mut w);
+    found(&mut w);
+    w.run(Command::NewTabMenu, &[]).unwrap();
+    w.focus(first);
+    w.take_effects();
+    assert!(w.new_tab_menu_pick_digit(1).is_err());
+    assert!(!w.take_effects().iter().any(|e| matches!(e, Effect::Start { .. })));
+}

@@ -43,7 +43,7 @@ impl From<&[u8]> for Typed {
 impl Workspace {
     /// `pane`, if it is on screen now, in whichever window has it.
     pub fn shown_pane(&self, pane: PaneId) -> Option<ShownPane> {
-        let window = self.layout.window_of_pane(pane)?;
+        let window = self.window_showing(pane)?;
         self.placement_of(window)?.shown(pane)
     }
 

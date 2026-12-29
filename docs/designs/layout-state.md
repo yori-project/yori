@@ -109,7 +109,7 @@ By window id, then by session.
 
 | | Used on the latest copy | On a stale copy (guessing) |
 |---|---|---|
-| A window in both | Size, place, tabs and sidebar from `layout.json`; layout, its changes and its terminals from `window-state.json` | The same |
+| A window in both | Size, place, tabs and sidebar from `layout.json`; layout, its changes, `block_terminals` and `block_tabs` from `window-state.json` | The same |
 | Only in `window-state.json` | Kept if it had no tabs, which an older version can't hold (`close_empty_windows`). With tabs, the person closed it there: gone | Kept |
 | Only in `layout.json` | Kept: opened there | Kept |
 | A session's tabs | From `layout.json` | `window-state.json`'s, and those only `layout.json` has added |

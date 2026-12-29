@@ -31,7 +31,8 @@ impl Workspace {
             // A paste guesses nothing: the guesses before it close.
             p.predict.typed(Key::Other, &p.frame, true, std::time::Instant::now());
         }
-        self.pasting = Some(Pasting { pane, pieces, bracketed, started: false, taking });
+        let terminal = self.panes[&pane].id;
+        self.pasting = Some(Pasting { pane, terminal, pieces, bracketed, started: false, taking });
         self.pump_paste();
         true
     }
@@ -47,10 +48,9 @@ impl Workspace {
     /// ([`Workspace::on_pane_event`]), and so is one whose pane is no longer
     /// on screen.
     pub fn pump_paste(&mut self) {
-        let Some(paste) = self.pasting.as_mut() else { return };
-        let (pane, taking) = (paste.pane, paste.taking);
-        let goes_on = |p: &Pane| p.status.takes_keys() && p.presence.takes_typing(taking);
-        if !self.panes.get(&pane).is_some_and(goes_on) {
+        let Some(paste) = &self.pasting else { return };
+        let pane = paste.pane;
+        if !self.panes.get(&paste.terminal).is_some_and(|p| paste.can_continue(p)) {
             self.pasting = None;
             return;
         }
@@ -93,14 +93,25 @@ impl Workspace {
         }
     }
 
+    /// Retire the paste before its view disappears, even when another
+    /// view keeps the attachment alive.
+    pub(super) fn finish_paste_from(&mut self, pane: PaneId) {
+        let Some(paste) = self.pasting.as_ref().filter(|paste| paste.pane == pane) else { return };
+        if self.panes.get(&paste.terminal).is_some_and(|p| paste.can_continue(p)) {
+            self.end_paste();
+        } else {
+            self.pasting = None;
+        }
+    }
+
     /// Drop what is left of the paste, whose pane still takes it: its program
     /// is told it is over if it was told it began.
     fn end_paste(&mut self) {
         let Some(paste) = self.pasting.take() else { return };
         if paste.bracketed && paste.started {
-            self.end_paste_in(paste.pane);
+            self.end_paste_in(paste.terminal);
         }
-        self.send_replies(paste.pane);
+        self.send_replies(paste.terminal);
     }
 }
 
@@ -116,12 +127,19 @@ pub const PASTE_PIECES_A_TURN: usize = 4;
 /// bracketed, and whether its first piece went out.
 pub(super) struct Pasting {
     pub(super) pane: PaneId,
+    terminal: PaneId,
     pieces: VecDeque<Vec<u8>>,
     bracketed: bool,
     started: bool,
     /// Started while nobody drove: its first piece takes it (D26), so it
     /// goes on while nobody is said to drive yet.
     taking: bool,
+}
+
+impl Pasting {
+    fn can_continue(&self, pane: &Pane) -> bool {
+        pane.status.takes_keys() && pane.presence.takes_typing(self.taking)
+    }
 }
 
 /// The bracketed paste markers, never cut by a piece's end.

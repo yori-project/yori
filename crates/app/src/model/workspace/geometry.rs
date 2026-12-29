@@ -6,7 +6,8 @@ use super::effect::Effect;
 use super::windows::WindowState;
 use super::{MIN_COLS, MIN_ROWS, Workspace};
 use crate::model::blocks::Sides;
-use crate::model::placement::{PaneInsides, PanesView};
+use crate::model::pane::SeenPane;
+use crate::model::placement::{PaneInsides, Views};
 use yori_client::Size;
 
 /// Where panes go and how big a cell is, which the UI measures.
@@ -36,11 +37,13 @@ pub struct Geometry {
     pub shells: Option<super::super::shells::PanelPlace>,
 }
 
+mod groups;
+
 /// What a window's panes are sized by.
 struct Sizing {
     window: WindowId,
     geometry: Geometry,
-    view: PanesView,
+    views: Views,
     /// The pane that fills its tab, and where that is.
     zoomed: Option<(PaneId, Rect)>,
 }
@@ -82,13 +85,13 @@ impl Workspace {
             self.shells_without_room();
         }
         let before = self.win().geometry;
-        let view = self.placement().view().cloned();
-        let same_view = self.win().sized_in == view;
-        if before == Some(geometry) && same_view {
+        let views = self.placement().views().clone();
+        let same_views = self.win().sized_in.as_ref() == Some(&views);
+        if before == Some(geometry) && same_views {
             return;
         }
         self.win_mut().geometry = Some(geometry);
-        self.win_mut().sized_in = view;
+        self.win_mut().sized_in = Some(views);
         // Wide again, the section list is back: its menu is gone.
         if !self.settings_narrow() {
             self.section_menu_left();
@@ -98,9 +101,29 @@ impl Workspace {
         self.open_first_tab_if_due();
     }
 
+    /// Each pane's rectangle in the window: the tab shown's, and those of the
+    /// `terminal` blocks, one drawn over another before it.
+    pub fn pane_rects(&self) -> Vec<(PaneId, Rect)> {
+        if self.several_groups() {
+            return self.all_group_rects();
+        }
+        let mut rects = self.tab_pane_rects();
+        let blocks = self.block_rects();
+        if !blocks.is_empty() {
+            rects.extend(blocks);
+            let placement = self.placement();
+            rects.sort_by_key(|(pane, _)| std::cmp::Reverse(placement.views().layer_of(*pane)));
+        }
+        rects
+    }
+
     /// Each pane's rectangle in the tab shown: the zoomed pane's alone,
     /// filling the tab, while one is.
-    pub fn pane_rects(&self) -> Vec<(PaneId, Rect)> {
+    pub fn tab_pane_rects(&self) -> Vec<(PaneId, Rect)> {
+        if self.several_groups() {
+            let placement = self.placement();
+            return placement.views().tab.iter().flat_map(|v| self.rects_in_group(v)).collect();
+        }
         if let Some(zoomed) = self.zoomed_rect() {
             return vec![zoomed];
         }
@@ -117,28 +140,21 @@ impl Workspace {
     /// waited for a place it has now attaches.
     pub(super) fn relayout(&mut self) {
         self.version += 1;
+        self.prepare_groups(self.layout.current());
         // Each window's tabs at that window's size, its zoomed pane filling
         // its tab.
-        for Sizing { window, geometry: g, view, zoomed } in self.sizings() {
-            let tabs: Vec<Node> = self.layout.tabs_in(window).iter().map(|t| t.root.clone()).collect();
-            for root in tabs {
-                for (pane, rect) in g.pane_rects(&root) {
-                    let rect = match zoomed {
-                        Some((z, area)) if z == pane => area,
-                        _ => rect,
-                    };
-                    if view.shows(rect, &g.insides())
-                        && let Some(p) = self.panes.get_mut(&pane)
-                        && let Some(size) = p.set_cells(g.cells(rect))
-                    {
-                        self.effects.push(Effect::Resize { pane, size });
-                    }
-                }
+        let sized: Vec<(PaneId, Size)> = self.sizings().iter().flat_map(|sizing| self.sized_in(sizing)).collect();
+        for (pane, cells) in &sized {
+            if self.panes.sizes(*pane, sized.iter().map(|(pane, _)| *pane))
+                && let Some(p) = self.panes.get_mut(pane)
+                && let Some(size) = p.set_cells(*cells)
+            {
+                self.effects.push(Effect::Resize { pane: *pane, size });
             }
         }
         // A program that asked for in-band size reports (mode 2048) hears
         // the new size from the pane's screen.
-        for pane in self.panes.keys().copied().collect::<Vec<_>>() {
+        for pane in self.panes.values().map(|p| p.id).collect::<Vec<_>>() {
             self.send_replies(pane);
         }
         self.attach_waiting_panes(None);
@@ -147,13 +163,63 @@ impl Workspace {
         self.note_used();
     }
 
-    /// What each window that is measured and draws its panes sizes them by.
+    /// Each pane of `sizing`'s window that a person could see, were its tab
+    /// shown, and how many cells it has.
+    fn sized_in(&self, sizing: &Sizing) -> Vec<(PaneId, Size)> {
+        let Sizing { window, geometry: g, views, zoomed } = sizing;
+        let tabs = self.layout.tabs_in(*window);
+        if self.layout.groups.contains_key(window) {
+            let mut sizes: Vec<_> = tabs.into_iter().flat_map(|tab| self.group_sizes(sizing, tab)).collect();
+            sizes.extend(
+                views
+                    .blocks
+                    .iter()
+                    .filter(|(_, v)| v.shows(v.area(), &g.insides()))
+                    .map(|(p, v)| (*p, g.cells(v.area()))),
+            );
+            return sizes;
+        }
+        let tabs = tabs.into_iter().filter(|_| views.tab.is_some());
+        let in_tabs = tabs.flat_map(|tab| g.pane_rects(&tab.root)).map(|(pane, rect)| match zoomed {
+            Some((zoomed, area)) if *zoomed == pane => (pane, *area),
+            _ => (pane, rect),
+        });
+        let in_tabs = in_tabs.zip(views.tab.iter().cycle()).map(|((pane, rect), view)| (pane, rect, view));
+        let in_blocks = views.blocks.iter().map(|(pane, view)| (*pane, view.area(), view));
+        let seen = in_tabs.chain(in_blocks).filter(|(_, rect, view)| view.shows(*rect, &g.insides()));
+        seen.map(|(pane, rect, _)| (pane, g.cells(rect))).collect()
+    }
+
+    /// The terminal of the pane with the keyboard, in the window used last,
+    /// has that pane's size from now on.
+    pub(super) fn size_where_used(&mut self) {
+        if !self.panes.any_in_several() {
+            return;
+        }
+        let used = self.placement_of(self.front_window()).and_then(|placement| placement.keyboard());
+        if used.is_some_and(|pane| self.panes.use_in(pane)) {
+            self.relayout();
+        }
+    }
+
+    /// The terminal `pane` shows, with the cells it has there.
+    pub fn seen_pane(&self, pane: PaneId) -> Option<SeenPane<'_>> {
+        let shown = self.panes.get(&pane)?;
+        let here = || {
+            let (_, rect) = self.pane_rects().into_iter().find(|(id, _)| *id == pane)?;
+            Some(self.win().geometry?.cells(rect))
+        };
+        let cells = if self.panes.any_in_several() { here() } else { None };
+        Some(shown.seen_in(pane, cells.unwrap_or(shown.cells)))
+    }
+
+    /// What each window that is measured sizes its panes by.
     fn sizings(&self) -> Vec<Sizing> {
         let sizing = |(window, state): (WindowId, &WindowState)| {
             let geometry = state.geometry?;
-            let view = self.placement_of(window)?.view()?.clone();
+            let views = self.placement_of(window)?.views().clone();
             let zoomed = self.zoomed_in(window, &geometry);
-            Some(Sizing { window, geometry, view, zoomed })
+            Some(Sizing { window, geometry, views, zoomed })
         };
         self.windows().filter_map(sizing).collect()
     }
@@ -161,10 +227,7 @@ impl Workspace {
     /// The pane zoomed in `window` and the area it fills, while it is the one
     /// focused there.
     fn zoomed_in(&self, window: WindowId, geometry: &Geometry) -> Option<(PaneId, Rect)> {
-        let zoomed = self.view_of(window)?.zoomed?;
-        let tab = self.layout.active_in(window)?;
-        let fills = tab.stored_focus() == zoomed && tab.root.contains(zoomed);
-        Some((zoomed, geometry.pane_area.filter(|_| fills)?))
+        Some((self.group_zoom(window)?, geometry.pane_area?))
     }
 
     /// Whether a person could see `pane`, were its tab shown, or its window
@@ -172,8 +235,19 @@ impl Workspace {
     /// could see isn't attached: an attachment carries a size, which one
     /// nobody drives takes.
     pub(super) fn has_a_place(&self, pane: PaneId) -> bool {
+        if let Some(window) = self.window_of_block(pane) {
+            return self.has_a_place_in_a_block(pane, window);
+        }
         let Some(window) = self.layout.window_of_pane(pane) else { return false };
         let Some(geometry) = self.view_of(window).and_then(|view| view.geometry) else { return true };
+        if self.layout.groups.contains_key(&window) {
+            return self
+                .sizings()
+                .iter()
+                .find(|s| s.window == window)
+                .zip(self.layout.tab_of(pane))
+                .is_some_and(|(s, t)| self.group_sizes(s, t).iter().any(|(p, _)| *p == pane));
+        }
         let zoomed = self.zoomed_in(window, &geometry).filter(|(id, _)| *id == pane);
         let split = || {
             let rects = geometry.pane_rects(&self.layout.tab_of(pane)?.root);
@@ -181,8 +255,20 @@ impl Workspace {
         };
         let Some((_, rect)) = zoomed.or_else(split) else { return false };
         let placement = self.placement_of(window);
-        let view = placement.as_ref().and_then(|placement| placement.view());
+        let view = placement.as_ref().and_then(|placement| placement.views().tab.as_ref());
         view.is_some_and(|view| view.shows(rect, &geometry.insides()))
+    }
+
+    /// As [`Workspace::has_a_place`], for a pane of one of `window`'s
+    /// `terminal` blocks.
+    fn has_a_place_in_a_block(&self, pane: PaneId, window: WindowId) -> bool {
+        let Some(state) = self.view_of(window) else { return false };
+        let Some(geometry) = state.geometry else {
+            return self.panes_in_blocks(state).iter().any(|(_, shown)| *shown == pane);
+        };
+        let placement = self.placement_of(window);
+        let mut blocks = placement.iter().flat_map(|placement| &placement.views().blocks);
+        blocks.any(|(shown, view)| *shown == pane && view.shows(view.area(), &geometry.insides()))
     }
 
     /// Whether every pane of `root` would be at least the smallest size.

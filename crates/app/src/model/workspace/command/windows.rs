@@ -27,9 +27,14 @@ impl Workspace {
             | Command::AddQuickActionIcon => Err(refusals::needs_window().into()),
             Command::RunQuickAction => self.run_quick_action_id(args).map(|_| ()).map_err(Said::AsSent),
             Command::HideBlock | Command::ShowBlock => self.block_visibility(command, args),
-            Command::SwitchLayout | Command::ResetLayout | Command::SaveLayoutAs | Command::DuplicateLayout => {
-                self.layout_command(command, args)
-            }
+            Command::TurnStack
+            | Command::SwitchLayout
+            | Command::ChooseTerminal
+            | Command::ShowNothing
+            | Command::OpenInPanes
+            | Command::SaveLayoutAs
+            | Command::DuplicateLayout
+            | Command::ResetLayout => self.layout_command(command, args),
             Command::NewTab => self.new_tab_in_session(Run::Shell),
             Command::NewSession => self.new_session(Run::Shell),
             other => self.window_nav_command(other, args),
@@ -38,10 +43,14 @@ impl Workspace {
 
     fn layout_command(&mut self, command: Command, args: &[String]) -> Result<(), Said> {
         match command {
+            Command::TurnStack => self.turn_stack_command(args),
             Command::SwitchLayout => match args {
                 [name] => self.switch_layout(name),
                 _ => Err(refusals::usage(Theirs::code("layout.switch <name>")).into()),
             },
+            Command::ChooseTerminal => self.choose_terminal(None),
+            Command::ShowNothing => self.show_nothing(),
+            Command::OpenInPanes => self.open_blocks_terminal_in_panes(),
             Command::ResetLayout => {
                 self.reset_layout();
                 Ok(())
@@ -164,15 +173,12 @@ impl Workspace {
     pub(super) fn tab_command(&mut self, command: Command, args: &[String]) -> Result<(), Said> {
         match command {
             Command::NewTabMenu => self.toggle_new_tab_menu(),
-            Command::StartAgent => match args {
-                [id] => self.start_agent(id),
-                _ => Err(refusals::usage(Theirs::code("agent.start <catalog id>")).into()),
-            },
-            Command::SelectTab(_)
-            | Command::NextTab
-            | Command::PreviousTab
-            | Command::NextSession
-            | Command::PreviousSession => self.switch_tab(command),
+            Command::StartAgent => {
+                let [id] = args else {
+                    return Err(refusals::usage(Theirs::code("agent.start <catalog id>")).into());
+                };
+                self.start_agent(id)
+            }
             Command::ToggleSidebar => {
                 self.toggle_sidebar();
                 Ok(())
@@ -185,23 +191,26 @@ impl Workspace {
                 }
                 [] => Err(refusals::usage(Theirs::code("session.open <session> [machine]")).into()),
             },
-            other => unreachable!("`{}` is another group's", other.id()),
+            other => self.tab_navigation(other),
         }
     }
 
-    fn switch_tab(&mut self, command: Command) -> Result<(), Said> {
+    fn tab_navigation(&mut self, command: Command) -> Result<(), Said> {
         self.place_for(Asked::tab())?;
         match command {
             Command::SelectTab(n) => {
-                if self.layout.show_index(usize::from(n.saturating_sub(1))) {
-                    self.relayout();
-                    self.layout_changed = true;
-                    Ok(())
-                } else {
-                    Err(refusals::no_tab_numbered(Theirs::number(n)).into())
-                }
+                let index = usize::from(n.saturating_sub(1));
+                let Some(tab) = self.layout.window_tabs().get(index).map(|tab| tab.id) else {
+                    return Err(refusals::no_tab_numbered(Theirs::number(n)).into());
+                };
+                self.show_tab(tab);
+                Ok(())
             }
             Command::NextTab | Command::PreviousTab => {
+                if self.layout.window_tabs().len() < 2 {
+                    return Ok(());
+                }
+                self.prepare_tab_choice(self.layout.current());
                 self.layout.step_tab(if command == Command::NextTab { 1 } else { -1 });
                 self.relayout();
                 self.layout_changed = true;
@@ -210,7 +219,7 @@ impl Workspace {
             Command::NextSession | Command::PreviousSession => {
                 self.step_group(if command == Command::NextSession { 1 } else { -1 })
             }
-            _ => unreachable!("only tab and session navigation"),
+            other => unreachable!("`{}` is another group's", other.id()),
         }
     }
 }

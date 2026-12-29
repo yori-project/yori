@@ -7,7 +7,7 @@ mod made;
 use super::super::read::{BLOCKS, KNOWN};
 use super::mistakes::MISTAKES;
 use super::*;
-use made::{NOT_YET, Site, schema};
+use made::{Site, schema};
 use serde_json::{Value, json};
 
 fn validator() -> jsonschema::Validator {
@@ -70,7 +70,7 @@ fn a_file_with_a_mistake_is_wrong_by_the_schema_too_but_for_what_it_cant_say() {
 /// Values of every kind a field takes, and beside each one it doesn't.
 fn values() -> Vec<Value> {
     let words = ["rest", "gap", "inset", "left", "right", "top", "bottom", "center", "top-left", "none", "all"];
-    let more = ["window", "shrink", "fold", "close", "a", "Not an id", ""];
+    let more = ["picked", "chosen", "window", "shrink", "fold", "close", "a", "Not an id", ""];
     let words = words.into_iter().chain(more).map(|word| json!(word));
     let others = [
         json!(-1),
@@ -165,8 +165,7 @@ fn the_schema_and_the_reader_take_the_same_of_every_field_wherever_it_is() {
         }
     }
     let unmet: Vec<_> = KNOWN.iter().filter(|field| !taken.contains(*field) && **field != "type").collect();
-    // `below` and `folded` in `narrow` are met there.
-    assert_eq!(unmet, NOT_YET.iter().collect::<Vec<_>>(), "a value that each other field takes");
+    assert!(unmet.is_empty(), "no example of {unmet:?}");
 }
 
 #[test]

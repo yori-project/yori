@@ -10,7 +10,7 @@ use crate::language::messages::{commands, footer, panes};
 use crate::language::{Said, Shown, Theirs};
 use crate::model::commands::Command;
 use crate::model::layout::Rect;
-use crate::model::pane::Pane;
+use crate::model::pane::SeenPane;
 use crate::model::workspace::{Daemon, Workspace};
 use crate::ui::sidebar::plus;
 use crate::ui::text::{Face, Fonts};
@@ -34,6 +34,42 @@ pub(super) fn empty(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fonts
         spacing: 0.0,
         colour: ui.muted,
         text: fitted,
+    });
+}
+
+/// The picked block waits for an agent. A chosen block opens its own picker.
+pub(super) fn empty_terminal(
+    s: &mut Scene,
+    look: &Look,
+    fonts: &mut Fonts,
+    node: &crate::model::blocks::Place,
+    card: Rect,
+) {
+    let ui = &look.theme.ui;
+    s.boxed(card, ui.pane, ui.border, size::BORDER, look.theme.pane.radius);
+    let label = if node.draws.shows_chosen {
+        commands::choose_terminal()
+    } else {
+        crate::language::messages::blocks::pick_agent()
+    };
+    let text = fonts.fit_shown(Face::Ui, look.ui_size, look.show(label), (card.w - 40.0).max(0.0));
+    let width = fonts.measure(Face::Ui, look.ui_size, text.text());
+    let x = (card.x + (card.w - width) / 2.0).round();
+    if node.draws.shows_chosen {
+        let target = Target::ChooseTerminal(node.id.clone());
+        let button = Rect::new(x - 12.0, card.y + card.h / 2.0 - 16.0, width + 24.0, 32.0).shared(card);
+        let fill = if look.hover.as_ref() == Some(&target) { ui.selected } else { ui.selected.with_alpha(0.7) };
+        s.rect(button, fill, 6.0);
+        s.hit_area(button, target, text.clone());
+    }
+    s.items.push(Item::Text {
+        x,
+        baseline: baseline(fonts, Face::Ui, look.ui_size, card.y, card.h),
+        face: Face::Ui,
+        size: look.ui_size,
+        spacing: 0.0,
+        colour: ui.text,
+        text,
     });
 }
 
@@ -109,7 +145,7 @@ pub(super) struct Place {
 
 /// `pane`'s card at `place`: its border and bar, its terminal, its find
 /// field, and the note over it.
-pub(super) fn pane_card(s: &mut Scene, fonts: &mut Fonts, f: &Frame, pane: &Pane, place: Place) {
+pub(super) fn pane_card(s: &mut Scene, fonts: &mut Fonts, f: &Frame, pane: &SeenPane, place: Place) {
     let (theme, rect) = (f.look.theme, place.rect);
     let ui = &theme.ui;
     let border = if place.focused { over(ui.focus, ui.pane) } else { ui.border };
@@ -132,7 +168,7 @@ pub(super) fn pane_card(s: &mut Scene, fonts: &mut Fonts, f: &Frame, pane: &Pane
 }
 
 /// `pane`'s terminal in `place`, and what an input method is composing.
-fn terminal(s: &mut Scene, fonts: &mut Fonts, look: &Look, pane: &Pane, place: Place) {
+fn terminal(s: &mut Scene, fonts: &mut Fonts, look: &Look, pane: &SeenPane, place: Place) {
     use crate::ui::terminal::CursorLook;
     let Place { rect: inner, focused } = place;
     // Solid in every pane of a focused window, someone else driving or
@@ -180,7 +216,7 @@ fn marked(s: &mut Scene, fonts: &mut Fonts, look: &Look, text: String, fill: Rec
 /// Over `pane`'s terminal at `inner`: a change of control, an ask's end,
 /// or keys going nowhere, as a note at its bottom for 3 s (the needs-you
 /// note in the needs-you colour).
-fn over_terminal(s: &mut Scene, fonts: &mut Fonts, f: &Frame, pane: &Pane, inner: Rect) {
+fn over_terminal(s: &mut Scene, fonts: &mut Fonts, f: &Frame, pane: &SeenPane, inner: Rect) {
     let look = f.look;
     if let Some(note) = pane.announcement() {
         let lines = note_card(s, look, fonts, inner, note);

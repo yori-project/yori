@@ -29,6 +29,7 @@ use serde::{Deserialize, Serialize};
 use yori_proto::keeping::{OrUnknown, OtherKeys};
 
 mod aside;
+mod block_views;
 mod carry;
 mod closing;
 mod launch;
@@ -44,11 +45,13 @@ mod store;
 mod windows;
 mod words;
 
+pub use block_views::{SavedPanes, SavedTerminal, SavedTurn};
 pub use closing::SavedClose;
 pub use layout_change::{SavedLayoutChange, SavedSays};
 pub use lock::{LOCK_FILE, StateLock};
 pub use saver::Saver;
 pub use store::{COPY_FILE, Opened, STATE_FILE, Saving, Store};
+pub use windows::SavedAppWindow;
 
 /// The format this app writes: 3 keeps every window.
 pub const VERSION: u32 = 3;
@@ -114,45 +117,6 @@ pub struct Saved {
     /// in `window-state.json` alone.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub closing: Vec<SavedClose>,
-    /// The keys a later release added, written back as they were.
-    #[serde(flatten)]
-    pub other: OtherKeys,
-}
-
-/// One of the app's windows.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct SavedAppWindow {
-    /// Its id, `w1`…
-    pub id: String,
-    /// Logical width.
-    pub width: f32,
-    /// Logical height.
-    pub height: f32,
-    /// Its place on screen, where the platform says (not on Wayland).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub x: Option<i32>,
-    /// See `x`.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub y: Option<i32>,
-    /// Whether it was full screen.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub full_screen: bool,
-    /// Its sidebar's width.
-    pub sidebar_width: f32,
-    /// Whether its sidebar shows in full (else the rail).
-    pub sidebar_visible: bool,
-    /// The layout picked for it, where that isn't Yori's own.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub layout: Option<String>,
-    /// What the person changed in the layouts it showed, by the layout.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub layout_changes: Vec<OrUnknown<SavedLayoutChange>>,
-    /// The sessions' tabs it holds.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub tabs: Vec<SavedTabRef>,
-    /// The tab it shows.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub selected: Option<SavedTabRef>,
     /// The keys a later release added, written back as they were.
     #[serde(flatten)]
     pub other: OtherKeys,

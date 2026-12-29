@@ -131,6 +131,7 @@ impl Workspace {
         if let Some(dimmed) = &button.dimmed {
             return Err(dimmed.why.clone());
         }
+        self.check_menu_destination()?;
         self.win_mut().new_tab_menu = None;
         self.run_quick_action(&button.placed, &at)
     }

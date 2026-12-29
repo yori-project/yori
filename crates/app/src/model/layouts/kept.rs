@@ -40,7 +40,7 @@ impl Layout {
             Says::Size(_) => says.size.map(length),
             Says::Folded(_) => says.folded.map(|is| is.to_string()),
             Says::Hidden(_) => says.hidden.map(|is| is.to_string()),
-            Says::First(_) => node.first().map(|first| first.as_str().to_string()),
+            Says::First(child) => Some(node.first_for(child)?.as_str().to_string()),
         };
         Some(word.unwrap_or_default())
     }
@@ -55,9 +55,11 @@ impl Written {
     }
 
     /// The node a stack names as its first.
-    fn first(&self) -> Option<&NodeId> {
+    fn first_for(&self, child: &str) -> Option<&NodeId> {
         match &self.holds {
-            super::WrittenHolds::Stack { first, .. } => first.as_ref(),
+            super::WrittenHolds::Stack { first, nodes, .. } if nodes.iter().any(|n| n.id.as_str() == child) => {
+                first.as_ref().or_else(|| nodes.first().map(|n| &n.id))
+            }
             _ => None,
         }
     }

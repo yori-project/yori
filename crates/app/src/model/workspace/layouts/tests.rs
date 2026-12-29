@@ -199,7 +199,7 @@ fn every_layout_has_its_row_in_jump_anywhere() {
     hear(&mut w, &[("work", WORK), ("home", LISTS)]);
     let rows: Vec<String> =
         w.jump_items().iter().filter(|item| item.target.kind() == "layout").map(|item| item.target.id()).collect();
-    assert_eq!(rows, ["yori", "work", "home"]);
+    assert_eq!(rows, ["yori", "focus", "agents", "work", "home"]);
     assert!(w.jump_items().iter().any(|item| item.target.id() == "layout.reset"));
 }
 
@@ -363,4 +363,74 @@ fn explicit_false_overrules_a_saved_hide() {
         hear(view, &[("test", &visible)]);
         assert!(view.places().spot("list").is_some());
     }
+}
+#[test]
+fn focus_and_agents_give_room_back_as_the_window_widens() {
+    for layout in ["focus", "agents"] {
+        let mut w = window();
+        w.switch_layout(layout).unwrap();
+        let mut widths = Vec::new();
+        for width in (300u16..=1200).step_by(20).rev() {
+            w.win_mut().window.0 = width as f32;
+            let places = w.outside();
+            let area = places.spot(if layout == "focus" { "panes" } else { "picked" }).unwrap().content;
+            assert!(area.w > 0.0 && area.right() <= width as f32);
+            if let Some(list) = places.get("agents") {
+                let size = list.spot.unwrap().slot.right() - places.drawn[0].spot.unwrap().content.x;
+                assert!(size <= 320.0, "width {width}, size {size}");
+                if width == 1200 {
+                    assert_eq!(size, 320.0);
+                    assert!(list.edge().is_some());
+                }
+                if width == 300 {
+                    assert!(list.folded);
+                }
+            } else {
+                assert_eq!(layout, "focus");
+                assert_eq!(places.drawn.len(), 1);
+            }
+            widths.push((width, area));
+        }
+        for (width, before) in widths.into_iter().rev() {
+            w.win_mut().window.0 = width as f32;
+            assert_eq!(w.outside().spot(if layout == "focus" { "panes" } else { "picked" }).unwrap().content, before);
+        }
+        let saved = w.saved();
+        let again = connected(Some(saved), vec![terminal("a", TerminalState::Running)]);
+        assert_eq!(again.win().layout.showing(), layout);
+        assert!(again.layouts_in_use().is_empty());
+    }
+}
+
+#[test]
+fn a_stack_with_no_names_can_still_turn_in_jump_anywhere() {
+    let mut w = window();
+    show(
+        &mut w,
+        r#"{"format":1,"root":{"type":"stack","switcher":"none","children":[
+        {"type":"agents","id":"list"},{"type":"panes","id":"work"}
+    ]}}"#,
+    );
+    assert!(w.outside().spot("list").is_some());
+    assert!(w.keyboard_pane().is_none());
+    let item = w.jump_items().into_iter().find(|i| i.target.kind() == "stack" && i.target.id() == "work").unwrap();
+    let (command, args) = item.target.as_command().unwrap();
+    w.run(command, &args).unwrap();
+    assert!(w.outside().spot("work").is_some());
+    assert!(w.keyboard_pane().is_some());
+}
+
+#[test]
+fn opening_chat_turns_a_stack_to_its_panel() {
+    let (mut w, _) = super::super::tests::connected_one();
+    show(
+        &mut w,
+        r#"{"format":1,"root":{"type":"row","children":[
+        {"type":"panes"},{"type":"stack","size":360,"children":[{"type":"agents"},{"type":"chat"}]}
+    ]}}"#,
+    );
+    assert!(w.outside().spot("agents").is_some());
+    w.run(Command::Chat, &[]).unwrap();
+    assert!(w.outside().spot("chat").is_some());
+    assert!(w.outside().spot("agents").is_none());
 }

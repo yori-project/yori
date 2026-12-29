@@ -52,7 +52,7 @@ is read, checked and written. Paths are in `crates/app/src`.
 | `children` | row, column, stack | at least one node | An error |
 | `head` | column | `"logo"`, `"collapse"`, in order | None |
 | `card` | row, column | `true`: the sidebar's card behind it | `true` where it holds `machines`, `files`, `agents` or `account` itself |
-| `first`, `switcher` | stack | a child's id; `"top"`, `"bottom"`, `"none"` | The first child; question 3 |
+| `first`, `switcher` | stack | a child's id; `"top"`, `"bottom"`, `"none"` | The first child and `top` |
 | `folders` | `machines` | `false`: no folder trees in the rows | `true` |
 | `lists` | `agents` | `"all"`, `"window"` | Question 6 |
 | `shows` | `terminal` | `"picked"`, `"chosen"` | `"picked"` |
@@ -109,7 +109,9 @@ in a row, a height in a column. They include the padding and not the gap.
   more of the two. With a `head`, its content starts level with the panes of
   Yori's own layout.
 - **`switcher`** is a row as high as the theme's strip, taken from the stack's
-  own room. A child that isn't shown keeps its scroll.
+  own room. A child that isn't shown keeps its scroll. Jump anywhere lists the
+  children even with `switcher` set to `none`. `stack.turn <node>` shows that
+  child, turning any outer stacks to it too.
 - **`narrow`** entries apply where the window is narrower than `below`; the
   smallest `below` wins for each field. **Against a person's drag:** the entry
   that applies has the say, and a drag made then is kept for that entry alone.

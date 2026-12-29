@@ -171,9 +171,9 @@ fn becoming_shared_this_owners_layout_is_its_first_and_going_solo_keeps_a_copy()
 /// The pane showing `terminal`.
 pub(super) fn pane_of(w: &Workspace, terminal: &str) -> PaneId {
     w.panes
-        .iter()
+        .shown()
         .find(|(_, p)| p.terminal.as_ref().is_some_and(|t| t.as_str() == terminal))
-        .map(|(id, _)| *id)
+        .map(|(id, _)| id)
         .unwrap()
 }
 
@@ -186,7 +186,7 @@ fn a_pane_to_a_tab_of_its_own_in_a_solo_session_keeps_its_pane_and_terminal_and_
     let (one, two) = (pane_of(&w, "api-1"), pane_of(&w, "api-2"));
     // In a solo session's split the zoom button's place is the way out
     // to a tab, and its bar lifts it.
-    let bar = crate::model::panebar::bar(&w, &w.panes[&two]);
+    let bar = crate::model::panebar::bar(&w, &w.seen_pane(two).unwrap());
     assert!(bar.to_tab && !bar.zoomable && bar.movable.is_ok(), "{bar:?}");
     let tab = w.pane_to_tab(two, TabSlot::AfterItsTab).unwrap();
     sends_nothing(&raw(&mut w));
@@ -198,7 +198,7 @@ fn a_pane_to_a_tab_of_its_own_in_a_solo_session_keeps_its_pane_and_terminal_and_
     assert!(!w.take_effects().iter().any(|e| matches!(e, Effect::Detach { .. })));
     // Now its tab's only pane: nothing to leave, and no button.
     assert_eq!(w.pane_to_tab(two, TabSlot::End).in_english(), Err("it's its tab's only pane".to_string()));
-    let bar = crate::model::panebar::bar(&w, &w.panes[&two]);
+    let bar = crate::model::panebar::bar(&w, &w.seen_pane(two).unwrap());
     assert!(!bar.to_tab && !bar.zoomable);
     // Kept as this device's own, so the next launch has it.
     let saved = w.saved();
@@ -256,7 +256,7 @@ fn a_shared_sessions_panes_stay_in_their_tabs_saying_why_and_keep_the_zoom_butto
     assert_eq!(w.move_pane(two, one, Side::Swap).in_english(), Err(why.clone()));
     assert_eq!(w.run(Command::PaneToTab, &[]).in_english(), Err(why.clone()));
     sends_nothing(&raw(&mut w));
-    let bar = crate::model::panebar::bar(&w, &w.panes[&two]);
+    let bar = crate::model::panebar::bar(&w, &w.seen_pane(two).unwrap());
     assert!(bar.zoomable && !bar.to_tab, "zoom stays where panes can't move: {bar:?}");
     assert_eq!(bar.movable.in_english(), Err(why));
 }
@@ -318,7 +318,7 @@ fn an_owner_takes_a_shared_sessions_pane_private_and_it_lands_in_a_tab_of_its_ow
     // Its bar lifts it, to go private; a tab of its own stays out.
     assert_eq!(w.lifts(two), Ok(Lift::Private));
     assert!(w.pane_lifts(two) && w.movable(two).is_err());
-    let bar = crate::model::panebar::bar(&w, &w.panes[&two]);
+    let bar = crate::model::panebar::bar(&w, &w.seen_pane(two).unwrap());
     assert!(bar.private && bar.zoomable && !bar.to_tab, "{bar:?}");
     // Dropped before api's group: only asked of its machine, nothing drawn.
     let first = w.layout.tabs()[0].id;
@@ -364,7 +364,7 @@ fn an_owner_takes_a_shared_sessions_pane_private_and_it_lands_in_a_tab_of_its_ow
     // neither lifted for it nor asked of its machine.
     for alone in [pane_of(&w, "api-1"), pane_of(&w, "api-3")] {
         assert_eq!(w.lifts(alone).in_english(), Err("api is shared: its panes stay in their tabs".to_string()));
-        assert!(!crate::model::panebar::bar(&w, &w.panes[&alone]).private);
+        assert!(!crate::model::panebar::bar(&w, &w.seen_pane(alone).unwrap()).private);
         assert_eq!(
             w.run(Command::PaneToPrivate, &[alone.to_string()]).in_english(),
             Err("it's its tab's only pane".to_string())
@@ -403,7 +403,7 @@ fn only_an_owners_pane_lifts_to_go_private_and_a_refusal_is_said_on_its_bar_in_t
     // An editor's pane stays, its bar saying why; the command still asks:
     // its machine decides.
     assert_eq!(w.lifts(two).in_english(), Err("api is shared: its panes stay in their tabs".to_string()));
-    assert!(!w.pane_lifts(two) && !crate::model::panebar::bar(&w, &w.panes[&two]).private);
+    assert!(!w.pane_lifts(two) && !crate::model::panebar::bar(&w, &w.seen_pane(two).unwrap()).private);
     w.run(Command::PaneToPrivate, &[two.to_string()]).unwrap();
     let effects = raw(&mut w);
     let Some(Effect::MovePrivate { op, .. }) = effects.iter().find(|e| matches!(e, Effect::MovePrivate { .. })) else {

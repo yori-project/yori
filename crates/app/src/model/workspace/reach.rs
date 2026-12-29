@@ -139,9 +139,9 @@ impl Workspace {
     pub(super) fn attach_waiting_panes(&mut self, machine: Option<&MachineId>) {
         let waiting: Vec<PaneId> = self
             .panes
-            .iter()
+            .shown()
             .filter(|(_, p)| machine.is_none_or(|m| &p.machine == m) && matches!(p.status, Status::Waiting(_)))
-            .map(|(id, _)| *id)
+            .map(|(id, _)| id)
             .collect();
         for pane in waiting {
             if let Some(place) = self.place_of_pane(pane).cloned() {

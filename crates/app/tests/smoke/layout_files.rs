@@ -122,3 +122,47 @@ fn layout_files() {
     assert_eq!(s["jump"]["query"], "sw", "what was open stays: {}", s["jump"]);
     assert_eq!(focused(&s).unwrap()["terminal"], terminal);
 }
+
+/// A second copy of the active tab can be picked, then given a new tab.
+/// Turning away from the active copy must leave the other one without keys.
+#[test]
+#[ignore = "needs a display server: just app-smoke"]
+fn panes_in_a_stack() {
+    let app = Smoke::new("panes-in-a-stack");
+    let ready = app.until_ready();
+    let first = focused(&ready).unwrap()["terminal"].clone();
+    let folder = app.config.join("layouts/together");
+    std::fs::create_dir_all(&folder).unwrap();
+    let layout = r#"{"format":1,"root":{"type":"column","children":[
+      {"type":"tabs"},{"type":"row","children":[
+        {"type":"panes","id":"left"},
+        {"type":"stack","switcher":"bottom","children":[
+            {"type":"panes","id":"right"},{"type":"agents","id":"list"}
+        ]}
+      ]}
+    ]}}"#;
+    std::fs::write(folder.join("layout.json"), layout).unwrap();
+    app.until("layout found", |s| {
+        s["window"]["layout"]["names"].as_array().is_some_and(|names| names.contains(&json!("together")))
+    });
+    assert_eq!(app.try_run("layout.switch", &["together"])["ok"], true);
+    let state = app.until("both copies", |s| width_of(s, "right").is_some());
+    app.click_rect(&block(&state, "right").unwrap()["content"]);
+    app.until("second copy selected", |s| block(s, "right").is_some_and(|b| b["keyboard"] == true));
+    app.key("cmd-t");
+    let s = app.until("two different tabs at their prompts", |s| {
+        shown(s).len() == 2 && shown(s).iter().all(|p| p["state"] == "running" && shows(p, "$"))
+    });
+    let second = focused(&s).unwrap()["terminal"].clone();
+    assert_ne!(first, second);
+    app.type_text("echo second-$((6*7))\n");
+    app.until("typing in the new tab", |s| focused(s).is_some_and(|p| shows(p, "second-42")));
+    assert_eq!(app.try_run("stack.turn", &["list"])["ok"], true);
+    app.until("no hidden keyboard", |s| width_of(s, "list").is_some() && focused(s).is_none());
+    assert_eq!(app.try_run("stack.turn", &["right"])["ok"], true);
+    let s = app.until("second tab back", |s| focused(s).is_some_and(|p| p["terminal"] == second));
+    app.click_rect(&s["tabs"][0]["rect"]);
+    app.until("strip focuses the left block", |s| {
+        shown(s).len() == 2 && focused(s).is_some_and(|p| p["terminal"] == first)
+    });
+}

@@ -2,13 +2,11 @@
 //! for editors to show; its limits and words are `fields`'s.
 
 use super::super::super::fields::{
-    ACROSS, DOWN, LISTS, LONGEST_ID, MOST_PIXELS, MOST_PRIORITY, MOST_WEIGHT, PLACES, SMALLEST, SWITCHERS,
+    ACROSS, DOWN, LISTS, LONGEST_ID, MOST_PIXELS, MOST_PRIORITY, MOST_WEIGHT, PLACES, SHOWS, SMALLEST, SWITCHERS,
 };
 use super::super::super::read::{BLOCKS, MOST_NARROW};
 use serde_json::{Map, Value, json};
 
-/// The fields the reader knows that no block it draws has.
-pub(super) const NOT_YET: [&str; 1] = ["shows"];
 /// A node's name.
 fn id_pattern() -> String {
     format!("^[a-z0-9_-]{{1,{LONGEST_ID}}}$")
@@ -229,6 +227,7 @@ fn by_type() -> Map<String, Value> {
         "first": said("The `id` of the child it shows at first.", json!({ "type": "string", "pattern": id_pattern() })),
         "switcher": said("Where its row of names is.", one_of(SWITCHERS)),
         "folders": said("Whether the machines' folders are among the rows.", json!({ "type": "boolean" })),
+        "shows": said("The last agent picked in this window (default), or a terminal chosen for this block.", one_of(SHOWS)),
         "lists": said("Every agent, or those of this window's tabs.", one_of(LISTS)),
     }))
 }
@@ -260,6 +259,7 @@ fn rules_by_type() -> Vec<Value> {
         only(&["head"], &["column"]),
         only(&["first", "switcher"], &["stack"]),
         only(&["folders"], &["machines"]),
+        only(&["shows"], &["terminal"]),
         only(&["lists"], &["agents"]),
     ]
 }

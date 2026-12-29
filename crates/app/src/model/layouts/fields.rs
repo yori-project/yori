@@ -17,6 +17,7 @@ pub(super) const LONGEST_ID: usize = 64;
 /// The words of the fields that take one of a few.
 pub(super) const SWITCHERS: &[&str] = &["top", "bottom", "none"];
 pub(super) const LISTS: &[&str] = &["all", "window"];
+pub(super) const SHOWS: &[&str] = &["picked", "chosen"];
 pub(super) const ACROSS: &[&str] = &["left", "right"];
 pub(super) const DOWN: &[&str] = &["top", "bottom"];
 pub(super) const PLACES: &[&str] =
@@ -147,6 +148,14 @@ pub(super) fn every_agent(value: Value) -> Option<bool> {
     match value.word()?.as_str() {
         "all" => Some(true),
         "window" => Some(false),
+        _ => None,
+    }
+}
+
+pub(super) fn shows_chosen(value: Value) -> Option<bool> {
+    match value.word()?.as_str() {
+        "picked" => Some(false),
+        "chosen" => Some(true),
         _ => None,
     }
 }

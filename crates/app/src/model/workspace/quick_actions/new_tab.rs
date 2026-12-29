@@ -276,6 +276,7 @@ impl Workspace {
         if self.open_group_row_flyout(&row, &menu.machine, row_rect) {
             return Ok(());
         }
+        self.check_menu_destination()?;
         self.win_mut().new_tab_menu = None;
         self.dispatch_new_tab_row(row.kind, menu.machine)
     }

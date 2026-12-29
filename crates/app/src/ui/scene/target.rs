@@ -204,8 +204,7 @@ pub enum Target {
     NotNow(PaneId),
     /// A divider between panes: its split's path and axis.
     Divider(Vec<bool>, Axis),
-    /// The side of a node that is dragged to size it, `across` the window or
-    /// down it.
+    /// The side dragged to size a node.
     Edge {
         /// The node.
         node: NodeId,
@@ -216,6 +215,8 @@ pub enum Target {
     TurnFold(NodeId),
     /// A name in a stack's switcher: the stack, and the node it shows then.
     TurnStack(NodeId, NodeId),
+    /// Open Jump anywhere for this empty terminal block.
+    ChooseTerminal(NodeId),
     /// Where a press moves the window (sidebar top row and empty strip end).
     MoveWindow,
     /// The question's confirming button.

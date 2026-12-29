@@ -13,6 +13,7 @@
 //! [`SHOWN`] results are kept, some of each group
 //! ([`super::jump_order::keep`]).
 
+use super::blocks::NodeId;
 use super::jump_order::group;
 use super::layouts::Copying;
 use super::snippets::Targeting;
@@ -144,6 +145,8 @@ impl Candidate {
 pub struct Jump {
     /// It takes a name for a copy of a layout, and lists that alone.
     pub naming: Option<Copying>,
+    /// It lists terminals alone, for this `terminal` block to show.
+    pub chooses_for: Option<NodeId>,
     /// What's typed.
     pub query: String,
     /// What an input method is composing into the query (never searched).
@@ -168,6 +171,7 @@ impl Jump {
     pub fn new(items: Vec<Item>, recent: &[Target], languages: &Languages) -> Jump {
         let mut jump = Jump {
             naming: None,
+            chooses_for: None,
             query: String::new(),
             marked: None,
             candidates: Vec::new(),

@@ -21,6 +21,9 @@ impl Workspace {
     /// card says it has none.
     pub(super) fn place_in(&mut self, window: WindowId, asked: Asked) -> Result<(), Said> {
         if self.has_block(window, asked.needs) {
+            if window == self.layout.current() && self.win().tree.is_some() {
+                self.reveal_stacked(asked.needs);
+            }
             return Ok(());
         }
         let layout = self.view_of(window).map_or_else(String::new, |view| view.layout.showing().to_string());

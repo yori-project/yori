@@ -75,7 +75,7 @@ fn closing_a_window_closes_its_tabs_asking_first_when_a_terminal_would_end() {
     let first = w.layout.current();
     let second = w.new_window().unwrap();
     started_as(&mut w, Some(false));
-    let terminals = |w: &Workspace| w.panes.len();
+    let terminals = |w: &Workspace| w.panes.values().count();
     let before = terminals(&w);
     w.run(Command::CloseWindow, &[]).unwrap();
     let prompt = w.win().prompt.clone().expect("asked first");

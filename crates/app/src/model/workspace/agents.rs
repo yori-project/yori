@@ -20,6 +20,7 @@ pub struct NewTabMenu {
     /// The machine whose agents and quick actions it lists: the focused pane's,
     /// else the starred one (where a new tab would open).
     pub machine: MachineId,
+    pub(super) destination: super::tabs::Destination,
     /// The selected row, kept by identity (`Terminal` when first opened).
     pub selected: Option<super::quick_actions::NewTabSelection>,
     /// An open group flyout submenu beside the `+` menu.
@@ -187,16 +188,6 @@ impl Workspace {
         }
     }
 
-    /// The machine a new tab opens on: the focused pane's, else the
-    /// starred one (⌘N's).
-    fn new_tab_machine(&self) -> Option<MachineId> {
-        let focused = self.layout.stored_focus().filter(|p| self.settings_tab != Some(*p));
-        match focused.and_then(|p| self.panes.get(&p)) {
-            Some(p) => Some(p.machine.clone()),
-            None => self.machines.starred_now().ok().map(|m| m.id.clone()),
-        }
-    }
-
     /// The new-tab menu's items: a terminal, then the agents installed on
     /// `machine` in catalog order.
     pub fn new_tab_items(&self, machine: &MachineId) -> Vec<MenuItem> {
@@ -214,8 +205,10 @@ impl Workspace {
         if self.win_mut().new_tab_menu.take().is_some() {
             return Ok(());
         }
+        let destination = self.tab_destination();
         self.place_for(crate::model::layout_card::Asked::terminal())?;
-        let Some(machine) = self.new_tab_machine() else { return Err(refusals::no_machine_for_tab().into()) };
+        let destination = destination?;
+        let machine = destination.machine().clone();
         // A machine reached but never looked at (a look that failed): try now.
         if self.installs.of(&machine).is_none() && !self.installs.looking(&machine) {
             self.catalog_reached(&machine);
@@ -224,8 +217,12 @@ impl Workspace {
         self.win_mut().quick_more = None;
         self.win_mut().quick_group = None;
         self.win_mut().pane_menu = None;
-        self.win_mut().new_tab_menu =
-            Some(NewTabMenu { machine, selected: Some(super::quick_actions::NewTabSelection::Terminal), flyout: None });
+        self.win_mut().new_tab_menu = Some(NewTabMenu {
+            machine,
+            destination,
+            selected: Some(super::quick_actions::NewTabSelection::Terminal),
+            flyout: None,
+        });
         Ok(())
     }
 
@@ -257,13 +254,15 @@ impl Workspace {
     /// focused), through that machine's login shell. Refused, saying why,
     /// when the catalog has no such agent or it isn't installed there.
     pub(super) fn start_agent(&mut self, id: &str) -> Result<(), Said> {
+        let destination = self.tab_destination();
         self.place_for(crate::model::layout_card::Asked::agent())?;
         let Some(entry) = self.catalog.get(id).filter(|e| e.kind == Kind::Agent).cloned() else {
             return Err(refusals::no_such_agent(Theirs::code(id)).into());
         };
-        let Some(machine) = self.new_tab_machine() else { return Err(refusals::no_machine_for_tab().into()) };
+        let destination = destination?;
+        let machine = destination.machine().clone();
         let run = self.agent_run(&entry, &machine)?;
-        self.new_tab_in_session(run)?;
+        self.launch_tab(destination, run)?;
         self.started_agent(&machine, &entry.id);
         Ok(())
     }

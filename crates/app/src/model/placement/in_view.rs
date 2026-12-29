@@ -2,8 +2,8 @@
 //! are inside the window and all they are in, with nothing drawn over them.
 
 use super::opening::has_opening;
-use crate::model::blocks::{Block, NodeId, Place, Places, Sides};
-use crate::model::layout::Rect;
+use crate::model::blocks::{Block, NodeId, Place, Places, Sides, Spot};
+use crate::model::layout::{PaneId, Rect};
 
 /// The columns and rows in one piece a person can tell a terminal by.
 const LEAST_CELLS: (f32, f32) = (2.0, 1.0);
@@ -30,11 +30,13 @@ impl PaneInsides {
     }
 }
 
-/// Where a window's panes are drawn, and what is drawn over them.
+/// Where panes are drawn, and what is drawn over them.
 #[derive(Debug, Clone, PartialEq)]
 pub struct PanesView {
     /// The node that draws them.
     pub(super) node: NodeId,
+    /// Which float it is in: 0 for none. Each is drawn over those before.
+    pub(super) layer: u16,
     /// Where they are drawn.
     pub(super) area: Rect,
     /// The part of that which is in the window and in all its node is in.
@@ -43,13 +45,37 @@ pub struct PanesView {
     over: Vec<Rect>,
 }
 
+/// Every place of a window that draws panes now.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct Views {
+    /// Of the tab shown, while they are drawn.
+    pub tab: Option<PanesView>,
+    /// All other visible groups, in tree order.
+    pub others: Vec<(super::TabView, PanesView)>,
+    /// Of the `terminal` blocks, each with the pane it shows.
+    pub blocks: Vec<(PaneId, PanesView)>,
+}
+
 impl PanesView {
     /// Where `places` has the panes: nowhere while they are folded, closed or
     /// behind another in a stack.
-    pub(super) fn of(places: &Places) -> Option<PanesView> {
-        let (panes, spot) = places.open(Block::Panes).next()?;
+    fn of(places: &Places, (panes, spot): (&Place, Spot)) -> Option<PanesView> {
         let (within, over) = visible_area(places, panes, spot.content)?;
-        Some(PanesView { node: panes.id.clone(), area: spot.content, within, over })
+        Some(PanesView { node: panes.id.clone(), layer: panes.layer, area: spot.content, within, over })
+    }
+
+    /// The block that draws these panes.
+    pub fn node(&self) -> &NodeId {
+        &self.node
+    }
+
+    pub(crate) fn layer(&self) -> u16 {
+        self.layer
+    }
+
+    /// Where they are drawn.
+    pub fn area(&self) -> Rect {
+        self.area
     }
 
     /// Whether a person can see the pane in `rect`.
@@ -78,4 +104,44 @@ fn visible_area(places: &Places, block: &Place, area: Rect) -> Option<(Rect, Vec
         holders.filter_map(|holder| holder.spot).fold(area.shared(window), |within, spot| within.shared(spot.slot));
     let over = places.drawn.iter().filter(|place| place.hides(block)).filter_map(|place| place.open());
     Some((within, over.map(|spot| spot.content).collect()))
+}
+impl Views {
+    /// Where `places` draws panes, `given` being the pane of each `terminal`
+    /// block that has one.
+    pub(super) fn of(places: &Places, given: &super::Given) -> Views {
+        let in_block = |(node, pane): &(NodeId, PaneId)| {
+            let place = places.get(node)?;
+            Some((*pane, PanesView::of(places, (place, place.open()?))?))
+        };
+        Views {
+            tab: places
+                .open(Block::Panes)
+                .find(|(p, _)| given.active_node.as_ref().is_none_or(|n| n == &p.id))
+                .and_then(|panes| PanesView::of(places, panes)),
+            others: given
+                .others
+                .iter()
+                .filter_map(|tab| {
+                    let place = places.get(&tab.node)?;
+                    Some((tab.clone(), PanesView::of(places, (place, place.open()?))?))
+                })
+                .collect(),
+            blocks: given.in_blocks.iter().filter_map(in_block).collect(),
+        }
+    }
+
+    /// The active group first, so a second copy gets no keyboard.
+    pub(crate) fn groups(&self) -> impl Iterator<Item = &PanesView> {
+        self.tab.iter().chain(self.others.iter().map(|(_, view)| view))
+    }
+
+    /// Which layer `pane` is drawn in.
+    pub fn layer_of(&self, pane: PaneId) -> u16 {
+        self.that_draws(pane).map_or(0, |view| view.layer)
+    }
+
+    /// The one that draws `pane`, which is of the tab shown or of a block.
+    pub(super) fn that_draws(&self, pane: PaneId) -> Option<&PanesView> {
+        self.blocks.iter().find(|(shown, _)| *shown == pane).map(|(_, view)| view).or(self.tab.as_ref())
+    }
 }

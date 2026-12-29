@@ -165,12 +165,16 @@ commands! {
         SettingsMachines => "settings.machines", settings_machines, Machine;
         AgentsView => "agents.view", agents_view, Window;
         SwitchTheme => "theme.switch", switch_theme, Window;
+        TurnStack => "stack.turn", turn_stack, Window;
         SwitchLayout => "layout.switch", switch_layout, Window;
         HideBlock => "block.hide", hide_block, Window;
         ShowBlock => "block.show", show_block, Window;
         ResetLayout => "layout.reset", reset_layout, Window;
         SaveLayoutAs => "layout.save-as", save_layout_as, Window;
         DuplicateLayout => "layout.duplicate", duplicate_layout, Window;
+        ChooseTerminal => "block.choose-terminal", choose_terminal, Window;
+        ShowNothing => "block.show-nothing", show_nothing, Window;
+        OpenInPanes => "block.open-in-panes", open_in_panes, Window;
         EditLanguageFile => "language.edit", edit_language_file, Window;
         OpenSession => "session.open", open_session, Tab;
         StartAgent => "agent.start", start_agent, Tab;

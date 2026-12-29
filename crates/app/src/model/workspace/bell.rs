@@ -155,7 +155,7 @@ impl Workspace {
     /// and its tab's mark, unless that tab is viewed.
     pub(super) fn on_bell(&mut self, pane: PaneId) {
         self.note_viewed();
-        let viewed = self.viewed_panes().contains(&pane);
+        let viewed = self.is_among(pane, &self.viewed_panes());
         let Some(p) = self.panes.get_mut(&pane) else { return };
         if !viewed {
             p.bell_unseen = true;
@@ -186,7 +186,7 @@ impl Workspace {
     /// off or it repeats too soon.
     pub(super) fn on_agent(&mut self, pane: PaneId, heard: Heard, now: Instant) {
         self.note_viewed();
-        let viewed = self.viewed_panes().contains(&pane);
+        let viewed = self.is_among(pane, &self.viewed_panes());
         // The turn whose being seen anywhere takes the mark away: this one,
         // if its daemon doesn't list it seen yet. One it does (an agent
         // asking again with no turn ended since it was seen) is taken away

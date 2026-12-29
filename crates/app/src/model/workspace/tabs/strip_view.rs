@@ -17,9 +17,9 @@ impl Workspace {
         self.strip.tab_keys.get(&tab).map(|(p, _)| p)
     }
 
-    /// The place of pane `pane`, if it is a session's.
+    /// The place of pane `pane`, if it is a session's, in a tab or not.
     pub fn place_of_pane(&self, pane: PaneId) -> Option<&Place> {
-        self.strip.pane_keys.get(&pane).map(|(p, _)| p)
+        self.strip.pane_keys.get(&pane).map(|(p, _)| p).or_else(|| self.place_of_block(pane))
     }
 
     /// The structure's id of tab `tab`.

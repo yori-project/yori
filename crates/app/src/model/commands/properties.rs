@@ -47,6 +47,7 @@ impl Command {
                 | Command::SwitchLayout
                 | Command::HideBlock
                 | Command::ShowBlock
+                | Command::TurnStack
                 | Command::StarMachine
                 | Command::CollapseMachine
                 | Command::RemoveMachine

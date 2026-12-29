@@ -513,10 +513,10 @@ fn a_split_that_would_make_a_pane_too_small_is_refused_and_changes_nothing() {
         splits += 1;
         assert!(splits < 20);
     }
-    let panes = w.panes.len();
+    let panes = w.panes.values().count();
     let err = w.run(Command::SplitRight, &[]).unwrap_err().in_english();
     assert!(err.contains("20 columns by 5 rows"), "{err}");
-    assert_eq!(w.panes.len(), panes);
+    assert_eq!(w.panes.values().count(), panes);
     assert!(w.take_effects().is_empty());
     for (_, r) in w.pane_rects() {
         assert!(geometry().cells(r).cols >= MIN_COLS);
@@ -576,7 +576,7 @@ fn closing_the_last_pane_on_a_terminal_ends_it_and_removes_it() {
         closes(&w.take_effects()),
         [format!("end {tb} naming 0"), format!("detach {b}"), format!("remove {tb}")]
     );
-    assert_eq!(w.panes.len(), 1);
+    assert_eq!(w.panes.values().count(), 1);
     // The session's structure has it closed.
     let session = SessionId::new(format!("term{}", a.0));
     let s = w.local_sessions().iter().find(|s| s.id == session).unwrap();
@@ -1020,7 +1020,8 @@ fn the_tabs_come_back_from_the_structures_with_this_devices_focus_and_ended_term
         })
         .collect();
     assert_eq!(attached, vec![format!("term{}", a.0), tc]);
-    let ended: Vec<&Pane> = again.panes.values().filter(|p| p.status == Status::EndedWhileClosed).collect();
+    let ended: Vec<&crate::model::pane::Pane> =
+        again.panes.values().filter(|p| p.status == Status::EndedWhileClosed).collect();
     assert_eq!(ended.len(), 1);
     assert_eq!(ended[0].status.note().in_english().as_deref(), Some("ended while Yori was closed"));
     // This device's focus came back with it.
@@ -1985,7 +1986,7 @@ fn a_viewer_is_told_who_drives_without_the_take_and_taking_says_why_not() {
     let ubuntu = Some(crate::model::pane::driver_for_tests("ubuntu", false, None));
     w.panes.get_mut(&watching).unwrap().presence.driver = ubuntu.clone();
     assert!(w.watches_only(&w.panes[&watching]));
-    let bar = super::super::panebar::bar(&w, &w.panes[&watching]);
+    let bar = super::super::panebar::bar(&w, &w.seen_pane(watching).unwrap());
     assert_eq!(bar.driver.map(|driver| driver.whole()).in_english().as_deref(), Some("ubuntu drives"));
     w.take_effects();
     // ⌘J says why, in the footer as every refusal is, and asks nothing.
@@ -2000,7 +2001,7 @@ fn a_viewer_is_told_who_drives_without_the_take_and_taking_says_why_not() {
     w.on_pane_event(owned, Event::Redraw(Bytes::new()));
     w.panes.get_mut(&owned).unwrap().presence.driver = ubuntu;
     assert!(!w.watches_only(&w.panes[&owned]));
-    let bar = super::super::panebar::bar(&w, &w.panes[&owned]);
+    let bar = super::super::panebar::bar(&w, &w.seen_pane(owned).unwrap());
     assert_eq!(bar.driver.map(|driver| driver.whole()).in_english().as_deref(), Some("ubuntu drives · take"));
     w.take_effects();
     w.run(Command::TakeOrHandBack, &[]).unwrap();
@@ -2360,7 +2361,7 @@ fn only_an_owner_of_its_machine_shares_a_session_and_the_footer_says_so() {
     );
     assert!(w.win().share.is_none() && w.take_effects().is_empty(), "nothing is asked of kai-box");
     let pane = w.layout.stored_focus().unwrap();
-    assert!(!super::super::panebar::bar(&w, &w.panes[&pane]).invite, "no invite button there");
+    assert!(!super::super::panebar::bar(&w, &w.seen_pane(pane).unwrap()).invite, "no invite button there");
 }
 
 #[test]
@@ -2394,7 +2395,7 @@ fn a_pane_attaching_on_an_owned_machine_learns_its_home_once_and_a_shared_one_as
     w.take_effects();
     w.on_pane_event(pane, Event::Redraw(Bytes::new()));
     assert_eq!(listings(&w.take_effects()), [(build.clone(), String::new())]);
-    let bar = |w: &T| super::super::panebar::bar(w, &w.panes[&pane]).folder;
+    let bar = |w: &T| super::super::panebar::bar(w, &w.seen_pane(pane).unwrap()).folder;
     assert_eq!(bar(&w).as_deref(), Some("/home/yoritest/yori-demo/repo"), "not known yet");
     w.on_pane_event(pane, Event::Redraw(Bytes::new()));
     assert!(listings(&w.take_effects()).is_empty(), "asked once a connection");

@@ -6,11 +6,9 @@ use super::input::KeyPress;
 use super::viewer_keys::EditorMods;
 use super::{App, form};
 use crate::language::Said;
-use crate::model::commands::Command;
-use crate::model::jump::Target as JumpTarget;
-use crate::model::keymap::Platform;
 use crate::model::snippets::{Control, Draft};
 use crate::model::workspace::{Dropdown, DropdownRow, PaneMenu, PaneMenuAction, SnippetDropdown};
+use crate::model::{commands::Command, jump::Target as JumpTarget, keymap::Platform};
 use yori_vt::KeyAction;
 
 impl App {
@@ -88,8 +86,13 @@ impl App {
         if let JumpTarget::Theme(id) = &target {
             return self.pick_theme(jump, id.clone());
         }
-        let result = match target {
-            JumpTarget::NameLayout(copying) => self.workspace.copy_layout(copying, &jump.query),
+        let result = match (&jump.chooses_for, &target) {
+            (_, JumpTarget::NameLayout(copying)) => self.workspace.copy_layout(*copying, &jump.query),
+            (Some(node), JumpTarget::Terminal { machine, session, terminal }) => {
+                use crate::model::machines::{MachineId, Place};
+                let place = Place::new(MachineId::new(machine), yori_client::SessionId::new(session));
+                self.workspace.choose(node, (place, yori_client::TerminalId::new(terminal)))
+            }
             _ => self.go_to(&target),
         };
         match result {

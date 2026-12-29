@@ -4,7 +4,6 @@
 
 use super::Carrier;
 use crate::bridge::answers::{as_sent, unconnected};
-use crate::bridge::attached::attached;
 use crate::bridge::notice::Notice;
 use crate::bridge::{CALLS, PaneCall, call};
 use crate::language::messages::refusals;
@@ -67,8 +66,9 @@ impl Carrier {
                 };
                 let (tx, rx) = mpsc::channel(CALLS);
                 self.panes.insert(pane, tx);
-                let after = session.and_then(|s| self.leaving.get(&s).cloned());
-                self.tasks.push(tokio::spawn(attached(c, pane, terminal, size, rx, self.notify.clone(), after)));
+                let after = session.and_then(|s| self.leaving.get(&(machine.clone(), s)).cloned());
+                let turn = self.attachments.reserve(machine, terminal, size, after);
+                self.tasks.push(tokio::spawn(turn.run(c, pane, rx, self.notify.clone())));
             }
             Effect::Detach { pane } => {
                 self.mic.clear_pane(pane);
@@ -109,7 +109,7 @@ impl Carrier {
     fn leave(&mut self, machine: MachineId, session: SessionId) {
         let Some(c) = self.clients.of(&machine) else { return };
         let (done, left) = watch::channel(false);
-        self.leaving.insert(session.clone(), left);
+        self.leaving.insert((machine, session.clone()), left);
         self.tasks.push(tokio::spawn(async move {
             let _ = c.leave(&session).await;
             let _ = done.send(true);

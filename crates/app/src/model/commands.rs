@@ -170,6 +170,14 @@ pub enum Command {
     SaveLayoutAs,
     /// Copy the file of the layout this window shows, likewise.
     DuplicateLayout,
+    /// Turn the stack containing the named child to it.
+    TurnStack,
+    /// Choose a terminal for a block.
+    ChooseTerminal,
+    /// Clear a terminal block without closing the terminal.
+    ShowNothing,
+    /// Show the block's terminal in its own tab or the one it already has.
+    OpenInPanes,
     /// Open the file that changes the chosen language's words, made if there
     /// is none.
     EditLanguageFile,

@@ -47,6 +47,8 @@ pub enum Target {
     /// Copy the layout shown, under what is typed (`layout.save-as`,
     /// `layout.duplicate`).
     NameLayout(Copying),
+    /// Show this child of a stack.
+    StackNode(String),
     /// Open the SSH address card for this machine (`machine.set-ssh`).
     SshAddress(String),
     /// Hand the focused pane over to this person (`drive.hand-over`).
@@ -117,6 +119,7 @@ impl Target {
             Target::Terminal { .. } => "terminal",
             Target::Command(_)
             | Target::Theme(_)
+            | Target::StackNode(_)
             | Target::Layout(_)
             | Target::HideBlock(_)
             | Target::ShowBlock(_)
@@ -139,6 +142,7 @@ impl Target {
             Target::HideBlock(_) => "block.hide",
             Target::ShowBlock(_) => "block.show",
             Target::NameLayout(_) => "name-layout",
+            Target::StackNode(_) => "stack",
             Target::SshAddress(_) => "ssh",
             Target::HandOver(_) => "hand-over",
             Target::ToWindow(_) => "to-window",
@@ -162,6 +166,7 @@ impl Target {
             | Target::Terminal { terminal: id, .. }
             | Target::Machine(id)
             | Target::Theme(id)
+            | Target::StackNode(id)
             | Target::Layout(id)
             | Target::HideBlock(id)
             | Target::ShowBlock(id)
@@ -185,6 +190,7 @@ impl Target {
             }
             Target::HideBlock(id) => Some((Command::HideBlock, vec![id.clone()])),
             Target::ShowBlock(id) => Some((Command::ShowBlock, vec![id.clone()])),
+            Target::StackNode(name) => Some((Command::TurnStack, vec![name.clone()])),
             Target::Layout(name) => Some((Command::SwitchLayout, vec![name.clone()])),
             Target::SshAddress(machine) => Some((Command::SetSsh, vec![machine.clone()])),
             Target::HandOver(who) => Some((Command::HandOver, vec![who.clone()])),

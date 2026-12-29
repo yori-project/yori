@@ -28,10 +28,11 @@ impl Workspace {
         (terminal && !other).then_some(pane)
     }
 
-    /// The panes looked at: each shown
-    /// window's tab shown's focused pane.
+    /// The terminals looked at, by their own names: each shown window's
+    /// focused pane.
     pub fn looked_at_all(&self) -> BTreeSet<PaneId> {
-        self.windows().filter_map(|(w, v)| self.looked_at_in(w, v.window_shown)).collect()
+        let panes = self.windows().filter_map(|(w, v)| self.looked_at_in(w, v.window_shown));
+        panes.filter_map(|pane| self.panes.name_of(pane)).collect()
     }
 
     /// Tell the attachments where this device's person looks, when it

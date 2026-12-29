@@ -170,7 +170,7 @@ fn cmd_j_takes_for_an_owner_cancels_while_asking_and_takes_announced() {
     assert_eq!(control(&mut w), vec![Effect::Ask { pane }]);
     w.on_pane_event(pane, Event::Asking(vec![me.clone()]));
     assert_eq!(w.run(Command::Ask, &[]).in_english(), Err("you're asking to drive this already".into()));
-    let bar = crate::model::panebar::bar(&w, &w.panes[&pane]);
+    let bar = crate::model::panebar::bar(&w, &w.seen_pane(pane).unwrap());
     assert_eq!(bar.driver.map(|driver| driver.whole()).in_english().as_deref(), Some("asked kai · cancel"));
     w.run(Command::TakeOrHandBack, &[]).unwrap();
     assert_eq!(control(&mut w), vec![Effect::CancelAsk { pane }]);
@@ -260,7 +260,7 @@ fn the_owners_window_on_the_machines_own_socket_is_you_not_another_person() {
     w.on_pane_event(pane, Event::Watchers(vec![me.clone(), desktop.clone()]));
     w.on_pane_event(pane, Event::Driver(Some(me.clone())));
     // Alone: no avatars, no ring, nothing on the bar about driving.
-    let bar = crate::model::panebar::bar(&w, &w.panes[&pane]);
+    let bar = crate::model::panebar::bar(&w, &w.seen_pane(pane).unwrap());
     assert!(bar.people.is_empty(), "{:?}", bar.people.iter().map(|a| &a.name).collect::<Vec<_>>());
     assert!(bar.ring.is_none());
     assert_eq!(bar.driver, None);
@@ -279,10 +279,27 @@ fn the_owners_window_on_the_machines_own_socket_is_you_not_another_person() {
     // Kai, an editor, comes: one other person, and the bar says so.
     let kai = member(3, "kai", Role::Editor, false);
     w.on_pane_event(pane, Event::Watchers(vec![me, desktop, kai]));
-    let bar = crate::model::panebar::bar(&w, &w.panes[&pane]);
+    let bar = crate::model::panebar::bar(&w, &w.seen_pane(pane).unwrap());
     let names: Vec<&str> = bar.people.iter().map(|a| a.name.as_str()).collect();
     assert_eq!(names.iter().filter(|n| **n != "me").collect::<Vec<_>>(), [&"kai"], "{names:?}");
     assert_eq!(bar.driver.map(|driver| driver.whole()).in_english().as_deref(), Some("you drive · hand back"));
     let handed: Vec<String> = w.may_be_handed(&w.panes[&pane]).iter().map(|m| m.name.clone()).collect();
     assert_eq!(handed, ["kai"]);
+}
+
+#[test]
+fn regression_one_driver_card_for_a_visible_block_even_without_tabs() {
+    let (mut w, tab, _, kai, _) = shared();
+    let p = &w.panes[&tab];
+    let (machine, session, terminal) = (p.machine.clone(), p.session.clone().unwrap(), p.terminal.clone().unwrap());
+    w.run(Command::SwitchLayout, &["agents".into()]).unwrap();
+    w.open_terminal(machine.as_str(), session.as_str(), terminal.as_str()).unwrap();
+    let block = w.keyboard_pane().unwrap();
+    w.on_pane_event(tab, Event::Asking(vec![kai]));
+    assert_eq!(w.panes_asked_for(), [block]);
+    super::super::layouts::tests::show(
+        &mut w,
+        r#"{"format":1,"root":{"type":"row","children":[{"type":"panes"},{"type":"panes"},{"type":"terminal"}]}}"#,
+    );
+    assert_eq!(w.panes_asked_for().len(), 1);
 }

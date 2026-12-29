@@ -174,14 +174,14 @@ impl Lowering {
     fn without_room(&self, written: &Written, axis: Option<Axis>) -> WithoutRoom {
         let usual = |axis| match written.block() {
             Some(block) => usual(block, axis, 0., &self.look).without_room,
-            None if written.has(Block::Panes) => WithoutRoom::Shrink,
+            None if written.has_terminals() => WithoutRoom::Shrink,
             None => WithoutRoom::Fold,
         };
         written.along.without_room.unwrap_or_else(|| axis.map_or(WithoutRoom::Shrink, usual))
     }
 
     fn draws(&self, written: &Written) -> Draws {
-        let WrittenDraws { card, head, without_folders, every_agent } = &written.draws;
+        let WrittenDraws { card, head, without_folders, every_agent, shows_chosen } = &written.draws;
         // Level with the panes of Yori's own layout, which are under a strip.
         let level = 2.0 * self.look.inset + self.look.strip;
         Draws {
@@ -191,6 +191,7 @@ impl Lowering {
             edge: written.along.edge,
             without_folders: *without_folders,
             every_agent: written.block() == Some(Block::Agents) && every_agent.unwrap_or(self.every_agent),
+            shows_chosen: *shows_chosen,
         }
     }
 
@@ -291,13 +292,14 @@ fn is_a_card(written: &Written) -> bool {
 /// highest first, and then by how near each is to the middle of them, as near
 /// the earlier.
 fn claims(nodes: &[Written]) -> Vec<u16> {
-    let has_panes = nodes.iter().any(|node| node.has(Block::Panes));
+    let holds = |block: &Block| nodes.iter().any(|node| node.has(*block));
+    let most_wanted = [Block::Panes, Block::Terminal].into_iter().find(holds);
     let middle = |i: usize| {
         let is_rest = |node: &Written| matches!(node.along.size, Some(Length::Rest(_)));
         let unsaid = |node: &Written| node.along.size.is_none() && takes_the_rest(node);
-        match has_panes {
-            true => nodes[i].has(Block::Panes),
-            false => is_rest(&nodes[i]) || unsaid(&nodes[i]),
+        match most_wanted {
+            Some(block) => nodes[i].has(block),
+            None => is_rest(&nodes[i]) || unsaid(&nodes[i]),
         }
     };
     let mut middles: Vec<usize> = (0..nodes.len()).filter(|i| middle(*i)).collect();
@@ -322,7 +324,7 @@ fn claims(nodes: &[Written]) -> Vec<u16> {
 fn takes_the_rest(node: &Written) -> bool {
     match node.block() {
         None => true,
-        Some(block) => matches!(block, Block::Panes | Block::Empty | Block::Machines | Block::Files),
+        Some(block) => block.shows_terminals() || matches!(block, Block::Empty | Block::Machines | Block::Files),
     }
 }
 

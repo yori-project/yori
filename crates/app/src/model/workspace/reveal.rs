@@ -5,7 +5,7 @@ use super::super::files as f;
 use super::super::machines::MachineId;
 use super::super::sidebar::{self, ListRows, Row, Rows};
 use super::Workspace;
-use crate::model::blocks::{Block, Holds, Node, NodeId, Place, Places};
+use crate::model::blocks::{Block, NodeId, Place, Places};
 use crate::model::layout_card::Asked;
 use crate::model::sidebar::Section;
 use std::collections::{HashMap, HashSet};
@@ -154,17 +154,7 @@ impl Workspace {
             let _ = self.place_for(Asked::machine());
             return None;
         };
-        let tree = self.tree();
-        let path: Vec<&Node> = tree.path_to(&|node| node.id == list);
-        for (at, node) in path.iter().enumerate() {
-            // Asked again for each: what is in a folded node is folded too.
-            if self.outside().get(&node.id).is_some_and(|place| place.folded) {
-                self.unfold(&node.id);
-            }
-            if let (Holds::Stack(_), Some(shown)) = (&node.holds, path.get(at + 1)) {
-                self.turn_stack(node.id.clone(), shown.id.clone());
-            }
-        }
+        self.turn_to(|node| node.id == list);
         Some(list)
     }
 }

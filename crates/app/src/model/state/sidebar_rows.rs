@@ -209,6 +209,7 @@ fn menu(w: &Workspace) -> Value {
     use super::super::workspace::files::SidebarMenuTarget as On;
     let Some(menu) = &w.win().sidebar_menu else { return Value::Null };
     let (on, path) = match &menu.target {
+        On::Agent { .. } => ("agent", None),
         On::Machine(_) => ("machine", None),
         On::Pin { folder, .. } => ("pin", Some(folder.display().to_string())),
         On::Folder(at) => ("folder", Some(at.path.clone())),

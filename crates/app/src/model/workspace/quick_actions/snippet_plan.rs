@@ -217,7 +217,7 @@ impl Workspace {
         if let Some(note) = &pane.machine_note {
             return Some(self.languages.show(note).text().to_owned());
         }
-        if self.takes_typing(pane.id) {
+        if self.takes_typing(pane_id) {
             return None;
         }
         if self.role_in_pane(pane) == Some(yori_client::Role::Viewer) || pane.presence.driver.is_none() {

@@ -23,11 +23,14 @@
 //! tabs; a terminal new to a solo session gets a tab of its own at the end
 //! of its group ([`Workspace::settle_homes`]).
 
+mod attachments;
 pub(super) mod closing;
 mod confirmed;
 pub use confirmed::ForkRequest;
 mod edits;
 mod homes;
+mod launch;
+pub(super) use launch::Destination;
 mod machine_state;
 mod moving;
 mod new_terminals;
@@ -249,6 +252,8 @@ fn read_only_tab(s: &SessionView) -> Vec<STab> {
 }
 
 #[cfg(test)]
+mod fork_tests;
+#[cfg(test)]
 mod start_tests;
 
 #[cfg(test)]
@@ -258,5 +263,7 @@ mod saved_tests;
 mod adoption_tests;
 #[cfg(test)]
 mod emptied_tests;
+#[cfg(test)]
+mod shown_twice_tests;
 #[cfg(test)]
 mod tests;

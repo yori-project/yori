@@ -114,7 +114,7 @@ fn exiting_keeps_the_last_screen_and_says_the_code() {
     pane.apply(Event::Exited(Some(3)));
     assert_eq!(pane.status.note().in_english().as_deref(), Some("exited with code 3"));
     pane.frame.update(&mut pane.screen);
-    assert_eq!(pane.drawn_rows()[0], "last words");
+    assert_eq!(pane.seen().drawn_rows()[0], "last words");
     assert!(!pane.status.takes_keys());
 }
 
@@ -153,9 +153,9 @@ fn a_watcher_of_a_bigger_screen_is_cropped_following_the_cursor() {
     pane.presence.driver = Some(member("alice", false));
     pane.apply(Event::Size { cols: 20, rows: 4 });
     pane.apply(Event::Redraw(Bytes::from_static(b"a\r\nb\r\nc\r\n0123456789abcde")));
-    assert!(pane.is_cropped());
+    assert!(pane.seen().is_cropped());
     pane.frame.update(&mut pane.screen);
-    assert_eq!(pane.drawn_rows(), vec![String::new(), "6789abcde".to_string()]);
+    assert_eq!(pane.seen().drawn_rows(), vec![String::new(), "6789abcde".to_string()]);
 }
 
 #[test]
@@ -213,13 +213,13 @@ fn a_pane_scrolls_its_own_view_and_output_doesnt_move_it() {
     pane.apply(Event::Redraw(Bytes::from(lines)));
     pane.scroll(-5);
     pane.frame.update(&mut pane.screen);
-    assert_eq!(pane.drawn_rows()[0], "line 13");
+    assert_eq!(pane.seen().drawn_rows()[0], "line 13");
     pane.apply(Event::Output(Bytes::from_static(b"more\r\n")));
     pane.frame.update(&mut pane.screen);
-    assert_eq!(pane.drawn_rows()[0], "line 13", "output doesn't jump the view back");
+    assert_eq!(pane.seen().drawn_rows()[0], "line 13", "output doesn't jump the view back");
     pane.scroll_to_bottom();
     pane.frame.update(&mut pane.screen);
-    assert_eq!(pane.drawn_rows(), ["line 19", "more", ""]);
+    assert_eq!(pane.seen().drawn_rows(), ["line 19", "more", ""]);
 }
 
 #[test]

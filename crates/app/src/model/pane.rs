@@ -10,6 +10,7 @@ mod input_error;
 mod remark;
 mod replies;
 mod screen_setup;
+mod seen;
 mod size;
 mod status;
 
@@ -28,6 +29,7 @@ pub use input_error::InputError;
 pub use remark::{DriveAction, Offer, Remark};
 pub use replies::{REPLY_BURST, REPLY_RATE, ReplyBudget, split_answers};
 pub use screen_setup::ScreenSetup;
+pub use seen::SeenPane;
 pub use status::Status;
 use yori_client::{Member, Presence, SessionId, Size, TerminalId};
 use yori_vt::{Screen, Scroll};
@@ -43,7 +45,9 @@ pub const REFUSAL_MARK: std::time::Duration = std::time::Duration::from_secs(5);
 
 /// One pane and its terminal.
 pub struct Pane {
-    /// Which pane.
+    /// The pane it was first shown in, whose name it keeps ([`Panes`]).
+    ///
+    /// [`Panes`]: super::panes::Panes
     pub id: PaneId,
     /// The machine its terminal is on.
     pub machine: MachineId,
@@ -73,7 +77,8 @@ pub struct Pane {
     pub presence: Presence,
     /// The terminal's real size (its driver's).
     pub terminal_size: Size,
-    /// The size of the pane itself, in cells.
+    /// The size of the pane itself, in cells: of the one that sizes the
+    /// terminal, where several show it.
     pub cells: Size,
     /// The size last sent to the daemon, while driving.
     pub sent: Option<Size>,

@@ -182,9 +182,9 @@ impl Workspace {
     /// this app's own end of their terminal is answered.
     fn panes_of(&self, machine: &MachineId) -> Vec<(PaneId, TerminalId)> {
         self.panes
-            .values()
-            .filter(|p| &p.machine == machine && !self.strip.endings.hides(p.id))
-            .filter_map(|p| Some((p.id, p.terminal.clone()?)))
+            .shown()
+            .filter(|(id, p)| &p.machine == machine && !self.strip.endings.hides(*id))
+            .filter_map(|(id, p)| Some((id, p.terminal.clone()?)))
             .collect()
     }
 

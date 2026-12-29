@@ -26,6 +26,10 @@ fn a_window_in_both_is_as_the_older_version_left_it_with_the_layout_only_the_sta
     let mut mine = with(&mine, "/windows/0", "layout_changes", changes.clone());
     mine = with(&mine, "/windows/0", "changes", json!({"/left": 300}));
     mine = with(&mine, "/windows/0", "terminals", json!({"x": 1}));
+    let terminals = json!([{"machine":"m","session":"s","terminal":"t-a","chosen":["work","pin"],"future":42}]);
+    let choices = json!([{"layout":"work","active":"right","shown":{"left":window(&mine,0)["selected"]}}]);
+    mine = with(&mine, "/windows/0", "block_terminals", terminals.clone());
+    mine = with(&mine, "/windows/0", "block_tabs", choices.clone());
     let mut theirs = state(&[("w1", &["a"])]);
     let w = &mut theirs.windows[0];
     (w.width, w.height, w.x, w.y) = (1000.0, 800.0, Some(5), Some(6));
@@ -39,6 +43,8 @@ fn a_window_in_both_is_as_the_older_version_left_it_with_the_layout_only_the_sta
         assert_eq!([&new["sidebar_width"], &new["sidebar_visible"]], [&json!(300.0), &json!(false)]);
         assert_eq!(new["layout"], json!("work"), "{used:?}");
         assert_eq!(new["layout_changes"], changes, "{used:?}");
+        assert_eq!(new["block_terminals"], terminals, "{used:?}");
+        assert_eq!(new["block_tabs"], choices, "{used:?}");
         assert_eq!([&new["changes"], &new["terminals"]], [&json!({"/left": 300}), &json!({"x": 1})]);
     }
 }

@@ -72,9 +72,8 @@ struct Carrier {
     connecting: bool,
     tasks: Vec<tokio::task::JoinHandle<()>>,
     panes: HashMap<PaneId, mpsc::Sender<PaneCall>>,
-    // Sessions being left, until the daemon has answered: an attach to one
-    // waits, so the `Leave` can't close its new channel.
-    leaving: HashMap<yori_client::SessionId, watch::Receiver<bool>>,
+    leaving: HashMap<(MachineId, yori_client::SessionId), watch::Receiver<bool>>,
+    attachments: super::attached::Attachments,
     clients: Clients,
     dialing: Arc<tokio::sync::Semaphore>,
     // Each machine's list task takes its edits' answers, to say each after
@@ -147,6 +146,7 @@ impl Carrier {
             tasks,
             panes: HashMap::new(),
             leaving: HashMap::new(),
+            attachments: Default::default(),
             clients: Clients { client: None, local: None, daemonless: remote_only, machines: HashMap::new() },
             dialing: Arc::new(tokio::sync::Semaphore::new(DIALING)),
             answers: Arc::new(std::sync::Mutex::new(HashMap::new())),
@@ -185,6 +185,7 @@ impl Carrier {
             tasks,
             panes,
             leaving,
+            attachments: _,
             clients: Clients { client, local, daemonless: _, machines },
             dialing,
             answers,
@@ -211,8 +212,7 @@ impl Carrier {
         drop(dialing);
         drop(reached);
         drop(reached_tx);
-        drop(leaving);
-        drop(local);
+        drop((leaving, local));
         drop(client);
         drop(connected);
         drop(connected_tx);

@@ -17,6 +17,7 @@ use super::super::prompt::Prompt;
 use super::super::quick_actions::{GroupMenu, MoreMenu};
 use super::super::ssh::SshCard;
 use super::CASCADE;
+use super::block_panes::BlockPanes;
 use super::block_state::BlockState;
 use crate::language::Said;
 use std::sync::Arc;
@@ -56,6 +57,8 @@ pub struct WindowState {
     pub layout_notice: Option<Said>,
     /// What the person changed about the blocks of that layout.
     pub(in super::super) blocks: BlockState,
+    /// What its `terminal` blocks show.
+    pub(in super::super) block_panes: BlockPanes,
     /// How long the lists that share their room with other blocks were when
     /// the window was last measured, by node.
     pub(in super::super) list_lengths: Vec<(NodeId, f32)>,
@@ -72,7 +75,7 @@ pub struct WindowState {
     /// What the UI measured; `None` until the window exists.
     pub geometry: Option<Geometry>,
     /// What its panes were in view of when they were last sized.
-    pub(in crate::model::workspace) sized_in: Option<crate::model::placement::PanesView>,
+    pub(in crate::model::workspace) sized_in: Option<crate::model::placement::Views>,
     /// The pane zoomed to fill its tab, while it stays focused: this
     /// device's own, never in a structure.
     pub zoomed: Option<PaneId>,
@@ -150,6 +153,7 @@ impl WindowState {
             layout_card: None,
             layout_notice: None,
             blocks: BlockState::default(),
+            block_panes: BlockPanes::default(),
             list_lengths: Vec::new(),
             sidebar_fields: 0.0,
             sidebar_anchor: None,
@@ -203,6 +207,7 @@ impl WindowState {
             layout_card: None,
             layout_notice: None,
             blocks: from.blocks.opened_again(),
+            block_panes: BlockPanes::default(),
             list_lengths: Vec::new(),
             sidebar_fields: 0.0,
             sidebar_anchor: None,

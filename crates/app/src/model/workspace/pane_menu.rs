@@ -39,6 +39,8 @@ pub enum PaneMenuAction {
     Echo,
     /// Stop the voice: listed only while it speaks.
     StopEcho,
+    /// Actions on the terminal block that owns the menu.
+    Block(Command),
     /// `pane.split-right`.
     SplitRight,
     /// `pane.split-down`.
@@ -86,6 +88,7 @@ impl PaneMenuAction {
             PaneMenuAction::CreateSnippet => Some(Command::CreateSnippet),
             PaneMenuAction::Echo => Some(Command::EchoSelection),
             PaneMenuAction::StopEcho => None,
+            PaneMenuAction::Block(command) => Some(*command),
             PaneMenuAction::SplitRight => Some(Command::SplitRight),
             PaneMenuAction::SplitDown => Some(Command::SplitDown),
             PaneMenuAction::ForkConversation => Some(Command::ForkConversation),
@@ -251,7 +254,7 @@ impl Workspace {
 
     /// One row for each of `pane`'s ports in "+N"'s menu.
     fn ports_menu_items(&self, pane: PaneId) -> Vec<PaneMenuItem> {
-        let Some(p) = self.panes.get(&pane) else { return Vec::new() };
+        let Some(p) = &self.seen_pane(pane) else { return Vec::new() };
         let machine = self.machines.get(&p.machine).map_or("", |m| m.name.as_str());
         let bar = crate::model::panebar::bar(self, p);
         let row = |chip: &PortChip| PaneMenuItem {
@@ -291,8 +294,16 @@ impl Workspace {
                 items.push(item(PaneMenuAction::StopEcho, false, false));
             }
         }
-        items.push(item(PaneMenuAction::SplitRight, self.split_check(Axis::Right).is_err(), true));
-        items.push(item(PaneMenuAction::SplitDown, self.split_check(Axis::Down).is_err(), false));
+        if self.window_of_block(menu.pane).is_some() {
+            items.push(item(PaneMenuAction::Block(Command::OpenInPanes), false, true));
+            if self.win().block_panes.of(&super::windows::Shows::Picked) != Some(menu.pane) {
+                items.push(item(PaneMenuAction::Block(Command::ChooseTerminal), false, false));
+            }
+            items.push(item(PaneMenuAction::Block(Command::ShowNothing), false, false));
+        } else {
+            items.push(item(PaneMenuAction::SplitRight, self.split_check(Axis::Right).is_err(), true));
+            items.push(item(PaneMenuAction::SplitDown, self.split_check(Axis::Down).is_err(), false));
+        }
         if let PaneMenuRows::Terminal { fork, .. } = &menu.rows {
             let dimmed = fork.is_none() || self.fork_source(menu.pane).ok() != *fork;
             items.push(item(PaneMenuAction::ForkConversation, dimmed, false));

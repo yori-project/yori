@@ -8,6 +8,7 @@ use super::super::keymap::Keymap;
 use super::super::layout::{Layout, WindowId};
 use super::super::machines::{MachineId, Machines, Place};
 use super::super::pane::ScreenSetup;
+use super::super::panes::Panes;
 use super::super::persist::Saved;
 use super::super::run::Run;
 use super::super::settings::LocalEcho;
@@ -37,7 +38,7 @@ impl Workspace {
         let before = saved.as_ref().filter(|s| !s.tabs.is_empty()).map(|s| (s.tabs.clone(), s.active));
         let mut w = Workspace {
             layout: Layout::new(),
-            panes: BTreeMap::new(),
+            panes: Panes::default(),
             browsers: super::super::browser::state::BrowserState::default(),
             machines,
             daemon: Daemon::Connecting,

@@ -93,7 +93,7 @@ impl TabStrip<'_, '_> {
         let is_shown = self.shown == Some(tab);
         let lifted = self.lifted_tab == Some(tab);
         let radius = chrome::strip_radius(self.look.theme);
-        let hovered = self.hovered_tab == Some(tab);
+        let hovered = self.hovered_tab == Some(tab) || self.w.shown_in_another_group(tab);
         if lifted {
             // Dragged: lifted on the selected
             // fill, its border the focus ring's at 60% so it reads as

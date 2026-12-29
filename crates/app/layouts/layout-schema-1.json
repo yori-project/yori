@@ -195,6 +195,7 @@
             "account",
             "tabs",
             "panes",
+            "terminal",
             "chat",
             "shells",
             "extension",
@@ -289,6 +290,13 @@
         "folders": {
           "type": "boolean",
           "description": "Whether the machines' folders are among the rows."
+        },
+        "shows": {
+          "enum": [
+            "picked",
+            "chosen"
+          ],
+          "description": "The last agent picked in this window (default), or a terminal chosen for this block."
         },
         "lists": {
           "enum": [
@@ -509,6 +517,25 @@
             "properties": {
               "type": {
                 "enum": [
+                  "terminal"
+                ]
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "else": {
+            "properties": {
+              "shows": false
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "enum": [
                   "agents"
                 ]
               }
@@ -543,6 +570,7 @@
             "account",
             "tabs",
             "panes",
+            "terminal",
             "chat",
             "shells",
             "extension",
@@ -643,6 +671,13 @@
         "folders": {
           "type": "boolean",
           "description": "Whether the machines' folders are among the rows."
+        },
+        "shows": {
+          "enum": [
+            "picked",
+            "chosen"
+          ],
+          "description": "The last agent picked in this window (default), or a terminal chosen for this block."
         },
         "lists": {
           "enum": [
@@ -936,6 +971,25 @@
             "properties": {
               "type": {
                 "enum": [
+                  "terminal"
+                ]
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "else": {
+            "properties": {
+              "shows": false
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "enum": [
                   "agents"
                 ]
               }
@@ -970,6 +1024,7 @@
             "account",
             "tabs",
             "panes",
+            "terminal",
             "chat",
             "shells",
             "extension",
@@ -1068,6 +1123,13 @@
         "folders": {
           "type": "boolean",
           "description": "Whether the machines' folders are among the rows."
+        },
+        "shows": {
+          "enum": [
+            "picked",
+            "chosen"
+          ],
+          "description": "The last agent picked in this window (default), or a terminal chosen for this block."
         },
         "lists": {
           "enum": [
@@ -1356,6 +1418,25 @@
             "properties": {
               "type": {
                 "enum": [
+                  "terminal"
+                ]
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "else": {
+            "properties": {
+              "shows": false
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "enum": [
                   "agents"
                 ]
               }
@@ -1439,6 +1520,7 @@
             "account",
             "tabs",
             "panes",
+            "terminal",
             "chat",
             "shells",
             "extension",
@@ -1533,6 +1615,13 @@
         "folders": {
           "type": "boolean",
           "description": "Whether the machines' folders are among the rows."
+        },
+        "shows": {
+          "enum": [
+            "picked",
+            "chosen"
+          ],
+          "description": "The last agent picked in this window (default), or a terminal chosen for this block."
         },
         "lists": {
           "enum": [
@@ -1761,6 +1850,25 @@
             "properties": {
               "type": {
                 "enum": [
+                  "terminal"
+                ]
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "else": {
+            "properties": {
+              "shows": false
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "enum": [
                   "agents"
                 ]
               }
@@ -1797,6 +1905,7 @@
             "account",
             "tabs",
             "panes",
+            "terminal",
             "chat",
             "shells",
             "extension",
@@ -1897,6 +2006,13 @@
         "folders": {
           "type": "boolean",
           "description": "Whether the machines' folders are among the rows."
+        },
+        "shows": {
+          "enum": [
+            "picked",
+            "chosen"
+          ],
+          "description": "The last agent picked in this window (default), or a terminal chosen for this block."
         },
         "lists": {
           "enum": [
@@ -2155,6 +2271,25 @@
           "else": {
             "properties": {
               "folders": false
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "enum": [
+                  "terminal"
+                ]
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "else": {
+            "properties": {
+              "shows": false
             }
           }
         },

@@ -31,12 +31,12 @@ impl Workspace {
 
     pub(crate) fn handover_source(&self, pane: PaneId) -> Result<Source, String> {
         self.layout.tab_of(pane).ok_or("the source pane is no longer open")?;
-        let pane = self.panes.get(&pane).ok_or("the source pane is no longer open")?;
+        let pane = self.seen_pane(pane).ok_or("the source pane is no longer open")?;
         if pane.status != crate::model::pane::Status::Live {
             return Err("the source terminal isn't connected and running".into());
         }
         let machine = self.private_owner_machine(&pane.machine)?;
-        let (session_id, terminal_id, folder) = private_owner_terminal(machine, pane)?;
+        let (session_id, terminal_id, folder) = private_owner_terminal(machine, &pane)?;
         Ok(Source { pane: pane.id, place: Place::new(pane.machine.clone(), session_id), terminal: terminal_id, folder })
     }
 

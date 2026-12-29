@@ -5,7 +5,7 @@
 //! is checked here only says at once what it would refuse, or what would run
 //! in parts or later.
 
-use super::super::super::pane::Pane;
+use super::super::super::pane::{Pane, SeenPane};
 use super::super::super::predict::Key;
 use super::super::Workspace;
 use super::super::paste::PASTE_START;
@@ -55,7 +55,7 @@ impl Workspace {
     }
 
     /// Why nothing can be run in `pane` now, whatever it is.
-    pub(super) fn takes_no_snippet(&self, pane: &Pane) -> Option<Said> {
+    pub(super) fn takes_no_snippet(&self, pane: &SeenPane) -> Option<Said> {
         if !pane.status.takes_keys() {
             return Some(pane.status.note().unwrap_or_else(|| refusals::still_starting().into()));
         }

@@ -1,6 +1,6 @@
 //! What a pane's bar says, as `state` says it.
 
-use super::super::pane::Pane;
+use super::super::pane::SeenPane;
 use super::super::panebar::ports::{self, PortChip};
 use super::super::workspace::Workspace;
 use super::{UiFacts, avatar_json};
@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 /// What `pane`'s bar says (`panes[].bar`): `dropped`, what
 /// a narrow pane left out, is the window's, which measures it, and is
 /// empty here.
-pub(super) fn bar_json(w: &Workspace, ui: &UiFacts, pane: &Pane) -> Value {
+pub(super) fn bar_json(w: &Workspace, ui: &UiFacts, pane: &SeenPane) -> Value {
     let bar = super::super::panebar::bar(w, pane);
     let say = |said: &Said| w.languages.show(said).text().to_string();
     json!({

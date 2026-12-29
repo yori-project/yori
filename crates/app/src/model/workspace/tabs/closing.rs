@@ -95,6 +95,7 @@ impl Workspace {
     /// (see [`Self::closing`]), asked first when someone else is on it. A
     /// Viewer's last tab of a session only goes from this strip.
     pub fn close_pane(&mut self, pane: PaneId) -> Result<(), Said> {
+        self.require_tab_pane(pane)?;
         self.close_pane_as(pane, CloseAs::Asking)
     }
 
@@ -301,18 +302,13 @@ impl Workspace {
         reachable && !self.shown_elsewhere(pane, terminal, alongside) && self.may_end(pane, listed)
     }
 
-    /// Whether a pane here other than `pane` and those of its close
+    /// Whether a tab's pane here other than `pane` and those of its close
     /// (`alongside`) shows `terminal` (of `pane`'s machine): one hidden while
-    /// its end is answered doesn't.
+    /// its end is answered doesn't, and a `terminal` block only looks at it.
     fn shown_elsewhere(&self, pane: PaneId, terminal: &yori_client::TerminalId, alongside: &[PaneId]) -> bool {
         let Some(machine) = self.panes.get(&pane).map(|p| &p.machine) else { return false };
-        self.panes.values().any(|q| {
-            q.id != pane
-                && !alongside.contains(&q.id)
-                && &q.machine == machine
-                && q.terminal.as_ref() == Some(terminal)
-                && !self.strip.endings.hides(q.id)
-        })
+        let mut showing = self.panes.showing(machine, terminal).filter(|pane| self.strip.pane_keys.contains_key(pane));
+        showing.any(|other| other != pane && !alongside.contains(&other) && !self.strip.endings.hides(other))
     }
 
     /// Whether this person may end `pane`'s terminal (`listed`), as its

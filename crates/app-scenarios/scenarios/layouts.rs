@@ -24,10 +24,10 @@ async fn pick(alice: &Person, name: &str) -> Result<()> {
     alice.sees_window_layout(name).await
 }
 
-/// S-242: a file and a new terminal with nowhere to go get a card and start nothing.
-#[scenario(id = "S-242", tags = ["app"])]
+/// S-242: picking agents leaves tabs alone and requests with nowhere to go start nothing.
+#[scenario(id = "S-242", tags = ["app","cli","network"])]
 async fn no_place_for_a_file_or_terminal(w: &mut World) -> Result<()> {
-    let alice = in_one_window(w).await?;
+    let alice = super::layout_views::picking_agents_leaves_tabs_alone(w).await?;
     let before = alice.windows().await?;
     alice.saves_layout("lists", LISTS).await?;
     pick(&alice, "lists").await?;
@@ -180,7 +180,8 @@ async fn switch_while_a_watched_terminal_prints(w: &mut World) -> Result<()> {
     alice.types(&api, "i=0; while :; do i=$((i+1)); echo count-$i-end; sleep 0.1; done\r").await?;
     watch_switches(&api, &alice, &kai, initial, watching).await?;
     alice.presses("ctrl-c").await?;
-    kai.is_watching(&api).await
+    kai.is_watching(&api).await?;
+    super::layout_views::check_scrollback(w).await
 }
 
 async fn leave_only_watched_pane(alice: &Person) -> Result<()> {

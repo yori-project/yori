@@ -53,6 +53,7 @@ pub mod pane_find;
 #[cfg(test)]
 mod pane_hears_control;
 pub mod panebar;
+pub mod panes;
 pub mod persist;
 pub mod person_card;
 pub mod placement;

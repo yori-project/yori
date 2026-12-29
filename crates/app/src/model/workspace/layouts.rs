@@ -1,10 +1,14 @@
 //! The layouts the windows show: each window's pick, applied as its file is
 //! read, kept while the file is wrong, switched, and reset to Yori's own.
 
+mod changes;
+
 use super::super::blocks::{LookNumbers, Node, NodeId};
 use super::super::layout::WindowId;
 use super::super::layout_card::{CardAbout, LayoutCard};
-use super::super::layouts::{FileRead, Found, Kept, Layout, MOST_CHANGES, Mistake, YORI, names, yoris};
+use super::super::layouts::{
+    FileRead, Found, Kept, Layout, MOST_CHANGES, Mistake, SHIPPED, YORI, names, read, shipped, yoris,
+};
 use super::Workspace;
 use super::layout_copies::Copies;
 use super::windows::{BlockState, WindowState};
@@ -46,7 +50,9 @@ impl Default for Layouts {
 impl Layouts {
     /// The text of the file of the layout `name`, if it was read.
     pub(super) fn text_of(&self, name: &str) -> Option<Arc<str>> {
-        self.found.file(name).and_then(|file| file.text.clone())
+        shipped(name)
+            .map(|(_, text)| Arc::from(text))
+            .or_else(|| self.found.file(name).and_then(|file| file.text.clone()))
     }
 }
 
@@ -66,6 +72,7 @@ pub struct Picked {
     /// What the person changed in the layouts it showed before, the last one
     /// last.
     others: Vec<SetAside>,
+    pub(super) panes: Vec<crate::model::persist::SavedPanes>,
 }
 
 /// A window's blocks of a layout it doesn't show now.
@@ -78,7 +85,15 @@ struct SetAside {
 
 impl Default for Picked {
     fn default() -> Picked {
-        Picked { revision: 0, name: YORI.into(), shown: None, asked: None, told: None, others: Vec::new() }
+        Picked {
+            revision: 0,
+            name: YORI.into(),
+            shown: None,
+            asked: None,
+            told: None,
+            others: Vec::new(),
+            panes: Vec::new(),
+        }
     }
 }
 
@@ -95,7 +110,7 @@ impl Picked {
 
     /// As a window that opens showing the same has it.
     pub(super) fn opened_again(&self) -> Picked {
-        Picked { asked: None, ..self.clone() }
+        Picked { asked: None, panes: Vec::new(), ..self.clone() }
     }
 
     /// Set aside what the person changed in the layout `layout`, in place of
@@ -142,36 +157,6 @@ impl WindowState {
         }
     }
 
-    /// At launch Yori's own blocks show before any file has been read.
-    pub(super) fn restore_blocks(&mut self, yoris: &Layout) {
-        let now = self.layout.showing();
-        let back = self.layout.others.iter().position(|other| names::same(&other.layout, now));
-        let SetAside { changes, scrolls, .. } = back.map(|at| self.layout.others.remove(at)).unwrap_or_default();
-        let layout = self.layout.shown.as_deref().unwrap_or(yoris);
-        self.blocks = BlockState::of(layout.still(&changes), scrolls);
-    }
-
-    /// Its blocks as they are set aside for another layout's.
-    fn set_aside(&self, yoris: &Layout) -> SetAside {
-        let layout = self.layout.shown.as_deref().unwrap_or(yoris);
-        SetAside {
-            layout: self.layout.showing().into(),
-            changes: layout.kept(self.blocks.changed()),
-            scrolls: self.scrolls().clone(),
-        }
-    }
-
-    /// What the person changed in each layout it showed, by its name: the most
-    /// that is kept, oldest layout first and the one showing last.
-    pub(super) fn layout_changes(&self, yoris: &Layout) -> Vec<(String, Kept)> {
-        let shown = self.set_aside(yoris);
-        let all = self.layout.others.iter().filter(|other| !names::same(&other.layout, &shown.layout)).chain([&shown]);
-        let mut changes: Vec<_> =
-            all.flat_map(|aside| aside.changes.iter().map(|kept| (aside.layout.clone(), kept.clone()))).collect();
-        changes.drain(..changes.len().saturating_sub(MOST_CHANGES));
-        changes
-    }
-
     /// The menus go, which open at a block that may be elsewhere now. Dialogs
     /// stay.
     fn close_layout_menus(&mut self) {
@@ -209,7 +194,7 @@ impl Workspace {
         let mut names: Vec<String> = Vec::new();
         for window in self.windows.values() {
             for name in std::iter::once(&window.layout.name).chain(&window.layout.asked) {
-                if name != YORI && !names.iter().any(|other| names::same(other, name)) {
+                if name != YORI && shipped(name).is_none() && !names.iter().any(|other| names::same(other, name)) {
                     names.push(name.clone());
                 }
             }
@@ -219,7 +204,9 @@ impl Workspace {
 
     /// The names of the layouts a window can show, Yori's own first.
     pub fn layout_names(&self) -> impl Iterator<Item = &str> {
-        std::iter::once(YORI).chain(self.layouts.found.names.iter().map(String::as_str))
+        std::iter::once(YORI)
+            .chain(SHIPPED.map(|(id, _)| id))
+            .chain(self.layouts.found.names.iter().map(String::as_str))
     }
 
     /// The config folder's layouts were read: each window goes by its own.
@@ -238,6 +225,10 @@ impl Workspace {
             self.show_yoris_layout();
             return Ok(());
         }
+        if let Some((name, text)) = shipped(name) {
+            self.show_shipped(self.layout.current(), name, text);
+            return Ok(());
+        }
         let found = self.layouts.found.named(name).map(str::to_string);
         let found = found.ok_or_else(|| says::no_layout(Theirs::typed(name)))?;
         let window = self.layout.current();
@@ -247,32 +238,23 @@ impl Workspace {
         Ok(())
     }
 
-    /// Adopt the exact verified tree without resetting the strip or
-    /// replacing any edits made while the config thread was writing.
-    pub(super) fn show_copy(
-        &mut self,
-        window: WindowId,
-        file: &crate::model::layouts::NewFile,
-        saved: crate::model::layouts::Prepared,
-    ) {
-        let tree = saved.layout.tree(&self.layouts.look);
-        let yoris = self.layouts.yoris_layout.clone();
-        self.change_view(window, |view| {
-            let blocks = view.copied_blocks(&file.changes, &saved.unsupported);
-            view.show_layout(file.name.as_str(), Some((saved.layout, tree)), &yoris);
-            view.blocks = blocks;
-            view.layout_card = None;
-        });
-        self.layout_changed = true;
-        self.version += 1;
-    }
-
     /// Show Yori's own layout in this window, with every block of it the
     /// person hid shown again: what gets a person back from any layout.
     pub fn reset_layout(&mut self) {
         self.show_yoris_layout();
         self.win_mut().blocks.show_all();
         self.win_mut().layout_card = None;
+    }
+
+    pub(super) fn show_shipped(&mut self, window: WindowId, name: &str, text: &str) {
+        let Ok(layout) = read(text) else { unreachable!("the shipped layouts are tested at build time") };
+        let tree = layout.tree(&self.layouts.look);
+        let yoris = self.layouts.yoris_layout.clone();
+        self.change_view(window, |view| {
+            view.show_layout(name, Some((Arc::new(layout), tree)), &yoris);
+            view.layout_card = None;
+        });
+        self.layout_shown(window);
     }
 
     fn show_yoris_layout(&mut self) {
@@ -380,11 +362,21 @@ impl Workspace {
     /// `window` shows another layout, or its own said otherwise: it is saved
     /// with it, and measured again with its next frame.
     fn layout_shown(&mut self, window: WindowId) {
+        self.change_view(window, |view| view.strip_scroll = 0.0);
+        self.refresh_layout(window);
+    }
+
+    fn refresh_layout(&mut self, window: WindowId) {
+        self.arrange_groups(window);
+        self.prepare_groups(window);
         self.version += 1;
         self.layout_changed = true;
-        self.change_view(window, |view| view.strip_scroll = 0.0);
+        self.forget_blocks_gone(window);
     }
 }
 
 #[cfg(test)]
 pub(super) mod tests;
+
+#[cfg(test)]
+mod multiple_tests;

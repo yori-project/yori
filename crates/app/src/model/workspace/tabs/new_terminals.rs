@@ -26,14 +26,6 @@ impl Workspace {
         pane
     }
 
-    /// The focused pane's session and its id there, and the tab's.
-    fn focused_key(&self) -> Option<(Place, SPaneId, STabId)> {
-        let pane = self.layout.stored_focus()?;
-        let (place, sp) = self.strip.pane_keys.get(&pane)?.clone();
-        let tab = self.layout.active().and_then(|t| self.tab_key(t.id))?;
-        Some((place, sp, tab))
-    }
-
     pub(in super::super) fn room_for_a_tab(&self) -> Result<(), Said> {
         let open = self.layout.tabs().len() + self.strip.unshown;
         if open >= MAX_TABS {
@@ -178,14 +170,6 @@ impl Workspace {
         self.strip.pane_ids.get(&(place, pane)).copied().ok_or_else(|| refusals::tab_not_drawn().into())
     }
 
-    /// ⌘T: a new tab in the focused pane's session, after the tab shown,
-    /// running `run`.
-    pub(in super::super) fn new_tab_in_session(&mut self, run: Run) -> Result<(), Said> {
-        let Some((place, _, shown)) = self.focused_key() else { return self.new_session(run) };
-        let folder = self.focused_folder();
-        self.new_tab_after(place, folder, Some(shown), run).map(drop)
-    }
-
     /// A new tab in `place`'s session, in `folder`, at the end of its tabs
     /// (a pin's new terminal tab), running `run` (an agent from a pin's
     /// quick action): the new tab's pane.
@@ -201,7 +185,7 @@ impl Workspace {
 
     /// A new tab in `place`'s session, after its tab `shown` (at the end if
     /// `None`), in `folder`, running `run`: the new tab's pane.
-    fn new_tab_after(
+    pub(super) fn new_tab_after(
         &mut self,
         place: Place,
         folder: Option<PathBuf>,
@@ -234,8 +218,7 @@ impl Workspace {
     /// Show `place`'s tab `tab`, if drawn.
     pub(super) fn show_key(&mut self, place: &Place, tab: STabId) {
         if let Some(id) = self.strip.tab_ids.get(&(place.clone(), tab)).copied() {
-            self.layout.show(id);
-            self.relayout();
+            self.show_tab(id);
         }
     }
 
@@ -243,17 +226,8 @@ impl Workspace {
     /// is in its session's structure: the refusal `split` would give,
     /// with nothing changed (the pane menu dims a split by it).
     pub(in super::super) fn split_check(&self, axis: Axis) -> Result<(Place, SPaneId), Said> {
-        let Some(focused) = self.layout.stored_focus() else { return Err(refusals::no_pane().into()) };
-        if self.settings_tab == Some(focused) {
-            return Err(refusals::cant_split().into());
-        }
-        if self.is_agents_view(focused) {
-            return Err(refusals::cant_split().into());
-        }
-        if self.viewers.contains_key(&focused) {
-            return Err(refusals::cant_split().into());
-        }
-        let Some((place, sp, _)) = self.focused_key() else { return Err(refusals::cant_split().into()) };
+        let focused = self.chosen_pane().ok_or_else(refusals::no_pane)?;
+        let (place, sp) = self.split_target(focused)?;
         self.editable(&place)?;
         // Its new terminal starts on its machine, solo session or not.
         self.reachable(&place.machine)?;
@@ -268,6 +242,14 @@ impl Workspace {
         Ok((place, sp))
     }
 
+    fn split_target(&self, focused: PaneId) -> Result<(Place, SPaneId), Said> {
+        self.require_tab_pane(focused)?;
+        if self.settings_tab == Some(focused) || self.is_agents_view(focused) || self.viewers.contains_key(&focused) {
+            return Err(refusals::cant_split().into());
+        }
+        self.strip.pane_keys.get(&focused).cloned().ok_or_else(|| refusals::cant_split().into())
+    }
+
     /// ⌘D and ⌘⇧D: a new terminal beside the focused pane, in its session.
     pub(in super::super) fn split(&mut self, axis: Axis) -> Result<(), Said> {
         self.split_running(axis, Run::Shell)
@@ -276,6 +258,9 @@ impl Workspace {
     /// A new terminal beside the focused pane running `run` (a plain shell, a
     /// catalog agent, or a snippet command).
     pub(in super::super) fn split_running(&mut self, axis: Axis, run: Run) -> Result<(), Said> {
+        if self.chose_a_block() {
+            return Err(refusals::terminal_block().into());
+        }
         self.place_for(Asked::terminal())?;
         let (place, sp) = self.split_check(axis)?;
         let folder = self.focused_folder();
@@ -316,25 +301,7 @@ impl Workspace {
                     let (from, to) = (place.clone(), real.clone());
                     self.rekey_maps(|p| *p == from, |_| to.clone());
                 }
-                let has_a_place = self.has_a_place(pane);
-                if let Some(p) = self.panes.get_mut(&pane) {
-                    p.terminal = Some(started.terminal.clone());
-                    p.session = Some(started.session.clone());
-                }
-                if let Some(p) = self.panes.get_mut(&pane).filter(|_| !has_a_place) {
-                    p.status = Status::Waiting(refusals::not_shown_yet().into());
-                } else if let Some(p) = self.panes.get_mut(&pane) {
-                    p.status = Status::Attaching;
-                    p.attach_sent = true;
-                    let (session, machine) = (p.session.clone(), p.machine.clone());
-                    self.effects.push(Effect::Attach {
-                        machine,
-                        pane,
-                        terminal: started.terminal,
-                        session,
-                        size: p.cells,
-                    });
-                }
+                self.started_terminal(pane, Place::new(place.machine, started.session), started.terminal);
                 self.layout_changed = true;
                 self.rebuild();
                 self.send_ops();

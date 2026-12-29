@@ -3,7 +3,7 @@ use super::*;
 use crate::{
     model::{
         layout::Rect,
-        pane::{Pane, Status},
+        pane::{Pane, SeenPane, Status},
     },
     panel::{Transfer, protocol::valid_value},
 };
@@ -36,8 +36,8 @@ impl App {
         let (pane, area) = self.live_source()?;
         let action = match scope {
             Scope::Storage => return None,
-            Scope::Project => project(pane)?,
-            Scope::Selection => Action::Selection { text: self.selected_cells(pane, area)? },
+            Scope::Project => project(&pane)?,
+            Scope::Selection => Action::Selection { text: self.selected_cells(&pane, area)? },
         };
         let source = format!("{} · {} · {}", pane.id, pane.machine, pane.terminal.as_ref()?);
         Some(Transfer { source, generation: self.workspace.win().panel.generation, action })
@@ -53,9 +53,9 @@ impl App {
             && w.win().window_shown
             && !self.overlay_open()
     }
-    fn live_source(&self) -> Option<(&Pane, Rect)> {
+    fn live_source(&self) -> Option<(SeenPane<'_>, Rect)> {
         let w = &self.workspace;
-        let pane = w.panes.get(&w.keyboard_pane()?)?;
+        let pane = w.seen_pane(w.keyboard_pane()?)?;
         let (_, rect) = w.pane_rects().into_iter().find(|(id, _)| *id == pane.id)?;
         let area = w.win().geometry?.terminal_rect(rect);
         if pane.status != Status::Live || self.over_panel(area.x, area.y) {
@@ -91,13 +91,13 @@ impl Transfer {
 }
 
 impl App {
-    fn selected_cells(&self, pane: &Pane, area: Rect) -> Option<String> {
+    fn selected_cells(&self, pane: &SeenPane, area: Rect) -> Option<String> {
         if pane.find.field.is_some() || pane.announcement().is_some() || !pane.askers().is_empty() {
             return None;
         }
         self.read_selection(pane, area)
     }
-    fn read_selection(&self, pane: &Pane, area: Rect) -> Option<String> {
+    fn read_selection(&self, pane: &SeenPane, area: Rect) -> Option<String> {
         if !pane.screen.viewport_at_bottom() || pane.frame.held {
             return None;
         }
@@ -117,7 +117,13 @@ impl App {
         (pane.screen.selection_text().as_ref() == Some(&text)).then_some(text)
     }
 
-    fn visible_range(&self, pane: &Pane, area: Rect, row: usize, columns: std::ops::RangeInclusive<u16>) -> Option<()> {
+    fn visible_range(
+        &self,
+        pane: &SeenPane,
+        area: Rect,
+        row: usize,
+        columns: std::ops::RangeInclusive<u16>,
+    ) -> Option<()> {
         let (start, end) = columns.into_inner();
         let (left, top) = pane.crop();
         let column = end.checked_sub(left)?;

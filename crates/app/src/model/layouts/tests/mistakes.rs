@@ -99,7 +99,7 @@ pub(super) const MISTAKES: &[(&str, &str, &str)] = &[
     (r#"{ "type": "panes", "padding": { "left": 1, "middle": 2 } }"#, "wrong-value", "root.padding"),
     (r#"{ "type": "panes", "note": 4 }"#, "wrong-value", "root.note"),
     (r#"{ "type": "hologram" }"#, "no-known-block", "root"),
-    (r#"{ "type": "row", "children": [{ "type": "terminal" }, { "type": "hologram" }] }"#, "no-known-block", "root"),
+    (r#"{ "type": "row", "children": [{ "type": "hologram" }, { "type": "hologram" }] }"#, "no-known-block", "root"),
 ];
 
 #[test]
@@ -143,24 +143,20 @@ fn text_that_is_no_layout_says_so() {
 fn what_a_later_version_knows_is_passed_over_and_named() {
     let layout = read(&file(
         r#"{ "type": "row", "glow": true, "children": [
-            { "type": "panes" }, { "type": "hologram", "size": [] }, { "type": "terminal" }, { "type": "panes", "id": "two" }
+            { "type": "panes" }, { "type": "hologram", "size": [] }, { "type": "panes", "id": "two" },
+            { "type": "terminal" }, { "type": "terminal", "shows": "chosen" }, { "type": "terminal", "shows": "picked" }
         ] }"#,
     ))
     .unwrap();
     let of: Vec<_> = layout.notices.iter().map(|notice| notice.of.clone()).collect();
-    let expected = [
-        NoticeOf::Type("hologram".into()),
-        NoticeOf::Later("terminal"),
-        NoticeOf::Later("panes"),
-        NoticeOf::Field("glow".into()),
-    ];
+    let expected = [NoticeOf::Type("hologram".into()), NoticeOf::Later("terminal"), NoticeOf::Field("glow".into())];
     assert_eq!(of, expected);
-    assert_eq!(layout.tree(&LookNumbers::default()).nodes().len(), 1);
+    assert_eq!(layout.tree(&LookNumbers::default()).nodes().len(), 4);
 }
 
 #[test]
 fn a_stack_may_name_first_a_block_a_later_version_draws() {
-    let root = r#"{ "type": "stack", "first": "log", "children": [{ "type": "terminal", "id": "log" }, { "type": "agents" }] }"#;
+    let root = r#"{ "type": "stack", "first": "log", "children": [{ "type": "hologram", "id": "log" }, { "type": "agents" }] }"#;
     assert_eq!(tree(root).nodes().len(), 1);
 }
 
