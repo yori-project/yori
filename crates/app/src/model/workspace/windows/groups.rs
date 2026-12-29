@@ -86,7 +86,7 @@ impl Workspace {
         here.active = groups.active.as_str().to_owned();
         here.shown.retain(|node, _| {
             let node = NodeId::from(node.as_str());
-            groups.nodes.contains(&node) && !groups.chosen.contains(&node)
+            can_restore_tab(groups, &node)
         });
         for node in &groups.nodes {
             if let Some(tab) = self.layout.tab_shown_in(window, node).and_then(|id| self.saved_tab_ref(id)) {
@@ -107,7 +107,7 @@ impl Workspace {
             let mut active = None;
             saved.shown.retain(|name, tab| {
                 let node = NodeId::from(name.as_str());
-                if groups.chosen.contains(&node) || !groups.nodes.contains(&node) {
+                if !can_restore_tab(groups, &node) {
                     return false;
                 }
                 let Some(key) = tab_key(tab) else { return false };
@@ -183,4 +183,9 @@ impl Workspace {
         self.layout_changed = true;
         self.relayout();
     }
+}
+
+/// A delayed listing may supply a tab only until the person chooses one here.
+fn can_restore_tab(groups: &Groups, node: &NodeId) -> bool {
+    groups.nodes.contains(node) && !groups.chosen.contains(node)
 }

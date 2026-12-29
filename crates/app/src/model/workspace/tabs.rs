@@ -252,6 +252,8 @@ fn read_only_tab(s: &SessionView) -> Vec<STab> {
 }
 
 #[cfg(test)]
+mod fork_tests;
+#[cfg(test)]
 mod start_tests;
 
 #[cfg(test)]

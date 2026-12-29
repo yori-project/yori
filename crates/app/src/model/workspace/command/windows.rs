@@ -153,10 +153,30 @@ impl Workspace {
     pub(super) fn tab_command(&mut self, command: Command, args: &[String]) -> Result<(), Said> {
         match command {
             Command::NewTabMenu => self.toggle_new_tab_menu(),
-            Command::StartAgent => match args {
-                [id] => self.start_agent(id),
-                _ => Err(refusals::usage(Theirs::code("agent.start <catalog id>")).into()),
+            Command::StartAgent => {
+                let [id] = args else {
+                    return Err(refusals::usage(Theirs::code("agent.start <catalog id>")).into());
+                };
+                self.start_agent(id)
+            }
+            Command::ToggleSidebar => {
+                self.toggle_sidebar();
+                Ok(())
+            }
+            Command::OpenSession => match args {
+                [id] => self.open_session(id, None),
+                [id, machine, ..] => {
+                    let machine = self.machines.find(machine)?.id.clone();
+                    self.open_session(id, Some(&machine))
+                }
+                [] => Err(refusals::usage(Theirs::code("session.open <session> [machine]")).into()),
             },
+            other => self.tab_navigation(other),
+        }
+    }
+
+    fn tab_navigation(&mut self, command: Command) -> Result<(), Said> {
+        match command {
             Command::SelectTab(n) => {
                 let index = usize::from(n.saturating_sub(1));
                 let Some(tab) = self.layout.window_tabs().get(index).map(|tab| tab.id) else {
@@ -178,18 +198,6 @@ impl Workspace {
             Command::NextSession | Command::PreviousSession => {
                 self.step_group(if command == Command::NextSession { 1 } else { -1 })
             }
-            Command::ToggleSidebar => {
-                self.toggle_sidebar();
-                Ok(())
-            }
-            Command::OpenSession => match args {
-                [id] => self.open_session(id, None),
-                [id, machine, ..] => {
-                    let machine = self.machines.find(machine)?.id.clone();
-                    self.open_session(id, Some(&machine))
-                }
-                [] => Err(refusals::usage(Theirs::code("session.open <session> [machine]")).into()),
-            },
             other => unreachable!("`{}` is another group's", other.id()),
         }
     }

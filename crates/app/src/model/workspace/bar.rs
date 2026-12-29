@@ -53,10 +53,7 @@ impl Workspace {
     /// What to read goes out as effects. When the next turn is due for a
     /// read waiting on its time, if one is: never while nothing happens.
     pub fn bar_turn(&mut self, now: Instant) -> Option<Instant> {
-        if !self.several_groups() && self.win().zoomed.is_some() && self.zoomed_pane().is_none() {
-            self.zoom_group(None);
-            self.relayout();
-        }
+        self.clear_stale_zoom();
         // Every window's tab shown, whichever window is acted in: a pane is
         // hidden only when no window shows it.
         let shown: BTreeSet<PaneId> =
@@ -101,6 +98,13 @@ impl Workspace {
         // reached since, ask again.
         self.worktrees_turn();
         [quiet_due, held].into_iter().flatten().min()
+    }
+
+    fn clear_stale_zoom(&mut self) {
+        if !self.several_groups() && self.win().zoomed.is_some() && self.zoomed_pane().is_none() {
+            self.zoom_group(None);
+            self.relayout();
+        }
     }
 
     /// The window gained focus: every shown pane's repository is read
