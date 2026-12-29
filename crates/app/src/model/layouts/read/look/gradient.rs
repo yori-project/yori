@@ -23,7 +23,7 @@ impl<'t> Reading<'_, 't> {
     }
 
     fn stops(&mut self, obj: &mut NodeFields<'t>) -> Read<Vec<(f32, Colour)>> {
-        let value = obj.take("stops").ok_or_else(|| obj.missing("stops"))?;
+        let value = self.required(obj, "stops")?;
         let stops = value
             .list()
             .filter(|list| (2..=MAX_STOPS).contains(&list.len()))
@@ -32,7 +32,7 @@ impl<'t> Reading<'_, 't> {
         for stop in stops {
             let mut fields = self.open(stop)?;
             let at = fields.take("at").map(|v| self.number(v, 0.0..=1.0)).transpose()?;
-            let value = fields.take("color").ok_or_else(|| fields.missing("color"))?;
+            let value = self.required(&mut fields, "color")?;
             let color = self.colour(value)?;
             self.rest(fields);
             points.push((at, color));

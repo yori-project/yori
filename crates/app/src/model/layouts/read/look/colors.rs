@@ -28,15 +28,14 @@ impl<'t> Reading<'_, 't> {
 
     fn assignment(&mut self, name: &str, v: Value<'t>) -> Read<Option<Assignment>> {
         let Some(entries) = self.entries(name, v)? else { return Ok(None) };
+        let count = entries.len();
         let mut colors = Vec::new();
         for entry in entries {
             if let Some(c) = self.colour(entry)? {
                 colors.push(c)
-            } else {
-                return Ok(None);
             }
         }
-        Ok(Some(Assignment { name: name.into(), colors }))
+        Ok((colors.len() == count).then(|| Assignment { name: name.into(), colors }))
     }
 
     fn entries(&mut self, name: &str, v: Value<'t>) -> Read<Option<Vec<Value<'t>>>> {

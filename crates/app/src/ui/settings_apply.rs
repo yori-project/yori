@@ -156,7 +156,7 @@ impl App {
         all.extend(self.config_problems.iter().cloned());
         all.extend(self.theme_problems.iter().cloned());
         all.extend(self.font_problem.iter().cloned());
-        all.extend(self.look_problems().take(5));
+        all.extend(self.look_problems());
         self.workspace.problems = all;
     }
 

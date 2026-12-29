@@ -42,7 +42,7 @@ pub(in super::super) const KNOWN: &[&str] = &[
 /// The fields of an object in the file that weren't taken yet.
 pub(super) struct NodeFields<'t> {
     text: &'t str,
-    whole: Value<'t>,
+    pub(super) whole: Value<'t>,
     path: String,
     pub(in crate::model::layouts::read) left: Vec<(String, Value<'t>)>,
     /// What the node they are of is called, when that is known: its name, or

@@ -9,9 +9,12 @@ use crate::model::look::{ByScheme, Fit, Look, MAX_FILES, MAX_LAYERS, Paint, Pict
 use crate::model::theme::{Rgba, Scheme, Theme};
 use std::collections::HashSet;
 
+const LAYER_OPTIONS: &[&str] = &["opacity", "fit", "at", "scale", "angle", "stops", "from", "radius"];
+
 impl<'t> Reader<'t> {
     pub(super) fn root_look(&mut self, at: Value<'t>) -> Read<ByScheme<Look>> {
-        let mut p = Reading { reader: self, scheme: Scheme::Dark, reported: HashSet::new(), theme: Theme::dark() };
+        let mut p =
+            Reading { root: at, reader: self, scheme: Scheme::Dark, reported: HashSet::new(), theme: Theme::dark() };
         let dark = p.look(at)?;
         p.scheme = Scheme::Light;
         let light = p.look(at)?;
@@ -23,6 +26,7 @@ impl<'t> Reader<'t> {
 }
 
 struct Reading<'a, 't> {
+    root: Value<'t>,
     reader: &'a mut Reader<'t>,
     scheme: Scheme,
     // Both passes meet a value outside a light. Report it only once.
@@ -59,10 +63,25 @@ impl<'t> Reading<'_, 't> {
     }
 
     fn open(&self, value: Value<'t>) -> Read<NodeFields<'t>> {
-        self.reader.open(value, "root.look")
+        self.reader.open(value, "root.look").map_err(|mut e| {
+            if let Some(at) = &mut e.at {
+                at.path = self.path(value)
+            }
+            e
+        })
+    }
+    fn path(&self, v: Value) -> String {
+        self.root.path_to(v, "root.look".into())
+    }
+    fn required(&self, fields: &mut NodeFields<'t>, field: &'static str) -> Read<Value<'t>> {
+        fields.take(field).ok_or_else(|| {
+            self.reader.at(fields.whole, format!("{}.{field}", self.path(fields.whole)), Wrong::missing(field))
+        })
     }
     fn invalid(&self, v: Value, expected: Message) -> super::Mistake {
-        self.reader.at(v, "root.look", Wrong::value("look", None, v.written(), expected))
+        let path = self.path(v);
+        let wrong = Wrong::value(&path, None, v.written(), expected);
+        self.reader.at(v, path, wrong)
     }
     fn notice(&mut self, v: Value, of: NoticeOf) {
         if self.reported.insert(v.written().as_ptr() as usize) {
@@ -136,7 +155,10 @@ impl<'t> Reading<'_, 't> {
             (Some(c), None, None) => self.tinted(c, self.opacity(obj)?)?.map(Paint::Color),
             (None, Some(path), None) => Some(Paint::Image(self.image(path, obj)?)),
             (None, None, Some(kind)) => self.gradient(kind, obj)?,
-            (None, None, None) if !obj.left.is_empty() => None,
+            (None, None, None) if obj.left.iter().any(|(key, _)| !LAYER_OPTIONS.contains(&key.as_str())) => {
+                self.opacity(obj)?;
+                None
+            }
             _ => return Err(self.invalid(v, says::takes_layer())),
         })
     }
@@ -146,7 +168,7 @@ impl<'t> Reading<'_, 't> {
             return self.literal(v, 1.0);
         }
         let mut obj = self.open(v)?;
-        let value = obj.take("color").ok_or_else(|| obj.missing("color"))?;
+        let value = self.required(&mut obj, "color")?;
         let opacity = self.opacity(&mut obj)?;
         self.rest(obj);
         self.literal(value, opacity)

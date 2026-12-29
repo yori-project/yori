@@ -35,13 +35,12 @@ const MAX_LAYOUTS: usize = 256;
 
 /// The layouts of the config folder `config`: the files of those `last` had
 /// are read again, and one that says what it did isn't gone through again.
-/// What can't be used, or is passed over, goes to `problems`.
+/// What can't be listed goes to `problems`. Each layout reports its own notices.
 pub(super) fn load(config: &Path, last: &Found, problems: &mut Vec<Said>) -> Found {
     let dir = config.join(FOLDER);
     let mut found = Found { names: names(&dir, problems), files: Vec::new() };
     for before in &last.files {
         let file = file(&dir, found.named(&before.name), before);
-        say_notices(&file, problems);
         found.files.push(file);
     }
     found
@@ -137,14 +136,4 @@ fn text_in(folder: &File) -> Result<String, Wrong> {
         return Err(Wrong::too_big());
     }
     String::from_utf8(bytes).map_err(|_| Wrong::not_text())
-}
-
-/// What `file`'s layout says that this version passes over.
-fn say_notices(file: &FileRead, problems: &mut Vec<Said>) {
-    let Ok(layout) = &file.says else { return };
-    problems.extend(layout.notices.iter().map(|notice| notice.said(&file.name)));
-    if layout.more_notices > 0 {
-        let name = Theirs::name(shown_word(&file.name));
-        problems.push(says::more_notices(name, layout.more_notices as u64).into());
-    }
 }

@@ -140,3 +140,23 @@ fn all_shipped_theme_colours_through_both_readers() {
         assert_eq!(expected, actual);
     }
 }
+
+#[test]
+fn a_future_palette_name_never_hides_a_malformed_entry() {
+    let mut colors = vec!["none"; 16];
+    colors[0] = "future";
+    colors[1] = "#oops";
+    for _ in 0..2 {
+        let look = serde_json::json!({"colors":{"look.palette":colors}});
+        assert!(layout(&look.to_string()).is_err());
+        colors.reverse();
+    }
+}
+
+#[test]
+fn a_known_option_alone_is_not_a_future_layer_and_errors_name_the_field() {
+    assert!(layout(r#"{"background":{"opacity":1}}"#).is_err());
+    assert!(layout(r#"{"background":{"pattern":"dots","opacity":1}}"#).is_ok());
+    let error = layout(r#"{"each-pane":{"background":[{"light":{"image":"test","scale":0}}]}}"#).unwrap_err();
+    assert_eq!(error.at.unwrap().path, "root.look.each-pane.background[0].light.scale");
+}

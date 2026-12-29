@@ -21,7 +21,7 @@ use std::collections::HashSet;
 /// The format this version reads.
 const FORMAT: f64 = 1.0;
 /// The most notices kept for a file; the rest are counted.
-const MOST_NOTICES: usize = 5;
+pub(super) const MOST_NOTICES: usize = 5;
 /// Each block a file can name.
 const BLOCKS: [Block; 10] = [
     Block::Machines,

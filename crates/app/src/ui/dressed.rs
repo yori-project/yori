@@ -113,7 +113,12 @@ impl Dressing {
                     d.pictures.insert(key.path.clone(), texture.clone());
                 }
             }
-            Err(reason) => self.problems.push(reason.said(&key.path)),
+            Err(reason) => {
+                let failure = reason.said(&key.path);
+                if !self.problems.contains(&failure) {
+                    self.problems.push(failure);
+                }
+            }
         }
         if !self.waiting() {
             self.until = None;
@@ -286,13 +291,34 @@ impl App {
         }
     }
 
-    pub(super) fn look_problems(&self) -> impl Iterator<Item = Said> + '_ {
-        self.wins.values().flat_map(|ui| {
-            let d = &ui.dressing;
-            d.problems.iter().cloned().chain(
-                (d.over_budget || d.paint_failed).then(|| crate::language::messages::layouts::paint_limit().into()),
-            )
-        })
+    pub(super) fn look_problems(&self) -> Vec<Said> {
+        use crate::model::layouts::names::same;
+        let mut seen: Vec<&str> = Vec::new();
+        let mut problems = Vec::new();
+        for (_, view) in self.workspace.windows() {
+            let Some(layout) = &view.layout.shown else { continue };
+            let name = view.layout.showing();
+            if seen.iter().any(|other| same(name, other)) {
+                continue;
+            }
+            seen.push(name);
+            let runtime = self
+                .workspace
+                .windows()
+                .filter(|(_, other)| same(name, other.layout.showing()))
+                .filter_map(|(id, _)| self.wins.get(&id))
+                .flat_map(|ui| ui.dressing.failures());
+            problems.extend(layout.problems(name, runtime));
+        }
+        problems
+    }
+}
+
+impl Dressing {
+    fn failures(&self) -> impl Iterator<Item = Said> + '_ {
+        self.problems.iter().cloned().chain(
+            (self.over_budget || self.paint_failed).then(|| crate::language::messages::layouts::paint_limit().into()),
+        )
     }
 }
 

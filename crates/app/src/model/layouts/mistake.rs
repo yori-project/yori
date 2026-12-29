@@ -24,7 +24,7 @@ pub struct At {
     pub line: usize,
     /// From 1, in characters.
     pub column: usize,
-    /// Its way down the tree: fields and numbers, no word of the file's.
+    /// Its way down the tree: field names (spelled out) and indices.
     pub path: String,
 }
 
@@ -127,7 +127,7 @@ impl Wrong {
     }
 
     /// `value` isn't what `field` takes, on `node` if it is one's.
-    pub(super) fn value(field: &'static str, node: Option<&str>, value: &str, takes: Message) -> Wrong {
+    pub(super) fn value(field: &str, node: Option<&str>, value: &str, takes: Message) -> Wrong {
         let (field, value) = (Theirs::code(field), theirs(value));
         let says = match node {
             Some(node) => says::value_of(field, theirs(node), value, takes),
@@ -226,6 +226,28 @@ pub fn is_unseen(c: char) -> bool {
     c.is_control()
         || matches!(c, '\u{61c}' | '\u{200b}'..='\u{200f}' | '\u{2028}'..='\u{202e}' | '\u{2060}'..='\u{2069}')
         || matches!(c, '\u{feff}' | '\u{e0000}'..='\u{e007f}')
+}
+
+impl super::Layout {
+    /// File notices and failures shared by all windows showing this layout.
+    pub fn problems(&self, name: &str, runtime: impl Iterator<Item = Said>) -> Vec<Said> {
+        use super::read::MOST_NOTICES;
+        let mut problems: Vec<_> = self.notices.iter().map(|n| n.said(name)).collect();
+        let name = shown_word(name);
+        for failure in runtime {
+            let file = Theirs::path(format!("layouts/{name}/layout.json"));
+            let problem = crate::language::messages::config::of_file(file, failure).into();
+            if !problems.contains(&problem) {
+                problems.push(problem);
+            }
+        }
+        let more = self.more_notices + problems.len().saturating_sub(MOST_NOTICES);
+        problems.truncate(MOST_NOTICES);
+        if more > 0 {
+            problems.push(says::more_notices(Theirs::name(name), more as u64).into());
+        }
+        problems
+    }
 }
 
 impl Notice {

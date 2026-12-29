@@ -114,11 +114,18 @@ fn what_is_passed_over_is_a_problem_to_read_and_the_rest_is_counted() {
     let fields: String = (0..9).map(|n| format!(r#", "x{n}": 1"#)).collect();
     write(&dir, "work", format!(r#"{{ "format": 1, "root": {{ "type": "panes"{fields} }} }}"#));
     let mut problems = Vec::new();
-    load(&dir, &using(&["work"]), &mut problems);
+    let found = load(&dir, &using(&["work"]), &mut problems);
+    assert!(problems.is_empty());
+    let layout = found.file("work").unwrap().says.as_ref().unwrap();
+    let failure = Said::AsSent("missing picture".into());
+    let problems = layout.problems("work", [failure.clone(), failure.clone()].into_iter());
+    let one = read(PANES).unwrap().problems("work", [failure.clone(), failure].into_iter());
+    assert_eq!(one.len(), 1);
+    assert!(one[0].in_english().contains("layouts/work/layout.json"));
     let said: Vec<String> = problems.iter().map(Said::in_english).collect();
     assert_eq!(said.len(), 6, "{said:?}");
     assert_eq!(said[0], "`x0` in layout work, line 1, isn't a field this Yori knows");
-    assert_eq!(said[5], "layout work: and 4 more this Yori doesn't know");
+    assert_eq!(said[5], "layout work: and 5 more notices");
     let _ = std::fs::remove_dir_all(&dir);
 }
 

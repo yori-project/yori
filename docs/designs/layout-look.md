@@ -141,7 +141,9 @@ In the terms of the card and the notices there are (layout-reading.md):
 | No such theme | Notice | `There is no theme called "dusk", so your own is used.` |
 | Can't be see-through or blurred | Notice | `Windows can't be blurred here, so this one is see-through.` |
 
-At most five notices, then a count. Names from the file follow the fence rules
+Each layout shows at most five notices across reading and painting, then a
+count of the rest. Windows sharing a failure report it once. Nested mistakes
+name the field and array index. Names from the file follow the fence rules
 of layout-no-place.md, so each word above that a stranger wrote is at most 40
 characters, unseen ones spelled out. Messages are made by code, so the language
 packs translate them (D36).
