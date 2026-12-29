@@ -80,9 +80,6 @@ impl Scene {
 
     pub(in crate::ui) fn node_card(&mut self, look: &Look, rect: Rect, fill: Rgba, radius: f32) {
         self.node(look, rect, Base { fill: Some(fill), radius, border: None });
-        if look.dressed.is_some() {
-            self.read_area(rect, look.theme.ui.text, None);
-        }
     }
 
     pub(in crate::ui) fn extension_card(&mut self, look: &Look, rect: Rect, fill: Rgba, color: Rgba) {
@@ -119,6 +116,7 @@ impl Scene {
         if style.group.is_some() || look.dressed.is_some_and(|d| !d.root) {
             self.backdrop(shape, edges, style.group);
         }
+        let start = self.items.len();
         let mut fill = base.fill;
         if let Some(layers) = style.layers {
             fill = None;
@@ -127,6 +125,9 @@ impl Scene {
             }
         }
         self.base(shape, fill, base.border.filter(|_| edges.border.is_none()));
+        if look.dressed.is_some() {
+            self.record_layers(start..self.items.len());
+        }
         if let Some(custom) = edges.border
             && custom.width > 0.
         {
@@ -166,7 +167,9 @@ impl Scene {
             self.effect(shape, Ink::Shadow(*shadow), self.area(bounds));
         }
         if let Some(slot) = frost {
+            let start = self.items.len();
             self.effect(shape, Ink::Frost(slot), self.area(rect));
+            self.record_layers(start..self.items.len());
         }
     }
 

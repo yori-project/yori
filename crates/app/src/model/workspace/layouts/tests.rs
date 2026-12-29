@@ -292,3 +292,14 @@ fn opening_chat_turns_a_stack_to_its_panel() {
     assert!(w.outside().spot("chat").is_some());
     assert!(w.outside().spot("agents").is_none());
 }
+
+#[test]
+fn a_late_contrast_notice_is_saved_only_for_a_pick() {
+    let mut w = window();
+    assert!(!w.warn_contrast());
+    pick(&mut w, "work", &[("work", WORK)]);
+    w.layout_changed = false;
+    assert!(w.warn_contrast());
+    assert!(w.layout_changed);
+    assert!(!w.warn_contrast());
+}

@@ -32,6 +32,9 @@ pub fn draw(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fonts) {
     let mut canvas = super::canvas::Canvas { s, look, fonts };
     let ui = canvas.ui();
     canvas.s.node_card(look, rect, ui.pane, look.theme.pane.radius);
+    if look.dressed.is_some() {
+        canvas.s.read_area(rect, ui.text, None);
+    }
     let place = panel::Place { w, key: &key, chat, panel, rect };
     panel::draw(&mut canvas, &place, shows == Shows::Expanded);
 }

@@ -63,6 +63,7 @@ impl Layouts {
 #[derive(Debug, Clone)]
 pub struct Picked {
     pub(super) revision: u64,
+    pub(crate) check_contrast: bool,
     pub(crate) awaiting_fonts: bool,
     pub(crate) presentation: u64,
     /// The person's pick, which the window is saved with: Yori's own shows in
@@ -94,6 +95,7 @@ impl Default for Picked {
     fn default() -> Picked {
         Picked {
             revision: 0,
+            check_contrast: false,
             awaiting_fonts: false,
             presentation: 0,
             name: YORI.into(),
@@ -120,7 +122,7 @@ impl Picked {
 
     /// As a window that opens showing the same has it.
     pub(super) fn opened_again(&self) -> Picked {
-        Picked { asked: None, panes: Vec::new(), ..self.clone() }
+        Picked { check_contrast: false, asked: None, panes: Vec::new(), ..self.clone() }
     }
 
     /// Set aside what the person changed in the layout `layout`, in place of
@@ -142,6 +144,7 @@ impl WindowState {
     fn show_layout(&mut self, name: &str, shown: Option<(Arc<Layout>, Node)>, yoris: &Layout) {
         let before = self.set_aside(yoris);
         let (layout, tree) = shown.unzip();
+        self.layout.check_contrast = false;
         self.layout.revision += 1;
         self.layout.name = name.into();
         self.layout.presentation += 1;
@@ -230,6 +233,7 @@ impl Workspace {
         }
         if let Some((name, text)) = shipped(name) {
             self.show_shipped(self.layout.current(), name, text);
+            self.win_mut().layout.check_contrast = true;
             return Ok(());
         }
         let found = self.layouts.found.named(name).map(str::to_string);

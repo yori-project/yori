@@ -240,6 +240,9 @@ pub(super) fn strip_card(s: &mut Scene, look: &Look, under: usize, band: Rect, e
     let fill = look.theme.ui.window;
     let item = Item::Rect { rect: card, fill, border: Rgba::default(), border_width: 0.0, radius: card.h / 2.0 };
     s.items.insert(under, item);
+    if look.dressed.is_some() {
+        s.record_layers(under..under + 1);
+    }
 }
 
 /// Jump anywhere's place at the strip's right end, `width` wide:

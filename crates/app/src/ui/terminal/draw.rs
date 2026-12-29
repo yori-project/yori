@@ -200,25 +200,26 @@ pub fn draw(s: &mut Scene, pane: &SeenPane, view: Viewport, look: &Look, fonts: 
 /// Only an explicit program colour travels with the shared screen. Each
 /// copy keeps its own theme or picture when the screen uses its default.
 fn draw_background(s: &mut Scene, pane: &SeenPane, view: &Viewport, look: &Look) {
-    if look.dressed.is_some() {
-        let colors = &look.theme.look;
-        s.read_area(view.inner, colors.foreground, view.program_opacity.is_none().then_some(colors.background));
-    }
     let area = view.background;
     if pane.frame.size == (0, 0) || area.w <= 0. || area.h <= 0. {
         return;
     }
+    let colors = &look.theme.look;
+    let default =
+        (view.program_opacity.is_none() && colors.background != look.theme.ui.pane).then_some(colors.background);
+    if look.dressed.is_some() {
+        s.read_area(view.inner, colors.foreground, default);
+    }
     let actual = pane.frame.colors.background;
-    let color = if pane.default_background() == Some(actual) {
-        if view.program_opacity.is_some() {
-            return;
-        }
-        look.theme.look.background
+    let fill = if pane.default_background() == Some(actual) {
+        default
     } else {
-        rgba(actual)
+        let color = rgba(actual);
+        (view.program_opacity.is_some() || color != look.theme.ui.pane)
+            .then_some(color.with_alpha(view.program_opacity.unwrap_or(1.)))
     };
-    if view.program_opacity.is_some() || color != look.theme.ui.pane {
-        s.rect(area, color.with_alpha(view.program_opacity.unwrap_or(1.)), 0.);
+    if let Some(color) = fill {
+        s.rect(area, color, 0.);
     }
 }
 

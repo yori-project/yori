@@ -501,3 +501,38 @@ fn readability_over_a_picture_is_remembered_after_reset() {
         drawer.frame(&mut w, Pointed::default());
     }
 }
+
+#[test]
+fn contrast_is_checked_when_a_terminal_replaces_settings() {
+    use crate::model::commands::Command;
+    let mut w = fixture::window();
+    let mut drawer = Drawer::new(crate::model::theme::Theme::dark(), &mut w);
+    w.run(Command::Settings, &[]).unwrap();
+    let layout = r##"{"format":1,"root":{"type":"column","children":[{"type":"tabs"},{"type":"panes","look":{"colors":{"look.foreground":"#FFFFFF"},"each-pane":{"background":"#FFFFFF"}}}]}}"##;
+    select(&mut w, layout);
+    drawer.frame(&mut w, Pointed::default());
+    let warned = |w: &crate::model::workspace::Workspace| {
+        w.win().layout_notice.as_ref().is_some_and(|n| n.in_english().contains("hard to read"))
+    };
+    assert!(!warned(&w));
+    w.run(Command::ClosePane, &[]).unwrap();
+    drawer.frame(&mut w, Pointed::default());
+    assert!(warned(&w));
+}
+
+#[test]
+fn translucent_default_background_is_counted_once() {
+    let mut w = fixture::window();
+    // The file reader makes program colours opaque. Supply equal translucent
+    // colours directly to isolate the painter's background decision.
+    let mut theme = crate::model::theme::Theme::dark();
+    theme.look.foreground = crate::model::theme::Rgba::rgb(255, 255, 255);
+    theme.ui.pane = theme.look.foreground.with_alpha(0.5);
+    theme.look.background = theme.ui.pane;
+    let mut drawer = Drawer::new(theme, &mut w);
+    let layout = r##"{"format":1,"root":{"type":"panes","look":{"background":"#000000"}}}"##;
+    select(&mut w, layout);
+    let scene = drawer.frame(&mut w, Pointed::default());
+    assert!(!scene.reading.is_empty());
+    assert!(!w.win().layout_notice.as_ref().is_some_and(|n| n.in_english().contains("hard to read")));
+}

@@ -170,7 +170,10 @@ the rule the gate has for a layout that hides who drives (question 8):
 text, the text's colour is compared with what is behind it: the colours over
 each other, with an image as a grid of 32 by 32 averages made when it was
 decoded. It waits for the images, and is said where more than a quarter of the
-area has a contrast under 3 to 1. A program's own colours aren't looked at.
+area has a contrast under 3 to 1. Each newly visible region is checked,
+including a terminal that replaces Settings. The warning is saved as soon
+as it appears. Reopening or reloading a layout does not count as picking
+it. A program's own colours aren't looked at.
 
 *What it can't know.* What is behind a see-through window. Nothing is said for
 one, and the guide explains `opacity`.

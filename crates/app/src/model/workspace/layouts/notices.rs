@@ -16,17 +16,22 @@ impl Workspace {
             None
         };
         let Some(view) = self.windows.get_mut(&window) else { return };
+        view.layout.check_contrast = true;
         view.layout_notice = line.map(Into::into);
         if view.layout_notice.is_some() {
             self.layouts.warned.push(name.into());
         }
     }
     pub(crate) fn warn_contrast(&mut self) -> bool {
+        if !self.win().layout.check_contrast {
+            return false;
+        }
         let name = self.win().layout.showing();
         if self.layouts.low_contrast.iter().any(|old| names::same(old, name)) {
             return false;
         }
         self.layouts.low_contrast.push(name.to_owned());
+        self.layout_changed = true;
         let view = self.win_mut();
         let notices = view.layout_notice.take().into_iter().chain([says::low_contrast().into()]);
         view.layout_notice = crate::language::Said::line(notices);
