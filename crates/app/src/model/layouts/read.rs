@@ -55,13 +55,7 @@ pub fn read(text: &str) -> Read<Layout> {
 pub(super) fn read_placed(text: &str) -> Read<(Layout, Vec<Value<'_>>)> {
     #[cfg(test)]
     crate::model::counted::count(|costs| &mut costs.parsed);
-    if text.len() as u64 > super::MAX_FILE {
-        return Err(Wrong::too_big().into());
-    }
-    let whole = Value::all_of(text).map_err(|NotJson { why, line, column }| Mistake {
-        wrong: Wrong::not_json(why),
-        at: Some(At { line, column, path: String::new() }),
-    })?;
+    let whole = document(text)?;
     let mut reader = Reader {
         text,
         images: Default::default(),
@@ -97,6 +91,16 @@ pub(super) fn read_placed(text: &str) -> Read<(Layout, Vec<Value<'_>>)> {
     };
     name_the_nameless(&mut layout.root, &mut reader.ids, &mut HashMap::new());
     Ok((layout, reader.placed))
+}
+
+fn document(text: &str) -> Read<Value<'_>> {
+    if text.len() as u64 > super::MAX_FILE {
+        return Err(Wrong::too_big().into());
+    }
+    Value::all_of(text).map_err(|NotJson { why, line, column }| Mistake {
+        wrong: Wrong::not_json(why),
+        at: Some(At { line, column, path: String::new() }),
+    })
 }
 
 fn has_a_block(node: &Written) -> bool {

@@ -19,9 +19,7 @@ pub(super) fn id(window: &winit::window::Window) -> Option<u32> {
 
 pub(super) fn support() -> Result<Behind> {
     let (conn, screen) = x11rb::connect(None)?;
-    let name = format!("_NET_WM_CM_S{screen}");
-    let selection = conn.intern_atom(true, name.as_bytes())?.reply()?.atom;
-    if selection == x11rb::NONE || conn.get_selection_owner(selection)?.reply()?.owner == x11rb::NONE {
+    if !selection_owned(&conn, &format!("_NET_WM_CM_S{screen}"))? {
         return Ok(Behind::Solid);
     }
     let screen = &conn.setup().roots[screen];
@@ -35,12 +33,17 @@ pub(super) fn support() -> Result<Behind> {
     if !alpha {
         return Err("no 32-bit TrueColor visual".into());
     }
-    let root = screen.root;
+    Ok(if blur_announced(&conn, screen.root)? { Behind::Blur } else { Behind::SeeThrough })
+}
+
+fn selection_owned(conn: &impl Connection, name: &str) -> Result<bool> {
+    let selection = conn.intern_atom(true, name.as_bytes())?.reply()?.atom;
+    Ok(selection != x11rb::NONE && conn.get_selection_owner(selection)?.reply()?.owner != x11rb::NONE)
+}
+
+fn blur_announced(conn: &impl Connection, root: u32) -> Result<bool> {
     let blur = conn.intern_atom(true, BLUR)?.reply()?.atom;
-    if blur != x11rb::NONE && conn.get_property(false, root, blur, AtomEnum::ANY, 0, 0)?.reply()?.type_ != x11rb::NONE {
-        return Ok(Behind::Blur);
-    }
-    Ok(Behind::SeeThrough)
+    Ok(blur != x11rb::NONE && conn.get_property(false, root, blur, AtomEnum::ANY, 0, 0)?.reply()?.type_ != x11rb::NONE)
 }
 
 pub(super) fn blur(window: u32, enabled: bool) -> Result<()> {
@@ -58,8 +61,7 @@ pub(super) fn blur(window: u32, enabled: bool) -> Result<()> {
 // Only move focus if this very window still owns it.
 pub(super) fn transfer_focus(before: u32, after: u32) -> Result<()> {
     let (conn, screen) = x11rb::connect(None)?;
-    let manager = conn.intern_atom(true, format!("WM_S{screen}").as_bytes())?.reply()?.atom;
-    if manager != x11rb::NONE && conn.get_selection_owner(manager)?.reply()?.owner != x11rb::NONE {
+    if selection_owned(&conn, &format!("WM_S{screen}"))? {
         return Ok(());
     }
     if conn.get_input_focus()?.reply()?.focus == before {

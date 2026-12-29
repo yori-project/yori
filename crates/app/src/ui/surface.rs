@@ -39,6 +39,18 @@ pub(super) struct PictureFrames {
 
 #[cfg(feature = "harness")]
 impl PictureFrames {
+    fn acquire(
+        &mut self,
+        surface: &wgpu::Surface<'_>,
+        assets: &super::look_assets::Assets,
+    ) -> wgpu::CurrentSurfaceTexture {
+        if self.recover_on_upload && assets.uploading() {
+            self.recover_on_upload = false;
+            return wgpu::CurrentSurfaceTexture::Outdated;
+        }
+        surface.get_current_texture()
+    }
+
     fn presented(&mut self, scene: &super::scene::Scene, dressing: &super::dressed::Dressing) {
         use super::scene::Item;
         if scene
@@ -230,12 +242,7 @@ impl App {
             return;
         };
         #[cfg(feature = "harness")]
-        let acquired = if ui.picture_frames.recover_on_upload && self.assets.uploading() {
-            ui.picture_frames.recover_on_upload = false;
-            wgpu::CurrentSurfaceTexture::Outdated
-        } else {
-            s.surface.get_current_texture()
-        };
+        let acquired = ui.picture_frames.acquire(&s.surface, &self.assets);
         #[cfg(not(feature = "harness"))]
         let acquired = s.surface.get_current_texture();
         let texture = match acquired {

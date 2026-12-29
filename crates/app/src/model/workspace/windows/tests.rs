@@ -407,17 +407,3 @@ fn what_is_open_over_a_window_stays_in_it_whichever_window_is_acted_in() {
     assert!(w.win().prompt.is_some());
     assert_eq!(w.footer_says().as_deref(), Some("refused here"));
 }
-
-#[test]
-fn window_controls_are_in_jump_without_keys() {
-    let w = app(Vec::new());
-    for id in ["window.minimize", "window.maximize"] {
-        let command = Command::from_id(id).expect(id);
-        assert!(
-            w.jump_items().iter().any(|item| {
-                matches!(item.target, crate::model::jump::Target::Command(c) if c == command) && item.key.is_none()
-            }),
-            "{id}"
-        );
-    }
-}

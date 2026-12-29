@@ -77,11 +77,12 @@ struct Card<'a> {
 impl Card<'_> {
     /// What scrolled out of its lists is covered, in the cards' own colour:
     /// only a column of lists that nothing is under can be.
-    fn covers_lists(&self, look: &Look, lists: &[List]) -> bool {
-        self.place.layer == 0
+    fn covers_lists(&self, canvas: &Canvas, lists: &[List]) -> bool {
+        !canvas.s.transparent()
+            && self.place.layer == 0
             && self.place.kind == Holds::COLUMN
             && self.place.draws.card
-            && look.dressed.is_none_or(|d| {
+            && canvas.look.dressed.is_none_or(|d| {
                 !d.over_background
                     && !lists.iter().any(|list| d.window.nodes.get(&list.place.id).is_some_and(|n| n.over_background))
             })
@@ -91,7 +92,7 @@ impl Card<'_> {
 /// `lists`, each scrolled in its own view of `card`, and the agents' labels
 /// over them.
 fn draw_lists(c: &mut Canvas, w: &Workspace, lists: &[List], card: Card) {
-    let covers = !c.s.transparent() && card.covers_lists(c.look, lists);
+    let covers = card.covers_lists(c, lists);
     for list in lists {
         c.s.drawing = Some(list.place.id.clone());
         let look = c.look.pointed_in(&list.place.id);

@@ -13,29 +13,7 @@ use std::time::Instant;
 
 impl App {
     pub(super) fn run_command(&mut self, command: Command, args: &[String]) -> Result<(), Said> {
-        let result = match command {
-            // With no text, ⌘F opens the viewer's find field.
-            Command::ViewerFind if args.is_empty() => self.open_viewer_find(),
-            // Closing the last window quits, as its close
-            // button does: nothing ends and every window is saved.
-            Command::CloseWindow if args.is_empty() && self.workspace.layout.windows().len() < 2 => {
-                self.quit_asked = true;
-                Ok(())
-            }
-            Command::MinimizeWindow | Command::MaximizeWindow => self.control_window(command, args),
-            Command::Jump => {
-                self.read_installed_extensions();
-                self.workspace.run(command, args)
-            }
-            Command::Copy => self.copy(),
-            Command::Paste => self.paste(),
-            Command::SwitchTheme | Command::FavouriteAgent | Command::EditLanguageFile => {
-                self.run_in_config(command, args)
-            }
-            Command::RunQuickAction => self.run_quick_action_command(args).map_err(Said::AsSent),
-            Command::AddQuickActionIcon => self.add_quick_action_icon_command(args).map_err(Said::AsSent),
-            _ => self.run_in_model(command, args),
-        };
+        let result = self.dispatch_command(command, args);
         if let Err(why) = &result {
             self.workspace.refuse(why.clone());
         }
@@ -49,7 +27,37 @@ impl App {
         result
     }
 
-    fn control_window(&self, command: Command, args: &[String]) -> Result<(), Said> {
+    fn dispatch_command(&mut self, command: Command, args: &[String]) -> Result<(), Said> {
+        match command {
+            // With no text, ⌘F opens the viewer's find field.
+            Command::ViewerFind if args.is_empty() => self.open_viewer_find(),
+            Command::CloseWindow | Command::MinimizeWindow | Command::MaximizeWindow => {
+                self.control_window(command, args)
+            }
+            Command::Jump => {
+                self.read_installed_extensions();
+                self.workspace.run(command, args)
+            }
+            Command::Copy => self.copy(),
+            Command::Paste => self.paste(),
+            Command::SwitchTheme | Command::FavouriteAgent | Command::EditLanguageFile => {
+                self.run_in_config(command, args)
+            }
+            Command::RunQuickAction => self.run_quick_action_command(args).map_err(Said::AsSent),
+            Command::AddQuickActionIcon => self.add_quick_action_icon_command(args).map_err(Said::AsSent),
+            _ => self.run_in_model(command, args),
+        }
+    }
+
+    fn control_window(&mut self, command: Command, args: &[String]) -> Result<(), Said> {
+        if command == Command::CloseWindow {
+            // Closing the last window quits, saving every window without ending its terminals.
+            if args.is_empty() && self.workspace.layout.windows().len() < 2 {
+                self.quit_asked = true;
+                return Ok(());
+            }
+            return self.run_in_model(command, args);
+        }
         if !args.is_empty() {
             return Err(refusals::usage(Theirs::code(command.id())).into());
         }

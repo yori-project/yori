@@ -49,24 +49,23 @@ impl App {
                     self.ui_mut().drag = Some(Drag::Divider(path, axis));
                 }
             }
-            // The window moves with the pointer until the button is let go;
-            // nothing else moves it (`platform`).
-            Target::MoveWindow if double => {
-                let _ = self.run_command(Command::MaximizeWindow, &[]);
-            }
+            Target::MoveWindow => self.press_move_area(double),
             Target::ResizeWindow(direction) => {
                 if let Some(s) = &self.ui().surface {
                     let _ = s.window.drag_resize_window(direction);
                 }
             }
-            Target::MoveWindow => {
-                if let Some(s) = &self.ui().surface {
-                    platform::move_window(&s.window);
-                }
-            }
             Target::PromptYes => self.workspace.answer(true),
             Target::PromptNo => self.workspace.answer(false),
             block => self.press_block(block),
+        }
+    }
+
+    fn press_move_area(&mut self, double: bool) {
+        if double {
+            let _ = self.run_command(Command::MaximizeWindow, &[]);
+        } else if let Some(s) = &self.ui().surface {
+            platform::move_window(&s.window);
         }
     }
 
