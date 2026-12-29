@@ -202,6 +202,63 @@ a theme change. Colour names and light or dark in them follow the pane's block.
   Either side can be left out. The theme choice follows your personal
   scheme, then the chosen theme's scheme selects the other values.
 
+### Boxes and spaces
+
+Here the panes show the picture through frosted glass. The pane with the
+keyboard gets a brighter edge and a glow.
+
+```json
+{
+  "format": 1,
+  "root": {
+    "type": "panes", "padding": 32,
+    "look": {
+      "background": { "image": "images/lake.png", "blur": 0.01 },
+      "sizes": { "pane.gap": 24, "pane.padding_x": 20 },
+      "each-pane": {
+        "background": { "color": "ui.pane", "opacity": 0.6 },
+        "blur-behind": 20,
+        "corners": { "top-left": 24, "bottom-right": 24 },
+        "border": { "width": 1, "color": "#FFFFFF66" },
+        "shadow": { "y": 6, "blur": 14, "color": "#00000055" },
+        "focused": {
+          "border": { "width": 2, "color": "ui.accent" },
+          "shadow": [{ "blur": 18, "color": "#408AFF88" }]
+        }
+      }
+    }
+  }
+}
+```
+
+Give a node its own box directly in `look`. Give the panes of a `panes` or
+`terminal` block boxes with `each-pane`. Both take the same five fields.
+Leave any one out to keep its usual appearance. A border on a card keeps
+its fill and radius. A border on `tabs` surrounds the strip and leaves
+the pills alone. Corners shape the box without clipping its contents.
+
+- `background` takes the layers described above. A picture's own `blur`
+  is a share of its longer side from 0 to 1, applied once when loaded.
+- `border` takes a `color` and a `width` from 0 to 200. It lies inside
+  the edge and takes no space. Use zero to remove it.
+- `corners` takes a radius from 0 to 10,000 for all four corners, or
+  any of `top-left`, `top-right`, `bottom-right` and `bottom-left`.
+  Unspecified corners keep the usual radius, zero on a plain block.
+- `shadow` takes one shadow, up to 16 in an array, or `"none"`. Give
+  each a `color`. The optional offsets `x` and `y` range from −1,000 to
+  1,000, `blur` from 0 to 400 and `spread` from −400 to 400. All default
+  to zero. A shadow only shows outside its box.
+- `blur-behind` softens what shows through the box, from 0 to 200.
+
+Each of these fields can also go in `each-pane.focused`. The nearest
+focused value wins over every ordinary value, even one nearer the pane.
+Other fields keep their ordinary values.
+
+Use `sizes` to change the space things take. Each name inherits separately.
+Set `pane.radius`, `pane.gap`, `pane.padding_x`, `pane.padding_y`,
+`pane.bar_height`, `chrome.inset` or `chrome.radius` from 0 to 10,000
+logical pixels. Changing the space for cells can resize a terminal.
+
 ## Check the file
 
 Use UTF-8 JSON up to 4 MiB, 1,000 nodes and 32 levels including floats.

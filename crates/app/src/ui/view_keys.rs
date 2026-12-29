@@ -67,11 +67,10 @@ impl App {
 
     /// The line and character of viewer `pane` at `(x, y)`, if it shows text.
     pub(super) fn viewer_position(&self, pane: PaneId, x: f32, y: f32) -> Option<(usize, usize)> {
-        let g = self.workspace.win().geometry?;
         let v = self.workspace.viewers.get(&pane)?;
         v.doc()?;
         let (_, rect) = self.workspace.pane_rects().into_iter().find(|(p, _)| *p == pane)?;
-        Some(viewer::position(v, g.terminal_rect(rect), self.cell, x, y))
+        Some(viewer::position(v, self.workspace.geometry_for_pane(pane, rect)?.terminal_rect(rect), self.cell, x, y))
     }
 
     /// A key in a viewer: edits when editable; otherwise scrolls text/Markdown

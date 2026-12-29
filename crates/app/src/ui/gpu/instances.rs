@@ -28,12 +28,12 @@ impl Gpu {
         let mut area = NO_CLIP;
         for item in &scene.items {
             match item {
+                Item::Snapshot(radii) => draws.push((out.len() as u32, Draw::Snapshot(radii.map(|r| r * scale)))),
                 Item::Paint(p) => draws.extend(self.paint(p, view, area).map(|draw| (out.len() as u32, draw))),
                 Item::Clip(c) => area = view.clip(*c),
                 Item::Rect { rect, fill, border, border_width, radius } => {
-                    let r = snap(Rect::new(px(rect.x, offset.0), px(rect.y, offset.1), rect.w * scale, rect.h * scale));
                     let stroke = Border { colour: *border, width: *border_width * scale };
-                    out.push(rectangle(r, *fill, stroke, radius * scale, area));
+                    out.push(rectangle(view.rect(*rect), *fill, stroke, radius * scale, area));
                 }
                 Item::Line { from, to, width, colour } => {
                     let (a, b) =
@@ -217,11 +217,14 @@ pub(super) fn raster_size(w: u32, h: u32) -> (u32, u32) {
 }
 
 impl View {
+    fn rect(&self, rect: Rect) -> Rect {
+        let (x, y) = self.offset;
+        snap(Rect::new((rect.x - x) * self.scale, (rect.y - y) * self.scale, rect.w * self.scale, rect.h * self.scale))
+    }
+
     fn clip(&self, clip: Option<Rect>) -> [f32; 4] {
         let Some(c) = clip else { return NO_CLIP };
-        let (x, y) = self.offset;
-        let scale = self.scale;
-        let r = snap(Rect::new((c.x - x) * scale, (c.y - y) * scale, c.w * scale, c.h * scale));
+        let r = self.rect(c);
         [r.x, r.y, r.x + r.w, r.y + r.h]
     }
 }

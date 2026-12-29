@@ -43,6 +43,12 @@ pub(super) fn look_numbers(theme: &Theme) -> LookNumbers {
     }
 }
 
+pub(super) fn node_sizes(
+    nodes: &std::collections::HashMap<NodeId, crate::model::layouts::NodeLook>,
+) -> std::sync::Arc<crate::model::blocks::NodeSizes> {
+    std::sync::Arc::new(nodes.iter().map(|(id, n)| (id.clone(), (look_numbers(&n.theme), n.theme.pane))).collect())
+}
+
 /// The tabs' row in the strip's `band`: floating, set in from the card's
 /// top, foot and left.
 pub(super) fn tab_row(band: Rect, theme: &Theme) -> Rect {
@@ -145,17 +151,7 @@ pub(super) fn lists(s: &mut Scene, rows: &ListRows, look: &Look, fonts: &mut Fon
     for place in layer.nodes.iter().filter(|place| place.spot.is_some()) {
         s.drawing = Some(place.id.clone());
         let side = &side.pointed_in(&place.id);
-        if let Some(spot) = place.open()
-            && !places.is_on_card(place)
-            && !matches!(place.block, Some(Block::Chat | Block::Shells | Block::Extension))
-        {
-            let radius = if place.draws.card || place.block.is_some_and(|b| b.is_list()) {
-                side.theme.chrome.as_ref().map_or(0., |c| c.radius)
-            } else {
-                0.
-            };
-            s.node_background(side, spot.content, radius);
-        }
+        draw_box(s, side, place, &places);
         // What is folded has no card of its own: each of its icons is a chip.
         if place.folded {
             super::sidebar::strip(s, w, side, fonts, place);
@@ -169,6 +165,25 @@ pub(super) fn lists(s: &mut Scene, rows: &ListRows, look: &Look, fonts: &mut Fon
         }
     }
     s.drawing = None;
+}
+
+fn draw_box(s: &mut Scene, look: &Look, place: &crate::model::blocks::Place, places: &crate::model::blocks::Places) {
+    let Some(spot) = place.open() else { return };
+    if matches!(place.block, Some(Block::Chat | Block::Shells | Block::Extension)) {
+        return;
+    }
+    let list = place.block.is_some_and(|b| b.is_list());
+    // Member rows draw their own background just before the clipped content.
+    if (list || place.block == Some(Block::Account)) && places.is_on_card(place) {
+        return;
+    }
+    if (place.draws.card || list)
+        && let Some(chrome) = &look.theme.chrome
+    {
+        s.node_card(look, spot.content, look.theme.ui.window, chrome.radius);
+    } else {
+        s.node_background(look, spot.content);
+    }
 }
 
 /// `draw` in the tab strip's look: floating, its own colours

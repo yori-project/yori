@@ -10,8 +10,8 @@ use crate::model::presence::COLOURS;
 
 impl Theme {
     /// A validated dotted name, through the same tables as a theme file.
-    pub(crate) fn set_layout_colour(&mut self, name: &str, mut value: toml::Value) {
-        let (table, keys) = name.split_once('.').expect("a qualified colour");
+    pub(crate) fn set_layout_value(&mut self, name: &str, mut value: toml::Value) {
+        let (table, keys) = name.split_once('.').expect("a qualified theme key");
         for key in keys.rsplit('.') {
             value = toml::Value::Table(toml::Table::from_iter([(key.to_string(), value)]));
         }
@@ -137,11 +137,11 @@ impl PaneMetrics {
     /// Metric `key`, and the range it may be set within.
     fn slot(&mut self, key: &str) -> Option<(&mut f32, f32, f32)> {
         match key {
-            "radius" => Some((&mut self.radius, 0.0, 18.0)),
-            "gap" => Some((&mut self.gap, 0.0, 32.0)),
-            "padding_y" => Some((&mut self.padding_y, 0.0, 40.0)),
-            "padding_x" => Some((&mut self.padding_x, 0.0, 40.0)),
-            "bar_height" => Some((&mut self.bar_height, 20.0, 48.0)),
+            "radius" => Some((&mut self.radius, 0.0, super::MAX_SIZE)),
+            "gap" => Some((&mut self.gap, 0.0, super::MAX_SIZE)),
+            "padding_y" => Some((&mut self.padding_y, 0.0, super::MAX_SIZE)),
+            "padding_x" => Some((&mut self.padding_x, 0.0, super::MAX_SIZE)),
+            "bar_height" => Some((&mut self.bar_height, 0.0, super::MAX_SIZE)),
             _ => None,
         }
     }

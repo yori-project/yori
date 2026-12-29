@@ -20,9 +20,9 @@ pub(super) struct Mipmaps {
 }
 
 impl Mipmaps {
-    pub fn decode(stamp: Stamp, bytes: &[u8], side: u32) -> Result<Self, Failure> {
+    pub fn decode(stamp: Stamp, bytes: &[u8], side: u32, blur: f32) -> Result<Self, Failure> {
         let decode::Pixels { original, pixels } = decode::decode(bytes, side)?;
-        let mut levels = vec![pixels];
+        let mut levels = vec![super::soften::soften(pixels, blur)];
         while let Some(last) = levels.last().filter(|image| image.dimensions() != (1, 1)) {
             levels.push(image::imageops::thumbnail(last, (last.width() / 2).max(1), (last.height() / 2).max(1)));
         }

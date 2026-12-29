@@ -37,12 +37,13 @@ pub(super) struct Dressing {
 mod node;
 pub(super) use node::AtNode;
 pub(super) struct Dressed {
+    pub sizes: Arc<crate::model::blocks::NodeSizes>,
     pub root_id: Option<crate::model::blocks::NodeId>,
     pub nodes: HashMap<crate::model::blocks::NodeId, crate::model::layouts::NodeLook>,
     pub person: Theme,
     pub theme: Theme,
     pub backgrounds: Backgrounds,
-    pub pictures: HashMap<String, Arc<Texture>>,
+    pub pictures: HashMap<crate::model::look::Source, Arc<Texture>>,
 }
 
 impl super::scene::Look<'_> {
@@ -114,9 +115,9 @@ impl Dressing {
         // previous pixels only for the very same file still being read.
         for key in &self.waiting {
             if self.shown_folder.as_ref() == Some(&key.folder)
-                && let Some(previous) = self.shown.as_ref().and_then(|d| d.pictures.get(&key.path))
+                && let Some(previous) = self.shown.as_ref().and_then(|d| d.pictures.get(&key.source))
             {
-                next.pictures.insert(key.path.clone(), previous.clone());
+                next.pictures.insert(key.source.clone(), previous.clone());
             }
         }
         self.shown_folder = self.sources.first().map(|k| k.folder.clone());
@@ -132,14 +133,14 @@ impl Dressing {
         match result {
             Ok(texture) => {
                 if let Some(d) = target {
-                    d.pictures.insert(key.path.clone(), texture.clone());
+                    d.pictures.insert(key.source.clone(), texture.clone());
                 }
             }
             Err(reason) => {
                 if let Some(d) = target {
-                    d.pictures.remove(&key.path);
+                    d.pictures.remove(&key.source);
                 }
-                let failure = reason.said(&key.path);
+                let failure = reason.said(&key.source.path);
                 if !self.problems.contains(&failure) {
                     self.problems.push(failure);
                 }
@@ -199,6 +200,7 @@ impl Dressing {
         person.ui.dialog.a = 255;
         self.change(
             Dressed {
+                sizes: super::chrome::node_sizes(&nodes),
                 root_id: Some(layout.root_id().clone()),
                 nodes,
                 person,
@@ -212,6 +214,11 @@ impl Dressing {
 }
 
 impl Dressing {
+    // A delayed picture swap must not resize terminals a second time.
+    pub(super) fn dimensions(&self) -> Option<&Arc<crate::model::blocks::NodeSizes>> {
+        self.next.as_ref().or(self.shown.as_ref()).map(|d| &d.sizes)
+    }
+
     fn replan(&mut self) {
         self.waiting.clone_from(&self.sources);
         if let Some(next) = &mut self.next {
@@ -220,10 +227,7 @@ impl Dressing {
     }
 
     fn needs_paint(&self) -> bool {
-        self.shown
-            .iter()
-            .chain(&self.next)
-            .any(|d| d.boxes().any(|b| b.layers().any(|p| !matches!(p, crate::model::look::Paint::Color(_)))))
+        self.shown.iter().chain(&self.next).any(|d| d.boxes().any(|b| b.needs_paint()))
     }
 
     fn theme(
@@ -330,6 +334,13 @@ impl App {
 
     fn request_next_picture(&mut self, now: Instant) {
         let Some(gpu) = &mut self.gpu else { return };
+        if let Some((&id, _)) = self.wins.iter().find(|(_, ui)| ui.dressing.needs_blur()) {
+            if gpu.slow_blur() {
+                self.workspace.say_in(id, crate::language::messages::layouts::blur_slow());
+            }
+        } else {
+            gpu.drop_blur();
+        }
         if !self.wins.values().any(|ui| ui.dressing.needs_paint()) {
             gpu.drop_paint();
         }

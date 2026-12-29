@@ -5,7 +5,7 @@
 use super::item::Item;
 use super::pane_overlays::note_card;
 use super::target::Target;
-use super::{Frame, Look, Scene, baseline, over, size};
+use super::{Frame, Look, Scene, baseline};
 use crate::language::messages::{commands, footer, panes};
 use crate::language::{Said, Theirs};
 use crate::model::blocks::Block;
@@ -189,7 +189,8 @@ fn terminal(s: &mut Scene, fonts: &mut Fonts, look: &Look, pane: &SeenPane, plac
     } else {
         CursorLook::Off
     };
-    let drawn = crate::ui::terminal::draw(s, pane, inner, look, fonts, cursor);
+    let view = crate::ui::terminal::Viewport { inner, cursor, background: look.program_background(focused) };
+    let drawn = crate::ui::terminal::draw(s, pane, view, look, fonts);
     if focused {
         s.cursor = drawn.cursor;
     }
@@ -228,15 +229,5 @@ fn over_terminal(s: &mut Scene, fonts: &mut Fonts, f: &Frame, pane: &SeenPane, i
     if let Some(note) = pane.announcement() {
         let lines = note_card(s, look, fonts, inner, note);
         s.notes.push((pane.id, lines));
-    }
-}
-
-impl Scene {
-    /// The common ground and focus ring under every kind of pane.
-    pub(in crate::ui) fn pane_card(&mut self, look: &Look, rect: Rect, focused: bool) {
-        let ui = &look.theme.ui;
-        let border = if focused { over(ui.focus, ui.pane) } else { ui.border };
-        let fill = self.pane_background(look, rect);
-        self.boxed(rect, fill, border, size::BORDER, look.theme.pane.radius);
     }
 }

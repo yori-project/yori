@@ -1,4 +1,5 @@
 //! A node's backgrounds in each light, before theme names are resolved.
+pub(crate) mod boxes;
 pub(crate) mod colours;
 pub(crate) mod path;
 pub(crate) mod resolve;
@@ -32,12 +33,17 @@ pub(crate) struct Look {
     pub background: Option<Vec<Paint>>,
     pub panes: Option<Vec<Paint>>,
     pub program: Option<f32>,
+    pub sizes: Vec<(String, f32)>,
+    pub edges: boxes::Edges,
+    pub pane_edges: boxes::Edges,
+    pub focused_edges: boxes::Edges,
+    pub focused: Option<Vec<Paint>>,
 }
 
 impl Look {
     pub fn images(&self) -> impl Iterator<Item = &str> {
-        self.background.iter().chain(&self.panes).flatten().filter_map(|layer| match layer {
-            Paint::Image(image) => Some(image.path.as_str()),
+        self.background.iter().chain(&self.panes).chain(&self.focused).flatten().filter_map(|layer| match layer {
+            Paint::Image(image) => Some(image.source.path.as_str()),
             _ => None,
         })
     }
@@ -52,7 +58,7 @@ pub(crate) enum Paint<C = Colour> {
 
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Picture {
-    pub path: String,
+    pub source: Source,
     pub fit: Fit,
     pub anchor: [f32; 2],
     pub scale: f32,
@@ -79,4 +85,19 @@ pub(crate) struct Gradient<C> {
 pub(crate) enum Shape {
     Linear(f32),
     Radial { from: [f32; 2], radius: f32 },
+}
+
+/// Fitting and opacity share one upload. Blurring changes the decoded pixels.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Ord, PartialOrd)]
+pub(crate) struct Source {
+    pub path: String,
+    blur_bits: u32,
+}
+impl Source {
+    pub fn new(path: String, blur: f32) -> Self {
+        Self { path, blur_bits: blur.to_bits() }
+    }
+    pub fn blur(&self) -> f32 {
+        f32::from_bits(self.blur_bits)
+    }
 }

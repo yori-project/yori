@@ -230,7 +230,8 @@ impl App {
             self.workspace.measure_lists();
             let theme = self.wins.get(&w).and_then(|ui| ui.dressing.shown.as_ref()).map_or(&self.theme, |d| &d.theme);
             if self.workspace.win().layout.shown.is_some() {
-                self.workspace.measure_layout(super::chrome::look_numbers(theme));
+                let dressing = &self.wins[&w].dressing;
+                self.workspace.measure_layout(super::chrome::look_numbers(theme), dressing.dimensions());
             }
             let g = scene::geometry(&self.workspace, theme, self.cell);
             self.workspace.set_geometry(g);

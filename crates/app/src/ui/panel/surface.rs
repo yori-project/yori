@@ -95,9 +95,7 @@ pub(in crate::ui) fn draw(s: &mut Scene, panel: &Panel, card: Rect, look: &Look,
     if panel.focused() {
         c.s.cursor = None;
     }
-    c.s.node_background(look, card, 12.);
-    let fill = if look.replaces_fill() { Default::default() } else { ui.dialog };
-    c.s.boxed(card, fill, ui.dialog_border, 1.0, 12.0);
+    c.s.extension_card(look, card, ui.dialog, ui.dialog_border);
     c.s.unnamed_area(card, Target::Panel(panel.generation, Hit::Background));
     let row = Rect::new(card.x + PAD, card.y + 10.0, card.w - 2.0 * PAD, 28.0);
     let set = Type { face: Face::UiMedium, size: look.ui_size, colour: ui.label };

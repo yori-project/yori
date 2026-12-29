@@ -1013,6 +1013,7 @@ milestone M4.
 | S-250 | Windows, tabs and splits survive an older release of the app and this one, turn about, also while the older one's copy of them couldn't be written | app | M5x |
 | S-251 | A stranger's picture is refused with a notice and the window still works | app | M5x |
 | S-252 | Every look field and back to the original frame | app | M5x |
+| S-253 | Pane sizes change a shared terminal once | app | M5x |
 | S-060 | Who is here, and where they look | app, cli | M6 |
 | S-061 | Sharing a server's session from the laptop | app, cli | M6 |
 | S-062 | Ask, hand over, hand back | app | M6 |

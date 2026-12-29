@@ -486,6 +486,11 @@
               "type": "string",
               "pattern": "^(?![.~])(?!([Cc][Oo][Nn](([Ii][Nn]|[Oo][Uu][Tt])\\$)?|[Pp][Rr][Nn]|[Aa][Uu][Xx]|[Nn][Uu][Ll]|([Cc][Oo][Mm]|[Ll][Pp][Tt])[0-9¹²³])\\s*([./]|$))(?![^/\\\\:<>\"|?*\\u0000-\\u001f\\u007f-\\u009f\\u061c\\u200b-\\u200f\\u2028-\\u202e\\u2060-\\u2069\\ufeff]*[. ](?:/|$))[^/\\\\:<>\"|?*\\u0000-\\u001f\\u007f-\\u009f\\u061c\\u200b-\\u200f\\u2028-\\u202e\\u2060-\\u2069\\ufeff]{1,64}(?:/(?![.~])(?!([Cc][Oo][Nn](([Ii][Nn]|[Oo][Uu][Tt])\\$)?|[Pp][Rr][Nn]|[Aa][Uu][Xx]|[Nn][Uu][Ll]|([Cc][Oo][Mm]|[Ll][Pp][Tt])[0-9¹²³])\\s*([./]|$))(?![^/\\\\:<>\"|?*\\u0000-\\u001f\\u007f-\\u009f\\u061c\\u200b-\\u200f\\u2028-\\u202e\\u2060-\\u2069\\ufeff]*[. ](?:/|$))[^/\\\\:<>\"|?*\\u0000-\\u001f\\u007f-\\u009f\\u061c\\u200b-\\u200f\\u2028-\\u202e\\u2060-\\u2069\\ufeff]{1,64}){0,3}$"
             },
+            "blur": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
             "fit": {
               "enum": [
                 "cover",
@@ -732,9 +737,120 @@
         }
       ]
     },
+    "shadow": {
+      "type": "object",
+      "properties": {
+        "x": {
+          "type": "number",
+          "minimum": -1000,
+          "maximum": 1000
+        },
+        "y": {
+          "type": "number",
+          "minimum": -1000,
+          "maximum": 1000
+        },
+        "blur": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 400
+        },
+        "spread": {
+          "type": "number",
+          "minimum": -400,
+          "maximum": 400
+        },
+        "color": {
+          "$ref": "#/definitions/colour"
+        }
+      },
+      "required": [
+        "color"
+      ],
+      "additionalProperties": false
+    },
     "look": {
       "type": "object",
       "properties": {
+        "background": {
+          "$ref": "#/definitions/background"
+        },
+        "border": {
+          "type": "object",
+          "properties": {
+            "width": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 200
+            },
+            "color": {
+              "$ref": "#/definitions/colour"
+            }
+          },
+          "required": [
+            "width",
+            "color"
+          ],
+          "additionalProperties": false
+        },
+        "corners": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 10000
+            },
+            {
+              "type": "object",
+              "properties": {
+                "top-left": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 10000
+                },
+                "top-right": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 10000
+                },
+                "bottom-right": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 10000
+                },
+                "bottom-left": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 10000
+                }
+              },
+              "required": [],
+              "additionalProperties": false
+            }
+          ]
+        },
+        "shadow": {
+          "anyOf": [
+            {
+              "const": "none"
+            },
+            {
+              "$ref": "#/definitions/shadow"
+            },
+            {
+              "type": "array",
+              "maxItems": 16,
+              "items": {
+                "$ref": "#/definitions/shadow"
+              }
+            }
+          ]
+        },
+        "blur-behind": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 200
+        },
         "theme": {
           "anyOf": [
             {
@@ -761,6 +877,48 @@
               "minProperties": 1
             }
           ]
+        },
+        "sizes": {
+          "type": "object",
+          "properties": {
+            "pane.radius": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 10000
+            },
+            "pane.gap": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 10000
+            },
+            "pane.padding_x": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 10000
+            },
+            "pane.padding_y": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 10000
+            },
+            "pane.bar_height": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 10000
+            },
+            "chrome.inset": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 10000
+            },
+            "chrome.radius": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 10000
+            }
+          },
+          "required": [],
+          "additionalProperties": false
         },
         "colors": {
           "type": "object",
@@ -1492,14 +1650,173 @@
           "required": [],
           "additionalProperties": false
         },
-        "background": {
-          "$ref": "#/definitions/background"
-        },
         "each-pane": {
           "type": "object",
           "properties": {
             "background": {
               "$ref": "#/definitions/background"
+            },
+            "border": {
+              "type": "object",
+              "properties": {
+                "width": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 200
+                },
+                "color": {
+                  "$ref": "#/definitions/colour"
+                }
+              },
+              "required": [
+                "width",
+                "color"
+              ],
+              "additionalProperties": false
+            },
+            "corners": {
+              "anyOf": [
+                {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 10000
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "top-left": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 10000
+                    },
+                    "top-right": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 10000
+                    },
+                    "bottom-right": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 10000
+                    },
+                    "bottom-left": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 10000
+                    }
+                  },
+                  "required": [],
+                  "additionalProperties": false
+                }
+              ]
+            },
+            "shadow": {
+              "anyOf": [
+                {
+                  "const": "none"
+                },
+                {
+                  "$ref": "#/definitions/shadow"
+                },
+                {
+                  "type": "array",
+                  "maxItems": 16,
+                  "items": {
+                    "$ref": "#/definitions/shadow"
+                  }
+                }
+              ]
+            },
+            "blur-behind": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 200
+            },
+            "focused": {
+              "type": "object",
+              "properties": {
+                "background": {
+                  "$ref": "#/definitions/background"
+                },
+                "border": {
+                  "type": "object",
+                  "properties": {
+                    "width": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 200
+                    },
+                    "color": {
+                      "$ref": "#/definitions/colour"
+                    }
+                  },
+                  "required": [
+                    "width",
+                    "color"
+                  ],
+                  "additionalProperties": false
+                },
+                "corners": {
+                  "anyOf": [
+                    {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 10000
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "top-left": {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 10000
+                        },
+                        "top-right": {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 10000
+                        },
+                        "bottom-right": {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 10000
+                        },
+                        "bottom-left": {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 10000
+                        }
+                      },
+                      "required": [],
+                      "additionalProperties": false
+                    }
+                  ]
+                },
+                "shadow": {
+                  "anyOf": [
+                    {
+                      "const": "none"
+                    },
+                    {
+                      "$ref": "#/definitions/shadow"
+                    },
+                    {
+                      "type": "array",
+                      "maxItems": 16,
+                      "items": {
+                        "$ref": "#/definitions/shadow"
+                      }
+                    }
+                  ]
+                },
+                "blur-behind": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 200
+                }
+              },
+              "required": [],
+              "additionalProperties": false
             },
             "program-background": {
               "anyOf": [

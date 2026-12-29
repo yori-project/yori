@@ -109,13 +109,13 @@ fn yori_dark_sets_every_ui_colour() {
 
 #[test]
 fn a_users_theme_changes_what_it_sets_and_reports_the_rest() {
-    let text = "name = \"Mine\"\n[ui]\naccent = \"#5AA9FF\"\nwindow = \"blue\"\nsparkle = \"#000000\"\n[pane]\ngap = 8\nradius = 99\n";
+    let text = "name = \"Mine\"\n[ui]\naccent = \"#5AA9FF\"\nwindow = \"blue\"\nsparkle = \"#000000\"\n[pane]\ngap = 8\nradius = 10001\n";
     let (theme, problems) = Theme::from_file(text);
     assert_eq!(theme.name, "Mine");
     assert_eq!(theme.ui.accent, Rgba::rgb(0x5A, 0xA9, 0xFF));
     assert_eq!(theme.ui.window, Theme::dark().ui.window);
     assert_eq!(theme.pane.gap, 8.0);
-    assert_eq!(theme.pane.radius, Theme::dark().pane.radius, "99 is refused: Yori Dark's stays");
+    assert_eq!(theme.pane.radius, Theme::dark().pane.radius, "10001 is refused: Yori Dark's stays");
     let lines: Vec<Option<usize>> = problems.iter().map(|p| p.line).collect();
     assert_eq!(lines, vec![Some(4), Some(5), Some(8)], "{problems:?}");
 }
@@ -153,11 +153,11 @@ fn a_themes_name_and_ui_colours_are_read_or_refused_in_their_own_words() {
 #[test]
 fn every_pane_metric_takes_its_range_and_refuses_in_its_own_words() {
     let pane = [
-        ("radius", 0.0, 18.0),
-        ("gap", 0.0, 32.0),
-        ("padding_y", 0.0, 40.0),
-        ("padding_x", 0.0, 40.0),
-        ("bar_height", 20.0, 48.0),
+        ("radius", 0.0, super::MAX_SIZE),
+        ("gap", 0.0, super::MAX_SIZE),
+        ("padding_y", 0.0, super::MAX_SIZE),
+        ("padding_x", 0.0, super::MAX_SIZE),
+        ("bar_height", 0.0, super::MAX_SIZE),
     ];
     for (key, lo, hi) in pane {
         let metric = |t: &Theme| match key {

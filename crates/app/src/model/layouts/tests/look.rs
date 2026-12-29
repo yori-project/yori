@@ -23,7 +23,7 @@ fn both_lights_of_a_windows_look_are_checked() {
 
 #[test]
 fn future_fields_kinds_and_words_are_local_notices() {
-    let look = r#"{"background":[{"image":"one","fit":"zoom","glow":0},{"pattern":"curves"},{"gradient":"conic"}],"sizes":{}}"#;
+    let look = r#"{"background":[{"image":"one","fit":"zoom","glow":0},{"pattern":"curves"},{"gradient":"conic"}],"future-font":{}}"#;
     let parsed = layout(look).unwrap();
     assert_eq!(parsed.notices.len(), 5, "{parsed:?}");
     assert_eq!(parsed.more_notices, 0);
@@ -183,4 +183,17 @@ fn three_levels_and_a_float_resolve_in_the_panes_light() {
     assert_eq!(float.theme, Theme::light());
     assert_eq!(float.backgrounds.program, 0.25);
     assert_eq!(*float.backgrounds.panes.as_ref().unwrap()[0], Paint::Color(Theme::light().ui.accent));
+}
+
+#[test]
+fn explicit_sizes_reach_an_inner_theme_by_name_and_use_theme_limits() {
+    let layout = read(&file(
+        r#"{"type":"column","look":{"sizes":{"pane.padding_x":84,"pane.gap":72,"chrome.inset":36}},
+        "children":[{"type":"panes","look":{"theme":"light","sizes":{"pane.gap":64,"chrome.radius":67}}}]}"#,
+    ))
+    .unwrap();
+    let nodes = layout.resolve_looks(&Theme::dark(), |_| Theme::light());
+    let mut expected = Theme::light();
+    assert!(expected.apply("[pane]\npadding_x=84\ngap=64\n[chrome]\ninset=36\nradius=67").is_empty());
+    assert_eq!(nodes[&NodeId::from("panes")].theme, expected);
 }

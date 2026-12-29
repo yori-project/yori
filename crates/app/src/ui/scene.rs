@@ -4,6 +4,7 @@
 //! window; `gpu` turns a scene into pixels, for the window and for `shot`.
 
 mod background;
+pub(super) use background::Ink;
 pub use background::Painted;
 mod draggable;
 mod driver_card;
@@ -68,6 +69,7 @@ pub struct Hit {
 #[derive(Debug, Clone, Default)]
 pub struct Scene {
     pub(super) painted: f64,
+    pub(super) pane_start: usize,
     pub(super) over_budget: bool,
     /// The window's logical size.
     pub size: (f32, f32),
@@ -265,6 +267,7 @@ pub fn geometry(w: &Workspace, theme: &Theme, cell: (f32, f32)) -> Geometry {
         pad_y: theme.pane.padding_y,
         pad_x: theme.pane.padding_x,
     };
+    let measured = placement.views().tab.as_ref().map_or(measured, |v| measured.at_node(w.win(), v.node()));
     Geometry { pane_area: placement.pane_area(&measured.insides()), ..measured }
 }
 

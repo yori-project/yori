@@ -84,13 +84,18 @@ impl Written {
             path.push(v);
             let look = v.in_scheme(scheme);
             look.colors.apply(&mut theme);
+            // A fresh theme resets colours. Explicit spacing still cascades by name.
+            let start = if choice.is_some() { 0 } else { path.len() - 1 };
+            for ancestor in &path[start..] {
+                ancestor.in_scheme(scheme).apply_sizes(&mut theme);
+            }
             backgrounds = look.resolve_node(&mut self.region(&theme));
         }
         let block = self.block();
         if matches!(block, Some(Block::Terminal | Block::Panes)) {
             backgrounds.inherit(path.iter().rev().map(|l| l.in_scheme(scheme)), &mut theme);
         }
-        let over_background = parent.over_background || backgrounds.root.is_some();
+        let over_background = parent.over_background || backgrounds.root.is_some() || backgrounds.edges.needs_paint();
         for child in self.children() {
             child.resolve(Inherited { theme: &theme, scheme, over_background }, path, choose, nodes);
         }

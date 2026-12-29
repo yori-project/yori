@@ -2,6 +2,7 @@
 //! receiver, so even a very late answer cannot replace a newer picture.
 mod decode;
 mod mipmaps;
+mod soften;
 mod texture;
 mod webp;
 mod worker;
@@ -10,7 +11,7 @@ type GpuProxy = Arc<std::sync::Mutex<winit::event_loop::EventLoopProxy<UserEvent
 use super::{UserEvent, event_loop, gpu::Gpu};
 use crate::config::layout_files::Stamp;
 use crate::language::{Said, Theirs, messages::layouts as says};
-use crate::model::layouts::Folder;
+use crate::model::{layouts::Folder, look::Source};
 use std::collections::HashMap;
 use std::sync::{Arc, Weak, mpsc};
 use std::time::{Duration, Instant};
@@ -20,12 +21,12 @@ use worker::Job;
 
 const WAIT: Duration = Duration::from_secs(10);
 const MAX_STUCK: u8 = 2;
-type Location = ((u64, u64), String);
+type Location = ((u64, u64), Source);
 
 #[derive(Debug, Clone, Hash, PartialEq, Eq)]
 pub(super) struct Key {
     pub folder: Folder,
-    pub path: String,
+    pub source: Source,
     pub revision: u64,
 }
 
@@ -55,7 +56,7 @@ enum Stage {
 
 impl Key {
     fn location(&self) -> Location {
-        (self.folder.identity, self.path.clone())
+        (self.folder.identity, self.source.clone())
     }
 }
 pub(super) type Answer = Result<Arc<Texture>, Failure>;
@@ -79,7 +80,7 @@ impl Assets {
     }
 
     pub fn plan<'a>(&mut self, keys: impl Iterator<Item = &'a Key>, limit: u32) -> bool {
-        let unique = keys.map(|k| (k.folder.identity, k.path.as_str())).collect::<std::collections::HashSet<_>>();
+        let unique = keys.map(|k| (k.folder.identity, &k.source)).collect::<std::collections::HashSet<_>>();
         let side = mipmaps::side(unique.len(), limit);
         std::mem::replace(&mut self.side, side) != side
     }
@@ -228,9 +229,9 @@ pub(super) fn requested<'a>(
 ) -> Vec<Key> {
     let paths = layers
         .filter_map(|p| match p {
-            crate::model::look::Paint::Image(image) => Some(&image.path),
+            crate::model::look::Paint::Image(image) => Some(&image.source),
             _ => None,
         })
         .collect::<std::collections::BTreeSet<_>>();
-    paths.into_iter().map(|path| Key { folder: folder.clone(), path: path.clone(), revision }).collect()
+    paths.into_iter().map(|path| Key { folder: folder.clone(), source: path.clone(), revision }).collect()
 }

@@ -34,14 +34,24 @@ pub enum CursorLook {
     Hollow,
 }
 
-/// Draw `pane`'s terminal in `inner` (the card's inside, padding taken off).
-pub fn draw(s: &mut Scene, pane: &SeenPane, inner: Rect, look: &Look, fonts: &Fonts, cursor_look: CursorLook) -> Drawn {
+/// Two copies of one terminal can have different focus and backgrounds.
+pub struct Viewport {
+    /// The card's inside, padding taken off.
+    pub inner: Rect,
+    /// The cursor of this copy.
+    pub cursor: CursorLook,
+    /// The default colour and opacity for program backgrounds.
+    pub background: (Rgba, f32),
+}
+
+/// Draw `pane`'s terminal in its viewport.
+pub fn draw(s: &mut Scene, pane: &SeenPane, view: Viewport, look: &Look, fonts: &Fonts) -> Drawn {
+    let Viewport { inner, cursor: cursor_look, background: (base, opacity) } = view;
     let theme = look.theme;
     let (cell_w, cell_h) = look.cell;
     let mut drawn = Drawn { cursor: None };
     let colors = &pane.frame.colors;
     let fg = rgba(colors.foreground);
-    let (base, opacity) = look.program_background();
     let bg = rgba(colors.background);
     if bg != base && pane.frame.size != (0, 0) {
         s.rect(background_area(inner, look), bg.with_alpha(opacity), 0.0);

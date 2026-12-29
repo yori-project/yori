@@ -18,26 +18,41 @@ pub(super) fn add_to(defs: &mut Map<String, Value>) {
     defs.insert("layer".into(), layer());
     let layers = json!({"type":"array","maxItems":MAX_LAYERS,"items":variant(reference("layer"))});
     defs.insert("background".into(), variant(json!({"anyOf":[reference("layer"),layers]})));
-    let pane = object(
-        json!({
-            "background":reference("background"),
-            "program-background":variant(fraction()),
-        }),
-        &[],
-    );
+    let fields = box_fields(defs);
+    let mut pane = fields.clone();
+    pane["focused"] = object(fields.clone(), &[]);
+    pane["program-background"] = variant(fraction());
+    let sizes = crate::model::theme::SIZES
+        .into_iter()
+        .map(|k| (k.to_string(), number(0, crate::model::theme::MAX_SIZE as i32)))
+        .collect();
     let theme = json!({"type":"string","maxLength":64,"pattern":r"^[^./\\\u0000][^/\\\u0000]*$"});
-    defs.insert(
-        "look".into(),
-        object(
-            json!({
-                "theme":variant(theme),
-                "colors":assignments(names),
-                "background":reference("background"),
-                "each-pane":pane,
-            }),
-            &[],
-        ),
+    let mut look = fields;
+    look["theme"] = variant(theme);
+    look["sizes"] = object(Value::Object(sizes), &[]);
+    look["colors"] = assignments(names);
+    look["each-pane"] = object(pane, &[]);
+    defs.insert("look".into(), object(look, &[]));
+}
+
+fn number(lo: i32, hi: i32) -> Value {
+    json!({"type":"number","minimum":lo,"maximum":hi})
+}
+
+fn box_fields(defs: &mut Map<String, Value>) -> Value {
+    use crate::model::look::boxes::{CORNERS, MAX_SHADOWS};
+    let border = object(json!({"width":number(0,200),"color":reference("colour")}), &["width", "color"]);
+    let corners = CORNERS.into_iter().map(|k| (k.into(), number(0, 10000))).collect();
+    let shadow = object(
+        json!({"x":number(-1000,1000),"y":number(-1000,1000),"blur":number(0,400),
+        "spread":number(-400,400),"color":reference("colour")}),
+        &["color"],
     );
+    defs.insert("shadow".into(), shadow);
+    json!({"background":reference("background"),"border":border,
+      "corners":{"anyOf":[number(0,10000),object(Value::Object(corners),&[])]},
+      "shadow":{"anyOf":[{"const":"none"},reference("shadow"),{"type":"array","maxItems":MAX_SHADOWS,"items":reference("shadow")}]},
+      "blur-behind":number(0,200)})
 }
 
 fn colour_names() -> Vec<String> {
@@ -67,7 +82,7 @@ fn layer() -> Value {
     let color = object(json!({"color":reference("colour"),"opacity":fraction()}), &["color"]);
     let image = object(
         json!({
-            "image":picture_path(),
+            "image":picture_path(),"blur":fraction(),
             "fit":{"enum":["cover","contain","stretch","center","tile"]},
             "at":{"enum":PLACES},
             "scale":{"type":"number","minimum":0.01,"maximum":100},

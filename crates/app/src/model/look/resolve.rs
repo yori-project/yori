@@ -1,5 +1,5 @@
 //! Resolve names once, when a theme or the layout changes.
-use super::{Gradient, Look, Paint};
+use super::{Gradient, Look, Paint, boxes::Edges};
 use crate::model::theme::{Rgba, Theme};
 use std::sync::Arc;
 
@@ -8,21 +8,46 @@ pub(crate) struct Backgrounds {
     pub root: Option<Vec<Arc<Paint<Rgba>>>>,
     pub panes: Option<Vec<Arc<Paint<Rgba>>>>,
     pub program: f32,
+    pub edges: Edges<Rgba>,
+    pub pane_edges: Edges<Rgba>,
+    pub focused_edges: Edges<Rgba>,
+    pub focused: Option<Vec<Arc<Paint<Rgba>>>>,
 }
 
 impl Look {
+    pub fn apply_sizes(&self, theme: &mut Theme) {
+        for (name, value) in &self.sizes {
+            theme.set_layout_value(name, toml::Value::Float(f64::from(*value)));
+        }
+    }
+
     pub fn resolve_node(&self, theme: &mut Theme) -> Backgrounds {
-        Backgrounds { root: layers(self.background.as_ref(), theme), ..Default::default() }
+        Backgrounds {
+            edges: Edges::from_nearest(std::iter::once(&self.edges), theme),
+            root: layers(self.background.as_ref(), theme),
+            ..Default::default()
+        }
     }
 }
 
 impl Backgrounds {
-    pub fn inherit<'a>(&mut self, path: impl Iterator<Item = &'a Look> + Clone, theme: &mut Theme) {
+    pub fn inherit<'a>(&mut self, mut path: impl Iterator<Item = &'a Look> + Clone, theme: &mut Theme) {
         self.panes = layers(path.clone().find_map(|l| l.panes.as_ref()), theme);
-        self.program = path.into_iter().find_map(|l| l.program).unwrap_or(1.);
+        self.focused = layers(path.clone().find_map(|l| l.focused.as_ref()), theme);
+        let plain = path.clone().map(|l| &l.pane_edges);
+        self.pane_edges = Edges::from_nearest(plain.clone(), theme);
+        let focused = path.clone().map(|l| &l.focused_edges);
+        self.focused_edges = Edges::from_nearest(focused.chain(plain), theme);
+        self.program = path.find_map(|l| l.program).unwrap_or(1.);
+    }
+    pub fn edges(&self) -> [&Edges<Rgba>; 3] {
+        [&self.edges, &self.pane_edges, &self.focused_edges]
+    }
+    pub fn needs_paint(&self) -> bool {
+        self.edges().iter().any(|e| e.needs_paint()) || self.layers().any(|p| !matches!(p, Paint::Color(_)))
     }
     pub fn layers(&self) -> impl Iterator<Item = &Paint<Rgba>> {
-        self.root.iter().chain(&self.panes).flatten().map(Arc::as_ref)
+        self.root.iter().chain(&self.panes).chain(&self.focused).flatten().map(Arc::as_ref)
     }
 }
 

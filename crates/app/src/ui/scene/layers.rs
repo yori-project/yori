@@ -11,13 +11,13 @@ const ONCE: [Block; 4] = [Block::Tabs, Block::Chat, Block::Shells, Block::Extens
 pub(in crate::ui) struct Layer<'p> {
     /// Its nodes, each before what is in it.
     pub(in crate::ui) nodes: Vec<&'p Place>,
-    once: Vec<(Block, Spot)>,
+    once: Vec<(Block, &'p Place, Spot)>,
 }
 
 impl Layer<'_> {
     /// Where the window's one `block` is, if that is in this layer.
-    pub(super) fn spot(&self, block: Block) -> Option<Spot> {
-        self.once.iter().find(|(of, _)| *of == block).map(|(_, spot)| *spot)
+    pub(super) fn open(&self, block: Block) -> Option<(&Place, Spot)> {
+        self.once.iter().find(|(of, ..)| *of == block).map(|(_, place, spot)| (*place, *spot))
     }
 }
 
@@ -30,7 +30,7 @@ pub(super) fn layers(places: &Places) -> Vec<Layer<'_>> {
     }
     for block in ONCE {
         if let Some((place, spot)) = places.open(block).next() {
-            layers[usize::from(place.layer)].once.push((block, spot));
+            layers[usize::from(place.layer)].once.push((block, place, spot));
         }
     }
     layers

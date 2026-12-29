@@ -231,3 +231,25 @@ async fn check_output(api: &Terminal, people: [&Person; 2], previous: &mut [u64;
     }
     Ok(())
 }
+
+/// S-253: pane sizes change a shared terminal once.
+#[scenario(id="S-253",tags=["app","network"])]
+async fn pane_sizes_change_a_shared_terminal_once(w: &mut World) -> Result<()> {
+    let (_, api, alice, kai) = kai_edits_api(w).await?;
+    leave_only_watched_pane(&alice).await?;
+    pick(&alice, "bare").await?;
+    let initial = alice.sees_size_settle(&api, 0).await?;
+    let watching = kai.watching_attachments(&api, initial.size).await?;
+    alice
+        .saves_layout(
+            "wide",
+            r#"{"format":1,"root":{"type":"row","children":[
+      {"type":"panes","look":{"sizes":{"pane.padding_x":70,"pane.bar_height":56}}}]}}"#,
+        )
+        .await?;
+    pick(&alice, "wide").await?;
+    let changed = alice.sees_size_settle(&api, initial.sent + 1).await?;
+    ensure!(changed.sent == initial.sent + 1 && changed.size != initial.size, "expected a single change of size");
+    ensure!(kai.watching_attachments(&api, changed.size).await? == watching, "watcher reattached");
+    Ok(())
+}

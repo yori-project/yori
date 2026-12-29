@@ -840,9 +840,10 @@ folder drops first, then the title shortens.
 ### The pane bar in part 2
 
 Built, with its git reads (the
-Workspace board's two bars). `model::panebar` says what a bar shows,
-`ui::panebar` draws it; 40 px (the theme's `bar_height`, 20 to 48),
-padding 0 8px 0 10px, gap 8px. From the left:
+Workspace board's two bars). `model::panebar` says what a bar shows.
+`ui::panebar` draws it at 40 px by default, with padding 0 8px 0 10px
+and gap 8px. A theme or layout can set `pane.bar_height` from 0 to 10,000.
+From the left:
 
 - the **program's icon**, 12 px: the catalog's mark for a program the
   catalog knows while it runs (the daemon's foreground program,

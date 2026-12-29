@@ -5,7 +5,7 @@ use crate::model::look::MAX_STOPS;
 use std::collections::HashMap;
 use std::num::NonZeroU64;
 
-type Values = [[f32; 4]; 5 + 2 * MAX_STOPS];
+pub(super) type Values = [[f32; 4]; 6 + 2 * MAX_STOPS];
 const SIZE: usize = size_of::<Values>();
 
 pub(super) struct Uniforms {

@@ -1,4 +1,5 @@
 //! Fields of a node’s look. A later word costs only the field that uses it.
+mod boxes;
 mod colors;
 mod gradient;
 use super::{NodeFields, NoticeOf, Read, Reader, Theirs, Value, Wrong, fields, says};
@@ -9,7 +10,7 @@ use crate::model::look::{ByScheme, Fit, Look, MAX_FILES, MAX_LAYERS, Paint, Pict
 use crate::model::theme::{Rgba, Scheme, Theme};
 use std::collections::HashSet;
 
-const LAYER_OPTIONS: &[&str] = &["opacity", "fit", "at", "scale", "angle", "stops", "from", "radius"];
+const LAYER_OPTIONS: &[&str] = &["opacity", "fit", "at", "scale", "blur", "angle", "stops", "from", "radius"];
 
 impl<'t> Reader<'t> {
     pub(super) fn node_look(&mut self, at: Value<'t>, node: &str) -> Read<ByScheme<Look>> {
@@ -49,6 +50,8 @@ impl<'t> Reading<'_, 't> {
         let mut look = Look {
             theme: self.choice(&mut root)?,
             colors: self.changes(&mut root)?,
+            sizes: self.sizes(&mut root)?,
+            edges: self.edges(&mut root)?,
             background: self.background(&mut root)?,
             ..Look::default()
         };
@@ -62,6 +65,13 @@ impl<'t> Reading<'_, 't> {
     fn each_pane(&mut self, look: &mut Look, v: Value<'t>) -> Read<()> {
         let mut pane = self.open(v)?;
         look.panes = self.background(&mut pane)?;
+        look.pane_edges = self.edges(&mut pane)?;
+        if let Some(v) = pane.take("focused") {
+            let mut focused = self.open(v)?;
+            look.focused = self.background(&mut focused)?;
+            look.focused_edges = self.edges(&mut focused)?;
+            self.rest(focused);
+        }
         if let Some(v) = pane.take("program-background")
             && let Some(v) = self.variant(v)?
         {
@@ -216,7 +226,14 @@ impl<'t> Reading<'_, 't> {
         let fit = obj.take("fit").map_or(Ok(Fit::Cover), |v| self.fit(v))?;
         let anchor = self.anchor(obj)?;
         let scale = obj.take("scale").map_or(Ok(1.0), |v| self.number(v, 0.01..=100.0))?;
-        Ok(Picture { path, fit, anchor, scale, opacity: self.opacity(obj)? })
+        let blur = obj.take("blur").map_or(Ok(0.), |v| self.number(v, 0.0..=1.0))?;
+        Ok(Picture {
+            source: crate::model::look::Source::new(path, blur),
+            fit,
+            anchor,
+            scale,
+            opacity: self.opacity(obj)?,
+        })
     }
     fn anchor(&mut self, obj: &mut NodeFields) -> Read<[f32; 2]> {
         let mut anchor = [0.5; 2];

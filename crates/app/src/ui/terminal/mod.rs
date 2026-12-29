@@ -30,7 +30,7 @@ mod link_mark;
 mod shape;
 
 use draw::decorate;
-pub use draw::{CursorLook, Drawn, draw};
+pub use draw::{CursorLook, Drawn, Viewport, draw};
 use ink::Ink;
 use shape::shape;
 
@@ -184,9 +184,9 @@ pub struct Prepared {
 /// union is contiguous. A pane id alone cannot identify a copy's rectangle.
 fn visible_rows(w: &Workspace) -> HashMap<PaneId, std::ops::Range<usize>> {
     let mut shown = HashMap::new();
-    let Some(geometry) = w.win().geometry else { return shown };
     for (id, rect) in w.pane_rects() {
         let Some(pane) = w.panes.get(&id) else { continue };
+        let Some(geometry) = w.geometry_for_pane(id, rect) else { continue };
         let seen = pane.seen_in(id, geometry.cells(rect));
         let top = usize::from(seen.crop().1);
         let bottom = top + usize::from(seen.cells.rows);

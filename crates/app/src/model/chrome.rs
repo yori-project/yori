@@ -4,7 +4,7 @@
 //! and Yori Light draw them.
 
 use super::Problem;
-use super::theme::{Rgba, Theme, UI_KEYS};
+use super::theme::{MAX_SIZE, Rgba, Theme, UI_KEYS};
 use crate::language::messages::config;
 use crate::language::{Said, Theirs};
 
@@ -29,8 +29,6 @@ pub struct Chrome {
 /// What a `[chrome]` table leaves out.
 const DEFAULT_INSET: f32 = 10.0;
 const DEFAULT_RADIUS: f32 = 18.0;
-const MAX_INSET: f32 = 24.0;
-const MAX_RADIUS: f32 = 28.0;
 
 impl Chrome {
     /// A `[chrome]` table over `start` (or the defaults on a `desk` of
@@ -59,12 +57,12 @@ impl Chrome {
         match k {
             "desk" => self.desk = v.as_str().and_then(Rgba::parse).ok_or_else(|| config::colour_is(Theirs::code(k)))?,
             "inset" => {
-                self.inset = number_upto(v, MAX_INSET)
-                    .ok_or_else(|| config::number_is(Theirs::code(k), Theirs::number(0), Theirs::number(MAX_INSET)))?
+                self.inset = number_upto(v, MAX_SIZE)
+                    .ok_or_else(|| config::number_is(Theirs::code(k), Theirs::number(0), Theirs::number(MAX_SIZE)))?
             }
             "radius" => {
-                self.radius = number_upto(v, MAX_RADIUS)
-                    .ok_or_else(|| config::number_is(Theirs::code(k), Theirs::number(0), Theirs::number(MAX_RADIUS)))?
+                self.radius = number_upto(v, MAX_SIZE)
+                    .ok_or_else(|| config::number_is(Theirs::code(k), Theirs::number(0), Theirs::number(MAX_SIZE)))?
             }
             _ => return Err(config::no_setting(Theirs::code(k)).into()),
         }
@@ -160,7 +158,7 @@ mod tests {
 
     #[test]
     fn out_of_range_and_unknown_keys_are_refused() {
-        let text = "[chrome]\ninset = 99\nradius = \"big\"\nshadow = 1\n";
+        let text = "[chrome]\ninset = 10001\nradius = \"big\"\nshadow = 1\n";
         let (c, problems) = Chrome::apply(None, Rgba::rgb(1, 2, 3), &table(text), text);
         assert_eq!(problems.len(), 3, "{problems:?}");
         assert_eq!((c.desk, c.inset, c.radius), (Rgba::rgb(1, 2, 3), DEFAULT_INSET, DEFAULT_RADIUS));

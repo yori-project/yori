@@ -11,6 +11,9 @@ use super::chrome::Chrome;
 use super::member_colour::MemberColour;
 
 mod apply;
+pub(crate) const MAX_SIZE: f32 = 10_000.;
+pub(crate) const SIZES: [&str; 7] =
+    ["pane.radius", "pane.gap", "pane.padding_x", "pane.padding_y", "pane.bar_height", "chrome.inset", "chrome.radius"];
 mod look;
 mod rgba;
 mod ui_colours;

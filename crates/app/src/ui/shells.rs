@@ -16,11 +16,7 @@ pub fn draw(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fonts) {
     let Some(shown) = w.shells_shown() else { return };
     let mut canvas = super::canvas::Canvas { s, look, fonts };
     let ui = canvas.ui();
-    if look.replaces_fill() {
-        canvas.s.node_background(look, rect, look.theme.pane.radius)
-    } else {
-        canvas.s.rect(rect, ui.pane, look.theme.pane.radius);
-    }
+    canvas.s.node_card(look, rect, ui.pane, look.theme.pane.radius);
     let most = panel::draw(&mut canvas, w, &shown, rect);
     canvas.s.shells_most = Some(most);
 }

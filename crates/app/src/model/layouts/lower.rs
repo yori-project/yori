@@ -17,8 +17,12 @@ const HANDLE: f32 = 4.0;
 impl Layout {
     /// It in a theme whose numbers are `look`.
     pub fn tree(&self, look: &LookNumbers) -> Node {
+        self.tree_with(look, None)
+    }
+
+    pub(crate) fn tree_with(&self, look: &LookNumbers, sizes: Option<&crate::model::blocks::NodeSizes>) -> Node {
         let mut lowering =
-            Lowering { minima: Default::default(), look: *look, every_agent: !self.root.has(Block::Panes) };
+            Lowering { sizes, minima: Default::default(), look: *look, every_agent: !self.root.has(Block::Panes) };
         lowering.node(&self.root, &Among { axis: None, claim: 0, gap: 0.0, beside: Sides::default() })
     }
 }
@@ -33,14 +37,18 @@ struct Among {
     beside: Sides,
 }
 
-struct Lowering {
+struct Lowering<'a> {
+    sizes: Option<&'a crate::model::blocks::NodeSizes>,
     minima: std::collections::HashMap<(crate::model::blocks::NodeId, Axis), f32>,
     look: LookNumbers,
     /// A list of agents that doesn't say has every one.
     every_agent: bool,
 }
 
-impl Lowering {
+impl Lowering<'_> {
+    fn numbers(&self, node: &Written) -> &LookNumbers {
+        self.sizes.and_then(|s| s.get(&node.id)).map_or(&self.look, |n| &n.0)
+    }
     fn node(&mut self, written: &Written, among: &Among) -> Node {
         let inset = self.inset(written, &among.beside);
         let without_room = self.without_room(written, among.axis);
@@ -104,8 +112,8 @@ impl Lowering {
                     nodes: nodes.iter().map(|node| self.node(node, &alone)).collect(),
                     first: first.clone(),
                     switcher: match switcher {
-                        SwitcherAt::Top => Switcher::Top(self.look.strip),
-                        SwitcherAt::Bottom => Switcher::Bottom(self.look.strip),
+                        SwitcherAt::Top => Switcher::Top(self.numbers(written).strip),
+                        SwitcherAt::Bottom => Switcher::Bottom(self.numbers(written).strip),
                         SwitcherAt::Nowhere => Switcher::None,
                     },
                 })
@@ -146,22 +154,22 @@ impl Lowering {
         Float { node: self.node(&float.node, &alone), at, from, width, height }
     }
 
-    fn px(&self, distance: Distance) -> f32 {
+    fn px(&self, written: &Written, distance: Distance) -> f32 {
         match distance {
             Distance::Pixels(px) => px,
-            Distance::Gap => self.look.gap,
-            Distance::Inset => self.look.inset,
+            Distance::Gap => self.numbers(written).gap,
+            Distance::Inset => self.numbers(written).inset,
         }
     }
 
     /// The gap before `written`, which has a sibling there.
     fn gap(&self, written: &Written) -> f32 {
-        self.px(written.along.gap.unwrap_or(Distance::Gap))
+        self.px(written, written.along.gap.unwrap_or(Distance::Gap))
     }
 
     /// `written`'s margins, and what it has of the gaps `beside` it.
     fn inset(&self, written: &Written, beside: &Sides) -> Sides {
-        let own = |distance: Option<Distance>| distance.map_or(0.0, |distance| self.px(distance));
+        let own = |distance: Option<Distance>| distance.map_or(0.0, |distance| self.px(written, distance));
         let padding = &written.padding;
         Sides {
             left: own(padding.left) + beside.left,
@@ -173,7 +181,7 @@ impl Lowering {
 
     fn without_room(&self, written: &Written, axis: Option<Axis>) -> WithoutRoom {
         let usual = |axis| match written.block() {
-            Some(block) => usual(block, axis, 0., &self.look).without_room,
+            Some(block) => usual(block, axis, 0., self.numbers(written)).without_room,
             None if written.has_terminals() => WithoutRoom::Shrink,
             None => WithoutRoom::Fold,
         };
@@ -183,7 +191,7 @@ impl Lowering {
     fn draws(&self, written: &Written) -> Draws {
         let WrittenDraws { card, head, without_folders, every_agent, shows_chosen } = &written.draws;
         // Level with the panes of Yori's own layout, which are under a strip.
-        let level = 2.0 * self.look.inset + self.look.strip;
+        let level = 2.0 * self.numbers(written).inset + self.numbers(written).strip;
         Draws {
             card: card.unwrap_or_else(|| is_a_card(written)),
             head_level: if head.is_empty() { 0.0 } else { level },
@@ -199,7 +207,7 @@ impl Lowering {
     /// doesn't say.
     fn usual(&mut self, written: &Written, axis: Axis, gap: f32) -> Usual {
         match written.block() {
-            Some(block) => usual(block, axis, gap, &self.look),
+            Some(block) => usual(block, axis, gap, self.numbers(written)),
             None => Usual {
                 size: Length::Rest(1.0),
                 least: self.minimum(written, axis),
@@ -245,7 +253,7 @@ impl Lowering {
     /// How long the row a stack is switched with is along `axis`.
     fn switcher(&self, group: &Written, axis: Axis) -> f32 {
         match group.holds {
-            WrittenHolds::Stack { switcher: SwitcherAt::Top, .. } if axis == Axis::Down => self.look.strip,
+            WrittenHolds::Stack { switcher: SwitcherAt::Top, .. } if axis == Axis::Down => self.numbers(group).strip,
             _ => 0.0,
         }
     }

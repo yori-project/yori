@@ -11,7 +11,7 @@ impl Workspace {
         if let Some(pane) = self.zoom_in_group(view, tab) {
             return vec![(pane, view.area())];
         }
-        tab.root.rects(view.area(), g.gap)
+        tab.root.rects(view.area(), g.at_node(self.win(), view.node()).gap)
     }
 
     pub(crate) fn zoom_in_group(&self, view: &PanesView, tab: &Tab) -> Option<PaneId> {
@@ -39,6 +39,7 @@ impl Workspace {
         let Sizing { window, views, geometry: g, .. } = sizing;
         let groups = &self.layout.groups[window];
         let Some(view) = self.sizing_group(*window, views, tab) else { return Vec::new() };
+        let g = g.at_node(&self.windows[window], view.node());
         let zoom = groups.zoomed(view.node(), tab);
         tab.root
             .rects(view.area(), g.gap)
@@ -59,7 +60,8 @@ impl Workspace {
     ) -> Option<&'a PanesView> {
         let Some(groups) = self.layout.groups.get(&window) else { return views.tab.as_ref() };
         let g = self.view_of(window)?.geometry;
-        let visible = |v: &PanesView| g.is_none_or(|g| v.shows(v.area(), &g.insides()));
+        let visible =
+            |v: &PanesView| g.is_none_or(|g| v.shows(v.area(), &g.at_node(&self.windows[&window], v.node()).insides()));
         let shows = |v: &PanesView| self.layout.tab_shown_in(window, v.node()) == Some(tab.id);
         let focused = views.tab.as_ref().filter(|v| shows(v) && visible(v));
         let last = groups.last_used(tab.id).and_then(|n| views.groups().find(|v| v.node() == n && visible(v)));

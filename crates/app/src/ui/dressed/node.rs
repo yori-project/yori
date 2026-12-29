@@ -1,7 +1,7 @@
 //! The active box travels with a Look, while the personal theme and pictures
 //! belong to the whole window.
 use super::{Backgrounds, Dressed};
-use crate::model::blocks::{Block, NodeId};
+use crate::model::blocks::NodeId;
 use crate::ui::scene::Look;
 
 #[derive(Clone, Copy)]
@@ -43,16 +43,13 @@ impl Look<'_> {
         }
         look
     }
+}
 
-    pub(in crate::ui) fn in_block(&self, block: Block) -> Self {
-        let id = self.dressed.and_then(|at| at.window.nodes.iter().find(|(_, n)| n.block == Some(block)));
-        match id {
-            Some((id, _)) => self.in_node(id),
-            None => self.for_region(self.theme),
-        }
-    }
-
-    pub(in crate::ui) fn replaces_fill(&self) -> bool {
-        self.dressed.is_some_and(|d| !d.root && d.backgrounds.root.is_some())
+impl super::Dressing {
+    pub(super) fn needs_blur(&self) -> bool {
+        self.shown
+            .iter()
+            .chain(&self.next)
+            .any(|d| d.boxes().any(|b| b.edges().iter().any(|e| e.blur.unwrap_or_default() > 0.)))
     }
 }

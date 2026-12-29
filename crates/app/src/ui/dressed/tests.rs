@@ -2,6 +2,7 @@ use super::*;
 
 fn dressed(theme: Theme) -> Dressed {
     Dressed {
+        sizes: Default::default(),
         root_id: None,
         nodes: Default::default(),
         person: theme.clone(),
@@ -15,7 +16,11 @@ fn dressed(theme: Theme) -> Dressed {
 fn a_change_arrives_together_or_after_one_second_and_old_answers_do_not_count() {
     let now = Instant::now();
     let mut state = Dressing::default();
-    let mut key = Key { folder: crate::config::layout_files::test_folder(), path: "sky.png".into(), revision: 1 };
+    let mut key = Key {
+        folder: crate::config::layout_files::test_folder(),
+        source: crate::model::look::Source::new("sky.png".into(), 0.),
+        revision: 1,
+    };
     state.change(dressed(Theme::dark()), now);
     state.waiting.push(key.clone());
     state.change(dressed(Theme::light()), now);
@@ -41,7 +46,11 @@ fn superseding_selection_gets_its_own_full_second() {
     let now = Instant::now();
     let mut state = Dressing::default();
     state.change(dressed(Theme::dark()), now);
-    state.waiting.push(Key { folder: crate::config::layout_files::test_folder(), path: "sky.png".into(), revision: 1 });
+    state.waiting.push(Key {
+        folder: crate::config::layout_files::test_folder(),
+        source: crate::model::look::Source::new("sky.png".into(), 0.),
+        revision: 1,
+    });
     state.change(dressed(Theme::light()), now);
     let again = now + Duration::from_millis(950);
     state.change(dressed(Theme::light()), again);
@@ -88,7 +97,7 @@ impl Dressing {
     pub(in crate::ui) fn load_pictures(&mut self, gpu: &super::super::gpu::Gpu) {
         use super::super::look_assets::{Assets, tests::upload};
         let mut assets = Assets::default();
-        assets.plan(self.sources.iter(), 64);
+        assets.plan(self.sources.iter(), 1536);
         while let Some(key) = self.waiting.first().cloned() {
             let texture = upload(&mut assets, gpu, &key);
             self.received(&key, &Ok(texture), Instant::now());

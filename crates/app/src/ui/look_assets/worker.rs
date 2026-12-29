@@ -35,14 +35,17 @@ pub(super) fn isolated<T>(read: impl FnOnce() -> Result<T, Failure>) -> Result<T
 
 impl Job {
     pub(super) fn load(&self) -> Reply {
-        let read =
-            layout_files::read(&self.key.folder, &self.key.path, self.previous.as_ref()).map_err(|e| match e {
+        let read = layout_files::read(&self.key.folder, &self.key.source.path, self.previous.as_ref()).map_err(
+            |e| match e {
                 layout_files::Failure::Missing => Failure::Missing,
                 layout_files::Failure::Large => Failure::Large,
-            })?;
+            },
+        )?;
         match read {
             ReadPicture::Unchanged => Ok(None),
-            ReadPicture::Bytes(stamp, bytes) => Mipmaps::decode(stamp, &bytes, self.side).map(Some),
+            ReadPicture::Bytes(stamp, bytes) => {
+                Mipmaps::decode(stamp, &bytes, self.side, self.key.source.blur()).map(Some)
+            }
         }
     }
 }

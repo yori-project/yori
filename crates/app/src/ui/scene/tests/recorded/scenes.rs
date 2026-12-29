@@ -135,8 +135,9 @@ fn picture_reset_restores_clear_items_hits_and_pixels() {
     let mut drawer = Drawer::new(crate::model::theme::Theme::dark(), &mut w);
     let plain = drawer.frame(&mut w, Pointed::default());
     let pixels = gpu.shot(&plain, &mut drawer.fonts, 1., None).finish().unwrap().0;
+    assert_eq!(gpu.layout_pipelines(), (0, 0));
     let key = picture("recorded");
-    let layout = include_str!("../../../../model/layouts/tests/every-look.json").replace("sky.png", &key.path);
+    let layout = include_str!("../../../../model/layouts/tests/every-look.json").replace("sky.png", &key.source.path);
     select(&mut w, &layout);
     drawer.resolve(&w);
     drawer.dressing.load_pictures(&gpu);
@@ -146,8 +147,169 @@ fn picture_reset_restores_clear_items_hits_and_pixels() {
     assert!(dressed.items.iter().any(|item| matches!(item,Item::Paint(p) if p.texture.is_some())));
     assert_ne!(pixels, gpu.shot(&dressed, &mut drawer.fonts, 1., None).finish().unwrap().0);
     assert!(!gpu.paint_failed());
+    assert_eq!(dressed.items.iter().filter(|item| matches!(item, Item::Snapshot(_))).count(), 2);
+    assert_eq!(gpu.layout_pipelines(), (1, 1));
+    gpu.drop_blur();
+    gpu.drop_paint();
     w.reset_layout();
     let reset = drawer.frame(&mut w, Pointed::default());
     assert_eq!(written(&plain), written(&reset));
     assert_eq!(pixels, gpu.shot(&reset, &mut drawer.fonts, 1., None).finish().unwrap().0);
+    assert_eq!(gpu.layout_pipelines(), (0, 0));
+}
+
+#[test]
+#[ignore = "requires a graphics adapter"]
+fn boxes_have_inside_borders_independent_corners_and_hollow_shadows() {
+    let mut gpu = crate::ui::gpu::Gpu::new(wgpu::Instance::default(), None).unwrap();
+    let mut w = fixture::window();
+    let mut drawer = Drawer::new(crate::model::theme::Theme::dark(), &mut w);
+    w.win_mut().window = (400., 300.);
+    let layout = r##"{"format":1,"root":{"type":"row","look":{"background":"#FFFFFF"},"padding":40,"children":[
+        {"type":"empty","look":{"background":"none","corners":{"top-left":60,"bottom-right":50},
+        "border":{"width":6,"color":"#FF0000"},"shadow":{"x":12,"y":16,"spread":6,"blur":8,"color":"#000000"}}}
+    ]}}"##;
+    select(&mut w, layout);
+    // Dismiss the missing-tabs notice before sampling the lower corners.
+    w.win_mut().layout_notice = None;
+    for scale in [1, 2] {
+        let scene = drawer.frame(&mut w, Pointed::default());
+        let png = gpu.shot(&scene, &mut drawer.fonts, scale as f32, None).finish().unwrap().0;
+        let image = image::load_from_memory(&png).unwrap().into_rgb8();
+        let at = |x: u32, y: u32| image[(x * scale, y * scale)].0;
+        assert_eq!(at(200, 150), [255; 3], "no shadow through the middle");
+        assert_eq!(at(42, 42), [255; 3]);
+        assert_eq!(at(357, 42), [255, 0, 0]);
+        assert_eq!(at(42, 257), [255, 0, 0]);
+        assert_ne!(at(357, 257), [255, 0, 0]);
+        assert_eq!(at(200, 42), [255, 0, 0]);
+        assert_eq!(at(200, 39), [255; 3]);
+        assert!(at(366, 150)[0] < 80);
+    }
+}
+
+#[test]
+#[ignore = "requires a graphics adapter"]
+fn frost_blurs_only_the_backdrop_inside_the_box() {
+    let mut gpu = crate::ui::gpu::Gpu::new(wgpu::Instance::default(), None).unwrap();
+    let mut w = fixture::window();
+    let mut drawer = Drawer::new(crate::model::theme::Theme::dark(), &mut w);
+    w.win_mut().window = (400., 300.);
+    select(
+        &mut w,
+        r##"{"format":1,"root":{"type":"row","padding":40,"look":{"background":
+        {"gradient":"linear","angle":90,"stops":[{"color":"#000000","at":0.5},{"color":"#FFFFFF","at":0.5}]}},
+        "children":[{"type":"empty","look":{"blur-behind":20}}]}}"##,
+    );
+    for scale in [1, 2, 1] {
+        let scene = drawer.frame(&mut w, Pointed::default());
+        let png = gpu.shot(&scene, &mut drawer.fonts, scale as f32, None).finish().unwrap().0;
+        let image = image::load_from_memory(&png).unwrap().into_rgb8();
+        let at = |x: u32, y: u32| image[(x * scale, y * scale)][0];
+        assert!(at(198, 15) < 2 && at(202, 15) > 253);
+        assert!(at(198, 150) > 30 && at(202, 150) < 225, "{} {}", at(198, 150), at(202, 150));
+        assert!(at(70, 150) < 2 && at(330, 150) > 253);
+    }
+}
+
+#[test]
+#[ignore = "requires a graphics adapter"]
+fn an_outer_focused_border_wins_on_only_the_keyboard_pane() {
+    let mut gpu = crate::ui::gpu::Gpu::new(wgpu::Instance::default(), None).unwrap();
+    let mut w = fixture::window();
+    let mut drawer = Drawer::new(crate::model::theme::Theme::dark(), &mut w);
+    select(
+        &mut w,
+        r##"{"format":1,"root":{"type":"column","look":{"each-pane":{
+        "focused":{"border":{"width":5,"color":"#00FF00"}}}},"children":[
+        {"type":"panes","look":{"each-pane":{"border":{"width":5,"color":"#FF0000"}}}}]}}"##,
+    );
+    w.set_screen_setup(crate::model::pane::ScreenSetup {
+        colors: drawer.theme.look.default_colors(),
+        ..Default::default()
+    });
+    let scene = drawer.frame(&mut w, Pointed::default());
+    let png = gpu.shot(&scene, &mut drawer.fonts, 1., None).finish().unwrap().0;
+    let image = image::load_from_memory(&png).unwrap().into_rgb8();
+    assert_eq!(w.pane_rects().len(), 2);
+    for (id, r) in w.pane_rects() {
+        let pixel = image[(r.x as u32 + 2, (r.y + r.h * 0.5) as u32)].0;
+        assert_eq!(pixel, if Some(id) == scene.keyboard { [0, 255, 0] } else { [255, 0, 0] });
+    }
+}
+
+#[test]
+#[ignore = "requires a graphics adapter"]
+fn one_picture_can_be_sharp_and_soft_in_two_blocks() {
+    use crate::ui::look_assets::tests::{picture, remove};
+    let mut gpu = crate::ui::gpu::Gpu::new(wgpu::Instance::default(), None).unwrap();
+    let key = picture("edge");
+    std::fs::write(
+        std::env::temp_dir().join(&key.source.path),
+        r##"<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200">
+        <rect width="200" height="200"/><rect x="100" width="100" height="200" fill="#ffffff"/></svg>"##,
+    )
+    .unwrap();
+    let mut w = fixture::window();
+    w.win_mut().window = (400., 200.);
+    let mut drawer = Drawer::new(crate::model::theme::Theme::dark(), &mut w);
+    let layout = r#"{"format":1,"root":{"type":"row","padding":0,"children":[
+        {"type":"empty","look":{"background":{"image":"edge.svg","fit":"stretch"}}},
+        {"type":"empty","gap":0,"look":{"background":{"image":"edge.svg","fit":"stretch","blur":0.2}}}
+    ]}}"#
+        .replace("edge.svg", &key.source.path);
+    select(&mut w, &layout);
+    drawer.resolve(&w);
+    drawer.dressing.load_pictures(&gpu);
+    remove(&key);
+    let scene = drawer.frame(&mut w, Pointed::default());
+    for scale in [1, 2] {
+        let png = gpu.shot(&scene, &mut drawer.fonts, scale as f32, None).finish().unwrap().0;
+        let pixels = image::load_from_memory(&png).unwrap().into_rgb8();
+        let at = |x: u32| pixels[(x * scale, 100 * scale)][0];
+        assert_eq!((at(95), at(105)), (0, 255));
+        assert!(at(295) > 50 && at(305) < 210);
+    }
+}
+
+#[test]
+#[ignore = "requires a graphics adapter"]
+fn glass_over_a_picture_in_both_lights() {
+    use crate::model::theme::Theme;
+    use crate::ui::look_assets::tests::{picture, remove};
+    let mut gpu = crate::ui::gpu::Gpu::new(wgpu::Instance::default(), None).unwrap();
+    let key = picture("lake");
+    std::fs::write(std::env::temp_dir().join(&key.source.path), include_str!("lake.svg")).unwrap();
+    let layout=r##"{"format":1,"root":{"type":"column","padding":54,"look":{
+        "background":[{"image":"lake.svg"},{"dark":"#12173355","light":"#FFF6D322"}],
+        "sizes":{"pane.gap":32,"pane.padding_x":26,"pane.padding_y":20,"pane.bar_height":48},
+        "each-pane":{"corners":26,"blur-behind":22,
+          "background":{"dark":"#12152A90","light":"#F4FAFF92"},
+          "border":{"width":1,"color":"#FFFFFF88"},
+          "shadow":{"y":14,"blur":30,"color":"#0E193C80"},
+          "focused":{"border":{"width":2,"color":{"dark":"#A4FAFA","light":"#FFFFFF"}},
+          "shadow":[{"y":12,"blur":34,"color":"#10245199"},{"blur":22,"spread":2,"color":"#68EDFFBB"}]}}},
+        "children":[{"type":"tabs","look":{"corners":18,"background":{"dark":"#18213AA0","light":"#F0FAFFAA"},"blur-behind":16}},
+        {"type":"panes","gap":16}]}}"##.replace("lake.svg",&key.source.path);
+    for (name, theme) in [("light", Theme::light()), ("dark", Theme::dark())] {
+        let mut w = fixture::window();
+        w.win_mut().window = (1280., 760.);
+        w.set_screen_setup(crate::model::pane::ScreenSetup {
+            colors: theme.look.default_colors(),
+            ..Default::default()
+        });
+        let mut drawer = Drawer::new(theme, &mut w);
+        select(&mut w, &layout);
+        drawer.resolve(&w);
+        drawer.dressing.load_pictures(&gpu);
+        let scene = drawer.frame(&mut w, Pointed::default());
+        let png = gpu.shot(&scene, &mut drawer.fonts, 1., None).finish().unwrap().0;
+        assert!(!gpu.paint_failed());
+        assert_eq!(scene.items.iter().filter(|item| matches!(item, crate::ui::scene::Item::Snapshot(_))).count(), 2);
+        if let Some(dir) = std::env::var_os("YORI_SHOTS") {
+            std::fs::create_dir_all(&dir).unwrap();
+            std::fs::write(std::path::Path::new(&dir).join(format!("{name}.png")), png).unwrap();
+        }
+    }
+    remove(&key);
 }

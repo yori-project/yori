@@ -20,6 +20,7 @@ fn hostile() -> Dressed {
     let mut theme = Theme::dark();
     assert!(theme.apply(&toml::to_string(&file).unwrap()).is_empty());
     Dressed {
+        sizes: Default::default(),
         root_id: None,
         nodes: Default::default(),
         theme,

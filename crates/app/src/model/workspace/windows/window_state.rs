@@ -26,6 +26,7 @@ use std::sync::Arc;
 pub struct WindowState {
     /// Colour and cell-pixel answers at this window's scale.
     pub(crate) screen_setup: crate::model::pane::ScreenSetup,
+    pub(crate) node_sizes: Option<Arc<crate::model::blocks::NodeSizes>>,
     pub(crate) node_screens: std::collections::HashMap<NodeId, crate::model::pane::ScreenSetup>,
     /// The window's logical size.
     pub window: (f32, f32),
@@ -162,6 +163,7 @@ impl WindowState {
             sidebar_anchor: None,
             strip_scroll: 0.0,
             screen_setup: Default::default(),
+            node_sizes: None,
             node_screens: Default::default(),
             geometry: None,
             sized_in: None,
@@ -218,6 +220,7 @@ impl WindowState {
             sidebar_anchor: None,
             strip_scroll: 0.0,
             screen_setup: from.screen_setup.clone(),
+            node_sizes: from.node_sizes.clone(),
             node_screens: from.node_screens.clone(),
             geometry: from.geometry,
             sized_in: None,

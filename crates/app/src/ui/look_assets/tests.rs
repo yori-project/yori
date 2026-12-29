@@ -48,11 +48,11 @@ pub(in crate::ui) fn picture(name: &str) -> Key {
         r#"<svg xmlns="http://www.w3.org/2000/svg" width="4096" height="4096"><rect width="4096" height="4096"/></svg>"#
     )
     .unwrap();
-    Key { folder: crate::config::layout_files::test_folder(), path, revision: 0 }
+    Key { folder: crate::config::layout_files::test_folder(), source: Source::new(path, 0.), revision: 0 }
 }
 
 pub(in crate::ui) fn remove(key: &Key) {
-    std::fs::remove_file(std::env::temp_dir().join(&key.path)).unwrap();
+    std::fs::remove_file(std::env::temp_dir().join(&key.source.path)).unwrap();
 }
 
 pub(in crate::ui) fn upload(assets: &mut Assets, gpu: &Gpu, key: &Key) -> Arc<Texture> {
@@ -90,7 +90,7 @@ fn three_large_pictures_keep_replacement_room_and_recover_after_eviction() {
     use std::io::Write;
     std::fs::OpenOptions::new()
         .append(true)
-        .open(std::env::temp_dir().join(&keys[0].path))
+        .open(std::env::temp_dir().join(&keys[0].source.path))
         .unwrap()
         .write_all(b" ")
         .unwrap();

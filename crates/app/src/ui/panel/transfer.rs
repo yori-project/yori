@@ -57,7 +57,7 @@ impl App {
         let w = &self.workspace;
         let pane = w.seen_pane(w.keyboard_pane()?)?;
         let (_, rect) = w.pane_rects().into_iter().find(|(id, _)| *id == pane.id)?;
-        let area = w.win().geometry?.terminal_rect(rect);
+        let area = w.geometry_for_pane(pane.id, rect)?.terminal_rect(rect);
         if pane.status != Status::Live || self.over_panel(area.x, area.y) {
             return None;
         }

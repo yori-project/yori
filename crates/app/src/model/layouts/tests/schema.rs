@@ -224,6 +224,13 @@ fn shipped_layouts_and_root_looks_agree_with_the_reader() {
         true,
     );
     for look in [
+        json!({"border":{"width":201,"color":"none"}}),
+        json!({"corners":{"bottom-right":10001}}),
+        json!({"shadow":vec![json!({"color":"none"});17]}),
+        json!({"shadow":{"color":"none","blur":401}}),
+        json!({"each-pane":{"focused":{"blur-behind":201}}}),
+        json!({"sizes":{"pane.gap":-1}}),
+        json!({"background":{"image":"sky.png","blur":1.01}}),
         json!({"theme":"../other"}),
         json!({"colors":{"look.palette":[]}}),
         json!({"colors":{"ui.unknown":"none"}}),
@@ -265,11 +272,29 @@ fn s252_covers_every_look_field() {
     }
     let text = include_str!("every-look.json");
     reads(text).unwrap();
-    let layout = serde_json::from_str(text).unwrap();
+    let layout: Value = serde_json::from_str(text).unwrap();
     assert!(validator().is_valid(&layout));
     let mut defs = serde_json::Map::new();
     look::add_to(&mut defs);
     let (mut required, mut used) = (BTreeSet::new(), BTreeSet::new());
+    // Repeated names such as border must be present in all three positions.
+    let node = &layout["root"];
+    let fields = &defs["look"]["properties"];
+    let panes = &fields["each-pane"]["properties"];
+    let used_panes = &node["look"]["each-pane"];
+    for key in fields.as_object().unwrap().keys() {
+        assert!(
+            node["look"].get(key).is_some()
+                || node["children"].as_array().unwrap().iter().any(|n| n["look"].get(key).is_some()),
+            "look.{key}"
+        );
+    }
+    for key in panes.as_object().unwrap().keys() {
+        assert!(used_panes.get(key).is_some(), "each-pane.{key}");
+    }
+    for key in panes["focused"]["properties"].as_object().unwrap().keys() {
+        assert!(used_panes["focused"].get(key).is_some(), "focused.{key}");
+    }
     keys(&Value::Object(defs), &mut required, true);
     keys(&layout, &mut used, false);
     assert!(required.is_subset(&used), "missing {:?}", required.difference(&used));

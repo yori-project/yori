@@ -139,6 +139,7 @@ impl WindowState {
         self.layout.name = name.into();
         self.layout.shown = layout;
         self.layout.measured = None;
+        self.node_sizes = None;
         self.layout.asked = None;
         self.layout.told = None;
         self.tree = tree.map(Arc::new);
@@ -177,7 +178,7 @@ impl Workspace {
         for window in self.windows.values_mut() {
             if let Some(layout) = &window.layout.shown {
                 window.tree = Some(layout.tree(&look).into());
-                window.layout.measured = Some(look);
+                window.layout.measured = None;
             }
         }
     }
@@ -367,12 +368,21 @@ impl Workspace {
         self.forget_blocks_gone(window);
     }
 
-    pub(crate) fn measure_layout(&mut self, numbers: LookNumbers) {
+    pub(crate) fn measure_layout(
+        &mut self,
+        numbers: LookNumbers,
+        sizes: Option<&Arc<crate::model::blocks::NodeSizes>>,
+    ) {
         let view = self.win_mut();
-        if view.layout.measured != Some(numbers)
+        let changed = view.node_sizes.as_ref() != sizes;
+        if changed {
+            view.node_sizes = sizes.cloned();
+            view.sized_in = None;
+        }
+        if (changed || view.layout.measured != Some(numbers))
             && let Some(layout) = &view.layout.shown
         {
-            view.tree = Some(layout.tree(&numbers).into());
+            view.tree = Some(layout.tree_with(&numbers, view.node_sizes.as_deref()).into());
             view.layout.measured = Some(numbers);
         }
     }

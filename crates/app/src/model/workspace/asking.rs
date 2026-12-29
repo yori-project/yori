@@ -14,7 +14,7 @@ impl Workspace {
     pub fn room_to_ask_in(&self, pane: PaneId) -> Option<Rect> {
         let (_, rect) = self.pane_rects().into_iter().find(|(id, _)| *id == pane)?;
         let is_terminal = self.panes.contains_key(&pane);
-        let part = if is_terminal { self.win().geometry?.terminal_rect(rect) } else { rect };
+        let part = if is_terminal { self.geometry_for_pane(pane, rect)?.terminal_rect(rect) } else { rect };
         self.placement().part_in_view(pane, part).filter(has_room)
     }
 

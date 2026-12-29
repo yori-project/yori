@@ -1,14 +1,15 @@
 //! A second pipeline only for the layers the glyph pipeline cannot draw.
 //! Stops are uniform across a layer. The colour of each pixel is chosen
 //! at device resolution, even at a hard edge.
-use super::Gpu;
-use crate::model::look::{Fit, MAX_STOPS, Paint, Picture, Shape};
-use crate::ui::scene::Painted;
+use super::{Gpu, blur::Blur};
+use crate::model::look::{Fit, Paint, Picture, Shape};
+use crate::ui::scene::{Ink, Item, Painted};
 use std::collections::HashMap;
 mod uniforms;
 use uniforms::Uniforms;
 
 pub(super) enum Draw {
+    Snapshot([f32; 2]),
     Surface(u64),
     Paint(wgpu::RenderPipeline, wgpu::BindGroup, u32),
 }
@@ -24,6 +25,8 @@ pub(super) struct View {
 pub(super) struct Pipelines {
     formats: HashMap<wgpu::TextureFormat, Pipeline>,
     failed: bool,
+    warned: bool,
+    blur: HashMap<wgpu::TextureFormat, Blur>,
 }
 struct Pipeline {
     pipeline: wgpu::RenderPipeline,
@@ -32,7 +35,44 @@ struct Pipeline {
     tile: wgpu::Sampler,
 }
 
+impl Pipelines {
+    pub(super) fn backdrop(&self, format: wgpu::TextureFormat, draws: &[(u32, Draw)]) -> Option<&Blur> {
+        if self.blur.is_empty() || !draws.iter().any(|(_, d)| matches!(d, Draw::Snapshot(_))) {
+            return None;
+        }
+        self.blur.get(&format)
+    }
+
+    fn prepare_blur(&mut self, device: &wgpu::Device, view: &View) -> Result<(), ()> {
+        use std::collections::hash_map::Entry;
+        match self.blur.entry(view.format) {
+            Entry::Occupied(mut entry) => entry.get_mut().resize(device, view),
+            Entry::Vacant(entry) => {
+                entry.insert(super::checked(device, || Blur::new(device, view))?);
+                Ok(())
+            }
+        }
+    }
+}
+
 impl Gpu {
+    pub(in crate::ui) fn drop_blur(&mut self) {
+        self.paint.blur.clear();
+    }
+
+    pub(in crate::ui) fn slow_blur(&mut self) -> bool {
+        if self.paint.warned || self.adapter.get_info().device_type != wgpu::DeviceType::Cpu {
+            return false;
+        }
+        self.paint.warned = true;
+        true
+    }
+
+    #[cfg(test)]
+    pub(in crate::ui) fn layout_pipelines(&self) -> (usize, usize) {
+        (self.paint.formats.len(), self.paint.blur.len())
+    }
+
     pub(in crate::ui) fn drop_paint(&mut self) {
         self.paint.formats.clear();
     }
@@ -47,6 +87,12 @@ impl Gpu {
             return;
         }
         let count = scene.items.iter().filter(|i| matches!(i, crate::ui::scene::Item::Paint(_))).count();
+        if scene.items.iter().any(|i| matches!(i, Item::Snapshot(_)))
+            && self.paint.prepare_blur(&self.device, view).is_err()
+        {
+            self.paint.failed = true;
+            return;
+        }
         if count == 0 {
             return;
         }
@@ -77,33 +123,28 @@ impl Gpu {
             return None;
         }
         let pipeline = self.paint.formats.get_mut(&view.format)?;
-        let mut values = [[0.0; 4]; 5 + 2 * MAX_STOPS];
-        let r = p.rect;
-        values[0] = [
-            (r.x - view.offset.0) * view.scale,
-            (r.y - view.offset.1) * view.scale,
-            r.w * view.scale,
-            r.h * view.scale,
-        ];
-        values[1] = clip;
-        values[2] = view.viewport;
-        values[4][0] = p.radius * view.scale;
+        let mut values = parameters(p, view, clip);
+        let picture = p.texture.as_ref().and_then(std::sync::Weak::upgrade);
         let mut texture = &self.atlas.view;
         let mut sampler = &pipeline.edge;
-        let picture = p.texture.as_ref().and_then(std::sync::Weak::upgrade);
-        match (&*p.layer, &picture) {
-            (Paint::Image(image), Some(t)) => {
-                texture = &t.view;
-                let tile = image.fit == Fit::Tile;
-                if tile {
-                    sampler = &pipeline.tile
+        match &p.ink {
+            Ink::Frost(slot) => texture = self.paint.blur.get(&view.format)?.output(*slot),
+            Ink::Layer(layer) => match &**layer {
+                Paint::Image(image) => {
+                    let t = picture.as_ref()?;
+                    texture = &t.view;
+                    let tile = image.fit == Fit::Tile;
+                    if tile {
+                        sampler = &pipeline.tile;
+                    }
+                    values[3] = placement(image, t.original, [p.rect.w, p.rect.h]).map(|v| v * view.scale);
+                    values[4][1] = image.opacity;
+                    values[4][3] = if tile { 3. } else { 2. };
                 }
-                values[3] = placement(image, t.original, [r.w, r.h]).map(|n| n * view.scale);
-                values[4][1] = image.opacity;
-                values[4][3] = if tile { 3.0 } else { 2.0 };
-            }
-            (Paint::Gradient(g), _) => gradient(g, &mut values),
-            _ => return None,
+                Paint::Gradient(g) => gradient(g, &mut values),
+                Paint::Color(c) => solid(&mut values, *c, 4.),
+            },
+            _ => {}
         }
         let result = pipeline.uniforms.add(&self.device, texture, sampler, &values);
         match result {
@@ -114,6 +155,35 @@ impl Gpu {
             }
         }
     }
+}
+
+fn parameters(p: &Painted, view: &View, clip: [f32; 4]) -> uniforms::Values {
+    let mut values: uniforms::Values = bytemuck::Zeroable::zeroed();
+    let r = p.rect;
+    values[0] = [r.x - view.offset.0, r.y - view.offset.1, r.w, r.h].map(|x| x * view.scale);
+    values[1] = clip;
+    values[2] = view.viewport;
+    values[4][1] = 1.;
+    values[5] = p.corners.map(|r| r * view.scale);
+    match p.ink {
+        Ink::Border(b) => {
+            values[4][0] = b.width * view.scale;
+            solid(&mut values, b.color, 5.);
+        }
+        Ink::Shadow(s) => {
+            values[3] = [s.offset[0], s.offset[1], s.blur, s.spread].map(|x| x * view.scale);
+            solid(&mut values, s.color, 6.);
+        }
+        Ink::Frost(_) => values[4][3] = 7.,
+        Ink::Layer(_) => {}
+    }
+    values
+}
+
+fn solid(values: &mut uniforms::Values, color: crate::model::theme::Rgba, kind: f32) {
+    let [r, g, b, a] = color.to_f32();
+    values[4][3] = kind;
+    values[6] = [r * a, g * a, b * a, a];
 }
 
 fn gradient(g: &crate::model::look::Gradient<crate::model::theme::Rgba>, values: &mut [[f32; 4]]) {
@@ -131,8 +201,8 @@ fn gradient(g: &crate::model::look::Gradient<crate::model::theme::Rgba>, values:
     };
     for (i, (at, colour)) in g.stops.iter().enumerate() {
         let [r, g, b, a] = colour.to_f32();
-        values[5 + 2 * i] = [r * a, g * a, b * a, a];
-        values[6 + 2 * i][0] = *at;
+        values[6 + 2 * i] = [r * a, g * a, b * a, a];
+        values[7 + 2 * i][0] = *at;
     }
 }
 
@@ -205,6 +275,12 @@ impl Pipeline {
 
 #[test]
 fn centered_at_one_keeps_the_original_size() {
-    let picture = Picture { path: "photo.jpg".into(), fit: Fit::Center, anchor: [0.5; 2], scale: 1., opacity: 1. };
+    let picture = Picture {
+        source: crate::model::look::Source::new("photo.jpg".into(), 0.),
+        fit: Fit::Center,
+        anchor: [0.5; 2],
+        scale: 1.,
+        opacity: 1.,
+    };
     assert_eq!(placement(&picture, [8192., 4096.], [1000., 600.]), [-3596., -1748., 8192., 4096.]);
 }

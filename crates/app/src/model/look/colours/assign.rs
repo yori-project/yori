@@ -53,7 +53,7 @@ impl Changes {
                 })
                 .collect::<Vec<_>>();
             let value = if values.len() == 1 { values[0].clone() } else { toml::Value::Array(values) };
-            theme.set_layout_colour(key, value);
+            theme.set_layout_value(key, value);
         }
     }
 }

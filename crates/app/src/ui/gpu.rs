@@ -7,8 +7,11 @@
 mod atlas;
 mod checked;
 pub(super) use checked::checked;
+mod blur;
 mod instances;
 mod paint;
+mod pass;
+use pass::{PassDraw, PassTarget};
 mod shader;
 mod shot;
 mod surfaces;
@@ -299,7 +302,7 @@ impl Gpu {
         let mut encoder = self.device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("frame") });
         self.encode_pass(
             &mut encoder,
-            PassTarget { target, clear: scene.clear },
+            PassTarget { target, clear: scene.clear, blur: self.paint.backdrop(format, &draws) },
             PassDraw {
                 pipeline: &pipeline,
                 bind: &bind,
@@ -310,69 +313,6 @@ impl Gpu {
         );
         self.queue.submit([encoder.finish()]);
     }
-
-    fn encode_pass(&self, encoder: &mut wgpu::CommandEncoder, dst: PassTarget<'_>, draw: PassDraw<'_>) {
-        let c = dst.clear.to_f32();
-        let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-            label: Some("frame"),
-            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                view: dst.target,
-                depth_slice: None,
-                resolve_target: None,
-                ops: wgpu::Operations {
-                    load: wgpu::LoadOp::Clear(wgpu::Color { r: c[0] as f64, g: c[1] as f64, b: c[2] as f64, a: 1.0 }),
-                    store: wgpu::StoreOp::Store,
-                },
-            })],
-            ..Default::default()
-        });
-        if draw.total == 0 && draw.draws.is_empty() {
-            return;
-        }
-        pass.set_pipeline(draw.pipeline);
-        pass.set_vertex_buffer(0, draw.buffer.slice(..));
-        let mut cursor = 0u32;
-        for (index, step) in draw.draws {
-            let idx = *index;
-            if idx > cursor {
-                pass.set_bind_group(0, draw.bind, &[]);
-                pass.draw(0..4, cursor..idx);
-            }
-            cursor = idx;
-            match step {
-                paint::Draw::Surface(id) => {
-                    if let Some(bind) = self.surfaces.bind_group(*id) {
-                        pass.set_bind_group(0, bind, &[]);
-                        pass.draw(0..4, idx..idx + 1);
-                    }
-                    cursor += 1;
-                }
-                paint::Draw::Paint(pipeline, bind, offset) => {
-                    pass.set_pipeline(pipeline);
-                    pass.set_bind_group(0, bind, &[*offset]);
-                    pass.draw(0..4, 0..1);
-                    pass.set_pipeline(draw.pipeline);
-                }
-            }
-        }
-        if cursor < draw.total {
-            pass.set_bind_group(0, draw.bind, &[]);
-            pass.draw(0..4, cursor..draw.total);
-        }
-    }
-}
-
-struct PassTarget<'a> {
-    target: &'a wgpu::TextureView,
-    clear: crate::model::theme::Rgba,
-}
-
-struct PassDraw<'a> {
-    pipeline: &'a wgpu::RenderPipeline,
-    bind: &'a wgpu::BindGroup,
-    buffer: &'a wgpu::Buffer,
-    total: u32,
-    draws: &'a [(u32, paint::Draw)],
 }
 
 #[cfg(test)]

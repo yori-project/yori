@@ -42,6 +42,7 @@ impl Drawer {
         for window in w.layout.windows().to_vec() {
             w.enter(window);
             let theme = self.dressing.shown.as_ref().map_or(&self.theme, |d| &d.theme);
+            w.measure_layout(chrome::look_numbers(theme), self.dressing.dimensions());
             let g = geometry(w, theme, CELL);
             w.set_geometry(g);
         }

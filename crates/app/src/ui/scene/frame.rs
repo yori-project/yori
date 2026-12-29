@@ -61,8 +61,8 @@ pub fn build(w: &Workspace, look: &Look, fonts: &mut Fonts) -> Scene {
             lifted_pane(&mut s, w, look, fonts, &rects);
             lifted_tab_out(&mut s, w, look, fonts);
         }
-        if let Some(extension) = layer.spot(Block::Extension) {
-            let look = &look.in_block(Block::Extension);
+        if let Some((node, extension)) = layer.open(Block::Extension) {
+            let look = &look.in_node(&node.id);
             let card = in_the_window(extension, chrome::look_numbers(look.theme).inset);
             super::super::panel::draw(&mut s, &w.win().panel, card, look, fonts);
         }
@@ -96,15 +96,15 @@ fn in_the_window(spot: Spot, inset: f32) -> Rect {
 fn blocks_in_layer(s: &mut Scene, fonts: &mut Fonts, f: &Frame, layer: &Layer) {
     let (w, look) = (f.w, f.look);
     chrome::lists(s, f.rows, look, fonts, layer);
-    if layer.spot(Block::Tabs).is_some() {
-        chrome::in_strip_look(&look.in_block(Block::Tabs), |strip_look| tab_strip(s, w, strip_look, fonts));
+    if let Some((node, _)) = layer.open(Block::Tabs) {
+        chrome::in_strip_look(&look.in_node(&node.id), |strip_look| tab_strip(s, w, strip_look, fonts));
     }
     draw_panes(s, fonts, f, layer);
-    if layer.spot(Block::Chat).is_some() {
-        super::super::chat::draw(s, w, &look.in_block(Block::Chat), fonts);
+    if let Some((node, _)) = layer.open(Block::Chat) {
+        super::super::chat::draw(s, w, &look.in_node(&node.id), fonts);
     }
-    if layer.spot(Block::Shells).is_some() {
-        super::super::shells::draw(s, w, &look.in_block(Block::Shells), fonts);
+    if let Some((node, _)) = layer.open(Block::Shells) {
+        super::super::shells::draw(s, w, &look.in_node(&node.id), fonts);
     }
     edges(s, layer);
 }
@@ -122,7 +122,9 @@ fn draw_panes(s: &mut Scene, fonts: &mut Fonts, f: &Frame, layer: &Layer) {
             own.find = f.look.find;
             own
         });
-        let f = &Frame { look: own.as_ref().unwrap_or(f.look), ..*f };
+        let g = f.g.at_node(f.w.win(), &node.id);
+        let f = &Frame { g: &g, look: own.as_ref().unwrap_or(f.look), ..*f };
+        s.pane_start = s.items.len();
         match node.block {
             Some(Block::Terminal) => {
                 if let Some((id, view)) = f.views.blocks.iter().find(|(_, v)| v.node() == &node.id) {

@@ -10,7 +10,9 @@ use crate::ui::text::{Face, FontId};
 /// One thing to draw, in logical pixels.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Item {
-    /// A picture or gradient, in drawing order.
+    /// Backdrop radii shared by the following boxes.
+    Snapshot([f32; 2]),
+    /// A layer in drawing order.
     Paint(std::sync::Arc<super::Painted>),
     /// A rectangle, rounded, with a border inside its edge.
     Rect {

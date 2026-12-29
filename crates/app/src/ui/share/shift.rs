@@ -22,7 +22,7 @@ pub(in crate::ui) fn shift(body: &mut Scene, dy: f32) {
                 to.1 += dy;
             }
             Item::Clip(Some(r)) => down(r),
-            Item::Clip(None) => {}
+            Item::Clip(None) | Item::Snapshot(_) => {}
         }
     }
     for h in &mut body.hits {

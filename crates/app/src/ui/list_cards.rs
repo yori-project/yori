@@ -41,12 +41,6 @@ impl<'a> List<'a> {
 /// its head and its account.
 pub(super) fn draw_card(s: &mut Scene, rows: &ListRows, look: &Look, fonts: &mut Fonts, card: &Place) {
     let Some(spot) = card.open() else { return };
-    if let Some(chrome) = &look.theme.chrome
-        && !look.replaces_fill()
-        && card.draws.card
-    {
-        s.rect(spot.content, look.theme.ui.window, chrome.radius);
-    }
     let (w, places) = (rows.workspace(), s.places.clone());
     // The rows of machines under the agents', wherever each is.
     let mut lists: Vec<List> = places.nodes_of(card).filter_map(|place| List::of(rows, &places, place)).collect();
@@ -69,11 +63,6 @@ pub(super) fn draw_alone(s: &mut Scene, rows: &ListRows, look: &Look, fonts: &mu
     let w = rows.workspace();
     if place.block == Some(Block::Account) {
         return draw_account(s, w, look, fonts, place);
-    }
-    if let Some(chrome) = &look.theme.chrome
-        && !look.replaces_fill()
-    {
-        s.rect(spot.content, look.theme.ui.window, chrome.radius);
     }
     let lists: Vec<List> = List::of(rows, &s.places, place).into_iter().collect();
     draw_lists(&mut Canvas { s, look, fonts }, w, &lists, Card { place, spot });
@@ -108,7 +97,7 @@ fn draw_lists(c: &mut Canvas, w: &Workspace, lists: &[List], card: Card) {
         if list.place.id != card.place.id
             && let Some(spot) = list.place.open()
         {
-            c.s.node_background(c.look, spot.content, 0.);
+            c.s.node_background(c.look, spot.content);
         }
         if !covers {
             c.s.items.push(Item::Clip(Some(list.view)));
@@ -195,7 +184,7 @@ fn draw_account(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fonts, ac
     if s.places.is_on_card(account)
         && let Some(spot) = account.open()
     {
-        s.node_background(&look, spot.content, 0.);
+        s.node_background(&look, spot.content);
     }
     let footer = footer_of(&s.places, account, spot);
     super::sidebar::note::draw(s, w, &look, fonts, footer);

@@ -7,8 +7,9 @@ struct Layer {
     clip: vec4f,
     viewport: vec4f,
     geometry: vec4f,
-    // corner radius, opacity, number of stops, kind
+    // border width, opacity, number of stops, kind
     params: vec4f,
+    corners: vec4f,
     stops: array<Stop, 64>,
 };
 
@@ -18,7 +19,11 @@ struct Layer {
 
 @vertex fn vs(@builtin(vertex_index) id: u32) -> @builtin(position) vec4f {
     let corner = vec2f(f32(id & 1u), f32(id >> 1u));
-    let p = layer.rect.xy + corner * layer.rect.zw;
+    var p = layer.rect.xy + corner * layer.rect.zw;
+    if layer.params.w == 6. {
+        let extent = max(0., layer.geometry.z + layer.geometry.w);
+        p += layer.geometry.xy + (corner * 2. - 1.) * extent;
+    }
     return vec4f(p / layer.viewport.xy * vec2f(2., -2.) + vec2f(-1., 1.), 0., 1.);
 }
 
@@ -43,14 +48,36 @@ fn gradient(p: vec2f, size: vec2f) -> vec4f {
     return mix(a.colour, b.colour, (t - a.position.x) / (b.position.x - a.position.x));
 }
 
+fn distance_to_box(p: vec2f, size: vec2f) -> f32 {
+    let center = p - size * 0.5;
+    let pair = select(layer.corners.xy, layer.corners.wz, center.y > 0.);
+    let r = min(select(pair.x, pair.y, center.x > 0.), min(size.x, size.y) * 0.5);
+    let d = abs(center) - size * 0.5 + r;
+    return length(max(d, vec2f(0.))) + min(max(d.x, d.y), 0.) - r;
+}
+
 @fragment fn fs(@builtin(position) pixel: vec4f) -> @location(0) vec4f {
     let p = pixel.xy - layer.rect.xy;
     let size = layer.rect.zw;
-    let r = min(layer.params.x, min(size.x, size.y) * 0.5);
-    let d = abs(p - size * 0.5) - size * 0.5 + r;
-    let edge = length(max(d, vec2f(0.))) + min(max(d.x, d.y), 0.) - r;
+    let edge = distance_to_box(p, size);
+    let kind = layer.params.w;
     var colour: vec4f;
-    if layer.params.w >= 2. {
+    var mask = clamp(0.5 - edge, 0., 1.);
+    if kind == 7. {
+        colour = textureSampleLevel(picture, sampling, pixel.xy / layer.viewport.xy, 0.);
+    } else if kind == 6. {
+        let g = layer.geometry;
+        let d = distance_to_box(p - g.xy, size) - g.w;
+        let blur = max(0.5, g.z);
+        // Cut out the original silhouette, even for a displaced shadow.
+        mask = select(0., 1. - smoothstep(-blur, blur, d), edge > 0.);
+        colour = layer.stops[0].colour;
+    } else if kind >= 4. {
+        colour = layer.stops[0].colour;
+        if kind == 5. {
+            mask = max(0., mask - clamp(0.5 - edge - layer.params.x, 0., 1.));
+        }
+    } else if kind >= 2. {
         let uv = (p - layer.geometry.xy) / layer.geometry.zw;
         colour = textureSample(picture, sampling, uv);
         if layer.params.w == 2. && (any(uv < vec2f(0.)) || any(uv > vec2f(1.))) { discard; }
@@ -60,5 +87,5 @@ fn gradient(p: vec2f, size: vec2f) -> vec4f {
         colour = vec4f(clamp(colour.rgb + noise / 255., vec3f(0.), vec3f(colour.a)), colour.a);
     }
     if any(pixel.xy < layer.clip.xy) || any(pixel.xy >= layer.clip.zw) { discard; }
-    return colour * layer.params.y * clamp(0.5 - edge, 0., 1.);
+    return colour * layer.params.y * mask;
 }

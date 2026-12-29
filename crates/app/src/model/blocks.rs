@@ -30,6 +30,8 @@ pub use node::{Extent, Float, Folded, Length, Near, Sides, WithoutRoom};
 pub use places::{Place, Places, Spot};
 pub use yori::{EXTENSION_WIDTH, LookNumbers, RAIL_CONTENT, SIDEBAR_DEFAULT, SIDEBAR_MAX, SIDEBAR_MIN};
 
+pub(crate) type NodeSizes = std::collections::HashMap<NodeId, (LookNumbers, super::theme::PaneMetrics)>;
+
 /// Nodes of Yori's own tree, by name.
 pub const SIDEBAR: &str = "sidebar";
 /// See [`SIDEBAR`].
