@@ -45,8 +45,22 @@ pub(in crate::config) fn write(config: &Path, file: &NewFile) -> Result<CopyResu
         WriteError::TooBig => wrong(Wrong::too_big()),
         WriteError::Verification => says::verification_failed().into(),
     })?;
-    let temp = stage(&dir, saved.layout.text.as_bytes()).map_err(cant)?;
-    pending.prepare(&dir, file.source.as_ref(), &saved.layout).map_err(cant)?;
+    install(dir, file, &saved.layout, pending, path)?;
+    let listed = super::names(&config.join(FOLDER), &mut Vec::new());
+    if listed.iter().any(|entry| entry == name) { Ok(CopyResult::Written(saved)) } else { Ok(CopyResult::Unlisted) }
+}
+
+fn install(
+    dir: Folder,
+    file: &NewFile,
+    layout: &crate::model::layouts::Layout,
+    mut pending: assets::Pending,
+    path: Theirs,
+) -> Result<(), Said> {
+    let cant = |e: Error| Said::from(config_says::cant_write(path.clone(), Theirs::error(e)));
+    let name = file.name.as_str();
+    let temp = stage(&dir, layout.text.as_bytes()).map_err(cant)?;
+    pending.prepare(&dir, file.source.as_ref(), layout).map_err(cant)?;
     match &file.over {
         Over::Inspect => {
             pending.create(temp, name).map_err(cant)?;
@@ -56,8 +70,7 @@ pub(in crate::config) fn write(config: &Path, file: &NewFile) -> Result<CopyResu
             replace(temp, name, expected, pending)?;
         }
     }
-    let listed = super::names(&config.join(FOLDER), &mut Vec::new());
-    if listed.iter().any(|entry| entry == name) { Ok(CopyResult::Written(saved)) } else { Ok(CopyResult::Unlisted) }
+    Ok(())
 }
 
 fn destination_snapshot(dir: &Folder, path: &Theirs) -> Result<Option<std::sync::Arc<str>>, Said> {
@@ -76,11 +89,7 @@ fn replace(temp: Stage, name: &str, expected: &str, mut pending: assets::Pending
     let at = |file: &str| Theirs::path(format!("{FOLDER}/{name}/{file}"));
     let cant = |e| config_says::cant_write(at(FILE), Theirs::error(e));
     #[cfg(unix)]
-    {
-        let permissions = old.metadata().map_err(cant)?.permissions();
-        temp.file.set_permissions(permissions).map_err(cant)?;
-        temp.file.sync_all().map_err(cant)?;
-    }
+    preserve_permissions(&old, &temp.file).map_err(cant)?;
     let text = read_text(old.try_clone().map_err(|_| changed())?).map_err(|_| changed())?;
     if text != expected {
         return Err(changed());
@@ -91,6 +100,12 @@ fn replace(temp: Stage, name: &str, expected: &str, mut pending: assets::Pending
         return Err(says::conflict(at(&saved)).into());
     }
     Ok(())
+}
+
+#[cfg(unix)]
+fn preserve_permissions(old: &File, new: &File) -> io::Result<()> {
+    new.set_permissions(old.metadata()?.permissions())?;
+    new.sync_all()
 }
 
 fn stage(folder: &Folder, text: impl AsRef<[u8]>) -> io::Result<Stage> {

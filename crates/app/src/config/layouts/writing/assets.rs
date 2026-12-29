@@ -26,16 +26,7 @@ impl Pending {
     }
 
     pub(super) fn prepare(&mut self, dir: &Folder, source: Option<&Source>, layout: &Layout) -> io::Result<()> {
-        let mut left = FONT_TOTAL;
-        for path in &layout.font_files {
-            let ext = path.rsplit('.').next().unwrap_or_default().to_ascii_lowercase();
-            if !matches!(ext.as_str(), "ttf" | "otf" | "ttc") {
-                return Err(ErrorKind::InvalidInput.into());
-            }
-            let bytes = read(source, path, left.min(FONT_LIMIT))?;
-            left = left.checked_sub(bytes.len() as u64).ok_or(ErrorKind::InvalidData)?;
-            self.asset(dir, path, &bytes)?;
-        }
+        self.fonts(dir, source, layout)?;
         for path in layout.images.difference(&layout.font_files) {
             self.asset(dir, path, &read(source, path, MAX_BYTES)?)?;
         }
@@ -46,9 +37,23 @@ impl Pending {
         Ok(())
     }
 
+    fn fonts(&mut self, dir: &Folder, source: Option<&Source>, layout: &Layout) -> io::Result<()> {
+        let mut left = FONT_TOTAL;
+        for path in &layout.font_files {
+            let ext = path.rsplit('.').next().unwrap_or_default().to_ascii_lowercase();
+            if !matches!(ext.as_str(), "ttf" | "otf" | "ttc") {
+                return Err(ErrorKind::InvalidInput.into());
+            }
+            let bytes = read(source, path, left.min(FONT_LIMIT))?;
+            left = left.checked_sub(bytes.len() as u64).ok_or(ErrorKind::InvalidData)?;
+            self.asset(dir, path, &bytes)?;
+        }
+        Ok(())
+    }
+
     fn asset(&mut self, dir: &Folder, path: &str, bytes: &[u8]) -> io::Result<()> {
         let mut parts = path.split('/');
-        let name = parts.next_back().ok_or(ErrorKind::InvalidInput)?;
+        let name = parts.next_back().expect("a validated path has a final component");
         if path.eq_ignore_ascii_case(FILE) {
             return Err(ErrorKind::InvalidInput.into());
         }
@@ -57,16 +62,7 @@ impl Pending {
             folder = self.child(&folder, part)?;
         }
         match folder.read(name) {
-            Ok(old) => {
-                if !old.metadata()?.is_file() {
-                    return Err(ErrorKind::InvalidInput.into());
-                }
-                let mut existing = Vec::new();
-                old.take(bytes.len() as u64 + 1).read_to_end(&mut existing)?;
-                if existing != bytes {
-                    return Err(ErrorKind::AlreadyExists.into());
-                }
-            }
+            Ok(old) => same_asset(old, bytes)?,
             Err(e) if e.kind() == ErrorKind::NotFound => self.files.push((stage(&folder, bytes)?, name.into())),
             Err(e) => return Err(e),
         }
@@ -127,4 +123,16 @@ fn read(source: Option<&Source>, path: &str, limit: u64) -> io::Result<Vec<u8>> 
         Ok(ReadPicture::Unchanged) => unreachable!("no previous stamp"),
         Err(why) => Err(io::Error::new(ErrorKind::InvalidData, format!("{path}: {why:?}"))),
     }
+}
+
+fn same_asset(old: std::fs::File, bytes: &[u8]) -> io::Result<()> {
+    if !old.metadata()?.is_file() {
+        return Err(ErrorKind::InvalidInput.into());
+    }
+    let mut existing = Vec::new();
+    old.take(bytes.len() as u64 + 1).read_to_end(&mut existing)?;
+    if existing != bytes {
+        return Err(ErrorKind::AlreadyExists.into());
+    }
+    Ok(())
 }
