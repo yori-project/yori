@@ -1,6 +1,7 @@
 //! macOS Apple Silicon `YoriBrowser.app` bundle discovery and assembly (T10h.8).
 
 use super::{download_verified_archive, fetch_verified_manifest, record_manifest};
+use crate::model::browser::BrowserInstallProgress;
 use crate::model::browser::manifest::{BrowserManifest, file_sha256};
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -19,7 +20,7 @@ pub(super) fn find_helper_bin(app_home: &Path) -> Option<PathBuf> {
 }
 
 /// Download (via signed manifest) or reuse CEF, assemble `YoriBrowser.app`, and swap into place.
-pub(super) fn install(app_home: &Path, progress: &mut dyn FnMut(&str)) -> Result<PathBuf, String> {
+pub(super) fn install(app_home: &Path, progress: &mut dyn FnMut(BrowserInstallProgress)) -> Result<PathBuf, String> {
     let base = app_home.join("browser");
     std::fs::create_dir_all(&base).map_err(|e| format!("create browser dir: {e}"))?;
 
@@ -30,13 +31,13 @@ pub(super) fn install(app_home: &Path, progress: &mut dyn FnMut(&str)) -> Result
     let helper_sha = file_sha256(&helper_bin).ok_or_else(|| "could not hash YoriBrowser helper".to_string())?;
     let (fw_src, manifest) = ensure_cef_framework(&base, progress)?;
 
-    progress("Assembling YoriBrowser.app bundle…");
+    progress(BrowserInstallProgress::indeterminate("Assembling YoriBrowser.app bundle…"));
     let staging = base.join("YoriBrowser.app.staging");
     let final_app = base.join("YoriBrowser.app");
     let _ = std::fs::remove_dir_all(&staging);
     assemble_mac_bundle(&staging, &helper_bin, &fw_src)?;
 
-    progress("Signing YoriBrowser.app…");
+    progress(BrowserInstallProgress::indeterminate("Signing YoriBrowser.app…"));
     run_cmd("codesign", &["--force", "--deep", "--sign", "-", &s(&staging)])?;
 
     let _ = std::fs::remove_dir_all(&final_app);
@@ -67,7 +68,7 @@ fn helper_current(base: &Path) -> bool {
 
 fn ensure_cef_framework(
     base: &Path,
-    progress: &mut dyn FnMut(&str),
+    progress: &mut dyn FnMut(BrowserInstallProgress),
 ) -> Result<(PathBuf, Option<BrowserManifest>), String> {
     let existing = [
         base.join("YoriBrowser.app/Contents/Frameworks/Chromium Embedded Framework.framework"),
@@ -79,7 +80,7 @@ fn ensure_cef_framework(
     if let Some(fw) = existing.into_iter().find(|p| p.is_dir())
         && installed_version.as_deref().map(str::trim) == Some(manifest.version.as_str())
     {
-        progress("Reusing verified Chromium framework…");
+        progress(BrowserInstallProgress::indeterminate("Reusing verified Chromium framework…"));
         return Ok((fw, Some(manifest)));
     }
 
@@ -90,7 +91,7 @@ fn ensure_cef_framework(
     download_verified_archive(archive, &tar_path, progress)?;
 
     let cache = base.join("cef-cache");
-    progress("Extracting Chromium framework…");
+    progress(BrowserInstallProgress::indeterminate("Extracting Chromium framework…"));
     let _ = std::fs::remove_dir_all(&cache);
     std::fs::create_dir_all(&cache).map_err(|e| format!("create cef-cache: {e}"))?;
     run_cmd("tar", &["-xJf", &s(&tar_path), "-C", &s(&cache), "--strip-components=1"])?;

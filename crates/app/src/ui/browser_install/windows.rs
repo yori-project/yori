@@ -3,6 +3,7 @@
 //! (T10h.7, T10h.8).
 
 use super::{download_verified_archive, fetch_verified_manifest, record_manifest};
+use crate::model::browser::BrowserInstallProgress;
 use crate::model::browser::manifest::file_sha256;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -32,7 +33,7 @@ pub(super) fn find_helper_bin(app_home: &Path) -> Option<PathBuf> {
 
 /// Download CEF via signed manifest, stage `<version>-<helper_hash>\` beside
 /// `YoriBrowser.dll` and renamed `bootstrap.exe`, and prune older unused dirs.
-pub(super) fn install(app_home: &Path, progress: &mut dyn FnMut(&str)) -> Result<PathBuf, String> {
+pub(super) fn install(app_home: &Path, progress: &mut dyn FnMut(BrowserInstallProgress)) -> Result<PathBuf, String> {
     let base = app_home.join("browser");
     std::fs::create_dir_all(&base).map_err(|e| format!("create browser dir: {e}"))?;
     let (helper_dll, short_hash) = locate_bundled_helper()?;
@@ -66,7 +67,7 @@ fn stage_windows_runtime(
     tar_path: &Path,
     helper_dll: &Path,
     folder_name: &str,
-    progress: &mut dyn FnMut(&str),
+    progress: &mut dyn FnMut(BrowserInstallProgress),
 ) -> Result<PathBuf, String> {
     let final_dir = base.join(folder_name);
     let staging = base.join(format!("{folder_name}.staging"));
@@ -76,11 +77,11 @@ fn stage_windows_runtime(
     std::fs::create_dir_all(&staging).map_err(|e| format!("create staging dir: {e}"))?;
     std::fs::create_dir_all(&unpack).map_err(|e| format!("create unpack dir: {e}"))?;
 
-    progress("Extracting Chromium runtime…");
+    progress(BrowserInstallProgress::indeterminate("Extracting Chromium runtime…"));
     run_tar_xz(tar_path, &unpack)?;
     let _ = std::fs::remove_file(tar_path);
 
-    progress("Assembling YoriBrowser runtime…");
+    progress(BrowserInstallProgress::indeterminate("Assembling YoriBrowser runtime…"));
     copy_dir_contents(&unpack.join("Release"), &staging)?;
     copy_dir_contents(&unpack.join("Resources"), &staging)?;
     let _ = std::fs::remove_dir_all(&unpack);

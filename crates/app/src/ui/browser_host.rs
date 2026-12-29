@@ -352,7 +352,7 @@ impl BrowserHost {
                 send(
                     &tx_prog,
                     UserEvent::Browser(BrowserHostEvent::Notice(BrowserNotice::Runtime(RuntimeStatus::Installing(
-                        step.to_string(),
+                        step,
                     )))),
                 );
             });

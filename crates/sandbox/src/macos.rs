@@ -2,7 +2,7 @@
 //! detached `yori-vm` Swift helper binary.
 
 use crate::config::{MountSpec, NetworkMode, SandboxConfig, SandboxPaths, atomic_write_private};
-use crate::download::download_signed_image;
+use crate::download::download_signed_image_with_progress;
 use crate::identity::{derive_key_fingerprint, load_persisted_identity};
 use crate::image::{
     ImageStatus, boot_config_hash, create_private_dir, ensure_instance_disk, inspect_base_image,
@@ -13,7 +13,7 @@ use crate::macos_helper::{
 };
 use crate::protocol::{ControlRequest, ControlResponse, send_request};
 use crate::provider::{
-    CloneOutcome, HostIdentity, RecipeKind, SandboxError, SandboxPhase, SandboxProvider, SandboxStatus,
+    CloneOutcome, HostIdentity, RecipeKind, SandboxError, SandboxPhase, SandboxProgress, SandboxProvider, SandboxStatus,
 };
 use serde::{Deserialize, Serialize};
 use std::fs;
@@ -83,9 +83,15 @@ impl MacOsVirtualizationProvider {
         }
     }
 
-    fn prepare_launch(&self, config: &SandboxConfig, host: &HostIdentity) -> Result<(PathBuf, PathBuf), SandboxError> {
-        let image = resolve_base_image(&self.paths.image_dir())?;
+    fn prepare_launch(
+        &self,
+        config: &SandboxConfig,
+        host: &HostIdentity,
+        on_progress: &mut dyn FnMut(SandboxProgress),
+    ) -> Result<(PathBuf, PathBuf), SandboxError> {
+        let image = resolve_base_image(&self.paths.image_dir(), on_progress)?;
         let helper = locate_helper()?;
+        on_progress(SandboxProgress::indeterminate("Preparing isolated sandbox disk…"));
         create_private_dir(&self.paths.instance_dir())?;
         ensure_instance_disk(&image.rootfs, &self.paths.disk_image(), config.disk_gib)?;
         stage_seed_dir(&self.paths, config, host)?;
@@ -204,6 +210,15 @@ impl SandboxProvider for MacOsVirtualizationProvider {
     }
 
     fn start(&self, config: &SandboxConfig, host: &HostIdentity) -> Result<SandboxStatus, SandboxError> {
+        self.start_with_progress(config, host, &mut |_| {})
+    }
+
+    fn start_with_progress(
+        &self,
+        config: &SandboxConfig,
+        host: &HostIdentity,
+        on_progress: &mut dyn FnMut(SandboxProgress),
+    ) -> Result<SandboxStatus, SandboxError> {
         if !self.is_supported() {
             return Err(SandboxError::UnsupportedPlatform(
                 "Apple Virtualization.framework requires macOS on Apple Silicon".into(),
@@ -217,10 +232,13 @@ impl SandboxProvider for MacOsVirtualizationProvider {
             return Ok(self.status_from_reply(&reply));
         }
         if is_vm_lock_held(&self.paths) {
+            on_progress(SandboxProgress::indeterminate("Waiting for sandbox VM to finish booting…"));
             return self.wait_for_ready(Instant::now() + BOOT_TIMEOUT);
         }
-        let (helper, launch_path) = self.prepare_launch(config, host)?;
+        let (helper, launch_path) = self.prepare_launch(config, host, on_progress)?;
+        on_progress(SandboxProgress::indeterminate("Booting Linux sandbox VM…"));
         spawn_detached_helper(&helper, &launch_path)?;
+        on_progress(SandboxProgress::indeterminate("Waiting for sandbox daemon…"));
         self.wait_for_ready(Instant::now() + BOOT_TIMEOUT)
     }
 
@@ -248,8 +266,15 @@ impl SandboxProvider for MacOsVirtualizationProvider {
     }
 
     fn repair_base_image(&self) -> Result<SandboxStatus, SandboxError> {
+        self.repair_base_image_with_progress(&mut |_| {})
+    }
+
+    fn repair_base_image_with_progress(
+        &self,
+        on_progress: &mut dyn FnMut(SandboxProgress),
+    ) -> Result<SandboxStatus, SandboxError> {
         let _lock = acquire_instance_lock(&self.paths)?;
-        download_signed_image(&self.paths.image_dir())?;
+        download_signed_image_with_progress(&self.paths.image_dir(), on_progress)?;
         Ok(self.status())
     }
 
@@ -281,10 +306,13 @@ impl SandboxProvider for MacOsVirtualizationProvider {
     }
 }
 
-fn resolve_base_image(image_dir: &Path) -> Result<crate::image::BaseImageLayout, SandboxError> {
+fn resolve_base_image(
+    image_dir: &Path,
+    on_progress: &mut dyn FnMut(SandboxProgress),
+) -> Result<crate::image::BaseImageLayout, SandboxError> {
     match inspect_base_image(image_dir) {
         ImageStatus::Ready(layout) => Ok(layout),
-        ImageStatus::Missing(_) => download_signed_image(image_dir),
+        ImageStatus::Missing(_) => download_signed_image_with_progress(image_dir, on_progress),
         ImageStatus::Corrupt(why) => Err(SandboxError::ImageCorrupt(why)),
     }
 }

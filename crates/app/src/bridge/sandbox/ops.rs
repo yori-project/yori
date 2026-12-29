@@ -3,12 +3,20 @@
 
 use super::identity::{register_verified, resolve_host_identity};
 use super::{error_status, run_detached};
+use crate::bridge::Notify;
+use crate::bridge::notice::Notice;
 use crate::model::machines::MachineId;
 use crate::model::sandbox::{SandboxFeedback, SandboxNotice};
 use std::path::PathBuf;
 use std::sync::Arc;
 use yori_client::{Client, Options};
-use yori_sandbox::{SandboxConfig, SandboxManager, SandboxPaths, SandboxStatus, load_persisted_identity};
+use yori_sandbox::{
+    SandboxConfig, SandboxManager, SandboxPaths, SandboxProgress, SandboxStatus, load_persisted_identity,
+};
+
+fn emit_progress(notify: &Notify, progress: SandboxProgress) {
+    notify.try_send(Notice::Sandbox(SandboxNotice::Progress(progress)));
+}
 
 pub(super) async fn handle_refresh(paths: SandboxPaths, here: Option<Arc<Client>>) -> SandboxNotice {
     let p_clone = paths.clone();
@@ -59,15 +67,19 @@ pub(super) async fn handle_start(
     cfg: SandboxConfig,
     here: Option<Arc<Client>>,
     options: Options,
+    notify: &Notify,
 ) -> SandboxNotice {
+    emit_progress(notify, SandboxProgress::indeterminate("Checking host daemon identity…"));
     let host = match resolve_host_identity(here.as_ref(), &options).await {
         Ok(h) => h,
         Err(err) => return error_status(err, None),
     };
     let p_clone = paths.clone();
+    let progress_notify = notify.clone();
     let res = run_detached(move || {
         let mgr = SandboxManager::for_host(p_clone);
-        match mgr.start(&cfg, &host) {
+        let mut on_progress = |p: SandboxProgress| emit_progress(&progress_notify, p);
+        match mgr.start_with_progress(&cfg, &host, &mut on_progress) {
             Ok(status) => (cfg, Ok(status)),
             Err(e) => (mgr.load_config().0, Err((mgr.status(), e.to_string()))),
         }
@@ -75,7 +87,10 @@ pub(super) async fn handle_start(
     .await;
 
     match res {
-        Ok((cfg, Ok(mut status))) => finish_verified_start(paths, cfg, here.as_ref(), &mut status).await,
+        Ok((cfg, Ok(mut status))) => {
+            emit_progress(notify, SandboxProgress::indeterminate("Pairing sandbox with this Mac…"));
+            finish_verified_start(paths, cfg, here.as_ref(), &mut status).await
+        }
         Ok((persisted_cfg, Err((live_status, err)))) => SandboxNotice::Status {
             config: Some(persisted_cfg),
             status: live_status,
@@ -148,7 +163,12 @@ pub(super) async fn handle_stop(paths: SandboxPaths, cfg: SandboxConfig) -> Sand
     }
 }
 
-pub(super) async fn handle_restart(paths: SandboxPaths, here: Option<Arc<Client>>, options: Options) -> SandboxNotice {
+pub(super) async fn handle_restart(
+    paths: SandboxPaths,
+    here: Option<Arc<Client>>,
+    options: Options,
+    notify: &Notify,
+) -> SandboxNotice {
     let p_clone = paths.clone();
     let (mut latest_cfg, problems) = match run_detached(move || SandboxManager::for_host(p_clone).load_config()).await {
         Ok(loaded) => loaded,
@@ -157,6 +177,7 @@ pub(super) async fn handle_restart(paths: SandboxPaths, here: Option<Arc<Client>
     if let Some(problem) = problems.into_iter().next() {
         return error_status(problem, Some(latest_cfg));
     }
+    emit_progress(notify, SandboxProgress::indeterminate("Stopping sandbox…"));
     let mut stop_cfg = latest_cfg.clone();
     stop_cfg.enabled = false;
     let stopped = handle_stop(paths.clone(), stop_cfg).await;
@@ -164,19 +185,22 @@ pub(super) async fn handle_restart(paths: SandboxPaths, here: Option<Arc<Client>
         return stopped;
     }
     latest_cfg.enabled = true;
-    handle_start(paths, latest_cfg, here, options).await
+    handle_start(paths, latest_cfg, here, options, notify).await
 }
 
-pub(super) async fn handle_reset(paths: SandboxPaths, here: Option<Arc<Client>>) -> SandboxNotice {
+pub(super) async fn handle_reset(paths: SandboxPaths, here: Option<Arc<Client>>, notify: &Notify) -> SandboxNotice {
+    emit_progress(notify, SandboxProgress::indeterminate("Stopping sandbox…"));
     let p_stop = paths.clone();
     if let Err(err) =
         run_detached(move || SandboxManager::for_host(p_stop).stop().map_err(|e| e.to_string())).await.and_then(|r| r)
     {
         return error_status(err, None);
     }
+    emit_progress(notify, SandboxProgress::indeterminate("Removing previous pairing…"));
     if let Err(err) = forget_previous_pairing(&paths, here.as_ref()).await {
         return error_status(err, None);
     }
+    emit_progress(notify, SandboxProgress::indeterminate("Resetting sandbox disk…"));
     let res = run_detached(move || {
         let mgr = SandboxManager::for_host(paths);
         let (mut cfg, _) = mgr.load_config();
@@ -213,10 +237,12 @@ async fn forget_previous_pairing(paths: &SandboxPaths, here: Option<&Arc<Client>
     client.forget(&id.fingerprint).await.map_err(|e| format!("could not forget previous sandbox pairing: {e}"))
 }
 
-pub(super) async fn handle_repair_image(paths: SandboxPaths) -> SandboxNotice {
+pub(super) async fn handle_repair_image(paths: SandboxPaths, notify: &Notify) -> SandboxNotice {
+    let progress_notify = notify.clone();
     let res = run_detached(move || {
         let mgr = SandboxManager::for_host(paths);
-        mgr.repair_base_image().map_err(|e| Box::new((mgr.status(), e.to_string())))
+        let mut on_progress = |p: SandboxProgress| emit_progress(&progress_notify, p);
+        mgr.repair_base_image_with_progress(&mut on_progress).map_err(|e| Box::new((mgr.status(), e.to_string())))
     })
     .await;
     match res {
@@ -263,7 +289,8 @@ pub(super) async fn handle_add_mount(
     }
 }
 
-pub(super) async fn handle_clone(paths: SandboxPaths, host_path: PathBuf) -> SandboxNotice {
+pub(super) async fn handle_clone(paths: SandboxPaths, host_path: PathBuf, notify: &Notify) -> SandboxNotice {
+    emit_progress(notify, SandboxProgress::indeterminate("Cloning project into sandbox…"));
     let res = run_detached(move || {
         let mgr = SandboxManager::for_host(paths);
         mgr.clone_project(&host_path, None).map_err(|e| e.to_string())

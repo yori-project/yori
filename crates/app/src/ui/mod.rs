@@ -94,6 +94,7 @@ mod pointer_down;
 mod pointer_move;
 mod pointer_shape;
 mod pointer_up;
+pub(crate) mod progress;
 pub(crate) mod quick_actions;
 pub(crate) mod quick_actions_group;
 mod quick_actions_keys;

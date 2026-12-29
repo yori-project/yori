@@ -10,11 +10,11 @@ use crate::image::{
     create_private_dir, inspect_base_image, sha256_file,
 };
 use crate::mounts::is_safe_guest_name;
-use crate::provider::SandboxError;
+use crate::provider::{SandboxError, SandboxProgress};
 use std::fs::{self, File};
 use std::io::{Read, Write};
 use std::path::Path;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use ureq::tls::{Certificate, RootCerts, TlsConfig};
 
 /// Default release base URL where signed sandbox base images are published
@@ -28,15 +28,33 @@ const MAX_PAYLOAD_BYTES: u64 = 4 * 1024 * 1024 * 1024;
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
 const BODY_TIMEOUT: Duration = Duration::from_secs(30 * 60);
 
+struct DownloadCtx<'a> {
+    agent: &'a ureq::Agent,
+    base: &'a str,
+    on_progress: &'a mut dyn FnMut(SandboxProgress),
+}
+
 struct VerifiedManifest {
     manifest: ImageManifest,
     raw_manifest: Vec<u8>,
     raw_sig: Vec<u8>,
 }
 
+const PROGRESS_STEP_BYTES: u64 = 2 * 1024 * 1024;
+const PROGRESS_STEP_TIME: Duration = Duration::from_millis(200);
+
 /// Download, authenticate (minisign + SHA-256), and install the Linux ARM64
 /// base image into `image_dir`.
 pub fn download_signed_image(image_dir: &Path) -> Result<BaseImageLayout, SandboxError> {
+    download_signed_image_with_progress(image_dir, &mut |_| {})
+}
+
+/// Download, authenticate (minisign + SHA-256), and install the Linux ARM64
+/// base image into `image_dir`, emitting live progress updates.
+pub fn download_signed_image_with_progress(
+    image_dir: &Path,
+    on_progress: &mut dyn FnMut(SandboxProgress),
+) -> Result<BaseImageLayout, SandboxError> {
     let base = std::env::var(IMAGE_BASE_URL_ENV)
         .ok()
         .filter(|s| !s.trim().is_empty())
@@ -44,6 +62,7 @@ pub fn download_signed_image(image_dir: &Path) -> Result<BaseImageLayout, Sandbo
     let base = base.trim_end_matches('/');
     ensure_safe_image_target(image_dir)?;
     let agent = build_https_agent();
+    on_progress(SandboxProgress::indeterminate("Checking signed sandbox image manifest…"));
     let verified = fetch_verified_manifest(&agent, base)?;
 
     let parent = image_dir.parent().unwrap_or(image_dir);
@@ -52,7 +71,8 @@ pub fn download_signed_image(image_dir: &Path) -> Result<BaseImageLayout, Sandbo
     let _ = fs::remove_dir_all(&staging);
     create_private_dir(&staging)?;
 
-    let res = stage_and_publish(&agent, base, &verified, &staging, image_dir);
+    let mut ctx = DownloadCtx { agent: &agent, base, on_progress };
+    let res = stage_and_publish(&mut ctx, &verified, &staging, image_dir);
     if res.is_err() {
         let _ = fs::remove_dir_all(&staging);
     }
@@ -113,18 +133,22 @@ fn parse_and_validate_manifest(raw_manifest: &[u8]) -> Result<ImageManifest, San
 }
 
 fn stage_and_publish(
-    agent: &ureq::Agent,
-    base: &str,
+    ctx: &mut DownloadCtx<'_>,
     verified: &VerifiedManifest,
     staging: &Path,
     image_dir: &Path,
 ) -> Result<BaseImageLayout, SandboxError> {
     let m = &verified.manifest;
-    for (name, expected_sha) in
-        [(&m.kernel, &m.kernel_sha256), (&m.initrd, &m.initrd_sha256), (&m.rootfs, &m.rootfs_sha256)]
-    {
-        download_verified_file(agent, &format!("{base}/{name}"), &staging.join(name), expected_sha)?;
+    let items = [
+        ("Linux kernel", &m.kernel, &m.kernel_sha256),
+        ("initramfs", &m.initrd, &m.initrd_sha256),
+        ("Linux system image", &m.rootfs, &m.rootfs_sha256),
+    ];
+    for (label, name, expected_sha) in items {
+        let url = format!("{}/{name}", ctx.base);
+        download_verified_file(ctx, &url, &staging.join(name), expected_sha, label)?;
     }
+    (ctx.on_progress)(SandboxProgress::indeterminate("Installing verified sandbox image…"));
     fs::write(staging.join(IMAGE_MANIFEST_FILE), &verified.raw_manifest)
         .map_err(|e| SandboxError::Io(format!("write manifest: {e}")))?;
     fs::write(staging.join(IMAGE_MANIFEST_SIG_FILE), &verified.raw_sig)
@@ -132,8 +156,15 @@ fn stage_and_publish(
     publish_staging_dir(staging, image_dir)
 }
 
-fn download_verified_file(agent: &ureq::Agent, url: &str, dst: &Path, expected_sha: &str) -> Result<(), SandboxError> {
-    fetch_to_file(agent, url, dst, MAX_PAYLOAD_BYTES)?;
+fn download_verified_file(
+    ctx: &mut DownloadCtx<'_>,
+    url: &str,
+    dst: &Path,
+    expected_sha: &str,
+    label: &str,
+) -> Result<(), SandboxError> {
+    fetch_to_file(ctx, url, dst, label)?;
+    (ctx.on_progress)(SandboxProgress::indeterminate(format!("Verifying {label} checksum…")));
     let actual = sha256_file(dst).map_err(|e| SandboxError::Io(format!("hash {}: {e}", dst.display())))?;
     if !actual.eq_ignore_ascii_case(expected_sha) {
         return Err(SandboxError::ImageCorrupt(format!(
@@ -189,25 +220,52 @@ fn fetch_bytes(agent: &ureq::Agent, url: &str, max_bytes: u64) -> Result<Vec<u8>
     Ok(out)
 }
 
-fn fetch_to_file(agent: &ureq::Agent, url: &str, dest: &Path, max_bytes: u64) -> Result<(), SandboxError> {
+fn fetch_to_file(ctx: &mut DownloadCtx<'_>, url: &str, dest: &Path, label: &str) -> Result<(), SandboxError> {
     let mut resp =
-        agent.get(url).call().map_err(|e| SandboxError::ImageMissing(format!("download {url} failed: {e}")))?;
+        ctx.agent.get(url).call().map_err(|e| SandboxError::ImageMissing(format!("download {url} failed: {e}")))?;
+    let expected =
+        resp.headers().get("content-length").and_then(|v| v.to_str().ok()).and_then(|s| s.trim().parse::<u64>().ok());
+    (ctx.on_progress)(format_transfer_progress(label, 0, expected));
     let mut out = File::create(dest).map_err(|e| SandboxError::Io(format!("create {}: {e}", dest.display())))?;
     let mut reader = resp.body_mut().as_reader();
     let mut buf = [0u8; 64 * 1024];
-    let mut total: u64 = 0;
+    let (mut total, mut last_bytes, mut last_emit) = (0u64, 0u64, Instant::now());
     loop {
         let n = reader.read(&mut buf).map_err(|e| SandboxError::ImageMissing(format!("read {url}: {e}")))?;
         if n == 0 {
             break;
         }
         total += n as u64;
-        if total > max_bytes {
+        if total > MAX_PAYLOAD_BYTES {
             return Err(SandboxError::ImageCorrupt(format!("{url} exceeded size limit")));
         }
         out.write_all(&buf[..n]).map_err(|e| SandboxError::Io(format!("write {}: {e}", dest.display())))?;
+        if total.saturating_sub(last_bytes) >= PROGRESS_STEP_BYTES || last_emit.elapsed() >= PROGRESS_STEP_TIME {
+            last_bytes = total;
+            last_emit = Instant::now();
+            (ctx.on_progress)(format_transfer_progress(label, total, expected));
+        }
     }
+    (ctx.on_progress)(format_transfer_progress(label, total, expected.or(Some(total))));
     out.sync_all().map_err(|e| SandboxError::Io(format!("sync {}: {e}", dest.display())))
+}
+
+fn format_transfer_progress(label: &str, done: u64, total: Option<u64>) -> SandboxProgress {
+    let text = match total.filter(|&t| t > 0) {
+        Some(t) => {
+            let pct = ((done as f64 / t as f64) * 100.0).clamp(0.0, 100.0).round() as u32;
+            format!("Downloading {label} ({} / {} · {pct}%)…", format_bytes(done), format_bytes(t))
+        }
+        None if done > 0 => format!("Downloading {label} ({})…", format_bytes(done)),
+        None => format!("Downloading {label}…"),
+    };
+    SandboxProgress::transfer(text, done, total)
+}
+
+fn format_bytes(bytes: u64) -> String {
+    const MIB: f64 = 1024.0 * 1024.0;
+    const GIB: f64 = 1024.0 * MIB;
+    if bytes as f64 >= GIB { format!("{:.2} GB", bytes as f64 / GIB) } else { format!("{:.0} MB", bytes as f64 / MIB) }
 }
 
 #[cfg(test)]

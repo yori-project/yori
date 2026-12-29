@@ -89,7 +89,7 @@ impl SandboxWorker {
                         let paths = sandbox_paths_for(&job.options);
                         watch.here = job.here.clone();
                         watch.paths = Some(paths.clone());
-                        let notice = execute(job, paths).await;
+                        let notice = execute(job, paths, &notify).await;
                         watch.last = snapshot_from_notice(&notice, watch.last.as_ref());
                         notify.send(Notice::Sandbox(notice)).await;
                     }
@@ -149,7 +149,7 @@ fn snapshot_from_notice(notice: &SandboxNotice, prev: Option<&LiveSnapshot>) -> 
             Some(LiveSnapshot::of(Some(config.clone()), status))
         }
         SandboxNotice::Status { config, status, .. } => Some(LiveSnapshot::of(config.clone().or(prev_cfg), status)),
-        SandboxNotice::Cloned(_) => prev.cloned(),
+        SandboxNotice::Cloned(_) | SandboxNotice::Progress(_) => prev.cloned(),
     }
 }
 
@@ -177,17 +177,17 @@ async fn poll_detached_transition(watch: &mut WatchState) -> Option<SandboxNotic
     Some(SandboxNotice::Status { config: Some(config), status, verified_id, feedback })
 }
 
-async fn execute(job: CommandJob, paths: SandboxPaths) -> SandboxNotice {
+async fn execute(job: CommandJob, paths: SandboxPaths, notify: &Notify) -> SandboxNotice {
     match job.effect {
         SandboxEffect::Refresh => handle_refresh(paths, job.here).await,
         SandboxEffect::SaveConfig(cfg) => handle_save_config(paths, cfg).await,
-        SandboxEffect::Start(cfg) => handle_start(paths, cfg, job.here, job.options).await,
+        SandboxEffect::Start(cfg) => handle_start(paths, cfg, job.here, job.options, notify).await,
         SandboxEffect::Stop(cfg) => handle_stop(paths, cfg).await,
-        SandboxEffect::Restart(_) => handle_restart(paths, job.here, job.options).await,
-        SandboxEffect::ResetDisk => handle_reset(paths, job.here).await,
-        SandboxEffect::RepairImage => handle_repair_image(paths).await,
+        SandboxEffect::Restart(_) => handle_restart(paths, job.here, job.options, notify).await,
+        SandboxEffect::ResetDisk => handle_reset(paths, job.here, notify).await,
+        SandboxEffect::RepairImage => handle_repair_image(paths, notify).await,
         SandboxEffect::AddMount { config, host_path } => handle_add_mount(paths, config, host_path).await,
-        SandboxEffect::CloneProject { host_path } => handle_clone(paths, host_path).await,
+        SandboxEffect::CloneProject { host_path } => handle_clone(paths, host_path, notify).await,
     }
 }
 

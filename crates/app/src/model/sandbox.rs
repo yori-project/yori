@@ -4,8 +4,8 @@
 use crate::model::machines::MachineId;
 use std::path::PathBuf;
 use yori_sandbox::{
-    CloneOutcome, HostVisibility, NetworkMode, RecipeKind, SandboxConfig, SandboxPaths, SandboxPhase, SandboxStatus,
-    host_recipe, load_persisted_identity,
+    CloneOutcome, HostVisibility, NetworkMode, RecipeKind, SandboxConfig, SandboxPaths, SandboxPhase, SandboxProgress,
+    SandboxStatus, host_recipe, load_persisted_identity,
 };
 
 /// Interactive controls inside the Settings → Machines sandbox card.
@@ -131,6 +131,8 @@ pub enum SandboxNotice {
     },
     /// Result of cloning a host project folder into the VM's isolated disk.
     Cloned(Result<CloneOutcome, String>),
+    /// Live progress update streamed during long-running sandbox operations.
+    Progress(SandboxProgress),
 }
 
 /// Live sandbox state held by [`crate::model::workspace::Workspace`].
@@ -153,6 +155,8 @@ pub struct SandboxModel {
     pub confirm_reset: bool,
     /// Latest structured feedback shown at the foot of the sandbox card.
     pub feedback: Option<SandboxFeedback>,
+    /// Live progress while starting, downloading, verifying, stopping, or resetting.
+    pub progress: Option<SandboxProgress>,
     /// True once the initial live supervisor status has been checked (or when
     /// `SandboxOnly` is not saved at startup so initial restore needs no wait).
     pub initial_loaded: bool,
@@ -171,6 +175,7 @@ impl Default for SandboxModel {
             busy: false,
             confirm_reset: false,
             feedback: None,
+            progress: None,
             initial_loaded: true,
         }
     }
@@ -241,6 +246,11 @@ impl SandboxModel {
     /// True when a supervisor VM is running or starting and can be stopped.
     pub fn is_stoppable(&self) -> bool {
         matches!(self.status.phase, SandboxPhase::Running | SandboxPhase::Starting)
+    }
+
+    /// True while a lifecycle operation or download is actively in progress.
+    pub fn is_working(&self) -> bool {
+        self.busy || matches!(self.status.phase, SandboxPhase::Starting | SandboxPhase::Stopping)
     }
 }
 

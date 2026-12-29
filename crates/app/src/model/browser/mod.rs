@@ -5,12 +5,15 @@
 pub mod agent;
 pub mod manifest;
 pub mod placement;
+mod progress;
 pub mod protocol;
 pub mod proxy;
 pub mod state;
 pub mod tailremote;
 #[cfg(test)]
 mod tests;
+
+pub use progress::BrowserInstallProgress;
 
 use super::layout::{Axis, PaneId, TabId};
 use super::machines::{MachineId, Place};
@@ -82,7 +85,7 @@ pub enum RuntimeStatus {
     /// Runtime not yet installed on this device.
     NotInstalled,
     /// Runtime download / setup in progress.
-    Installing(String),
+    Installing(BrowserInstallProgress),
     /// Helper process starting up.
     Starting,
     /// Helper ready and rendering frames.

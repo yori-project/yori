@@ -54,6 +54,37 @@ pub struct SandboxEndpoint {
     pub pid: u32,
 }
 
+/// Live progress update reported during long-running sandbox operations
+/// (image download, verification, disk setup, VM boot, or repair).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SandboxProgress {
+    /// Human-readable description of the active step.
+    pub label: String,
+    /// Completed bytes in the active transfer, if determinate.
+    pub downloaded_bytes: Option<u64>,
+    /// Total expected bytes in the active transfer, if determinate.
+    pub total_bytes: Option<u64>,
+}
+
+impl SandboxProgress {
+    /// Indeterminate progress step (shows an animated spinner and sweeping bar).
+    pub fn indeterminate(label: impl Into<String>) -> Self {
+        Self { label: label.into(), downloaded_bytes: None, total_bytes: None }
+    }
+
+    /// Determinate transfer step with byte counts.
+    pub fn transfer(label: impl Into<String>, downloaded_bytes: u64, total_bytes: Option<u64>) -> Self {
+        Self { label: label.into(), downloaded_bytes: Some(downloaded_bytes), total_bytes }
+    }
+
+    /// Fraction in `0.0..=1.0` when `total_bytes` is known and non-zero.
+    pub fn fraction(&self) -> Option<f32> {
+        let done = self.downloaded_bytes?;
+        let total = self.total_bytes.filter(|&t| t > 0)?;
+        Some((done as f64 / total as f64).clamp(0.0, 1.0) as f32)
+    }
+}
+
 /// Lifecycle phase of the local sandbox VM.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -155,6 +186,17 @@ pub trait SandboxProvider: Send + Sync {
     /// Boot the sandbox (or reconnect to an already-running supervisor).
     fn start(&self, config: &SandboxConfig, host: &HostIdentity) -> Result<SandboxStatus, SandboxError>;
 
+    /// Boot the sandbox while streaming live progress updates.
+    fn start_with_progress(
+        &self,
+        config: &SandboxConfig,
+        host: &HostIdentity,
+        on_progress: &mut dyn FnMut(SandboxProgress),
+    ) -> Result<SandboxStatus, SandboxError> {
+        let _ = on_progress;
+        self.start(config, host)
+    }
+
     /// Gracefully shut down the sandbox VM.
     fn stop(&self) -> Result<SandboxStatus, SandboxError>;
 
@@ -165,6 +207,16 @@ pub trait SandboxProvider: Send + Sync {
     /// user's mutable VM disk or paired identity.
     fn repair_base_image(&self) -> Result<SandboxStatus, SandboxError> {
         Err(SandboxError::UnsupportedPlatform("base image download is not supported on this host".into()))
+    }
+
+    /// Re-download and verify the signed base Linux image while streaming
+    /// live progress updates.
+    fn repair_base_image_with_progress(
+        &self,
+        on_progress: &mut dyn FnMut(SandboxProgress),
+    ) -> Result<SandboxStatus, SandboxError> {
+        let _ = on_progress;
+        self.repair_base_image()
     }
 
     /// Clone a host project folder into `/home/yori/projects/<project_name>`

@@ -7,6 +7,7 @@ mod macos;
 mod windows;
 
 use crate::https;
+use crate::model::browser::BrowserInstallProgress;
 use crate::model::browser::manifest::{
     BUILT_IN_EXPIRES_AT, BrowserManifest, DEFAULT_MANIFEST_BASE_URL, ExpiryState, PlatformArchive, now_unix_secs,
     verify_archive_file, verify_manifest,
@@ -92,7 +93,7 @@ fn current_clock_secs() -> u64 {
 }
 
 /// Install or refresh the sandboxed `YoriBrowser` runtime into `app_home/browser/`.
-pub fn install_runtime(app_home: &Path, mut progress: impl FnMut(&str)) -> Result<PathBuf, String> {
+pub fn install_runtime(app_home: &Path, mut progress: impl FnMut(BrowserInstallProgress)) -> Result<PathBuf, String> {
     #[cfg(target_os = "macos")]
     {
         macos::install(app_home, &mut progress)
@@ -110,8 +111,11 @@ pub fn install_runtime(app_home: &Path, mut progress: impl FnMut(&str)) -> Resul
 
 /// Fetch and verify the release-signed `browser-manifest.toml`.
 #[cfg(any(target_os = "macos", target_os = "windows"))]
-pub(super) fn fetch_verified_manifest(base: &Path, progress: &mut dyn FnMut(&str)) -> Result<BrowserManifest, String> {
-    progress("Checking signed browser manifest…");
+pub(super) fn fetch_verified_manifest(
+    base: &Path,
+    progress: &mut dyn FnMut(BrowserInstallProgress),
+) -> Result<BrowserManifest, String> {
+    progress(BrowserInstallProgress::indeterminate("Checking signed browser manifest…"));
     let key = manifest_public_key()?;
     let base_url = manifest_base_url();
     let manifest_url = format!("{}/browser-manifest.toml", base_url.trim_end_matches('/'));
@@ -139,10 +143,14 @@ const MAX_REDIRECTS: usize = 5;
 pub(super) fn download_verified_archive(
     archive: &PlatformArchive,
     dest: &Path,
-    progress: &mut dyn FnMut(&str),
+    progress: &mut dyn FnMut(BrowserInstallProgress),
 ) -> Result<(), String> {
     let total_mb = (archive.size as f64) / (1024.0 * 1024.0);
-    progress(&format!("Downloading Chromium runtime ({total_mb:.0} MB)…"));
+    progress(BrowserInstallProgress::download(
+        format!("Downloading Chromium runtime (0 / {total_mb:.0} MB · 0%)…"),
+        0,
+        archive.size,
+    ));
     let scheme = scheme_for(&archive.url);
     let agent = https::patient_client(scheme);
     let resp =
@@ -152,7 +160,7 @@ pub(super) fn download_verified_archive(
     }
     let part = dest.with_extension("part");
     stream_to_part(resp.into_body().into_reader(), &part, archive.size, total_mb, progress)?;
-    progress("Verifying browser runtime SHA-256…");
+    progress(BrowserInstallProgress::indeterminate("Verifying browser runtime SHA-256…"));
     if let Err(err) = verify_archive_file(&part, archive.size, &archive.sha256) {
         let _ = std::fs::remove_file(&part);
         return Err(err);
@@ -166,7 +174,7 @@ fn stream_to_part(
     part: &Path,
     max_size: u64,
     total_mb: f64,
-    progress: &mut dyn FnMut(&str),
+    progress: &mut dyn FnMut(BrowserInstallProgress),
 ) -> Result<(), String> {
     let mut file = std::fs::File::create(part).map_err(|e| format!("create {}: {e}", part.display()))?;
     let mut buf = [0u8; 64 * 1024];
@@ -174,6 +182,12 @@ fn stream_to_part(
     loop {
         let n = reader.read(&mut buf).map_err(|e| format!("read browser runtime download: {e}"))?;
         if n == 0 {
+            let done_mb = (downloaded as f64) / (1024.0 * 1024.0);
+            progress(BrowserInstallProgress::download(
+                format!("Downloading Chromium runtime ({done_mb:.0} / {total_mb:.0} MB · 100%)…"),
+                downloaded,
+                max_size,
+            ));
             return Ok(());
         }
         downloaded = downloaded.saturating_add(n as u64);
@@ -183,9 +197,14 @@ fn stream_to_part(
         }
         file.write_all(&buf[..n]).map_err(|e| format!("write browser runtime download: {e}"))?;
         let mb = downloaded / (1024 * 1024);
-        if mb >= last_reported_mb + 2 {
+        if mb > last_reported_mb {
             last_reported_mb = mb;
-            progress(&format!("Downloading Chromium runtime ({mb}/{total_mb:.0} MB)…"));
+            let pct = ((downloaded as f64 / max_size.max(1) as f64) * 100.0).clamp(0.0, 100.0).round() as u32;
+            progress(BrowserInstallProgress::download(
+                format!("Downloading Chromium runtime ({mb} / {total_mb:.0} MB · {pct}%)…"),
+                downloaded,
+                max_size,
+            ));
         }
     }
 }

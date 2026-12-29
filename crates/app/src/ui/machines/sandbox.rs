@@ -15,9 +15,11 @@ use crate::language::{Shown, Theirs};
 use crate::model::layout::Rect;
 use crate::model::sandbox::{SandboxFeedback, SandboxHit};
 use crate::model::workspace::Workspace;
+use crate::ui::progress::draw_progress_bar;
 use crate::ui::scene::{Look, Target, over};
-use crate::ui::sidebar::icons::secure_computer_icon;
+use crate::ui::sidebar::icons::{secure_computer_icon, spinner};
 use crate::ui::text::{Face, Fonts};
+use std::time::Instant;
 use yori_sandbox::{HostVisibility, NetworkMode, SandboxPhase};
 
 const PILL_GAP: f32 = 6.0;
@@ -59,9 +61,11 @@ pub(super) fn sandbox_section_height(w: &Workspace, look: &Look, fonts: &mut Fon
     let footer_h = if w.sandbox.confirm_reset { 2.0 * LINE + ROW + 12.0 } else { BUTTON + 10.0 };
     let has_note = w.sandbox.feedback.is_some() || w.sandbox.status.restart_needed;
     let feedback_h = if has_note { LINE + 4.0 } else { 0.0 };
+    let progress_h = if w.sandbox.is_working() { 14.0 } else { 0.0 };
     header_h
         + 10.0
         + 26.0
+        + progress_h
         + 8.0
         + (ROW + extra_label + 6.0) * 3.0
         + 6.0
@@ -146,15 +150,28 @@ fn draw_toggle_header(ctx: &mut CardCtx, mut y: f32, inner: f32) -> f32 {
 }
 
 fn draw_status_and_actions(ctx: &mut CardCtx, y: f32) -> f32 {
-    let dot_colour = status_dot_colour(ctx.ink.w, ctx.ink.look);
-    ctx.ink.s.rect(Rect::new(ctx.left, y + 9.0, 8.0, 8.0), dot_colour, 4.0);
+    let working = ctx.ink.w.sandbox.is_working();
+    let now = Instant::now();
+    if working {
+        spinner(ctx.ink.s, ctx.left + 6.0, y + 13.0, 12.0, ctx.ink.look.theme.ui.accent, now);
+    } else {
+        let dot_colour = status_dot_colour(ctx.ink.w, ctx.ink.look);
+        ctx.ink.s.rect(Rect::new(ctx.left, y + 9.0, 8.0, 8.0), dot_colour, 4.0);
+    }
     let status = status_label(ctx.ink.w, ctx.ink.look);
     let actions_x = draw_action_buttons(ctx, y);
-    let max_w = (actions_x - (ctx.left + 16.0) - 8.0).max(40.0);
+    let text_x = ctx.left + if working { 20.0 } else { 16.0 };
+    let max_w = (actions_x - text_x - 8.0).max(40.0);
     let fit = ctx.ink.fonts.fit(Face::Ui, ctx.small, status.text(), max_w);
     let shown = ctx.ink.look.show(Theirs::typed(fit));
-    let label_colour = ctx.ink.look.theme.ui.secondary;
-    text(ctx.ink.s, ctx.ink.fonts, Face::Ui, ctx.small, ctx.left + 16.0, y, 26.0, label_colour, shown);
+    let label_colour = if working { ctx.ink.look.theme.ui.text } else { ctx.ink.look.theme.ui.secondary };
+    text(ctx.ink.s, ctx.ink.fonts, Face::Ui, ctx.small, text_x, y, 26.0, label_colour, shown);
+    if working {
+        let bar = Rect::new(ctx.left, y + 26.0, (ctx.right - ctx.left).max(40.0), 6.0);
+        let frac = ctx.ink.w.sandbox.progress.as_ref().and_then(|p| p.fraction());
+        draw_progress_bar(ctx.ink.s, bar, &ctx.ink.look.theme.ui, frac, now);
+        return y + 26.0 + 14.0;
+    }
     y + 26.0
 }
 
@@ -262,6 +279,9 @@ fn status_dot_colour(w: &Workspace, look: &Look) -> crate::model::theme::Rgba {
 }
 
 fn status_label(w: &Workspace, look: &Look) -> Shown {
+    if let Some(prog) = &w.sandbox.progress {
+        return look.show(Theirs::typed(prog.label.as_str()));
+    }
     match w.sandbox.status.phase {
         SandboxPhase::Running => look.show(msg::running()),
         SandboxPhase::Starting => look.show(msg::starting()),

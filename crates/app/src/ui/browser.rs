@@ -6,7 +6,9 @@ use super::browser_agent_ui::{draw_consent_banner, draw_driving_controls, draw_e
 use super::browser_tabs_ui::draw_tab_strip;
 use super::canvas::Canvas;
 use super::panebar::icons::{cross, globe_icon};
+use super::progress::draw_progress_bar;
 use super::scene::{Item, Look, Scene, Target, baseline, over};
+use super::sidebar::icons::spinner;
 use super::text::Face;
 use crate::language::messages::browser as words;
 use crate::language::{Said, Shown, Theirs};
@@ -18,6 +20,7 @@ use crate::model::browser::{
 use crate::model::layout::{PaneId, Rect};
 use crate::model::theme::Rgba;
 use crate::model::workspace::Workspace;
+use std::time::Instant;
 
 pub(super) const BTN: f32 = 24.0;
 pub(super) const PAD: f32 = 8.0;
@@ -34,6 +37,7 @@ pub(super) struct NavBtn {
 struct StatusCard {
     title: Shown,
     sub: Option<Shown>,
+    progress: Option<Option<f32>>,
     button: Option<(Shown, Hit)>,
 }
 
@@ -238,53 +242,50 @@ fn draw_body(c: &mut Canvas, b: &BrowserPane, body: Rect, radius: f32) {
             c.s.items.push(Item::Surface { id: tab.id.0, rect: body, radius });
             c.s.unnamed_area(body, Target::Browser(Hit::Viewport(b.pane)));
             if tab.url == "about:blank" && tab.frame_seq == 0 {
-                draw_centred_status(
-                    c,
-                    body,
-                    StatusCard {
-                        title: c.look.show(words::browser()),
-                        sub: Some(c.look.show(words::address_hint())),
-                        button: None,
-                    },
-                );
+                let card = StatusCard {
+                    title: c.look.show(words::browser()),
+                    sub: Some(c.look.show(words::address_hint())),
+                    progress: None,
+                    button: None,
+                };
+                draw_centred_status(c, body, card);
             }
         }
-        RuntimeStatus::Ready | RuntimeStatus::Starting => {
-            draw_centred_status(c, body, StatusCard { title: c.look.show(words::starting()), sub: None, button: None });
-        }
-        RuntimeStatus::Installing(msg) => {
-            draw_centred_status(
-                c,
-                body,
-                StatusCard {
-                    title: c.look.show(words::installing()),
-                    sub: Some(c.look.show(Said::AsSent(msg.clone()))),
-                    button: None,
-                },
-            );
-        }
-        RuntimeStatus::NotInstalled => {
-            draw_centred_status(
-                c,
-                body,
-                StatusCard {
-                    title: c.look.show(words::title_not_installed()),
-                    sub: Some(c.look.show(words::install_hint())),
-                    button: Some((c.look.show(words::install()), Hit::Install(b.pane))),
-                },
-            );
-        }
-        RuntimeStatus::Failed(err) => {
-            draw_centred_status(
-                c,
-                body,
-                StatusCard {
-                    title: c.look.show(words::browser()),
-                    sub: Some(c.look.show(Said::AsSent(err.clone()))),
-                    button: Some((c.look.show(words::retry()), Hit::Install(b.pane))),
-                },
-            );
-        }
+        RuntimeStatus::Ready | RuntimeStatus::Starting => draw_centred_status(
+            c,
+            body,
+            StatusCard { title: c.look.show(words::starting()), sub: None, progress: Some(None), button: None },
+        ),
+        RuntimeStatus::Installing(prog) => draw_centred_status(
+            c,
+            body,
+            StatusCard {
+                title: c.look.show(words::installing()),
+                sub: Some(c.look.show(Said::AsSent(prog.step.clone()))),
+                progress: Some(prog.fraction()),
+                button: None,
+            },
+        ),
+        RuntimeStatus::NotInstalled => draw_centred_status(
+            c,
+            body,
+            StatusCard {
+                title: c.look.show(words::title_not_installed()),
+                sub: Some(c.look.show(words::install_hint())),
+                progress: None,
+                button: Some((c.look.show(words::install()), Hit::Install(b.pane))),
+            },
+        ),
+        RuntimeStatus::Failed(err) => draw_centred_status(
+            c,
+            body,
+            StatusCard {
+                title: c.look.show(words::browser()),
+                sub: Some(c.look.show(Said::AsSent(err.clone()))),
+                progress: None,
+                button: Some((c.look.show(words::retry()), Hit::Install(b.pane))),
+            },
+        ),
     }
 }
 
@@ -292,8 +293,13 @@ fn draw_centred_status(c: &mut Canvas, body: Rect, card: StatusCard) {
     let ui = c.ui();
     let cx = body.x + body.w / 2.0;
     let max_w = (body.w - 48.0).max(80.0);
-    let mut y = body.y + (body.h / 2.0 - 52.0).max(24.0);
-    globe_icon(c.s, cx, y, 28.0, ui.accent);
+    let now = Instant::now();
+    let mut y = body.y + (body.h / 2.0 - 58.0).max(24.0);
+    if card.progress.is_some() {
+        spinner(c.s, cx, y, 24.0, ui.accent, now);
+    } else {
+        globe_icon(c.s, cx, y, 28.0, ui.accent);
+    }
     y += 26.0;
 
     let title_sz = c.look.ui_size * 15.0 / 13.0;
@@ -303,11 +309,17 @@ fn draw_centred_status(c: &mut Canvas, body: Rect, card: StatusCard) {
     if let Some(sub) = card.sub {
         let sub_sz = c.look.ui_size * 12.0 / 13.0;
         draw_centred_line(c, cx, y, (Face::Ui, sub_sz, ui.secondary, max_w), sub);
-        y += 30.0;
+        y += 26.0;
+    }
+
+    if let Some(frac) = card.progress {
+        let bar_w = (body.w - 64.0).clamp(120.0, 260.0);
+        draw_progress_bar(c.s, Rect::new(cx - bar_w / 2.0, y + 2.0, bar_w, 6.0), ui, frac, now);
+        y += 20.0;
     }
 
     if let Some((label, hit)) = card.button {
-        draw_action_pill(c, cx, y, label, hit);
+        draw_action_pill(c, cx, y + 4.0, label, hit);
     }
 }
 

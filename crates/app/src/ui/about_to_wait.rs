@@ -163,13 +163,7 @@ impl App {
         // So does the add-a-machine card's while a run's step is under way,
         // the setup screen's, and a machine's mark while it moves to a direct
         // path.
-        let working = self.workspace.connect.spinning()
-            || self.workspace.machines.any_moving()
-            || self.workspace.setup_spins()
-            || (self.workspace.sidebar_shown() != crate::model::workspace::ShownSidebar::Rail
-                && crate::model::sidebar::agents(&self.workspace)
-                    .iter()
-                    .any(|a| a.state == yori_client::agents::State::Working));
+        let working = self.any_spinner_active();
         self.spin_due = match (working, self.spin_due) {
             (false, _) => None,
             (true, Some(t)) => Some(t),
@@ -227,6 +221,20 @@ impl App {
         if asked {
             self.redraw_all();
         }
+    }
+
+    /// Whether any visible spinner or indeterminate progress bar needs the
+    /// 8 Hz animation tick.
+    fn any_spinner_active(&self) -> bool {
+        self.workspace.connect.spinning()
+            || self.workspace.machines.any_moving()
+            || self.workspace.setup_spins()
+            || self.workspace.sandbox_spins()
+            || self.workspace.browser_spins()
+            || (self.workspace.sidebar_shown() != crate::model::workspace::ShownSidebar::Rail
+                && crate::model::sidebar::agents(&self.workspace)
+                    .iter()
+                    .any(|a| a.state == yori_client::agents::State::Working))
     }
 
     /// When a row of the Agents view next says another "2m", while the view

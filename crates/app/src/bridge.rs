@@ -154,6 +154,14 @@ impl Notify {
             self.waker.wake();
         }
     }
+
+    /// Best-effort non-blocking send for live progress updates from detached
+    /// worker threads without risking deadlock if the queue is saturated.
+    fn try_send(&self, notice: Notice) {
+        if self.tx.try_send(notice).is_ok() {
+            self.waker.wake();
+        }
+    }
 }
 
 /// The client thread, and the window's ends of its queues.

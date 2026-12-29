@@ -18,7 +18,8 @@ use super::super::browser::manifest::is_local_preview_url;
 use super::super::browser::protocol::HostMsg;
 use super::super::browser::state::{AddressEdit, BrowserEffect};
 use super::super::browser::{
-    BrowserMode, BrowserPane, BrowserPlace, BrowserTab, Hit, RuntimeStatus, normalise_address, url_allowed,
+    BrowserInstallProgress, BrowserMode, BrowserPane, BrowserPlace, BrowserTab, Hit, RuntimeStatus, normalise_address,
+    url_allowed,
 };
 use super::super::forwards::{Asker, ForwardsEffect};
 use super::super::layout::{Axis, PaneId};
@@ -183,8 +184,18 @@ impl Workspace {
         }
     }
 
+    /// True when any open browser pane is downloading/installing or starting
+    /// its runtime and needs an active spinner / progress bar animation tick.
+    pub fn browser_spins(&self) -> bool {
+        self.browsers.panes.values().any(|b| {
+            matches!(b.status, RuntimeStatus::Installing(_) | RuntimeStatus::Starting)
+                || (b.status == RuntimeStatus::Ready && matches!(b.mode, BrowserMode::Preview { local_port: None, .. }))
+        })
+    }
+
     fn start_browser_install(&mut self) {
-        let status = RuntimeStatus::Installing(self.languages.show(&Said::from(words::installing())).text().into());
+        let label = self.languages.show(&Said::from(words::installing())).text().to_string();
+        let status = RuntimeStatus::Installing(BrowserInstallProgress::indeterminate(label));
         self.set_browser_runtime(status);
         self.effects.push(Effect::Browser(BrowserEffect::InstallRuntime));
     }

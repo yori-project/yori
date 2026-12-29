@@ -27,7 +27,8 @@ pub use identity::{
 };
 pub use image::{BaseImageLayout, ImageManifest, ImageStatus};
 pub use provider::{
-    CloneOutcome, HostIdentity, RecipeKind, SandboxEndpoint, SandboxError, SandboxPhase, SandboxProvider, SandboxStatus,
+    CloneOutcome, HostIdentity, RecipeKind, SandboxEndpoint, SandboxError, SandboxPhase, SandboxProgress,
+    SandboxProvider, SandboxStatus,
 };
 
 /// Return the [`RecipeKind`] for the current host OS.
@@ -141,6 +142,18 @@ impl SandboxManager {
         self.provider.start(config, host)
     }
 
+    /// Start (or reconnect to an already-running) sandbox VM while streaming
+    /// live progress updates.
+    pub fn start_with_progress(
+        &self,
+        config: &SandboxConfig,
+        host: &HostIdentity,
+        on_progress: &mut dyn FnMut(SandboxProgress),
+    ) -> Result<SandboxStatus, SandboxError> {
+        config.validate(&self.paths)?;
+        self.provider.start_with_progress(config, host, on_progress)
+    }
+
     /// Gracefully stop the running sandbox VM.
     pub fn stop(&self) -> Result<SandboxStatus, SandboxError> {
         self.provider.stop()
@@ -154,6 +167,15 @@ impl SandboxManager {
     /// Re-download and verify the signed base image without touching `disk.img`.
     pub fn repair_base_image(&self) -> Result<SandboxStatus, SandboxError> {
         self.provider.repair_base_image()
+    }
+
+    /// Re-download and verify the signed base image while streaming live
+    /// progress updates.
+    pub fn repair_base_image_with_progress(
+        &self,
+        on_progress: &mut dyn FnMut(SandboxProgress),
+    ) -> Result<SandboxStatus, SandboxError> {
+        self.provider.repair_base_image_with_progress(on_progress)
     }
 
     /// Clone a host project folder into the running sandbox's isolated disk.
