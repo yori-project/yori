@@ -47,6 +47,16 @@ fn dialogs(compare: &mut Compare) {
     let base = scene(&driver);
     assert!(base.items.len() + 2 < normal.items.len());
     compare(&normal.items[base.items.len()..], &nasty.items[base.items.len()..]);
+    let (mut member, _) = crate::ui::person_card::tests::role_card();
+    member.win_mut().quick_start = None;
+    let card = scene(&member);
+    assert!(card.hits.iter().any(|h| matches!(h.target, Target::PersonCard(crate::model::person_card::Hit::Role(_)))));
+    let nasty = scene_in(&member, Some(&hostile()));
+    let backing =
+        card.hits.iter().find(|h| h.target == Target::PersonCard(crate::model::person_card::Hit::Card)).unwrap().rect;
+    let offset = card.items.iter().position(|item| matches!(item,Item::Rect{rect,..} if *rect==backing)).unwrap();
+    assert!(card.items.len() > offset + 4);
+    compare(&card.items[offset..], &nasty.items[offset..]);
     let mut plain = showing(r#"{"type":"panes"}"#);
     plain.win_mut().quick_start = None;
     let base = scene(&plain);
@@ -96,12 +106,20 @@ fn drawn(d: Option<&Dressed>, paint: impl FnOnce(&mut crate::ui::canvas::Canvas)
 fn assert_personal(compare: &mut Compare, paint: impl Fn(&mut crate::ui::canvas::Canvas)) {
     let normal = drawn(None, &paint);
     assert!(normal.len() > 5);
-    compare(&normal, &drawn(Some(&hostile()), paint));
+    let mut look = hostile();
+    let opaque = drawn(Some(&look), &paint);
+    assert_eq!(normal, opaque[opaque.len() - normal.len()..]);
+    look.person.ui.pane.a = 32;
+    let dressed = drawn(Some(&look), paint);
+    compare(&normal, &dressed);
 }
 
 #[test]
 fn the_browser_and_extension_prompts_ignore_layout_colours() {
-    banners(&mut |normal, hostile| assert_eq!(normal, hostile));
+    banners(&mut |normal, dressed| {
+        assert!(matches!(dressed.first(), Some(Item::Rect {fill,..}) if fill.a==255));
+        assert!(dressed.len() >= normal.len());
+    });
 }
 
 fn banners(compare: &mut Compare) {
@@ -115,7 +133,9 @@ fn banners(compare: &mut Compare) {
     use crate::panel::{Panel, package};
     let view = Rect::new(0., 0., 780., 500.);
     let mut panel = Panel::reviewing(package::fixtures().remove(0));
-    assert_personal(compare, |c| crate::ui::panel::extensions::draw(c, &panel, view, view));
+    let review = |c: &mut crate::ui::canvas::Canvas| crate::ui::panel::extensions::draw(c, &panel, view, view);
+    assert!(!matches!(drawn(None,review).first(), Some(Item::Rect{rect,..}) if *rect==view));
+    assert_personal(compare, review);
     panel.browser.open = false;
     panel.exit_browser();
     panel.run_sample();
@@ -145,7 +165,7 @@ fn banners(compare: &mut Compare) {
 
 #[test]
 #[ignore = "needs a graphics adapter for offscreen shots"]
-fn access_pixels_match_on_the_same_ground() {
+fn access_pixels_match_in_the_personal_theme() {
     let mut gpu = crate::ui::gpu::Gpu::new(wgpu::Instance::default(), None).unwrap();
     let mut fonts = Fonts::bundled();
     // Isolate the question, since the layout behind its shade is meant to change.
@@ -156,5 +176,20 @@ fn access_pixels_match_on_the_same_ground() {
     };
     let mut compare = |normal: &[Item], hostile: &[Item]| assert!(pixels(normal) == pixels(hostile));
     dialogs(&mut compare);
-    banners(&mut compare);
+}
+
+#[test]
+#[ignore = "needs a graphics adapter for offscreen shots"]
+fn translucent_prompts_hide_the_layout_under_their_content() {
+    let mut gpu = crate::ui::gpu::Gpu::new(wgpu::Instance::default(), None).unwrap();
+    let mut fonts = Fonts::bundled();
+    banners(&mut |_, items| {
+        let Item::Rect { rect, .. } = items[0] else { panic!("missing backing") };
+        let mut over = |clear| {
+            let scene = Scene { size: (800., 500.), clear, items: items.to_vec(), ..Default::default() };
+            let interior = Rect::new(rect.x + 12., rect.y + 2., rect.w - 24., rect.h - 4.);
+            gpu.shot(&scene, &mut fonts, 1., Some(interior)).finish().unwrap().0
+        };
+        assert!(over(Rgba::rgb(255, 0, 0)) == over(Rgba::rgb(0, 255, 255)));
+    });
 }

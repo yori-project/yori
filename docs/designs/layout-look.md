@@ -169,11 +169,13 @@ over the layout's. This is question 9.
 ## What a layout doesn't dress
 
 **[P5]** What gives someone or something access is drawn in the person's own
-theme and font, whatever the layout says. All of it, as the code has it today:
+theme and font, whatever the layout says. Over a custom look the person's
+card and inline questions have an opaque personal backing. All of it, as the code has it today:
 
 | What | Where it is drawn |
 |---|---|
 | Someone asks to drive a terminal | `ui/scene/driver_card.rs` |
+| A person's card, including the role choice | `ui/person_card.rs` |
 | Share: letting someone in, roles, codes and keys | `ui/share.rs` |
 | Add a machine, with what its remote step asks | `ui/connect.rs` |
 | A machine's SSH address | `ui/sshcard.rs` |

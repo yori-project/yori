@@ -210,7 +210,7 @@ fn over_panes(s: &mut Scene, fonts: &mut Fonts, f: &Frame, rects: &[(PaneId, Rec
     // A person card, or "+N"'s list, at the avatar it was opened from;
     // closed (`App::build`) once that isn't drawn.
     if let Some(open) = &w.win().person_card {
-        s.person_card_lost = !super::super::person_card::draw(s, w, open, look, fonts);
+        s.person_card_lost = !super::super::person_card::draw(s, w, open, &look.person_look(), fonts);
         s.cursor = None;
     }
     // The floating quick start guide, hidden whenever a modal dialog is open.

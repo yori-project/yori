@@ -34,6 +34,19 @@ pub(super) struct Dressed {
 }
 
 impl super::scene::Look<'_> {
+    /// Inline questions can sit directly over a picture, even with a translucent personal pane.
+    pub(super) fn personal_panel(
+        &self,
+        scene: &mut super::scene::Scene,
+        rect: crate::model::layout::Rect,
+    ) -> super::scene::Look<'_> {
+        let own = self.person_look();
+        if self.dressed.is_some() {
+            scene.rect(rect, crate::model::theme::Rgba { a: 255, ..own.theme.ui.pane }, 0.);
+        }
+        own
+    }
+
     /// A layout must never control how access is granted or mistakes reported.
     pub(super) fn person_look(&self) -> super::scene::Look<'_> {
         let mut look = self.for_region(self.dressed.map_or(self.theme, |d| &d.person));
@@ -116,7 +129,7 @@ impl App {
             return;
         }
         let Some(variants) = &layout.look else { return };
-        let person = self.theme.clone();
+        let mut person = self.theme.clone();
         let choice = variants.in_scheme(person.scheme()).theme.as_ref();
         let mut theme = state.theme(choice, &person, self.system_dark, &self.user_themes);
         let look = variants.in_scheme(theme.scheme());
@@ -127,6 +140,8 @@ impl App {
                 state.waiting.push(Key { folder: folder.clone(), path: path.into(), revision });
             }
         }
+        // A translucent personal dialog would expose the layout behind access controls.
+        person.ui.dialog.a = 255;
         state.change(Dressed { person, theme, backgrounds, pictures: HashMap::new() }, Instant::now());
     }
 }

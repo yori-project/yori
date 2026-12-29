@@ -48,7 +48,7 @@ pub(super) fn draw_driving_controls(c: &mut Canvas, b: &BrowserPane, right: f32,
 /// Draw the inline per-pane consent strip below the toolbar when `Pending`.
 pub(super) fn draw_consent_banner(c: &mut Canvas, b: &BrowserPane, rect: Rect) {
     let AgentConsent::Pending { caller_terminal, .. } = &b.agent else { return };
-    let look = c.look.person_look();
+    let look = c.look.personal_panel(c.s, rect);
     let c = &mut Canvas { s: c.s, look: &look, fonts: c.fonts };
     let ui = c.ui();
     let sz = c.look.ui_size * 12.0 / 13.0;

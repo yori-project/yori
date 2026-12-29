@@ -18,8 +18,8 @@ use yori_client::{
 };
 
 /// A laptop owning build, its `far` open, kai (an editor there) watching
-/// it, who has access read, and kai's card asking whether to remove him.
-async fn asking_on_build() -> (Workspace, MachineId) {
+/// it, who has access read, and kai's card open.
+pub(in crate::ui) fn role_card() -> (Workspace, MachineId) {
     let mut w = Workspace::new(Keymap::defaults(Platform::Mac), None, "laptop".into(), Some("/home/me".into()));
     w.win_mut().window = (1400.0, 800.0);
     w.set_geometry(geometry(&w, &Theme::dark(), (8.0, 20.0)));
@@ -50,6 +50,11 @@ async fn asking_on_build() -> (Workspace, MachineId) {
     w.share_turn(Instant::now());
     w.on_share(ShareNotice::Read { machine: build.clone(), read: 1, result: Ok(kai_edits_far()) });
     w.take_effects();
+    (w, build)
+}
+
+async fn asking_on_build() -> (Workspace, MachineId) {
+    let (mut w, build) = role_card();
     w.person_card_ask_remove();
     let by = w
         .take_effects()
