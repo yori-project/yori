@@ -408,26 +408,30 @@ fn managed_geometry_and_real_pointer_gestures() {
         .check()
         .unwrap();
     let travel = if start < 100 { "40" } else { "-40" };
+    let drag = conn.intern_atom(false, b"_NET_WM_MOVERESIZE").unwrap().reply().unwrap().atom;
     for (x, y, dx) in [("300", "16", travel), ("958", "240", "-40")] {
+        // Discard move requests from the double clicks. A passive grab
+        // on button press can also precede the app's actual drag request.
+        while conn.poll_for_event().unwrap().is_some() {}
         app.on_x("xdotool", &["mousemove", "--window", &xid, x, y, "mousedown", "1"]);
-        // The manager handles move requests asynchronously. A client
-        // message alone can even be left over from the double-clicks.
+        let mut requested = false;
         wait_until(WAIT, "window manager grabbed the pointer", || {
+            use x11rb::protocol::{Event, xproto::NotifyMode};
             while let Some(event) = conn.poll_for_event().unwrap() {
-                if let x11rb::protocol::Event::LeaveNotify(leave) = event
-                    && leave.event == id
-                    && leave.mode == x11rb::protocol::xproto::NotifyMode::GRAB
-                {
-                    return Ok(());
+                match event {
+                    Event::ClientMessage(msg) if msg.window == id && msg.type_ == drag => requested = true,
+                    Event::LeaveNotify(e) if requested && e.event == id && e.mode == NotifyMode::GRAB => return Ok(()),
+                    _ => {}
                 }
             }
-            Err((x, y, position(), geometry().width))
+            Err((x, y, requested, position(), geometry().width))
         });
-        // Some managers draw an outline and commit only on button release.
-        app.on_x(
-            "xdotool",
-            &["mousemove_relative", "--", dx, "0", "mousemove_relative", "--", dx, "0", "mouseup", "1"],
-        );
+        // Send motion separately from release so an outline-only manager
+        // can process it before committing the gesture.
+        for _ in 0..2 {
+            app.on_x("xdotool", &["mousemove_relative", "--sync", "--", dx, "0"]);
+        }
+        app.on_x("xdotool", &["mouseup", "1"]);
         wait_until(WAIT, "native drag committed", || {
             let width = geometry().width;
             let left = position();
