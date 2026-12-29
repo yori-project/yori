@@ -70,3 +70,28 @@ fn a_link_is_neither_followed_nor_replaced() {
     }
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[cfg(unix)]
+#[test]
+fn neither_layout_folder_can_redirect_a_new_file_or_a_replacement() {
+    for link in ["layouts", "layouts/work"] {
+        for over in [Over::Nothing, Over::Asked(None), Over::Asked(Some(OLD.into()))] {
+            let (dir, path) = folder("layout-folder-link");
+            let private = dir.join("private");
+            let linked = dir.join(link);
+            std::fs::create_dir_all(linked.parent().unwrap()).unwrap();
+            std::fs::create_dir(&private).unwrap();
+            std::os::unix::fs::symlink(&private, &linked).unwrap();
+            if matches!(over, Over::Asked(_)) {
+                std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+                std::fs::write(&path, OLD).unwrap();
+            }
+            assert!(write(&dir, &file(over.clone())).is_err(), "{link} {over:?}");
+            match over {
+                Over::Nothing => assert_eq!(std::fs::read_dir(private).unwrap().count(), 0),
+                Over::Asked(_) => assert_eq!(there(&path), OLD),
+            }
+            std::fs::remove_dir_all(dir).unwrap();
+        }
+    }
+}

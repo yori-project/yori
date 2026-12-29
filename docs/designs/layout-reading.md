@@ -132,6 +132,9 @@ Only for "Save as layout", "Duplicate layout" and T5x.5's editor.
   still holds what was last read, by its bytes; else it says the file changed.
 - **A new layout's name** is one every system can have as a folder's: besides
   the rules above, none of `< > : " | ? *` and no dot at its end.
+- **Before creating a temporary file**, both `layouts` and the named folder
+  must be real directories if present. Linked folders are for reading only.
+  Both a new file and a replacement refuse a linked `layout.json`.
 - **Whole or not at all**, to a new file beside it, renamed over `layout.json`.
   `write_atomic` writes through a link (`led_to`); this doesn't. A rename
   replaces a link and never follows it, and a link is refused before that.

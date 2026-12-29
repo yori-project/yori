@@ -11,17 +11,20 @@ use std::path::Path;
 
 /// Write `file` in the config folder `config`.
 pub(in crate::config) fn write(config: &Path, file: &NewFile) -> Result<(), Said> {
-    let folder = config.join(FOLDER).join(&file.name);
+    let layouts = config.join(FOLDER);
+    let folder = layouts.join(&file.name);
     let path = folder.join(FILE);
     let name = Theirs::path(format!("{FOLDER}/{}/{FILE}", file.name));
     let cant = |e: Error| Said::from(config_says::cant_write(name.clone(), Theirs::error(e)));
+    real_folder(&layouts).map_err(cant)?;
+    real_folder(&folder).map_err(cant)?;
+    replaceable(&path).map_err(|wrong| config_says::of_file(name.clone(), wrong.says))?;
     match &file.over {
         Over::Nothing => match write_new(&path, file.text.as_bytes()) {
             Err(e) if e.kind() == ErrorKind::AlreadyExists => Err(says::exists(Theirs::name(&file.name)).into()),
             written => written.map_err(cant),
         },
         Over::Asked(read) => {
-            replaceable(&path).map_err(|wrong| config_says::of_file(name.clone(), wrong.says))?;
             if read.as_ref().is_some_and(|read| text(&folder).ok().as_deref() != Some(&**read)) {
                 return Err(says::changed_since(Theirs::name(&file.name)).into());
             }
@@ -29,6 +32,29 @@ pub(in crate::config) fn write(config: &Path, file: &NewFile) -> Result<(), Said
             put_in_place(&temp, &path).map_err(cant)
         }
     }
+}
+
+/// Reading a linked folder is allowed, but writing would change a file
+/// outside the person's layouts.
+pub(super) fn real_folder(path: &Path) -> std::io::Result<()> {
+    match std::fs::symlink_metadata(path) {
+        Ok(there) if there.is_dir() && !linked(&there) => Ok(()),
+        Ok(_) => Err(ErrorKind::NotADirectory.into()),
+        Err(e) if e.kind() == ErrorKind::NotFound => Ok(()),
+        Err(e) => Err(e),
+    }
+}
+
+#[cfg(unix)]
+fn linked(there: &std::fs::Metadata) -> bool {
+    there.is_symlink()
+}
+
+#[cfg(windows)]
+fn linked(there: &std::fs::Metadata) -> bool {
+    use std::os::windows::fs::MetadataExt as _;
+    use windows_sys::Win32::Storage::FileSystem::FILE_ATTRIBUTE_REPARSE_POINT;
+    there.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0
 }
 
 /// Write `bytes` where nothing is called `path`.
@@ -49,7 +75,7 @@ fn write_new(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
 /// That what is called `path`, if anything is, is a file of its own.
 fn replaceable(path: &Path) -> Result<(), Wrong> {
     match std::fs::symlink_metadata(path) {
-        Ok(there) if there.is_symlink() => Err(Wrong::link()),
+        Ok(there) if linked(&there) => Err(Wrong::link()),
         Ok(there) if !there.is_file() => Err(Wrong::not_a_file()),
         Err(e) if e.kind() != ErrorKind::NotFound => Err(Wrong::cant_read(e)),
         Ok(_) | Err(_) => Ok(()),
