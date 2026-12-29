@@ -294,3 +294,30 @@ fn so_many_changes_are_kept_and_the_layout_shown_longest_ago_goes_first() {
     let of = |name: &str| kept.iter().filter(|(layout, _)| layout == name).count();
     assert_eq!((of("old"), of("new")), (99, 901));
 }
+
+#[test]
+fn saving_over_the_layout_shown_leaves_no_drags_behind() {
+    overwrite(Command::SaveLayoutAs, 0);
+}
+
+#[test]
+fn duplicating_over_the_layout_shown_keeps_its_drags_only_once() {
+    overwrite(Command::DuplicateLayout, 1);
+}
+
+fn overwrite(command: Command, remaining: usize) {
+    let mut w = window();
+    pick(&mut w, "work", &[("work", WORK)]);
+    w.size_node(&"list".into(), 350.0);
+    let before = w.places().spot("list").unwrap().slot;
+    w.run(command, &["work".into()]).unwrap();
+    w.answer(true);
+    let file = w.layouts.copies.take_asked().pop().unwrap();
+    // The write can finish before the watcher reports the new text.
+    w.on_layout_copied("work", Ok(()));
+    assert_eq!(w.win().changed().len(), remaining);
+    assert!(w.win().layout.others.iter().all(|other| other.layout != "work"));
+    hear(&mut w, &[("work", &file.text)]);
+    assert_eq!(w.win().changed().len(), remaining);
+    assert_eq!(w.places().spot("list").unwrap().slot, before);
+}

@@ -106,7 +106,8 @@ and both work from Yori's own layout. Without a name, Jump anywhere's field take
 one. Under a name there is already, the person is asked before its file goes, so
 "Save to layout" is saving under the layout's own name: its other windows then
 take the new file. A name Yori keeps for its own is refused. T5x.5 gives the
-buttons.
+buttons. Over the layout already shown, saving clears the window's changes
+and duplicating keeps them. Neither leaves a second copy in the saved state.
 
 **A layout that hides who drives or the microphone** is question 8. The
 recommended line is asked for by one function, `hides_quietly(tree)`, at a pick

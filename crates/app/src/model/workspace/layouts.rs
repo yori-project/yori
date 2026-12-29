@@ -156,7 +156,7 @@ impl WindowState {
     }
 
     /// What the person changed in each layout it showed, by its name: the most
-    /// that is kept, the layouts shown last first.
+    /// that is kept, oldest layout first and the one showing last.
     pub(super) fn layout_changes(&self, yoris: &Layout) -> Vec<(String, Kept)> {
         let shown = self.set_aside(yoris);
         let all = self.layout.others.iter().filter(|other| other.layout != shown.layout).chain([&shown]);
@@ -242,7 +242,11 @@ impl Workspace {
     /// `changes` for what the person changed that its file doesn't say.
     pub(super) fn show_copy(&mut self, window: WindowId, name: &str, changes: Vec<Kept>) {
         self.change_view(window, |view| {
-            view.layout.set_aside(SetAside { layout: name.into(), changes, ..SetAside::default() });
+            if let Some(shown) = view.layout.shown().filter(|_| view.layout.showing() == name) {
+                view.blocks = BlockState::of(shown.still(&changes), view.scrolls().clone());
+            } else {
+                view.layout.set_aside(SetAside { layout: name.into(), changes, ..SetAside::default() });
+            }
             view.layout.asked = Some(name.into());
         });
         self.follow_asked(window);
