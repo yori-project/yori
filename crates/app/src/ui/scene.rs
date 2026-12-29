@@ -328,4 +328,4 @@ pub(super) fn over(top: Rgba, below: Rgba) -> Rgba {
 }
 
 #[cfg(test)]
-mod tests;
+pub(in crate::ui) mod tests;

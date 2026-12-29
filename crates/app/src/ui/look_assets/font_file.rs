@@ -13,6 +13,7 @@ const TOTAL: u64 = 64 << 20;
 
 #[derive(Clone, Default)]
 pub(in crate::ui) struct Batch {
+    pub shipped: bool,
     pub files: HashMap<String, Arc<Vec<u8>>>,
     pub problems: Vec<Said>,
     pub families: HashMap<(String, u16), Vec<DeviceFace>>,
@@ -72,11 +73,11 @@ impl Batch {
     }
 
     pub fn load(request: &Request, previous: Option<&Self>) -> Self {
-        let mut batch = Self::default();
+        let mut batch = Self { shipped: matches!(request.folder, Folder::Scene), ..Self::default() };
         let mut left = TOTAL;
         for path in &request.paths {
             match batch.file(&request.folder, path, previous, left.min(PER_FILE)) {
-                Ok(len) => left -= len,
+                Ok(len) => left = left.checked_sub(len).expect("file checked against remaining budget"),
                 Err(problem) => batch.problems.push(problem),
             }
         }
@@ -119,6 +120,12 @@ impl Batch {
             Err(layout_files::Failure::Missing) => return Err(says::font_invalid(name()).into()),
         };
         let len = bytes.len() as u64;
+        if len > limit {
+            return Err(says::font_large(name()).into());
+        }
+        if len != stamp.len {
+            return Err(says::font_invalid(name()).into());
+        }
         self.stamps.insert(path.into(), stamp);
         self.files.insert(path.into(), bytes);
         Ok(len)
@@ -126,3 +133,14 @@ impl Batch {
 }
 
 type DeviceFace = (Blob, u32);
+
+#[test]
+fn cached_bytes_must_fit_remaining_allowance() {
+    let path = crate::model::layouts::scene::FONTS[0];
+    let mut old = Batch::default();
+    let len = old.file(&Folder::Scene, path, None, PER_FILE).unwrap();
+    old.files.insert(path.into(), Arc::new(vec![0; len as usize + 1]));
+    let mut batch = Batch::default();
+    assert!(batch.file(&Folder::Scene, path, Some(&old), len).is_err());
+    assert!(batch.files.is_empty());
+}

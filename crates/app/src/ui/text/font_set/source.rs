@@ -16,6 +16,9 @@ impl Style {
     pub(super) fn ui(slot: usize, personal: FontId) -> Self {
         Self { personal, slot: 0, weight: [400, 500, 600][slot] }
     }
+    pub(super) fn italic(self) -> Self {
+        Self { slot: 2, ..self }
+    }
     fn weight(self, font: &Font) -> u16 {
         if self.slot % 2 == 1 { 700 } else { font.weight.unwrap_or(self.weight) }
     }
@@ -32,7 +35,9 @@ impl Fonts {
     pub(super) fn choose(&mut self, font: &Font, style: Style, batch: &Batch, problems: &mut Vec<Said>) -> FontId {
         let weight = style.weight(font);
         let Some(source) = &font.source else { return self.personal_weight(style, weight) };
-        let Some(candidate) = candidate(source, style.slot, weight, batch) else { return style.personal };
+        let Some(candidate) = candidate(source, (style.slot & 2) + usize::from(weight >= 600), weight, batch) else {
+            return style.personal;
+        };
         let mut failed = || {
             let notice = invalid(&candidate.name);
             if !problems.contains(&notice) {
@@ -41,22 +46,19 @@ impl Fonts {
             style.personal
         };
         if let Some(id) = self.known(&candidate, style.personal, weight) {
-            let face = &self.bank.faces[&id].loaded;
-            return if !candidate.local || catch_unwind(AssertUnwindSafe(|| valid(face, font))).unwrap_or(false) {
-                id
-            } else {
-                failed()
-            };
+            return if self.usable(id) == id { id } else { failed() };
         }
-        let loaded = catch_unwind(AssertUnwindSafe(|| {
-            candidate.load(weight).filter(|face| !candidate.local || valid(face, font))
-        }))
-        .ok()
-        .flatten();
-        let Some(loaded) = loaded else { return failed() };
+        let shared = self.bank.faces.values().find(|extra| Arc::ptr_eq(&candidate.bytes, &extra.loaded.data));
+        let budget = shared.map(|face| face.budget.clone()).unwrap_or_default();
+        if budget.load(Ordering::Relaxed) >= STRIKES {
+            return failed();
+        }
+        let Some(loaded) = catch_unwind(AssertUnwindSafe(|| candidate.load(weight))).ok().flatten() else {
+            return failed();
+        };
         self.bank.next_face += 1;
         let id = FontId(FIRST_LAYOUT + self.bank.next_face);
-        self.bank.faces.insert(id, Extra { loaded, local: candidate.local, weight, personal: style.personal, slow: 0 });
+        self.bank.faces.insert(id, Extra { loaded, local: candidate.local, weight, personal: style.personal, budget });
         id
     }
 
@@ -93,9 +95,13 @@ fn ui_index(weight: u16) -> usize {
 fn candidate(source: &Source, slot: usize, weight: u16, batch: &Batch) -> Option<Candidate> {
     match source {
         Source::File { regular, styles } => {
-            let path = slot.checked_sub(1).and_then(|i| styles[i].as_ref()).unwrap_or(regular);
+            let path = slot
+                .checked_sub(1)
+                .and_then(|i| styles[i].as_ref())
+                .or_else(|| (slot == 3).then_some(styles[1].as_ref().or(styles[0].as_ref())).flatten())
+                .unwrap_or(regular);
             let bytes = batch.files.get(path).or_else(|| batch.files.get(regular))?.clone();
-            Some(Candidate { bytes, index: 0, name: path.clone(), local: true })
+            Some(Candidate { bytes, index: 0, name: path.clone(), local: !batch.shipped })
         }
         Source::Family(name) => {
             let style = (slot & 2) + usize::from(weight >= 600);
@@ -122,6 +128,10 @@ impl Candidate {
         let base = Loaded::new(self.bytes.clone(), self.index, self.name.clone())?;
         if self.local {
             complete_tables(base.font())?;
+            let map = base.font().charmap();
+            if !('a'..='z').chain('0'..='9').all(|c| map.map(c) != 0) {
+                return None;
+            }
         }
         Some(base.at_weight(weight).unwrap_or(base))
     }
@@ -141,17 +151,4 @@ fn complete_tables(font: swash::FontRef<'_>) -> Option<()> {
         font.data.get(offset..offset.checked_add(length)?)?;
     }
     Some(())
-}
-
-fn valid(face: &Loaded, font: &Font) -> bool {
-    let map = face.font().charmap();
-    if !('a'..='z').chain('0'..='9').all(|c| map.map(c) != 0) {
-        return false;
-    }
-    let size = font.size.unwrap_or(BASE);
-    let advance = face.font().glyph_metrics(&face.coords).advance_width(map.map('0'));
-    let width = advance * size / face.upem * font.cell_width.unwrap_or(1.);
-    let height = size * font.line_height.unwrap_or(crate::ui::scene::size::LINE_HEIGHT);
-    let ink = (face.ascent + face.descent.abs()) * size / face.upem;
-    [width, height, ink].into_iter().all(|n| (2.0..=200.).contains(&n.round()))
 }

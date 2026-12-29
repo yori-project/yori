@@ -36,11 +36,14 @@ pub(super) fn shape(row: &RowView, fonts: &mut Fonts, m: Metrics) -> ShapedRow {
         }
         for ((_, col, cells, ink, alpha), glyphs) in run.cells.iter().zip(by_cell) {
             let room = f32::from(*cells) * cell_w;
-            let advance: f32 = glyphs.iter().map(|g| g.advance).sum();
-            // Wider than its cells: scaled down to fit, never spilled.
-            let scale = if advance > room + 0.5 { room / advance } else { 1.0 };
-            // A wide character or a fallback glyph sits in the middle of its cells.
-            let centre = if *cells > 1 || centre_glyphs { ((room - advance * scale) / 2.0).max(0.0) } else { 0.0 };
+            let (scale, centre) = if fonts.set_id() != 0 {
+                fonts.fit_cluster(run.font, &glyphs, m.size, room)
+            } else {
+                let advance: f32 = glyphs.iter().map(|g| g.advance).sum();
+                let scale = if advance > room + 0.5 { room / advance } else { 1. };
+                let centre = if *cells > 1 || centre_glyphs { ((room - advance * scale) / 2.).max(0.) } else { 0. };
+                (scale, centre)
+            };
             let mut pen = 0.0;
             for g in glyphs {
                 if g.id == 0 {
@@ -48,6 +51,7 @@ pub(super) fn shape(row: &RowView, fonts: &mut Fonts, m: Metrics) -> ShapedRow {
                 }
                 out.glyphs.push(Glyph {
                     col: *col,
+                    cells: *cells,
                     font: run.font,
                     id: g.id,
                     size: m.size * scale,
@@ -107,7 +111,7 @@ pub(super) fn shape(row: &RowView, fonts: &mut Fonts, m: Metrics) -> ShapedRow {
             continue;
         }
         let primary = fonts.mono(style.bold, style.italic);
-        let Some(font) = fonts.font_for(primary, first, is_emoji(text, cells > 1)) else { continue };
+        let Some(font) = fonts.cluster_font(primary, text, is_emoji(text, cells > 1)) else { continue };
         if run.as_ref().is_some_and(|r| r.font != font)
             && let Some(done) = run.take()
         {

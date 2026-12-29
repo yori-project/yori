@@ -23,10 +23,6 @@ impl Fonts {
         let primary = self.face(face);
         let (scale, _) = self.ui_type(face);
         let size = size * scale;
-        let key = (primary, scale.to_bits(), (size * 64.0) as u32 ^ ((spacing * 64.0) as u32) << 16, text.to_string());
-        if let Some(s) = self.shaped.get(&key) {
-            return s.clone();
-        }
         let spacing = if matches!(face, Face::Mono | Face::Bound(_, super::font_set::Role::Mono))
             || text.chars().all(has_a_case)
         {
@@ -34,6 +30,10 @@ impl Fonts {
         } else {
             0.0
         };
+        let key = (primary, scale.to_bits(), size.to_bits(), spacing.to_bits(), text.to_string());
+        if let Some(s) = self.shaped.get(&key) {
+            return s.clone();
+        }
         let deferred = self.deferred;
         let mut shaped = Shaped::default();
         let mut x = 0.0;
@@ -75,7 +75,7 @@ impl Fonts {
         for cluster in clusters(text) {
             let piece = &text[cluster.clone()];
             let Some(first) = piece.chars().next() else { continue };
-            let font = self.font_for(primary, first, is_emoji(piece, emoji_by_default(first)));
+            let font = self.cluster_font(primary, piece, is_emoji(piece, emoji_by_default(first)));
             match runs.last_mut() {
                 Some((f, range)) if *f == font => range.end = cluster.end,
                 _ => runs.push((font, cluster)),
@@ -126,7 +126,15 @@ impl Fonts {
     /// `text` in `font` at `size`, shaped with ligatures off, glyph by glyph.
     pub fn shape_run(&mut self, font: FontId, size: f32, text: &str) -> Vec<RunGlyph> {
         if self.extra(font).is_some_and(|e| e.local) {
-            return self.guarded(font, |fonts| Some(fonts.run(font, size, text))).unwrap_or_default();
+            let start = std::time::Instant::now();
+            let glyphs = self.guarded(font, |fonts| Some(fonts.run(font, size, text))).unwrap_or_default();
+            let elapsed = start.elapsed();
+            #[cfg(test)]
+            let elapsed = elapsed + self.bank.shape_delay;
+            if elapsed > std::time::Duration::from_millis(50) && self.slow_shape(font) {
+                return vec![];
+            }
+            return glyphs;
         }
         self.run(font, size, text)
     }
@@ -316,7 +324,7 @@ fn has_a_case(c: char) -> bool {
 /// `text` cut where its font may change, as byte ranges: each character
 /// with the marks, selectors, skin tones and tags after it and what an
 /// emoji joins on to it (ZWJ), and a flag's two letters together.
-pub(super) fn clusters(text: &str) -> Vec<std::ops::Range<usize>> {
+pub(in crate::ui) fn clusters(text: &str) -> Vec<std::ops::Range<usize>> {
     let mut out: Vec<std::ops::Range<usize>> = Vec::new();
     // The last character was a joiner; the last cluster is a flag's first letter.
     let (mut joined, mut half_flag) = (false, false);

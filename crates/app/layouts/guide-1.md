@@ -222,6 +222,10 @@ Use `size` 6–72 for `terminal-font`, 9–24 for `ui-font`, or 9–72 for
 0.5 to 5 times the size (normally 1.55 for terminals). Terminals also
 take `cell-width` from 0.25 to 5 times the width of a zero. Changing the
 driver's cell size can resize a shared terminal for everyone.
+Interface and heading line heights set multiline spacing in Markdown.
+Single-line controls keep their row height and centre the label.
+Weights of 600 and up use the bold file, with the corresponding italic
+face for emphasis.
 
 **A stranger's terminal font can show a different command from the one
 that runs.** Switch back to Yori to check the text. Use enough opacity

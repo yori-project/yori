@@ -45,7 +45,7 @@ impl Look<'_> {
     }
 }
 
-/// Keeps the previous set alive across nested blocks and early returns.
+/// Restores the previous selection. Windows own the sets until release_fonts runs.
 pub(in crate::ui) struct Scoped<'a> {
     look: Look<'a>,
     _restore: Option<crate::ui::text::Guard>,

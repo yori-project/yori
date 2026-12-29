@@ -37,6 +37,7 @@ use shape::shape;
 /// One glyph of a shaped row, relative to its row: the cell it is in.
 #[derive(Clone, Copy, Debug)]
 struct Glyph {
+    cells: u16,
     col: u16,
     font: FontId,
     id: u16,

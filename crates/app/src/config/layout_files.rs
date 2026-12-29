@@ -10,7 +10,7 @@ pub(crate) const MAX_BYTES: u64 = 64 << 20;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Stamp {
-    len: u64,
+    pub(crate) len: u64,
     modified: SystemTime,
     id: (u64, u64),
 }
@@ -45,6 +45,9 @@ pub(crate) fn bounded(
     file.take(limit + 1).read_to_end(&mut bytes).map_err(|_| Failure::Missing)?;
     if bytes.len() as u64 > limit {
         return Err(Failure::Large);
+    }
+    if stamp.len != bytes.len() as u64 {
+        return Err(Failure::Missing);
     }
     Ok(ReadPicture::Bytes(stamp, bytes))
 }

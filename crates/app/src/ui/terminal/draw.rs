@@ -100,12 +100,12 @@ pub fn draw(s: &mut Scene, pane: &SeenPane, view: Viewport, look: &Look, fonts: 
                     font: g.font,
                     glyph: g.id,
                     size: g.size,
-                    colour: if fonts.is_colour(g.font) {
-                        Rgba::rgb(255, 255, 255).with_alpha(g.alpha)
+                    colour: resolve(g.ink, g.alpha),
+                    clip: if fonts.set_id() == 0 {
+                        Some(area)
                     } else {
-                        resolve(g.ink, g.alpha)
+                        super::super::scene::clip(Rect::new(x_of(g.col), y, f32::from(g.cells) * cell_w, cell_h), area)
                     },
-                    clip: Some(area),
                 });
             }
         }
@@ -179,8 +179,8 @@ pub fn draw(s: &mut Scene, pane: &SeenPane, view: Viewport, look: &Look, fonts: 
                         font: g.font,
                         glyph: g.id,
                         size: g.size,
-                        colour: if fonts.is_colour(g.font) { Rgba::rgb(255, 255, 255) } else { under },
-                        clip: Some(area),
+                        colour: under,
+                        clip: if fonts.set_id() == 0 { Some(area) } else { super::super::scene::clip(at, area) },
                     });
                 }
                 for &(_, cells, ch, _, _) in shaped.shapes.iter().filter(|sh| usize::from(sh.0) == ccol) {

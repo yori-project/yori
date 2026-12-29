@@ -32,7 +32,9 @@ pub struct Laid {
     /// The size of its text and of its code.
     pub sizes: (f32, f32),
     /// The fonts it was laid out in ([`crate::ui`]'s count of their changes).
-    pub fonts: u64,
+    pub fonts: (u64, u64),
+    /// Cell dimensions and effective body and heading line advances.
+    pub metrics: [f32; 4],
     /// Each block's height, with the room after it.
     pub heights: Vec<f32>,
 }
@@ -40,7 +42,7 @@ pub struct Laid {
 impl Laid {
     /// Whether `other` is laid out as this was, so each height is still so.
     pub fn same_layout(&self, other: &Laid) -> bool {
-        (self.width, self.sizes, self.fonts) == (other.width, other.sizes, other.fonts)
+        (self.width, self.sizes, self.fonts, self.metrics) == (other.width, other.sizes, other.fonts, other.metrics)
     }
 }
 

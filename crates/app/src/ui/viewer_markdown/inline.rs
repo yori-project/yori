@@ -105,7 +105,7 @@ impl MdCtx<'_, '_> {
     }
 
     pub(super) fn runs(&mut self, runs: &[MdRun], col: Col, style: RunStyle) -> f32 {
-        let line_h = (style.size * 1.48).round();
+        let line_h = self.fonts.line_advance(if style.heading { Face::UiSemibold } else { Face::Ui }, style.size, 1.48);
         let mut cur = Cursor { x: col.x, y: col.y, text: self.next_text(), at: 0 };
         for run in runs {
             self.place_run_words(run, col, &mut cur, style);
@@ -114,8 +114,9 @@ impl MdCtx<'_, '_> {
     }
 
     fn place_run_words(&mut self, run: &MdRun, col: Col, cur: &mut Cursor, style: RunStyle) {
-        let line_h = (style.size * 1.48).round();
+        let line_h = self.fonts.line_advance(if style.heading { Face::UiSemibold } else { Face::Ui }, style.size, 1.48);
         let (face, run_size) = run_face_size(run, style);
+        let face = if run.style.italic && self.fonts.set_id() != 0 { face.italic(self.fonts.set_id()) } else { face };
         let pad = if run.style.code || run.image_badge { 4.0 } else { 0.0 };
         let max_x = col.x + col.w;
         for piece in split_words(&run.text) {

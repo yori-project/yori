@@ -70,7 +70,13 @@ pub(super) fn draw(s: &mut Scene, look: &Look, fonts: &mut Fonts, target: MdTarg
     let mut laid = Laid {
         width: col_w,
         sizes: (look.ui_size, look.mono_size),
-        fonts: fonts.generation(),
+        fonts: (fonts.generation(), fonts.set_id()),
+        metrics: [
+            look.cell.0,
+            look.cell.1,
+            fonts.line_advance(Face::Ui, look.ui_size, 1.48),
+            fonts.line_advance(Face::UiSemibold, look.ui_size, 1.48),
+        ],
         heights: Vec::with_capacity(md.blocks.len()),
     };
     let known = viewer.measured.as_ref().filter(|m| m.same_layout(&laid));
@@ -217,7 +223,7 @@ impl MdCtx<'_, '_> {
 
     fn list(&mut self, ordered: Option<u64>, items: &[MdListItem], mut col: Col) -> f32 {
         let indent = 22.0;
-        let line_h = (self.base * 1.45).round();
+        let line_h = self.fonts.line_advance(Face::Ui, self.base, 1.45);
         for (idx, item) in items.iter().enumerate() {
             if col.y + line_h > self.view.y && col.y < self.view.bottom() {
                 self.draw_list_marker(Marker { ordered, idx, checked: item.checked }, col, line_h);
@@ -330,4 +336,20 @@ impl MdCtx<'_, '_> {
         }
         row_end
     }
+}
+
+#[test]
+fn multiline_advances_follow_ui_and_heading() {
+    crate::ui::scene::tests::with_look(None, |look, fonts| {
+        let mut faces = crate::model::look::fonts::Faces::default();
+        faces.ui.line_height = Some(2.);
+        faces.heading.line_height = Some(3.);
+        let set = fonts.install(&faces, &Default::default(), 13., &mut vec![]);
+        let _guard = fonts.enter(set.id);
+        let mut s = Scene::default();
+        let mut ctx = MdCtx { s: &mut s, look, fonts, pane: PaneId(1), view: Rect::default(), base: 13., find: None };
+        for (heading, h) in [(false, 26.), (true, 39.)] {
+            assert_eq!(ctx.runs(&[], Col { x: 0., y: 0., w: 300. }, RunStyle { size: 13., heading }), h);
+        }
+    });
 }

@@ -38,7 +38,7 @@ impl Fonts {
         self.device_fallback(primary, c, emoji)
     }
 
-    fn device_fallback(&mut self, primary: FontId, c: char, emoji: bool) -> Option<FontId> {
+    pub(super) fn device_fallback(&mut self, primary: FontId, c: char, emoji: bool) -> Option<FontId> {
         if let Some(found) = self.fallback.get(&(c, emoji, primary)) {
             return Some(found.unwrap_or(primary));
         }
@@ -64,13 +64,16 @@ impl Fonts {
         Some(found.unwrap_or(primary))
     }
 
+    pub(super) fn shipped_for(&mut self, own: FontId) -> Option<FontId> {
+        if let Some(at) = self.mono.iter().position(|id| *id == own) {
+            return Some(self.bundled_mono()[at]);
+        }
+        Some(self.uis[0][self.ui.iter().position(|id| *id == own)?])
+    }
+
     fn personal_fallback(&mut self, own: FontId, c: char, emoji: bool) -> Option<FontId> {
         if !emoji && !self.loaded(own).has(c) {
-            let shipped = if let Some(at) = self.mono.iter().position(|id| *id == own) {
-                self.bundled_mono()[at]
-            } else {
-                self.uis[0][self.ui.iter().position(|id| *id == own)?]
-            };
+            let shipped = self.shipped_for(own)?;
             if self.loaded(shipped).has(c) {
                 return Some(shipped);
             }

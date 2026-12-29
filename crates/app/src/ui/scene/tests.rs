@@ -184,7 +184,10 @@ fn scene_in(w: &Workspace, dressed: Option<&crate::ui::dressed::Dressed>) -> Sce
     with_look(dressed, |look, fonts| build(w, look, fonts))
 }
 
-fn with_look<R>(dressed: Option<&crate::ui::dressed::Dressed>, draw: impl FnOnce(&Look, &mut Fonts) -> R) -> R {
+pub(in crate::ui) fn with_look<R>(
+    dressed: Option<&crate::ui::dressed::Dressed>,
+    draw: impl FnOnce(&Look, &mut Fonts) -> R,
+) -> R {
     let theme = Theme::dark();
     let terminals = super::super::terminal::Terminals::default();
     let look = Look {

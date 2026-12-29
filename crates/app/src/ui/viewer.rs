@@ -306,9 +306,6 @@ fn text_line(s: &mut Scene, look: &Look, fonts: &mut Fonts, v: &Viewer, at: &Lin
     let (cw, ch) = look.cell;
     let mono = look.mono_size;
     let fg = theme.look.foreground;
-    // Each character on its cell, as a terminal's: the font's advance
-    // made up to the cell's width.
-    let spacing = cw - fonts.measure(Face::Mono, mono, "M");
     let line = &doc.lines[at.line_no];
     let b = baseline(fonts, Face::Mono, mono, at.y, ch);
     line_marks(s, look, v, at);
@@ -321,15 +318,7 @@ fn text_line(s: &mut Scene, look: &Look, fonts: &mut Fonts, v: &Viewer, at: &Lin
         }
         let piece = &line[from..to];
         let x = at.tx + col as f32 * cw;
-        s.items.push(Item::Text {
-            x,
-            baseline: b,
-            face: Face::Mono,
-            size: mono,
-            spacing,
-            colour,
-            text: look.show(Theirs::typed(piece)),
-        });
+        grid::span(&mut Canvas { s, look, fonts }, piece, (x, at.y, b), colour);
         col += piece.chars().count();
     };
     for span in spans {
@@ -382,3 +371,7 @@ fn selection_marks(s: &mut Scene, look: &Look, v: &Viewer, at: &LineAt, line: &s
 fn text(s: &mut Scene, x: f32, baseline: f32, face: Face, size: f32, colour: crate::model::theme::Rgba, text: Words) {
     s.items.push(Item::Text { x, baseline, face, size, spacing: 0.0, colour, text });
 }
+
+mod grid;
+#[cfg(test)]
+mod tests;

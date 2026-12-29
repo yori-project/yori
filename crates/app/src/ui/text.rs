@@ -52,6 +52,8 @@ mod fallback;
 mod font_set;
 pub(in crate::ui) use font_set::{Active, Guard, Set};
 mod glyphs;
+mod grid;
+pub(in crate::ui) use shape::clusters;
 mod index;
 mod installed;
 mod mono;
@@ -66,6 +68,7 @@ pub use crate::model::look::fonts::BUNDLED_MONO;
 /// A variable font's weight axis.
 const WEIGHT: swash::Tag = swash::tag_from_bytes(b"wght");
 
+type ShapeKey = (FontId, u32, u32, u32, String);
 pub(in crate::ui) type Blob = Arc<dyn AsRef<[u8]> + Send + Sync>;
 
 struct Loaded {
@@ -185,7 +188,7 @@ pub struct Fonts {
     /// What each character is drawn in, by the face it was asked for in
     /// (bounded: [`FALLBACKS_KEPT`]).
     fallback: HashMap<(char, bool, FontId), Option<FontId>>,
-    shaped: HashMap<(FontId, u32, u32, String), Arc<Shaped>>,
+    shaped: HashMap<ShapeKey, Arc<Shaped>>,
     plans: Vec<(FontId, Option<harfrust::Script>, harfrust::ShapePlan)>,
     features: Vec<harfrust::Feature>,
     scaler: swash::scale::ScaleContext,
@@ -299,11 +302,6 @@ impl Fonts {
     /// The family `face` is in.
     pub fn family(&self, face: Face) -> &str {
         self.family_of(self.face(face))
-    }
-
-    /// Whether `font` draws in colour (emoji).
-    pub fn is_colour(&self, font: FontId) -> bool {
-        self.lookup(font).is_some_and(|f| f.colour)
     }
 
     /// The families loaded for fallback so far.

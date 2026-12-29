@@ -25,6 +25,7 @@ struct Run {
 }
 
 impl Gpu {
+    /// This evicts lookups. Vacated shelf space stays in the fixed-size texture until its next restart.
     pub(in crate::ui) fn remove_faces(&mut self, ids: &std::collections::HashSet<crate::ui::text::FontId>) {
         self.atlas.packer.glyphs.retain(|key, _| !matches!(key,GlyphKey::Glyph(id,..) if ids.contains(id)));
     }
@@ -144,7 +145,7 @@ impl Gpu {
         let k = 1.0 / ATLAS as f32;
         out.push(Instance {
             rect: [x + p.left as f32, y - p.top as f32, p.w as f32, p.h as f32],
-            fill: colour.to_f32(),
+            fill: if p.colour { Rgba { a: colour.a, ..Rgba::rgb(255, 255, 255) } } else { colour }.to_f32(),
             border: [0.0; 4],
             extra: [p.u as f32 * k, p.v as f32 * k, (p.u + p.w) as f32 * k, (p.v + p.h) as f32 * k],
             params: [0.0, 0.0, if p.colour { 3.0 } else { 1.0 }, 0.0],
