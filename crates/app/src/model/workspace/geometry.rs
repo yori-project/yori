@@ -193,11 +193,11 @@ impl Workspace {
             if let Some(p) = self.panes.get_mut(&owner.pane)
                 && let Some(size) = p.set_cells(owner.cells())
             {
-                p.resize_revision += 1;
+                p.counts.resize_revision += 1;
                 let source = ResizeSource {
                     window: owner.window,
                     view: owner.pane,
-                    revision: p.resize_revision,
+                    revision: p.counts.resize_revision,
                     layout: picked.presentation,
                 };
                 self.effects.push(Effect::Resize { pane: owner.pane, size, source });
@@ -222,7 +222,7 @@ impl Workspace {
         if p.id != pane || !p.attach_sent || !p.is_driving() || !p.status.takes_keys() {
             return false;
         }
-        if p.resize_revision != source.revision || p.cells != size {
+        if p.counts.resize_revision != source.revision || p.cells != size {
             return false;
         }
         if self.owns_measurement(source) {

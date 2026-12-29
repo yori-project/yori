@@ -85,7 +85,7 @@ pub(super) fn read_placed(text: &str) -> Read<(Layout, Vec<Value<'_>>)> {
     let mut layout = Layout {
         text: text.into(),
         root,
-        needs_fonts: !reader.font_files.is_empty() || !reader.families.is_empty(),
+        needs_fonts: reader.needs_fonts(),
         font_files: reader.font_files,
         images: reader.images.into_iter().map(|source| source.path).collect(),
         has_look: reader.has_look,
@@ -180,6 +180,10 @@ struct Reader<'t> {
 }
 
 impl<'t> Reader<'t> {
+    fn needs_fonts(&self) -> bool {
+        !self.font_files.is_empty() || !self.families.is_empty()
+    }
+
     fn at(&self, value: Value, path: impl Into<String>, wrong: Wrong) -> Mistake {
         let (line, column) = value.place_in(self.text);
         Mistake { wrong, at: Some(At { line, column, path: path.into() }) }

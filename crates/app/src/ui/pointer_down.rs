@@ -54,6 +54,10 @@ impl App {
             self.press_non_left(&target, button, (x, y));
             return;
         }
+        self.press_control(target, (x, y));
+    }
+
+    fn press_control(&mut self, target: Target, (x, y): (f32, f32)) {
         let double = self.ui().last_click.as_ref().is_some_and(|(at, t)| at.elapsed() < double_click() && *t == target);
         self.ui_mut().last_click = if double { None } else { Some((Instant::now(), target.clone())) };
         self.redraw();

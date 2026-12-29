@@ -40,17 +40,7 @@ impl Workspace {
         {
             self.cut_paste();
         }
-        // An ask of a pane not shown: the footer says so,
-        // and its tab's label shows the asker.
-        if let Event::ControlRequested(by) = &event
-            && !self.is_shown(pane)
-            && let Some(p) = self.panes.get(&pane)
-        {
-            let what: Said =
-                p.address.as_ref().map_or_else(|| panes::a_terminal().into(), |a| Theirs::address(a).into());
-            let who = called(Some(&by.name));
-            self.say_short(panes::asks_to_drive(who.clone(), what.clone()), words::joined(panes::asks(who), what));
-        }
+        self.notice_control_request(pane, &event);
         let Some(p) = self.panes.get_mut(&pane) else { return };
         let driver_changed = matches!(event, Event::Driver(_) | Event::Lead(_) | Event::Redraw(_));
         // Every attach (and reattach) begins with a redraw.
@@ -68,7 +58,7 @@ impl Workspace {
             _ => 0,
         };
         if driver_changed {
-            p.resize_revision += 1;
+            p.counts.resize_revision += 1;
         }
         p.apply(event);
         let (machine, tid) = (p.machine.clone(), p.terminal.clone());
@@ -112,6 +102,20 @@ impl Workspace {
         self.install_heard(pane);
         self.update_heard(pane);
         self.run_asks(pane);
+    }
+
+    fn notice_control_request(&mut self, pane: PaneId, event: &Event) {
+        // An ask of a pane not shown: the footer says so,
+        // and its tab's label shows the asker.
+        if let Event::ControlRequested(by) = event
+            && !self.is_shown(pane)
+            && let Some(p) = self.panes.get(&pane)
+        {
+            let what: Said =
+                p.address.as_ref().map_or_else(|| panes::a_terminal().into(), |a| Theirs::address(a).into());
+            let who = called(Some(&by.name));
+            self.say_short(panes::asks_to_drive(who.clone(), what.clone()), words::joined(panes::asks(who), what));
+        }
     }
 
     /// What `pane`'s output just signalled: a bell; a title-read agent's

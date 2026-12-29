@@ -8,6 +8,8 @@ use crate::language::Languages;
 use crate::model::handover::ownership::ReviewId;
 use serde_json::Value;
 
+const WINDOW_ACTIONS: &str = "a window event's `action` is `close`, `minimise`, `restore` or `resize`";
+
 pub(super) enum AutomationReview {
     Live(ReviewId),
     Discarded,
@@ -64,22 +66,28 @@ impl App {
                 self.redraw();
                 Ok(())
             }
+            Some("resize") => self.resize_asked(event),
             #[cfg(feature = "harness")]
+            action => self.harness_window_action(action),
+            #[cfg(not(feature = "harness"))]
+            _ => Err(WINDOW_ACTIONS.into()),
+        }
+    }
+
+    #[cfg(feature = "harness")]
+    fn harness_window_action(&mut self, action: Option<&str>) -> Result<(), String> {
+        match action {
             Some("recover-on-upload") => {
                 self.ui_mut().picture_frames.recover_on_upload = true;
                 Ok(())
             }
-            #[cfg(feature = "harness")]
             Some("hold-fonts") => {
                 self.assets.fonts.reader.paused = true;
                 Ok(())
             }
-            #[cfg(feature = "harness")]
             Some("release-fonts") => self.assets.fonts.reader.release(),
-            #[cfg(feature = "harness")]
             Some("expire-fonts") => self.expire_fonts(),
-            Some("resize") => self.resize_asked(event),
-            _ => Err("a window event's `action` is `close`, `minimise`, `restore` or `resize`".into()),
+            _ => Err(WINDOW_ACTIONS.into()),
         }
     }
 

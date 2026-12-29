@@ -302,11 +302,7 @@ async fn driver_switch(
         r#""background":{"image":"sky.png","blur":0.1},"terminal-font":{"file":"regular.ttf","size":22},"sizes""#,
     );
     alice.saves_layout("hills", &picture).await?;
-    alice.block_font_reader().await?;
-    pick(alice, "hills").await?;
-    reader_blocked(alice).await?;
-    ensure!(alice.resize_counts().await?.0 == initial.sent, "resize before the answer");
-    alice.release_font_reader().await?;
+    delayed_switch(alice, initial.sent).await?;
     alice.layout_frame().await?;
     let changed = alice.sees_size_settle(api, initial.sent + 1).await?;
     ensure!(
@@ -356,10 +352,15 @@ async fn reader_blocked(person: &Person) -> Result<()> {
 }
 
 async fn hand_over_during_load(alice: &Person, kai: &Person, api: &Terminal) -> Result<()> {
-    let first = alice.current_window().await?;
-    alice.does("window.new", &[]).await?;
-    ensure!(alice.current_window().await? != first, "no second window");
-    alice.does("window.focus", &[&first]).await?;
+    open_second_window(alice).await?;
+    switch_while_blocked(alice).await?;
+    alice.does("drive.hand-over", &["kai"]).await?;
+    kai.sees_size_settle(api, 0).await?;
+    alice.sees_that("no longer driving", |s| s["panes"][0]["driving"] == false).await?;
+    expire_as_watcher(alice).await
+}
+
+async fn switch_while_blocked(alice: &Person) -> Result<()> {
     let agent = "Agent indexer on studio";
     alice.sees_button(agent).await?;
     let previous = alice.remembers_button(agent).await?;
@@ -367,9 +368,10 @@ async fn hand_over_during_load(alice: &Person, kai: &Person, api: &Terminal) -> 
     pick(alice, "scene").await?;
     reader_blocked(alice).await?;
     ensure!(alice.remembers_button(agent).await? == previous, "hit map changed before presentation");
-    alice.does("drive.hand-over", &["kai"]).await?;
-    kai.sees_size_settle(api, 0).await?;
-    alice.sees_that("no longer driving", |s| s["panes"][0]["driving"] == false).await?;
+    Ok(())
+}
+
+async fn expire_as_watcher(alice: &Person) -> Result<()> {
     let sent = alice.resize_counts().await?.0;
     alice.expire_font_reader().await?;
     alice.layout_frame().await?;
@@ -377,4 +379,19 @@ async fn hand_over_during_load(alice: &Person, kai: &Person, api: &Terminal) -> 
     alice.layout_frame().await?;
     ensure!(alice.resize_counts().await?.0 == sent, "former driver resized after timeout");
     Ok(())
+}
+
+async fn delayed_switch(alice: &Person, sent: u64) -> Result<()> {
+    alice.block_font_reader().await?;
+    pick(alice, "hills").await?;
+    reader_blocked(alice).await?;
+    ensure!(alice.resize_counts().await?.0 == sent, "resize before the answer");
+    alice.release_font_reader().await
+}
+
+async fn open_second_window(alice: &Person) -> Result<()> {
+    let first = alice.current_window().await?;
+    alice.does("window.new", &[]).await?;
+    ensure!(alice.current_window().await? != first, "no second window");
+    alice.does("window.focus", &[&first]).await
 }

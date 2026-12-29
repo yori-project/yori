@@ -9,6 +9,8 @@ use yori_client::{Event, Size};
 /// Events counted over the lifetime of a pane.
 #[derive(Default)]
 pub struct AttachmentCounts {
+    /// Changes of measurement or authority since the pane opened.
+    pub(crate) resize_revision: u64,
     /// Completed attachments, including reconnects. Each starts with one redraw.
     pub attachments: u64,
     /// Size messages received from the daemon.

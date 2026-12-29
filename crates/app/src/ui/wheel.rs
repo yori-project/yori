@@ -1,10 +1,11 @@
 //! Wheel fractions belong to one target at one scale.
 use super::scene::Target;
 use crate::model::blocks::NodeId;
+type Cell = (f32, f32);
 type Destination = Option<(Option<NodeId>, Target)>;
 #[derive(Default)]
 pub(super) struct Wheel {
-    last: Option<(Destination, f64, (f32, f32))>,
+    last: Option<(Destination, f64, Cell)>,
     pixels: f32,
     rows: f32,
 }
@@ -13,7 +14,7 @@ impl Wheel {
         &mut self,
         delta: winit::event::MouseScrollDelta,
         scale: f64,
-        cell: (f32, f32),
+        cell: Cell,
         target: Destination,
     ) -> (isize, isize) {
         let current = (target, scale, cell);

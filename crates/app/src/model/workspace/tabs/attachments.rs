@@ -57,7 +57,7 @@ impl Workspace {
         let p = self.panes.get_mut(&pane).expect("open terminal");
         let terminal = p.terminal.clone().expect("the terminal has started");
         p.status = Status::Attaching;
-        p.resize_revision += 1;
+        p.counts.resize_revision += 1;
         p.attach_sent = true;
         self.effects.push(Effect::Attach {
             machine: p.machine.clone(),

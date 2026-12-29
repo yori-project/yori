@@ -166,7 +166,6 @@ impl App {
         let deferred = self.fonts.deferred();
         let scene = self.build();
         let cur = self.ui_current;
-        let version = self.workspace.version;
         let Some(ui) = self.wins.get_mut(&cur) else { return };
 
         let scale = ui.scale;
@@ -206,9 +205,6 @@ impl App {
         self.provisional |= self.fonts.deferred() != deferred;
         s.window.pre_present_notify();
         gpu.queue.present(texture);
-        ui.drawn = version;
-        ui.presented_layout = self.workspace.win().layout.presentation;
-        ui.dressing.unpresented = false;
         if gpu.paint_failed() {
             ui.dressing.paint_failed = true;
             self.list_problems();
@@ -218,7 +214,12 @@ impl App {
     }
 
     fn keep_presented(&mut self, scene: super::scene::Scene) {
+        let version = self.workspace.version;
+        let layout = self.workspace.win().layout.presentation;
         let ui = self.ui_mut();
+        ui.drawn = version;
+        ui.presented_layout = layout;
+        ui.dressing.unpresented = false;
         #[cfg(feature = "harness")]
         ui.picture_frames.presented(&scene, &ui.dressing);
         let scale = ui.scale;

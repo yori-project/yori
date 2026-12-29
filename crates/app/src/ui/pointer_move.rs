@@ -10,11 +10,7 @@ use yori_vt::MouseAction;
 
 impl App {
     pub(super) fn pointer_move(&mut self, x: f32, y: f32) {
-        self.ui_mut().pointer = (x, y);
-        if self.layout_in_transition() {
-            return;
-        }
-        if self.os_files_moved() {
+        if self.motion_intercepted(x, y) {
             return;
         }
         match &self.ui().drag {
@@ -121,6 +117,11 @@ impl App {
         }
         self.update_hover(x, y);
         self.mark_link();
+    }
+
+    fn motion_intercepted(&mut self, x: f32, y: f32) -> bool {
+        self.ui_mut().pointer = (x, y);
+        self.layout_in_transition() || self.os_files_moved()
     }
 
     /// The side dragged follows the pointer.
