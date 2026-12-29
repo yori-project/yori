@@ -103,23 +103,7 @@ impl Workspace {
     /// every terminal it names has started (the daemon orders them).
     pub(in super::super) fn send_ops(&mut self) {
         self.keep_own_ops();
-        // A solo session's own edit waiting behind another, once the
-        // session is shared, is never sent: undone, saying why.
-        let stale: Vec<Pending> = self
-            .strip
-            .pending
-            .iter()
-            .filter(|p| p.op.local() && !is_provisional(&p.place) && self.machine_keeps(&p.place))
-            .cloned()
-            .collect();
-        if !stale.is_empty() {
-            self.strip.pending.retain(|p| !stale.iter().any(|s| s.id == p.id));
-            for done in &stale {
-                let why = self.stays_put(&done.place);
-                self.refused(done, why);
-            }
-            self.rebuild();
-        }
+        self.undo_stranded_own_ops();
         let mut busy: BTreeSet<Place> = self.strip.pending.iter().filter(|p| p.sent).map(|p| p.place.clone()).collect();
         let mut closed: Vec<(Place, Op)> = Vec::new();
         for p in self.strip.pending.iter_mut() {
@@ -145,6 +129,27 @@ impl Workspace {
         for (place, op) in &closed {
             self.close_in_own(place, op);
         }
+    }
+
+    /// A solo session's own edit waiting behind another, once the session is
+    /// shared, is never sent: undone, saying why.
+    fn undo_stranded_own_ops(&mut self) {
+        let stale: Vec<Pending> = self
+            .strip
+            .pending
+            .iter()
+            .filter(|p| p.op.local() && !is_provisional(&p.place) && self.machine_keeps(&p.place))
+            .cloned()
+            .collect();
+        if stale.is_empty() {
+            return;
+        }
+        self.strip.pending.retain(|p| !stale.iter().any(|s| s.id == p.id));
+        for done in &stale {
+            let why = self.stays_put(&done.place);
+            self.refused(done, why);
+        }
+        self.rebuild();
     }
 
     /// A solo session's edits are this device's own: each
