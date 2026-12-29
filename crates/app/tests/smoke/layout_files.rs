@@ -166,3 +166,106 @@ fn panes_in_a_stack() {
         shown(s).len() == 2 && focused(s).is_some_and(|p| p["terminal"] == first)
     });
 }
+
+/// An opaque sky leaves a known colour under the upper cells. The lower
+/// part exercises scaling, antialiasing and compositing across pane edges.
+fn landscape(sky: &str, ridge: &str) -> String {
+    format!(
+        r##"<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="800">
+ <rect width="1200" height="800" fill="{sky}"/>
+ <circle cx="890" cy="300" r="112" fill="#ffddaa"/>
+ <path d="M0 610 Q180 320 480 510 T1200 420 V800 H0Z" fill="{ridge}"/>
+ <path d="M0 580 Q230 740 540 575 T1200 660 V800 H0Z" fill="#284773"/>
+ <path d="M0 700 Q280 535 620 720 T1200 690 V800 H0Z" fill="#122948"/>
+ </svg>"##
+    )
+}
+
+fn sky_under_cell(app: &Smoke, sky: &str) {
+    let shot = pixels(&app.shot("sky").unwrap());
+    let s = app.state();
+    let pane = rgb(s["theme"]["ui"]["pane"].as_str().unwrap());
+    let expected = std::array::from_fn::<_, 3, _>(|i| ((pane[i] as u16 + rgb(sky)[i] as u16) / 2) as u8);
+    let seen = cell_colour(&shot, &s, focused(&s).unwrap(), 8, 7);
+    assert!(seen.iter().zip(expected).all(|(a, b)| a.abs_diff(b) <= 1), "{seen:?} vs {expected:?}");
+    assert_eq!(pixel(&shot, 1.0, 1.0, 1.0), rgb(sky));
+}
+
+#[test]
+#[ignore = "needs a display server: just app-smoke"]
+fn layout_picture() {
+    let app = Smoke::with_settings("picture", Some("theme = \"dark\"\ncursor_blink = false\n"), (1200., 800.), &[]);
+    app.until_ready();
+    app.input(json!([{"type":"appearance","dark":true}]));
+    let folder = app.config.join("layouts/hills");
+    let images = folder.join("images");
+    std::fs::create_dir_all(&images).unwrap();
+    std::fs::write(images.join("day.svg"), landscape("#8FCDE6", "#74BBA9")).unwrap();
+    std::fs::write(images.join("night.svg"), landscape("#342959", "#705490")).unwrap();
+    let layout = json!({"format":1,"root":{"type":"panes","padding":20,"look":{
+    "theme":"system",
+    "colors":{"look.background":{"dark":"#101620","light":"#FFFDF7"},"ui.pane":{"dark":"#201735","light":"#FFF6E6"}},
+    "background":[{"gradient":"linear","angle":90,"stops":[{"color":"ui.accent"},{"color":"none"}]},
+    {"dark":{"image":"images/night.svg"},"light":{"image":"images/day.svg"}},
+    {"gradient":"radial","from":[0.5,1],"radius":0.3,"stops":[{"color":"#FF00AA55"},{"color":"none"}]}],
+    "each-pane":{"background":{"color":"ui.pane","opacity":0.5},"program-background":1}
+    }}});
+    std::fs::write(folder.join("layout.json"), layout.to_string()).unwrap();
+    app.until("the folder listed", |s| s["window"]["layout"]["names"].to_string().contains("hills"));
+    assert_eq!(app.try_run("layout.switch", &["hills"])["ok"], true);
+    app.until("the picture layout", |s| shows_layout(s, "hills"));
+    app.run("pane.split-right");
+    app.until("the second terminal has its layout colours", |s| {
+        focused(s).is_some_and(|p| p["drawn"]["colors"]["background"] == "#101620")
+    });
+    sky_under_cell(&app, "#342959");
+    app.keep_task_shot("look", "dark");
+    app.input(json!([{"type":"appearance","dark":false}]));
+    app.until("system layout over fixed personal dark", |s| {
+        s["theme"]["scheme"] == "light" && s["theme"]["choice"] == "dark"
+    });
+    app.until("the terminal changes colour", |s| {
+        focused(s).is_some_and(|p| p["drawn"]["colors"]["background"] == "#FFFDF7")
+    });
+    sky_under_cell(&app, "#8FCDE6");
+    app.keep_task_shot("look", "light");
+    reload_picture(&app, &images);
+    app.type_text("printf '\\033]11;#123456\\007'\n");
+    let s =
+        app.until("program colour", |s| focused(s).is_some_and(|p| p["drawn"]["colors"]["background"] == "#123456"));
+    let shot = pixels(&app.shot("program").unwrap());
+    assert_eq!(cell_colour(&shot, &s, focused(&s).unwrap(), 8, 7), rgb("#123456"));
+    let mut softer = layout;
+    softer["root"]["look"]["each-pane"]["program-background"] = json!(0.6);
+    softer["root"]["look"]["colors"]["ui.pane"] = json!("#FFF6E8");
+    std::fs::write(folder.join("layout.json"), softer.to_string()).unwrap();
+    app.until("the edited look", |s| s["theme"]["ui"]["pane"] == "#FFF6E8");
+    let shot = pixels(&app.shot("softer").unwrap());
+    let seen = cell_colour(&shot, &s, focused(&s).unwrap(), 8, 7);
+    let expected = std::array::from_fn::<_, 3, _>(|i| {
+        ((2 * (u16::from(rgb("#F0C090")[i]) + u16::from(rgb("#FFF6E8")[i])) + 6 * u16::from(rgb("#123456")[i])) / 10)
+            as u8
+    });
+    assert!(seen.iter().zip(expected).all(|(a, b)| a.abs_diff(b) <= 2), "{seen:?} vs {expected:?}");
+    app.run("layout.reset");
+    app.until("the person's theme", |s| s["theme"]["ui"]["pane"] != "#FFF6E8");
+}
+
+fn reload_picture(app: &Smoke, images: &std::path::Path) {
+    let before = app.until("a picture presented", |s| s["window"]["pictures"]["visible"].as_u64().unwrap() > 0);
+    let counts = &before["window"]["pictures"];
+    app.input(json!([{"type":"window","action":"recover-on-upload"}]));
+    std::fs::write(images.join("day.svg"), landscape("#F0C090", "#D87777")).unwrap();
+    app.until("reading the saved picture", |s| s["window"]["pictures"]["waiting"] == true);
+    app.input(json!([{"type":"window","action":"resize","width":1180,"height":780}]));
+    let after = app.until("the recovered surface presents the replacement", |s| {
+        let frames = &s["window"]["pictures"];
+        frames["recover_on_upload"] == false
+            && frames["waiting"] == false
+            && frames["visible"].as_u64() > counts["visible"].as_u64()
+    });
+    let frames = &after["window"]["pictures"];
+    assert!(frames["pending"].as_u64() > counts["pending"].as_u64(), "{frames}");
+    assert_eq!(frames["missing"], counts["missing"], "{counts} -> {frames}");
+    sky_under_cell(app, "#F0C090");
+}

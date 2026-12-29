@@ -43,6 +43,7 @@ pub mod clipboard;
 pub mod connect;
 mod drag;
 mod dragout;
+mod dressed;
 mod dropdown;
 pub mod echo;
 mod event_loop;
@@ -71,6 +72,7 @@ mod links;
 mod list_cards;
 pub mod locks;
 mod logo;
+mod look_assets;
 pub mod machines;
 mod menu_keys;
 mod menu_look;
@@ -179,6 +181,7 @@ use view_keys::{Field, FieldFor};
 pub struct App {
     workspace: Workspace,
     theme: Theme,
+    assets: look_assets::Assets,
     settings: Settings,
     fonts: Fonts,
     cell: (f32, f32),
@@ -379,22 +382,4 @@ pub struct App {
     raised: Option<crate::model::layout::WindowId>,
     /// Viewer image/SVG surface texture IDs currently uploaded to `Gpu::surfaces`.
     viewer_surfaces: HashSet<u64>,
-}
-
-impl App {
-    // ---- saving the layout ----
-
-    fn save_now(&mut self) {
-        self.save_due = None;
-        self.last_save = Some(Instant::now());
-        self.workspace.layout_changed = false;
-        // Written on the saver's thread: the window never waits on the disk.
-        self.saver.save(self.workspace.saved());
-    }
-
-    fn quit(&mut self, event_loop: &ActiveEventLoop) {
-        self.quitting = true;
-        self.save_now();
-        event_loop.exit();
-    }
 }

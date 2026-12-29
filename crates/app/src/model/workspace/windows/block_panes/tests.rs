@@ -1,8 +1,8 @@
 use super::*;
 use crate::model::commands::Command;
+use crate::model::workspace::Effect;
 use crate::model::workspace::layouts::tests::show;
 use crate::model::workspace::tests::{connected, local, structured};
-use crate::model::workspace::Effect;
 use bytes::Bytes;
 use yori_client::Event;
 

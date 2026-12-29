@@ -92,7 +92,8 @@ fn regression_a_tall_copy_gets_every_row_even_when_the_short_copy_sizes_the_tab(
     use crate::model::layouts::{FileRead, Found, read};
     let (mut w, id) = crate::model::workspace::tests::connected_one();
     let text = r#"{"format":1,"root":{"type":"column","children":[{"type":"panes","size":180},{"type":"panes"}]}}"#;
-    let file = FileRead { name: "copies".into(), text: Some(text.into()), says: read(text).map(Into::into) };
+    let file =
+        FileRead { folder: None, name: "copies".into(), text: Some(text.into()), says: read(text).map(Into::into) };
     w.layouts_read(Found { names: vec![file.name.clone()], files: vec![file] });
     w.switch_layout("copies").unwrap();
     w.panes.get_mut(&id).unwrap().presence.driver = None;

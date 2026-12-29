@@ -2,7 +2,7 @@
 //! their names, and the files of those in use. A layout may be a stranger's,
 //! so its file is opened without following a link, or waiting for anything.
 
-#[cfg(test)]
+#[cfg(all(test, unix))]
 mod tests;
 #[cfg(unix)]
 mod unix;
@@ -21,9 +21,13 @@ use std::path::Path;
 use std::path::PathBuf;
 use std::sync::Arc;
 #[cfg(unix)]
-use unix::layout_file;
+use unix::open_folder;
+#[cfg(unix)]
+pub(super) use unix::open_in;
 #[cfg(windows)]
-use windows::layout_file;
+use windows::open_folder;
+#[cfg(windows)]
+pub(super) use windows::open_in;
 pub(super) use writing::write;
 
 /// Editors can use both files offline. A name already taken belongs to
@@ -48,13 +52,12 @@ const MAX_LAYOUTS: usize = 256;
 
 /// The layouts of the config folder `config`: the files of those `last` had
 /// are read again, and one that says what it did isn't gone through again.
-/// What can't be used, or is passed over, goes to `problems`.
+/// What can't be listed goes to `problems`. Each layout reports its own notices.
 pub(super) fn load(config: &Path, last: &Found, problems: &mut Vec<Said>) -> Found {
     let dir = config.join(FOLDER);
     let mut found = Found { names: names(&dir, problems), files: Vec::new() };
     for before in &last.files {
         let file = file(&dir, found.named(&before.name), before);
-        say_notices(&file, problems);
         found.files.push(file);
     }
     found
@@ -116,18 +119,32 @@ fn why_not(name: &str, before: &[String]) -> Result<bool, Said> {
 /// The file of the layout `before` was of, now in the folder `name` of `dir`
 /// if it is there at all.
 fn file(dir: &Path, name: Option<&str>, before: &FileRead) -> FileRead {
-    let text = name.ok_or_else(Wrong::gone).and_then(|name| text(&dir.join(name)));
+    let opened = name
+        .ok_or_else(Wrong::gone)
+        .and_then(|name| folder(&dir.join(name)))
+        .and_then(|root| text_in(&root.file).map(|text| (root, text)));
     let name = name.unwrap_or(&before.name).to_owned();
-    match text {
-        Err(wrong) => FileRead { name, text: None, says: Err(wrong.into()) },
-        Ok(text) if before.text.as_deref() == Some(text.as_str()) => FileRead { name, ..before.clone() },
-        Ok(text) => FileRead { name, says: read(&text).map(Arc::new), text: Some(text.into()) },
+    let (root, text) = match opened {
+        Err(wrong) => return FileRead { name, folder: None, text: None, says: Err(wrong.into()) },
+        Ok(pair) => pair,
+    };
+    if before.text.as_deref() == Some(text.as_str()) && before.folder.as_ref() == Some(&root) {
+        return FileRead { name, ..before.clone() };
     }
+    let says = read(&text).map(Arc::new);
+    let folder = says.is_ok().then_some(root);
+    FileRead { name, folder, says, text: Some(text.into()) }
 }
 
-/// The text of the layout in `folder`.
-fn text(folder: &Path) -> Result<String, Wrong> {
-    read_text(layout_file(folder)?)
+pub(super) fn folder(path: &Path) -> Result<crate::model::layouts::Folder, Wrong> {
+    let file = open_folder(path)?;
+    let identity = super::layout_files::identity(&file).map_err(Wrong::cant_read)?;
+    Ok(crate::model::layouts::Folder { file: Arc::new(file), identity })
+}
+
+fn text_in(folder: &File) -> Result<String, Wrong> {
+    let file = open_in(folder, crate::model::layouts::FILE)?;
+    read_text(file)
 }
 
 fn read_text(file: File) -> Result<String, Wrong> {
@@ -140,14 +157,4 @@ fn read_text(file: File) -> Result<String, Wrong> {
         return Err(Wrong::too_big());
     }
     String::from_utf8(bytes).map_err(|_| Wrong::not_text())
-}
-
-/// What `file`'s layout says that this version passes over.
-fn say_notices(file: &FileRead, problems: &mut Vec<Said>) {
-    let Ok(layout) = &file.says else { return };
-    problems.extend(layout.notices.iter().map(|notice| notice.said(&file.name)));
-    if layout.more_notices > 0 {
-        let name = Theirs::name(shown_word(&file.name));
-        problems.push(says::more_notices(name, layout.more_notices as u64).into());
-    }
 }

@@ -5,7 +5,10 @@
 //! screen at all.
 
 mod atlas;
+mod checked;
+pub(super) use checked::checked;
 mod instances;
+mod paint;
 mod shader;
 mod shot;
 mod surfaces;
@@ -61,6 +64,7 @@ pub struct Gpu {
     mark_ids: HashMap<String, u32>,
     /// Per-browser BGRA8888 surface textures composited into the main render pass.
     surfaces: SurfaceStore,
+    paint: paint::Pipelines,
 }
 
 impl Gpu {
@@ -83,7 +87,51 @@ impl Gpu {
             label: Some("yori"),
             source: wgpu::ShaderSource::Wgsl(SHADER.into()),
         });
-        let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+        let layout = Self::binding_layout(&device);
+        let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+            label: Some("yori"),
+            bind_group_layouts: &[Some(&layout)],
+            ..Default::default()
+        });
+        let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
+            mag_filter: wgpu::FilterMode::Nearest,
+            min_filter: wgpu::FilterMode::Nearest,
+            ..Default::default()
+        });
+        let smooth_sampler = device.create_sampler(&wgpu::SamplerDescriptor {
+            mag_filter: wgpu::FilterMode::Linear,
+            min_filter: wgpu::FilterMode::Linear,
+            ..Default::default()
+        });
+        let globals = device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("globals"),
+            size: 16,
+            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
+        let atlas = Self::glyph_atlas(&device);
+        Ok(Gpu {
+            instance,
+            adapter,
+            device,
+            queue,
+            layout,
+            pipeline_layout,
+            shader,
+            pipelines: HashMap::new(),
+            sampler,
+            smooth_sampler,
+            globals,
+            atlas,
+            instances: None,
+            mark_ids: HashMap::new(),
+            surfaces: SurfaceStore::default(),
+            paint: Default::default(),
+        })
+    }
+
+    fn binding_layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
+        device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("yori"),
             entries: &[
                 wgpu::BindGroupLayoutEntry {
@@ -119,28 +167,10 @@ impl Gpu {
                     count: None,
                 },
             ],
-        });
-        let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
-            label: Some("yori"),
-            bind_group_layouts: &[Some(&layout)],
-            ..Default::default()
-        });
-        let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
-            mag_filter: wgpu::FilterMode::Nearest,
-            min_filter: wgpu::FilterMode::Nearest,
-            ..Default::default()
-        });
-        let smooth_sampler = device.create_sampler(&wgpu::SamplerDescriptor {
-            mag_filter: wgpu::FilterMode::Linear,
-            min_filter: wgpu::FilterMode::Linear,
-            ..Default::default()
-        });
-        let globals = device.create_buffer(&wgpu::BufferDescriptor {
-            label: Some("globals"),
-            size: 16,
-            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
-            mapped_at_creation: false,
-        });
+        })
+    }
+
+    fn glyph_atlas(device: &wgpu::Device) -> Atlas {
         let texture = device.create_texture(&wgpu::TextureDescriptor {
             label: Some("glyphs"),
             size: wgpu::Extent3d { width: ATLAS, height: ATLAS, depth_or_array_layers: 1 },
@@ -152,24 +182,7 @@ impl Gpu {
             view_formats: &[],
         });
         let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
-        let atlas = Atlas { texture, view, packer: Packer::new(ATLAS) };
-        Ok(Gpu {
-            instance,
-            adapter,
-            device,
-            queue,
-            layout,
-            pipeline_layout,
-            shader,
-            pipelines: HashMap::new(),
-            sampler,
-            smooth_sampler,
-            globals,
-            atlas,
-            instances: None,
-            mark_ids: HashMap::new(),
-            surfaces: SurfaceStore::default(),
-        })
+        Atlas { texture, view, packer: Packer::new(ATLAS) }
     }
 
     /// Upload a `width × height` BGRA8888 frame for surface `id`.
@@ -250,9 +263,10 @@ impl Gpu {
         scale: f32,
         offset: (f32, f32),
     ) {
-        let (instances, surface_draws) =
-            build_frame(self, |g| &mut g.atlas.packer, Instant::now(), |g| g.instances(scene, fonts, scale, offset));
         let viewport = [size.0 as f32, size.1 as f32, 0.0, 0.0];
+        let view = paint::View { scale, offset, viewport, format };
+        let (instances, draws) =
+            build_frame(self, |g| &mut g.atlas.packer, Instant::now(), |g| g.instances(scene, fonts, &view));
         self.queue.write_buffer(&self.globals, 0, bytemuck::cast_slice(&viewport));
         let bytes = std::mem::size_of_val(instances.as_slice()).max(std::mem::size_of::<Instance>());
         let needs = self.instances.as_ref().is_none_or(|(_, cap)| *cap < bytes);
@@ -291,7 +305,7 @@ impl Gpu {
                 bind: &bind,
                 buffer: &buffer,
                 total: instances.len() as u32,
-                surface_draws: &surface_draws,
+                draws: &draws,
             },
         );
         self.queue.submit([encoder.finish()]);
@@ -312,22 +326,34 @@ impl Gpu {
             })],
             ..Default::default()
         });
-        if draw.total == 0 {
+        if draw.total == 0 && draw.draws.is_empty() {
             return;
         }
         pass.set_pipeline(draw.pipeline);
         pass.set_vertex_buffer(0, draw.buffer.slice(..));
         let mut cursor = 0u32;
-        for &(idx, surf_id) in draw.surface_draws {
+        for (index, step) in draw.draws {
+            let idx = *index;
             if idx > cursor {
                 pass.set_bind_group(0, draw.bind, &[]);
                 pass.draw(0..4, cursor..idx);
             }
-            if let Some(sbind) = self.surfaces.bind_group(surf_id) {
-                pass.set_bind_group(0, sbind, &[]);
-                pass.draw(0..4, idx..idx + 1);
+            cursor = idx;
+            match step {
+                paint::Draw::Surface(id) => {
+                    if let Some(bind) = self.surfaces.bind_group(*id) {
+                        pass.set_bind_group(0, bind, &[]);
+                        pass.draw(0..4, idx..idx + 1);
+                    }
+                    cursor += 1;
+                }
+                paint::Draw::Paint(pipeline, bind, offset) => {
+                    pass.set_pipeline(pipeline);
+                    pass.set_bind_group(0, bind, &[*offset]);
+                    pass.draw(0..4, 0..1);
+                    pass.set_pipeline(draw.pipeline);
+                }
             }
-            cursor = idx + 1;
         }
         if cursor < draw.total {
             pass.set_bind_group(0, draw.bind, &[]);
@@ -346,7 +372,7 @@ struct PassDraw<'a> {
     bind: &'a wgpu::BindGroup,
     buffer: &'a wgpu::Buffer,
     total: u32,
-    surface_draws: &'a [(u32, u64)],
+    draws: &'a [(u32, paint::Draw)],
 }
 
 #[cfg(test)]

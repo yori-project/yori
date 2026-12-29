@@ -1,20 +1,33 @@
 //! Opening a layout's file on Unix.
 
-use crate::model::layouts::{FILE, Wrong};
+use crate::model::layouts::Wrong;
 use std::fs::File;
 use std::io::ErrorKind;
 use std::os::fd::{AsRawFd as _, FromRawFd as _, OwnedFd};
 use std::os::unix::fs::OpenOptionsExt as _;
 use std::path::Path;
 
-/// The file in the layout's `folder`, which may itself be a link: from the
-/// opened folder, so that it is that folder's whatever takes its place, and
-/// never through a link. Neither waits: not on a FIFO, nor a terminal.
-pub(super) fn layout_file(folder: &Path) -> Result<File, Wrong> {
-    let folder = std::fs::OpenOptions::new().read(true).custom_flags(libc::O_DIRECTORY | libc::O_NONBLOCK).open(folder);
-    let folder = folder.map_err(|e| wrong(&e))?;
-    let name = std::ffi::CString::new(FILE).map_err(Wrong::cant_read)?;
-    let flags = libc::O_RDONLY | libc::O_CLOEXEC | libc::O_NOFOLLOW | libc::O_NONBLOCK | libc::O_NOCTTY;
+pub(super) fn open_folder(folder: &Path) -> Result<File, Wrong> {
+    std::fs::OpenOptions::new()
+        .read(true)
+        .custom_flags(libc::O_DIRECTORY | libc::O_NONBLOCK)
+        .open(folder)
+        .map_err(|e| wrong(&e))
+}
+
+pub(in crate::config) fn open_in(folder: &File, path: &str) -> Result<File, Wrong> {
+    let mut parent = folder.try_clone().map_err(Wrong::cant_read)?;
+    let mut parts = path.split('/').peekable();
+    while let Some(part) = parts.next() {
+        let flags = if parts.peek().is_some() { libc::O_DIRECTORY } else { 0 };
+        parent = open_child(&parent, part, flags)?;
+    }
+    Ok(parent)
+}
+
+fn open_child(folder: &File, part: &str, extra: i32) -> Result<File, Wrong> {
+    let name = std::ffi::CString::new(part).map_err(Wrong::cant_read)?;
+    let flags = extra | libc::O_RDONLY | libc::O_CLOEXEC | libc::O_NOFOLLOW | libc::O_NONBLOCK | libc::O_NOCTTY;
     // SAFETY: a valid folder's fd and a NUL-terminated name.
     let fd = unsafe { libc::openat(folder.as_raw_fd(), name.as_ptr(), flags) };
     if fd < 0 {

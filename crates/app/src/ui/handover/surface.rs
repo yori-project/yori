@@ -78,6 +78,7 @@ impl App {
         let look = Look {
             languages: &self.workspace.languages,
             theme: &self.theme,
+            dressed: None,
             mono_size: self.settings.terminal_font_size,
             ui_size: self.settings.ui_font_size,
             cell: self.cell,

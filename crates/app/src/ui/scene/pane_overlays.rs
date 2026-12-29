@@ -72,6 +72,9 @@ const QUESTION_LINE: f32 = 20.0;
 /// (it is read before it is confirmed), then its confirm and Cancel;
 /// a dimmed confirm is drawn muted, why beside it.
 pub(super) fn prompt_card(s: &mut Scene, look: &Look, fonts: &mut Fonts, inner: Rect, prompt: &Prompt) {
+    let own =
+        matches!(prompt.action, crate::model::workspace::Asked::InstallTailRemote { .. }).then(|| look.person_look());
+    let look = own.as_ref().unwrap_or(look);
     let show = |said: &Said| look.languages.show(said);
     let ui = &look.theme.ui;
     let base = look.ui_size;

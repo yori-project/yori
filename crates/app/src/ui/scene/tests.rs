@@ -1,4 +1,7 @@
+mod access;
 mod asked;
+mod backgrounds;
+mod recorded;
 mod terminal_sizes;
 mod worst_layout;
 
@@ -45,6 +48,7 @@ fn jump_anywhere_ends_the_strip_and_the_sidebar_starts_level_with_the_panes() {
         let look = Look {
             languages: &crate::language::Languages::default(),
             theme: &theme,
+            dressed: None,
             mono_size: 13.0,
             ui_size: 13.0,
             cell: (8.0, 20.0),
@@ -172,11 +176,20 @@ fn showing(root: &str) -> T {
 }
 
 fn scene(w: &Workspace) -> Scene {
+    scene_in(w, None)
+}
+
+fn scene_in(w: &Workspace, dressed: Option<&crate::ui::dressed::Dressed>) -> Scene {
+    with_look(dressed, |look, fonts| build(w, look, fonts))
+}
+
+fn with_look<R>(dressed: Option<&crate::ui::dressed::Dressed>, draw: impl FnOnce(&Look, &mut Fonts) -> R) -> R {
     let theme = Theme::dark();
     let terminals = super::super::terminal::Terminals::default();
     let look = Look {
         languages: &crate::language::Languages::default(),
-        theme: &theme,
+        theme: dressed.map_or(&theme, |d| &d.theme),
+        dressed,
         mono_size: 13.0,
         ui_size: 13.0,
         cell: (8.0, 20.0),
@@ -193,7 +206,7 @@ fn scene(w: &Workspace) -> Scene {
         find: None,
         link: None,
     };
-    build(w, &look, &mut Fonts::bundled())
+    draw(&look, &mut Fonts::bundled())
 }
 
 fn at(s: &Scene, x: f32, y: f32) -> Option<Target> {

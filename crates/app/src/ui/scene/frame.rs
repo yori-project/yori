@@ -49,6 +49,7 @@ pub fn build(w: &Workspace, look: &Look, fonts: &mut Fonts) -> Scene {
         Some(g) => g,
         None => geometry(w, look.theme, look.cell),
     };
+    s.window_background(look);
     moves_by_its_top(&mut s, w);
     let rects = w.pane_rects();
     let frame = Frame { w, look, g: &g, rows: &rows, rects: &rects, views: placement.views() };
@@ -69,9 +70,9 @@ pub fn build(w: &Workspace, look: &Look, fonts: &mut Fonts) -> Scene {
     over_panes(&mut s, fonts, &frame, &rects);
     super::super::panel::extensions::enlarged(&mut s, &w.win().panel, look, fonts);
     if let Some(card) = &w.win().layout_card {
-        super::super::layout_card::draw(&mut s, card, look, fonts);
+        super::super::layout_card::draw(&mut s, card, &look.person_look(), fonts);
     } else if let Some(line) = &w.win().layout_notice {
-        super::super::layout_card::notice(&mut s, line, look, fonts);
+        super::super::layout_card::notice(&mut s, line, &look.person_look(), fonts);
     }
     dialogs(&mut s, w, look, fonts);
     super::super::tooltip::draw(&mut s, w, look, fonts);
@@ -255,7 +256,7 @@ fn over_panes(s: &mut Scene, fonts: &mut Fonts, f: &Frame, rects: &[(PaneId, Rec
     // A person card, or "+N"'s list, at the avatar it was opened from;
     // closed (`App::build`) once that isn't drawn.
     if let Some(open) = &w.win().person_card {
-        s.person_card_lost = !super::super::person_card::draw(s, w, open, look, fonts);
+        s.person_card_lost = !super::super::person_card::draw(s, w, open, &look.person_look(), fonts);
         s.cursor = None;
     }
     // The floating quick start guide, hidden whenever a modal dialog is open.
@@ -330,15 +331,15 @@ fn middle((width, height): (f32, f32)) -> Rect {
 /// Nothing under them has the input method's place.
 fn dialogs(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fonts) {
     if w.connect_here() {
-        super::super::connect::draw(s, w, look, fonts);
+        super::super::connect::draw(s, w, &look.person_look(), fonts);
         s.cursor = None;
     }
     if let Some(share) = &w.win().share {
-        super::super::share::draw(s, w, share, look, fonts);
+        super::super::share::draw(s, w, share, &look.person_look(), fonts);
         s.cursor = None;
     }
     if let Some(card) = &w.win().ssh_card {
-        super::super::sshcard::draw(s, w, card, look, fonts);
+        super::super::sshcard::draw(s, w, card, &look.person_look(), fonts);
         s.cursor = None;
     }
     if let Some(picker) = &w.win().agent_picker {
@@ -346,7 +347,7 @@ fn dialogs(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fonts) {
         s.cursor = None;
     }
     if w.machine_settings.relay_warning.is_some() {
-        super::super::machines::relay_warning::draw(s, w, look, fonts);
+        super::super::machines::relay_warning::draw(s, w, &look.person_look(), fonts);
         s.cursor = None;
     }
     if w.win().handover.is_some() {

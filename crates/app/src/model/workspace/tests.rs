@@ -7,6 +7,7 @@ use super::super::predict;
 use super::paste::{PASTE_END, PASTE_START};
 use super::*;
 use crate::language::InEnglish;
+use crate::model::pane::ScreenSetup;
 use bytes::Bytes;
 use yori_client::{Arrange, Event, Role, Session, Size, Started, Terminal};
 

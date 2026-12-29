@@ -48,8 +48,8 @@ impl App {
                 .as_ref()
                 .and_then(|t| self.ui().scene.hits.iter().find(|h| &h.target == t))
                 .map(|h| h.label.text().to_string()),
-            members: self.theme.members,
-            accent: self.theme.ui.accent,
+            members: self.window_theme().members,
+            accent: self.window_theme().ui.accent,
             notifier: self.notifier.shows_with(),
             sound_player: self.sound.plays_with(),
             hover_link: self.ui().link.clone(),
@@ -68,9 +68,16 @@ impl App {
             return;
         }
         if request.body["cmd"] == "shot" {
+            self.measure();
             // On a narrow window the panel can cover a pane crop too.
             if self.workspace.win().panel.visible && !crate::panel::fixture() {
                 let _ = request.reply.send(automation::error("Hide the extension before taking a shot"));
+                return;
+            }
+            if self.ui().dressing.waiting() {
+                // A deferred request must survive focus changes, never a change of window.
+                let window = self.ui_current;
+                self.ui_mut().dressing.defer_shot(window, request);
                 return;
             }
             // Answered from a thread of its own once the PNG is written.
@@ -144,6 +151,11 @@ impl App {
         });
         s["cell"] = json!({"width": self.cell.0, "height": self.cell.1});
         let now = Instant::now();
+        #[cfg(feature = "harness")]
+        {
+            s["window"]["pictures"] = json!(self.ui().picture_frames);
+            s["window"]["pictures"]["waiting"] = json!(self.ui().dressing.waiting());
+        }
         s["window"]["cursor_blink"] = json!({"blinking": self.blink_wanted(now), "on": self.blink_on(now)});
         s["adapter"] = json!(self.gpu.as_ref().map(|g| g.adapter_name()));
         s["problems"] =
@@ -159,7 +171,7 @@ impl App {
         s["settings"]["editing"] = json!(self.font_field);
         s["settings"]["themes"] =
             self.workspace.themes.iter().map(|(id, name)| json!({"id": id, "name": name})).collect();
-        let mut theme = self.theme.to_json();
+        let mut theme = self.window_theme().to_json();
         theme["choice"] = json!(self.settings.theme.id());
         theme["system"] = json!(self.system_dark.map(|d| if d { "dark" } else { "light" }));
         s["theme"] = theme;
@@ -239,7 +251,6 @@ impl App {
     /// Draw a shot on the window's thread, then read it back, encode it
     /// and write it on a thread of its own, which sends the reply.
     fn shot(&mut self, body: &Value, reply: std::sync::mpsc::Sender<Value>) {
-        self.measure();
         // The terminals as they are now, drawn as the window draws them.
         self.prepare();
         let deferred = self.fonts.deferred();

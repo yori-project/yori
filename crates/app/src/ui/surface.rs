@@ -24,6 +24,36 @@ pub(super) struct Surface {
     pub(super) config: wgpu::SurfaceConfiguration,
 }
 
+#[cfg(feature = "harness")]
+#[derive(Default, serde::Serialize)]
+pub(super) struct PictureFrames {
+    pub recover_on_upload: bool,
+    visible: u64,
+    missing: u64,
+    pending: u64,
+}
+
+#[cfg(feature = "harness")]
+impl PictureFrames {
+    fn presented(&mut self, scene: &super::scene::Scene, dressing: &super::dressed::Dressing) {
+        use super::scene::Item;
+        if scene
+            .items
+            .iter()
+            .any(|item| matches!(item,Item::Paint(p) if p.texture.as_ref().is_some_and(|t|t.upgrade().is_some())))
+            && !dressing.paint_failed
+        {
+            if dressing.waiting() {
+                self.pending += 1;
+            } else {
+                self.visible += 1;
+            }
+        } else if self.visible > 0 && dressing.selected() {
+            self.missing += 1;
+        }
+    }
+}
+
 impl Surface {
     /// `surface`, of `window`, set to be drawn in by `gpu`.
     pub(super) fn configured(
@@ -64,7 +94,7 @@ impl App {
         }
         let window = Arc::new(event_loop.create_window(attributes).map_err(|e| format!("opening the window: {e}"))?);
         platform::window_created(&window);
-        platform::set_window_theme(&window, self.theme.scheme() == crate::model::theme::Scheme::Dark);
+        platform::set_window_theme(&window, self.window_theme().scheme() == crate::model::theme::Scheme::Dark);
         Ok(window)
     }
 
@@ -115,8 +145,6 @@ impl App {
             self.tell_option_as_alt();
             self.measure_refresh();
             self.system_appearance(dark);
-            // The cell in device pixels, for programs that ask.
-            self.workspace.set_screen_setup(self.screen_setup());
         } else if let Some(s) = &self.ui().surface {
             platform::set_option_as_alt(&s.window, self.settings.option_as_alt);
         }
@@ -129,6 +157,7 @@ impl App {
         let started = Instant::now();
         self.ui_mut().frame_due = None;
         self.measure();
+        self.upload_picture();
         self.prepare();
         // UI text with a character not looked up yet (the box for now)
         // makes the frame provisional too, as a terminal row does.
@@ -142,7 +171,16 @@ impl App {
         let (Some(s), Some(gpu)) = (ui.surface.as_mut(), &mut self.gpu) else {
             return;
         };
-        let texture = match s.surface.get_current_texture() {
+        #[cfg(feature = "harness")]
+        let acquired = if ui.picture_frames.recover_on_upload && self.assets.uploading() {
+            ui.picture_frames.recover_on_upload = false;
+            wgpu::CurrentSurfaceTexture::Outdated
+        } else {
+            s.surface.get_current_texture()
+        };
+        #[cfg(not(feature = "harness"))]
+        let acquired = s.surface.get_current_texture();
+        let texture = match acquired {
             wgpu::CurrentSurfaceTexture::Success(t) | wgpu::CurrentSurfaceTexture::Suboptimal(t) => t,
             wgpu::CurrentSurfaceTexture::Outdated | wgpu::CurrentSurfaceTexture::Lost => {
                 s.surface.configure(&gpu.device, &s.config);
@@ -166,6 +204,20 @@ impl App {
         self.provisional |= self.fonts.deferred() != deferred;
         s.window.pre_present_notify();
         gpu.queue.present(texture);
+        if gpu.paint_failed() {
+            ui.dressing.paint_failed = true;
+            self.list_problems();
+        }
+        self.keep_presented(scene);
+        self.frame_presented(started);
+    }
+
+    fn keep_presented(&mut self, scene: super::scene::Scene) {
+        let ui = self.ui_mut();
+        #[cfg(feature = "harness")]
+        ui.picture_frames.presented(&scene, &ui.dressing);
+        let scale = ui.scale;
+        let Some(s) = &ui.surface else { return };
         if let Some(cursor) = scene.cursor.filter(|c| ui.ime_area != Some(*c)) {
             ui.ime_area = Some(cursor);
             let k = scale;
@@ -174,7 +226,10 @@ impl App {
                 winit::dpi::PhysicalSize::new(cursor.w as f64 * k, cursor.h as f64 * k),
             );
         }
-        self.ui_mut().scene = scene;
+        ui.scene = scene;
+    }
+
+    fn frame_presented(&mut self, started: Instant) {
         self.frames += 1;
         // What asked for it, kept with the last few frames.
         self.asked_drawn = true;
@@ -188,6 +243,22 @@ impl App {
         if self.frame_ms.len() > 256 {
             self.frame_ms.pop_front();
         }
+        self.record_key_latency(presented);
+        self.send_resizes();
+        self.blink_due = self.next_blink(presented);
+        // A row drew a box for a character not looked up yet: again at the
+        // next refresh, or once the fonts thread knows more.
+        if self.provisional && !self.fonts.indexing() {
+            // This window again, not every one (each is drawn once a frame).
+            if let Some(s) = &self.ui().surface {
+                s.window.request_redraw();
+                self.ui_mut().frame_asked = true;
+                self.because("a character not looked up yet");
+            }
+        }
+    }
+
+    fn record_key_latency(&mut self, presented: Instant) {
         // Keys this frame drew as predicted.
         while let Some(at) = self.predicted_keys.pop_front() {
             self.predicted_ms.push_back(presented.duration_since(at).as_secs_f64() * 1000.0);
@@ -207,18 +278,6 @@ impl App {
                 break;
             }
             self.keys.pop_front();
-        }
-        self.send_resizes();
-        self.blink_due = self.next_blink(presented);
-        // A row drew a box for a character not looked up yet: again at the
-        // next refresh, or once the fonts thread knows more.
-        if self.provisional && !self.fonts.indexing() {
-            // This window again, not every one (each is drawn once a frame).
-            if let Some(s) = &self.ui().surface {
-                s.window.request_redraw();
-                self.ui_mut().frame_asked = true;
-                self.because("a character not looked up yet");
-            }
         }
     }
 

@@ -95,6 +95,7 @@ impl App {
         let now = Instant::now();
         self.save_when_due(now);
         // Each window's paced frame, when it's due.
+        let pictures = self.pictures_turn(now);
         let frames = self.frames_due(now);
         // The cursor's blink, and a frame held too long: a frame each.
         if self.blink_due.is_some_and(|t| t <= now) || self.hold_due.is_some_and(|t| t <= now) {
@@ -163,28 +164,12 @@ impl App {
         let window_due = earliest(self.window_turn(now), self.quit_waits_until(now));
         // A tab or a group held at or past an end of the strip: it scrolls.
         let edge_due = self.strip_edge_turn(now);
-        // An agent working, shown: its spinner turns and its time counts.
-        if self.spin_due.is_some_and(|t| t <= now) {
-            self.spin_due = None;
-            self.timer_frame("an agent's spinner");
-        }
-        // So does the add-a-machine card's while a run's step is under way,
-        // and a machine's mark while it moves to a direct path.
-        let working = self.workspace.connect.spinning()
-            || self.workspace.machines.any_moving()
-            || (self.workspace.outside().first(crate::model::blocks::Block::Agents).is_some()
-                && crate::model::sidebar::agents(&self.workspace)
-                    .iter()
-                    .any(|a| a.state == yori_client::agents::State::Working));
-        self.spin_due = match (working, self.spin_due) {
-            (false, _) => None,
-            (true, Some(t)) => Some(t),
-            (true, None) => Some(now + Duration::from_millis(125)),
-        };
+        self.update_spinner(now);
         let wall = std::time::SystemTime::now();
         self.seen_due =
             self.workspace.machines.next_change(wall).map(|at| now + at.duration_since(wall).unwrap_or_default());
         let due = [
+            pictures,
             frames,
             self.save_due,
             backlog,
@@ -218,6 +203,27 @@ impl App {
             Some(t) => ControlFlow::WaitUntil(t),
             None => ControlFlow::Wait,
         });
+    }
+
+    fn update_spinner(&mut self, now: Instant) {
+        // An agent working, shown: its spinner turns and its time counts.
+        if self.spin_due.is_some_and(|t| t <= now) {
+            self.spin_due = None;
+            self.timer_frame("an agent's spinner");
+        }
+        // So does the add-a-machine card's while a run's step is under way,
+        // and a machine's mark while it moves to a direct path.
+        let working = self.workspace.connect.spinning()
+            || self.workspace.machines.any_moving()
+            || (self.workspace.outside().first(crate::model::blocks::Block::Agents).is_some()
+                && crate::model::sidebar::agents(&self.workspace)
+                    .iter()
+                    .any(|a| a.state == yori_client::agents::State::Working));
+        self.spin_due = match (working, self.spin_due) {
+            (false, _) => None,
+            (true, Some(t)) => Some(t),
+            (true, None) => Some(now + Duration::from_millis(125)),
+        };
     }
 
     /// Quit, if that was asked for and no snippet being written holds it, or

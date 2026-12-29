@@ -17,7 +17,7 @@ use crate::ui::text::{Face, Fonts};
 
 pub(super) fn empty(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fonts, card: Rect) {
     let ui = &look.theme.ui;
-    s.boxed(card, ui.pane, ui.border, size::BORDER, look.theme.pane.radius);
+    s.pane_card(look, card, false);
     let no_servers =
         w.machines.remote_only && w.machines.visible_owned().next().is_none() && w.machines.shared().next().is_none();
     if matches!(w.daemon, Daemon::Connected) && no_servers {
@@ -46,7 +46,7 @@ pub(super) fn empty_terminal(
     card: Rect,
 ) {
     let ui = &look.theme.ui;
-    s.boxed(card, ui.pane, ui.border, size::BORDER, look.theme.pane.radius);
+    s.pane_card(look, card, false);
     let label = if node.draws.shows_chosen {
         commands::choose_terminal()
     } else {
@@ -147,9 +147,7 @@ pub(super) struct Place {
 /// field, and the note over it.
 pub(super) fn pane_card(s: &mut Scene, fonts: &mut Fonts, f: &Frame, pane: &SeenPane, place: Place) {
     let (theme, rect) = (f.look.theme, place.rect);
-    let ui = &theme.ui;
-    let border = if place.focused { over(ui.focus, ui.pane) } else { ui.border };
-    s.boxed(rect, ui.pane, border, size::BORDER, theme.pane.radius);
+    s.pane_card(f.look, rect, place.focused);
     s.unnamed_area(rect, Target::Pane(pane.id));
     // Its bar, under the bar's own buttons: where the pane is dragged from.
     let bar = Rect::new(rect.x + 1.0, rect.y + 1.0, rect.w - 2.0, theme.pane.bar_height);
@@ -221,5 +219,15 @@ fn over_terminal(s: &mut Scene, fonts: &mut Fonts, f: &Frame, pane: &SeenPane, i
     if let Some(note) = pane.announcement() {
         let lines = note_card(s, look, fonts, inner, note);
         s.notes.push((pane.id, lines));
+    }
+}
+
+impl Scene {
+    /// The common ground and focus ring under every kind of pane.
+    pub(in crate::ui) fn pane_card(&mut self, look: &Look, rect: Rect, focused: bool) {
+        let ui = &look.theme.ui;
+        let border = if focused { over(ui.focus, ui.pane) } else { ui.border };
+        let fill = self.pane_background(look, rect);
+        self.boxed(rect, fill, border, size::BORDER, look.theme.pane.radius);
     }
 }

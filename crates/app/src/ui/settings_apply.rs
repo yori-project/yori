@@ -134,16 +134,13 @@ impl App {
     /// Use the theme the settings choose, everywhere at once: the window,
     /// and every pane's defaults, palette and answers.
     fn apply_theme(&mut self) {
+        self.assets.revision += 1;
         let (theme, problems) = chosen_theme::resolve(&self.settings.theme, self.system_dark, &self.user_themes);
-        let dark = theme.scheme() == Scheme::Dark;
         self.theme = theme;
-        for window in self.os_windows() {
-            platform::set_window_theme(window, dark);
-        }
         self.theme_problems = problems;
         self.workspace.use_look(super::chrome::look_numbers(&self.theme));
         self.list_problems();
-        self.workspace.set_screen_setup(self.screen_setup());
+
         self.workspace.refresh_jump();
         self.measure();
         self.rebuild();
@@ -157,24 +154,43 @@ impl App {
     }
 
     /// Everything that's wrong, for the sidebar's footer.
-    fn list_problems(&mut self) {
+    pub(super) fn list_problems(&mut self) {
         let mut all = self.launch_problems.clone();
         all.extend(self.saving_problem.iter().cloned());
         all.extend(self.config_problems.iter().cloned());
         all.extend(self.theme_problems.iter().cloned());
         all.extend(self.font_problem.iter().cloned());
+        all.extend(self.look_problems());
         self.workspace.problems = all;
     }
 
-    /// How every pane's screen is set up now.
-    pub(super) fn screen_setup(&self) -> ScreenSetup {
-        let px = |v: f32| (f64::from(v) * self.ui().scale).round().max(1.0) as u32;
+    pub(super) fn window_theme(&self) -> &Theme {
+        self.ui().dressing.shown.as_ref().map_or(&self.theme, |d| &d.theme)
+    }
+
+    /// Refresh only windows whose answers or colours actually changed.
+    pub(super) fn setup_screen(&mut self) {
+        let window = self.workspace.layout.current();
+        let Some(ui) = self.wins.get(&window) else { return };
+        let theme = ui.dressing.shown.as_ref().map_or(&self.theme, |d| &d.theme);
+        let setup = self.screen_setup(theme, ui.scale);
+        if self.workspace.win().screen_setup == setup {
+            return;
+        }
+        if let Some(surface) = &ui.surface {
+            platform::set_window_theme(&surface.window, theme.scheme() == Scheme::Dark);
+        }
+        self.workspace.set_screen_setup(setup);
+    }
+
+    fn screen_setup(&self, theme: &Theme, scale: f64) -> ScreenSetup {
+        let px = |v: f32| (f64::from(v) * scale).round().max(1.0) as u32;
         ScreenSetup {
-            colors: self.theme.look.default_colors(),
+            colors: theme.look.default_colors(),
             cursor: Some((self.settings.cursor_style, self.settings.cursor_blink)),
             clipboard_writes: self.settings.clipboard_writes,
             answers: Some(yori_vt::Answers {
-                scheme: match self.theme.scheme() {
+                scheme: match theme.scheme() {
                     Scheme::Dark => yori_vt::ColorScheme::Dark,
                     Scheme::Light => yori_vt::ColorScheme::Light,
                 },
@@ -188,7 +204,14 @@ impl App {
     pub(super) fn system_appearance(&mut self, dark: Option<bool>) {
         if self.system_dark != dark {
             self.system_dark = dark;
-            if self.settings.theme == ThemeChoice::System {
+            let follows_system = self.workspace.windows().any(|(_, view)| {
+                view.layout
+                    .shown
+                    .as_ref()
+                    .and_then(|l| l.look.as_ref())
+                    .is_some_and(|look| look.in_scheme(self.theme.scheme()).theme == Some(ThemeChoice::System))
+            });
+            if self.settings.theme == ThemeChoice::System || follows_system {
                 self.apply_theme();
             }
         }

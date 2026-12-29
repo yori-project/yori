@@ -7,7 +7,6 @@ use super::super::connect::Connect;
 use super::super::keymap::Keymap;
 use super::super::layout::{Layout, WindowId};
 use super::super::machines::{MachineId, Machines, Place};
-use super::super::pane::ScreenSetup;
 use super::super::panes::Panes;
 use super::super::persist::Saved;
 use super::super::run::Run;
@@ -76,7 +75,6 @@ impl Workspace {
             editor_opens: 0,
             #[cfg(test)]
             replies_at: None,
-            setup: ScreenSetup::default(),
             recent: Vec::new(),
             extensions: Vec::new(),
             settings_tab: None,

@@ -10,6 +10,8 @@ use crate::model::layout::PaneId;
 
 /// What wakes the event loop besides the OS.
 pub enum UserEvent {
+    /// A picture read on the asset thread.
+    Picture,
     /// The client thread has notices waiting (`Bridge::notices`).
     Wake,
     /// A private reply for the originating window.
@@ -106,13 +108,20 @@ impl UserEvent {
             UserEvent::Wake => "a notice",
             UserEvent::Panel(..) => "a panel reply",
             UserEvent::Extensions(_) => "the installed extensions",
-            UserEvent::Fonts => "the installed fonts read",
             UserEvent::Config(_) => "the settings",
-            UserEvent::Mono(_) => "the terminal font found",
             UserEvent::Saving(_) => "how saving goes",
-            UserEvent::LanguageFont(..) => "the language's font",
             UserEvent::GatherUsage(_) => "a usage report due",
             UserEvent::Browser(_) => "a browser event",
+            _ => return self.asset_reason(),
+        })
+    }
+
+    fn asset_reason(&self) -> Option<&'static str> {
+        Some(match self {
+            UserEvent::Fonts => "the installed fonts read",
+            UserEvent::Picture => "a layout picture read",
+            UserEvent::Mono(_) => "the terminal font found",
+            UserEvent::LanguageFont(..) => "the language's font",
             _ => return None,
         })
     }

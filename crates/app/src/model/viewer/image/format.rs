@@ -33,7 +33,7 @@ impl ImageFormat {
         }
     }
 
-    pub(super) fn decoder(self) -> DecoderFormat {
+    pub(crate) fn decoder(self) -> DecoderFormat {
         match self {
             ImageFormat::Png => DecoderFormat::Png,
             ImageFormat::Jpeg => DecoderFormat::Jpeg,

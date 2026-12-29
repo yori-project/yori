@@ -118,3 +118,17 @@ impl App {
         Ok(names.filter(|name| name.contains("usage")).collect())
     }
 }
+
+impl App {
+    /// A downloaded layout whose picture may contain arbitrary bytes.
+    pub fn writes_picture_layout(&self, picture: &[u8]) -> Result<()> {
+        let folder = self.dir.join("config/layouts/hills");
+        std::fs::create_dir_all(&folder)?;
+        std::fs::write(folder.join("sky.png"), picture)?;
+        std::fs::write(
+            folder.join("layout.json"),
+            r##"{"format":1,"root":{"type":"panes","look":{"background":["#123456",{"image":"sky.png"}]}}}"##,
+        )?;
+        Ok(())
+    }
+}

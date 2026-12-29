@@ -3,6 +3,8 @@
 //! each clickable thing is. No GPU here, so layout is tested without a
 //! window; `gpu` turns a scene into pixels, for the window and for `shot`.
 
+mod background;
+pub use background::Painted;
 mod draggable;
 mod driver_card;
 mod frame;
@@ -65,6 +67,8 @@ pub struct Hit {
 /// One frame.
 #[derive(Debug, Clone, Default)]
 pub struct Scene {
+    pub(super) painted: f64,
+    pub(super) over_budget: bool,
     /// The window's logical size.
     pub size: (f32, f32),
     /// The background.
@@ -266,6 +270,7 @@ pub fn geometry(w: &Workspace, theme: &Theme, cell: (f32, f32)) -> Geometry {
 
 /// Everything the scene needs besides the model.
 pub struct Look<'a> {
+    pub(super) dressed: Option<&'a super::dressed::Dressed>,
     /// The language the app is in, and what makes its messages into words.
     pub languages: &'a Languages,
     /// The theme.

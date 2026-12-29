@@ -64,9 +64,11 @@ pub struct Picked {
     /// its place until its file has once been right.
     pub name: String,
     /// The pick as last read well; none while Yori's own shows.
-    shown: Option<Arc<Layout>>,
+    pub(crate) shown: Option<Arc<Layout>>,
     /// One asked for, whose file is being read.
     asked: Option<String>,
+    /// The numbers used to lower the last good file for this window.
+    measured: Option<LookNumbers>,
     /// What the person was last told is wrong with the pick's file.
     told: Option<Mistake>,
     /// What the person changed in the layouts it showed before, the last one
@@ -89,6 +91,7 @@ impl Default for Picked {
             revision: 0,
             name: YORI.into(),
             shown: None,
+            measured: None,
             asked: None,
             told: None,
             others: Vec::new(),
@@ -124,18 +127,6 @@ impl Picked {
     pub(super) fn to_save(&self) -> Option<String> {
         (self.name != YORI).then(|| self.name.clone())
     }
-
-    /// `name` as it was saved, and the `changes` to each layout with it.
-    pub(super) fn saved(name: Option<&str>, changes: Vec<(String, Kept)>) -> Picked {
-        let mut picked = Picked { name: name.unwrap_or(YORI).into(), ..Picked::default() };
-        for (layout, kept) in changes {
-            match picked.others.iter_mut().find(|other| names::same(&other.layout, &layout)) {
-                Some(aside) => aside.changes.push(kept),
-                None => picked.others.push(SetAside { layout, changes: vec![kept], ..SetAside::default() }),
-            }
-        }
-        picked
-    }
 }
 
 impl WindowState {
@@ -147,6 +138,7 @@ impl WindowState {
         self.layout.revision += 1;
         self.layout.name = name.into();
         self.layout.shown = layout;
+        self.layout.measured = None;
         self.layout.asked = None;
         self.layout.told = None;
         self.tree = tree.map(Arc::new);
@@ -185,6 +177,7 @@ impl Workspace {
         for window in self.windows.values_mut() {
             if let Some(layout) = &window.layout.shown {
                 window.tree = Some(layout.tree(&look).into());
+                window.layout.measured = Some(look);
             }
         }
     }
@@ -372,6 +365,21 @@ impl Workspace {
         self.version += 1;
         self.layout_changed = true;
         self.forget_blocks_gone(window);
+    }
+
+    pub(crate) fn measure_layout(&mut self, numbers: LookNumbers) {
+        let view = self.win_mut();
+        if view.layout.measured != Some(numbers)
+            && let Some(layout) = &view.layout.shown
+        {
+            view.tree = Some(layout.tree(&numbers).into());
+            view.layout.measured = Some(numbers);
+        }
+    }
+
+    /// A failed read leaves the last complete look alone.
+    pub(crate) fn layout_folder(&self, name: &str) -> Option<&crate::model::layouts::Folder> {
+        self.layouts.found.file(name)?.folder.as_ref()
     }
 }
 

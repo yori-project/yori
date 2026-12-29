@@ -1,6 +1,20 @@
 //! Per-layout changes of a window, including those set aside while it shows another layout.
 
-use super::{names, BlockState, Kept, Layout, SetAside, WindowId, WindowState, Workspace, MOST_CHANGES};
+use super::{BlockState, Kept, Layout, MOST_CHANGES, Picked, SetAside, WindowId, WindowState, Workspace, YORI, names};
+
+impl Picked {
+    /// `name` as it was saved, and the `changes` to each layout with it.
+    pub(in super::super) fn saved(name: Option<&str>, changes: Vec<(String, Kept)>) -> Picked {
+        let mut picked = Picked { name: name.unwrap_or(YORI).into(), ..Picked::default() };
+        for (layout, kept) in changes {
+            match picked.others.iter_mut().find(|other| names::same(&other.layout, &layout)) {
+                Some(aside) => aside.changes.push(kept),
+                None => picked.others.push(SetAside { layout, changes: vec![kept], ..SetAside::default() }),
+            }
+        }
+        picked
+    }
+}
 
 impl WindowState {
     /// At launch Yori's own blocks show before any file has been read.

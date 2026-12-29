@@ -23,6 +23,9 @@ use crate::model::layout::WindowId as Win;
 /// [`App::wins`]: what draws in it, and what the pointer and keyboard do in
 /// it.
 pub(super) struct WinUi {
+    #[cfg(feature = "harness")]
+    pub(super) picture_frames: super::surface::PictureFrames,
+    pub(super) dressing: super::dressed::Dressing,
     pub(super) surface: Option<Surface>,
     pub(super) scene: Scene,
     pub(super) scale: f64,
@@ -93,6 +96,9 @@ impl Default for WinUi {
         WinUi {
             surface: None,
             scene: Scene::default(),
+            #[cfg(feature = "harness")]
+            picture_frames: Default::default(),
+            dressing: Default::default(),
             scale: 1.0,
             pointer: (-1.0, -1.0),
             drag: None,
@@ -261,6 +267,7 @@ impl App {
         let gone: Vec<Win> = self.wins.keys().copied().filter(|w| !open.contains(w)).collect();
         for w in gone {
             let Some(ui) = self.wins.remove(&w) else { continue };
+            ui.dressing.window_closed(w);
             if let Some(s) = &ui.surface {
                 self.winit_ids.remove(&s.window.id());
             }

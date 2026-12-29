@@ -1,7 +1,7 @@
 //! Layouts in files: what one says ([`Layout`], from [`read`]) and the tree
 //! of blocks it is in a theme ([`Layout::tree`]). Pure: text goes in, and a
 //! tree or the first [`Mistake`] comes out. A layout runs nothing: no field
-//! names a program, a script or an address, and no word in it is opened.
+//! names a program, a script or an address, and only the config reader opens validated local pictures.
 //!
 //! A file may be a stranger's, so all of it is bounded: [`MAX_NODES`] deep to
 //! [`MAX_DEPTH`], and each field by its own range.
@@ -20,6 +20,7 @@ mod tests;
 mod write;
 
 pub use copy::{CopyResult, Copying, NewFile, Over};
+pub(crate) use found::Folder;
 pub use found::{FileRead, Found};
 pub use kept::Kept;
 pub use mistake::{At, Mistake, Notice, NoticeOf, Step, Wrong, is_unseen, shown_word, spelled};
@@ -82,6 +83,7 @@ pub struct Layout {
     /// The file, which a copy is made from.
     pub text: Arc<str>,
     root: Written,
+    pub(crate) look: Option<super::look::ByScheme<super::look::Look>>,
     /// What in its file this version passes over, the first of them.
     pub notices: Vec<Notice>,
     /// How many more there are.

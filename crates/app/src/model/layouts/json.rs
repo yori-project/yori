@@ -99,6 +99,28 @@ impl<'t> Value<'t> {
         }
     }
 
+    /// Follow only the containers enclosing an erroneous value. Their
+    /// raw slices all borrow the same source, even for repeated literals.
+    pub(super) fn path_to(mut self, target: Value, mut path: String) -> String {
+        let pointer = target.written().as_ptr();
+        let contains = |value: Value| value.written().as_bytes().as_ptr_range().contains(&pointer);
+        while self.written().as_ptr() != pointer {
+            if let Some(entries) = self.list() {
+                let Some((index, next)) = entries.into_iter().enumerate().find(|(_, v)| contains(*v)) else { break };
+                path.push_str(&format!("[{index}]"));
+                self = next;
+            } else if let Some(fields) = self.fields() {
+                let Some((key, next)) = fields.into_iter().find(|(_, v)| contains(*v)) else { break };
+                path.push('.');
+                path.push_str(&super::shown_word(&key));
+                self = next;
+            } else {
+                break;
+            }
+        }
+        path
+    }
+
     fn is_short(self) -> bool {
         self.written().len() <= LONGEST_FIELD
     }

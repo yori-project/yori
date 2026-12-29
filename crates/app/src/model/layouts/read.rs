@@ -1,6 +1,7 @@
 //! Reading a layout's text into what it says, or the first mistake in it.
 
 mod along;
+mod look;
 mod node_fields;
 
 use super::fields;
@@ -22,7 +23,7 @@ use std::collections::{HashMap, HashSet};
 /// The format this version reads.
 const FORMAT: f64 = 1.0;
 /// The most notices kept for a file; the rest are counted.
-const MOST_NOTICES: usize = 5;
+pub(super) const MOST_NOTICES: usize = 5;
 /// Each block a file can name.
 pub(super) const BLOCKS: [Block; 11] = [
     Block::Machines,
@@ -59,8 +60,16 @@ pub(super) fn read_placed(text: &str) -> Read<(Layout, Vec<Value<'_>>)> {
         wrong: Wrong::not_json(why),
         at: Some(At { line, column, path: String::new() }),
     })?;
-    let mut reader =
-        Reader { text, nodes: 0, placed: vec![], ids: HashSet::new(), shown: HashSet::new(), notices: vec![], more: 0 };
+    let mut reader = Reader {
+        text,
+        look: None,
+        nodes: 0,
+        placed: vec![],
+        ids: HashSet::new(),
+        shown: HashSet::new(),
+        notices: vec![],
+        more: 0,
+    };
     let mut file = reader.open(whole, "")?;
     reader.known_format(&mut file)?;
     file.passed_over_text("$schema")?;
@@ -69,7 +78,8 @@ pub(super) fn read_placed(text: &str) -> Read<(Layout, Vec<Value<'_>>)> {
     let site = Site { path: "root".into(), depth: 1, within: Within::Window };
     let nothing_known = reader.at(root, "root", Wrong::nothing_known());
     let root = reader.node(root, &site)?.filter(has_a_block).ok_or(nothing_known)?;
-    let mut layout = Layout { text: text.into(), root, notices: reader.notices, more_notices: reader.more };
+    let mut layout =
+        Layout { text: text.into(), root, look: reader.look, notices: reader.notices, more_notices: reader.more };
     name_the_nameless(&mut layout.root, &mut reader.ids, &mut HashMap::new());
     Ok((layout, reader.placed))
 }
@@ -141,6 +151,7 @@ struct Among {
 }
 
 struct Reader<'t> {
+    look: Option<crate::model::look::ByScheme<crate::model::look::Look>>,
     text: &'t str,
     nodes: usize,
     /// Each node drawn, as it was gone through.
@@ -193,7 +204,7 @@ impl<'t> Reader<'t> {
 
     /// The node `value`: none if this version doesn't draw it.
     fn node(&mut self, value: Value<'t>, site: &Site) -> Read<Option<Written>> {
-        let mut node = self.counted(value, site)?;
+        let mut node = self.node_fields(value, site)?;
         let Some(holds) = self.holds(&mut node, site)? else { return Ok(None) };
         let along = self.along(&mut node, site.within)?;
         let draws = draws(&mut node, &holds)?;
@@ -219,7 +230,7 @@ impl<'t> Reader<'t> {
     }
 
     /// The fields of one more node, `value`: within what a layout may have.
-    fn counted(&mut self, value: Value<'t>, site: &Site) -> Read<NodeFields<'t>> {
+    fn node_fields(&mut self, value: Value<'t>, site: &Site) -> Read<NodeFields<'t>> {
         self.nodes += 1;
         if self.nodes > MAX_NODES {
             return Err(self.at(value, &site.path, Wrong::too_many_nodes()));
@@ -228,6 +239,9 @@ impl<'t> Reader<'t> {
             return Err(self.at(value, &site.path, Wrong::too_deep()));
         }
         let mut node = self.open(value, &site.path)?;
+        if site.within == Within::Window {
+            self.look = node.take("look").map(|v| self.root_look(v)).transpose()?;
+        }
         if site.within == Within::Over {
             // Its place over the other was read.
             let _ = ["at", "x", "y", "width", "height"].map(|field| node.take(field));

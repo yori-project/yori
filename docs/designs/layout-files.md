@@ -14,8 +14,9 @@ reviewed and merged alone:
 | **T5x.2c** | The format, switching, the reset key and the card | this, [layout-format.md](layout-format.md), [layout-reading.md](layout-reading.md), [layout-no-place.md](layout-no-place.md) | **Layouts**, with one `panes` at most | S-243, S-244, S-245, S-246; S-242's card |
 | **T5x.2d** | More than one `panes`, `terminal`, Focus and Agents | [layout-views.md](layout-views.md) | The rest | S-242 whole, S-249 |
 
-S-247 is T5x.4's and S-248 is T5x.5's. Paths are in `crates/app/src` unless they
-say otherwise.
+How it all looks, T5x.3, is in [layout-look.md](layout-look.md) and the designs
+it lists. S-247 is T5x.4's and S-248 is T5x.5's. Paths are in `crates/app/src`
+unless they say otherwise.
 
 ## Promises
 

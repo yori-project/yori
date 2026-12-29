@@ -3,6 +3,7 @@
 //! device pixels. Its own module as the work between a scene and the GPU.
 
 use super::atlas::{ATLAS, GlyphKey, Placed, Slot};
+use super::paint::{Draw, View};
 use super::{Gpu, Instance, NO_CLIP};
 use crate::model::layout::Rect;
 use crate::model::theme::Rgba;
@@ -12,65 +13,32 @@ use crate::ui::text::{FontId, Fonts};
 impl Gpu {
     /// Turn `scene` into instances at `scale` device pixels per logical
     /// one, shifted by `offset` (logical) so one pane can be drawn alone.
-    /// Also returns `(instance_index, surface_id)` pairs for `Item::Surface`.
+    /// Surface and paint draws split the ordinary instances at their index.
     pub(super) fn instances(
         &mut self,
         scene: &Scene,
         fonts: &mut Fonts,
-        scale: f32,
-        offset: (f32, f32),
-    ) -> (Vec<Instance>, Vec<(u32, u64)>) {
+        view: &View,
+    ) -> (Vec<Instance>, Vec<(u32, Draw)>) {
+        let (scale, offset) = (view.scale, view.offset);
         let mut out = Vec::with_capacity(scene.items.len());
-        let mut surfaces = Vec::new();
+        let mut draws = Vec::new();
+        self.begin_paint(scene, view);
         let px = |v: f32, o: f32| (v - o) * scale;
-        // Where what follows may draw (`Item::Clip`).
         let mut area = NO_CLIP;
         for item in &scene.items {
             match item {
-                Item::Clip(c) => {
-                    area = match c {
-                        Some(c) => {
-                            let r = snap(Rect::new(px(c.x, offset.0), px(c.y, offset.1), c.w * scale, c.h * scale));
-                            [r.x, r.y, r.x + r.w, r.y + r.h]
-                        }
-                        None => NO_CLIP,
-                    };
-                }
+                Item::Paint(p) => draws.extend(self.paint(p, view, area).map(|draw| (out.len() as u32, draw))),
+                Item::Clip(c) => area = view.clip(*c),
                 Item::Rect { rect, fill, border, border_width, radius } => {
                     let r = snap(Rect::new(px(rect.x, offset.0), px(rect.y, offset.1), rect.w * scale, rect.h * scale));
-                    out.push(Instance {
-                        rect: [r.x, r.y, r.w, r.h],
-                        fill: fill.to_f32(),
-                        border: border.to_f32(),
-                        extra: [0.0; 4],
-                        params: [
-                            radius * scale,
-                            (border_width * scale).max(if *border_width > 0.0 { 1.0 } else { 0.0 }),
-                            0.0,
-                            0.0,
-                        ],
-                        clip: area,
-                    });
+                    let stroke = Border { colour: *border, width: *border_width * scale };
+                    out.push(rectangle(r, *fill, stroke, radius * scale, area));
                 }
                 Item::Line { from, to, width, colour } => {
                     let (a, b) =
-                        ((px(from.0, offset.0), px(from.1, offset.1)), (px(to.0, offset.0), px(to.1, offset.1)));
-                    let w = width * scale;
-                    let pad = w + 1.0;
-                    let r = Rect::new(
-                        a.0.min(b.0) - pad,
-                        a.1.min(b.1) - pad,
-                        (a.0 - b.0).abs() + 2.0 * pad,
-                        (a.1 - b.1).abs() + 2.0 * pad,
-                    );
-                    out.push(Instance {
-                        rect: [r.x, r.y, r.w, r.h],
-                        fill: colour.to_f32(),
-                        border: [0.0; 4],
-                        extra: [a.0, a.1, b.0, b.1],
-                        params: [0.0, 0.0, 2.0, w],
-                        clip: area,
-                    });
+                        ([px(from.0, offset.0), px(from.1, offset.1)], [px(to.0, offset.0), px(to.1, offset.1)]);
+                    out.push(line(a, b, width * scale, *colour, area));
                 }
                 Item::Text { x, baseline, face, size, spacing, colour, text } => {
                     let shaped = fonts.shape(*face, *size, *spacing, text.text());
@@ -92,25 +60,19 @@ impl Gpu {
                 }
                 Item::Glyph { x, baseline, font, glyph, size, colour, clip } => {
                     let (gx, gy) = (px(*x, offset.0).round(), px(*baseline, offset.1).round());
-                    let clip = match clip {
-                        Some(c) => {
-                            let r = snap(Rect::new(px(c.x, offset.0), px(c.y, offset.1), c.w * scale, c.h * scale));
-                            [r.x, r.y, r.x + r.w, r.y + r.h]
-                        }
-                        None => NO_CLIP,
-                    };
-                    self.glyph(&mut out, fonts, *font, *glyph, size * scale, gx, gy, *colour, clip);
+                    self.glyph(&mut out, fonts, *font, *glyph, size * scale, gx, gy, *colour, view.clip(*clip));
                 }
                 Item::Svg { rect, svg, dulled, alpha } => {
                     self.push_svg(&mut out, *rect, svg, (*dulled, *alpha), (scale, offset, area));
                 }
                 Item::Surface { id, rect, radius } => {
-                    push_surface(&mut out, &mut surfaces, (*id, *rect, *radius), (scale, offset, area));
+                    push_surface(&mut out, &mut draws, (*id, *rect, *radius), (scale, offset, area));
                 }
                 Item::Triangle { points, colour } => push_triangle(&mut out, *points, *colour, (scale, offset, area)),
             }
         }
-        (out, surfaces)
+        self.finish_paint(view, &mut draws);
+        (out, draws)
     }
 
     fn push_svg(
@@ -254,6 +216,52 @@ pub(super) fn raster_size(w: u32, h: u32) -> (u32, u32) {
     (side(w), side(h))
 }
 
+impl View {
+    fn clip(&self, clip: Option<Rect>) -> [f32; 4] {
+        let Some(c) = clip else { return NO_CLIP };
+        let (x, y) = self.offset;
+        let scale = self.scale;
+        let r = snap(Rect::new((c.x - x) * scale, (c.y - y) * scale, c.w * scale, c.h * scale));
+        [r.x, r.y, r.x + r.w, r.y + r.h]
+    }
+}
+
+struct Border {
+    colour: Rgba,
+    width: f32,
+}
+
+fn rectangle(r: Rect, fill: Rgba, border: Border, radius: f32, clip: [f32; 4]) -> Instance {
+    let Border { colour, width } = border;
+    let width = if width > 0.0 { width.max(1.) } else { 0. };
+    Instance {
+        rect: [r.x, r.y, r.w, r.h],
+        fill: fill.to_f32(),
+        border: colour.to_f32(),
+        extra: [0.; 4],
+        params: [radius, width, 0., 0.],
+        clip,
+    }
+}
+
+fn line(a: [f32; 2], b: [f32; 2], w: f32, colour: Rgba, clip: [f32; 4]) -> Instance {
+    let pad = w + 1.0;
+    let r = Rect::new(
+        a[0].min(b[0]) - pad,
+        a[1].min(b[1]) - pad,
+        (a[0] - b[0]).abs() + 2.0 * pad,
+        (a[1] - b[1]).abs() + 2.0 * pad,
+    );
+    Instance {
+        rect: [r.x, r.y, r.w, r.h],
+        fill: colour.to_f32(),
+        border: [0.0; 4],
+        extra: [a[0], a[1], b[0], b[1]],
+        params: [0.0, 0.0, 2.0, w],
+        clip,
+    }
+}
+
 fn snap(r: Rect) -> Rect {
     let (x, y) = (r.x.round(), r.y.round());
     Rect::new(x, y, (r.x + r.w).round() - x, (r.y + r.h).round() - y)
@@ -261,14 +269,14 @@ fn snap(r: Rect) -> Rect {
 
 fn push_surface(
     out: &mut Vec<Instance>,
-    surfaces: &mut Vec<(u32, u64)>,
+    draws: &mut Vec<(u32, Draw)>,
     surf: (u64, Rect, f32),
     view: (f32, (f32, f32), [f32; 4]),
 ) {
     let (id, rect, radius) = surf;
     let (scale, offset, clip) = view;
     let r = snap(Rect::new((rect.x - offset.0) * scale, (rect.y - offset.1) * scale, rect.w * scale, rect.h * scale));
-    surfaces.push((out.len() as u32, id));
+    draws.push((out.len() as u32, Draw::Surface(id)));
     out.push(Instance {
         rect: [r.x, r.y, r.w, r.h],
         fill: [1.0, 1.0, 1.0, 1.0],

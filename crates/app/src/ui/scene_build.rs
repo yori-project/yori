@@ -45,7 +45,8 @@ impl App {
         };
         let look = Look {
             languages: &self.workspace.languages,
-            theme: &self.theme,
+            theme: ui.dressing.shown.as_ref().map_or(&self.theme, |d| &d.theme),
+            dressed: ui.dressing.shown.as_ref(),
             mono_size: self.settings.terminal_font_size,
             ui_size: self.settings.ui_font_size,
             cell: self.cell,
@@ -77,6 +78,10 @@ impl App {
             link: ui.link.as_ref(),
         };
         let scene = scene::build(&self.workspace, &look, &mut self.fonts);
+        if scene.over_budget != self.ui().dressing.over_budget {
+            self.ui_mut().dressing.over_budget = scene.over_budget;
+            self.list_problems();
+        }
         self.keep_what_was_drawn(&scene);
         scene
     }
@@ -217,13 +222,23 @@ impl App {
     pub(super) fn measure(&mut self) {
         self.keep_window_buttons_seated();
         let here = self.ui_current;
+        let dressed = self.wins.values().any(|ui| ui.dressing.selected());
         for w in self.workspace.layout.windows().to_vec() {
             self.workspace.enter(w);
+            self.dress_window(w);
+            self.setup_screen();
             self.workspace.measure_lists();
-            let g = scene::geometry(&self.workspace, &self.theme, self.cell);
+            let theme = self.wins.get(&w).and_then(|ui| ui.dressing.shown.as_ref()).map_or(&self.theme, |d| &d.theme);
+            if self.workspace.win().layout.shown.is_some() {
+                self.workspace.measure_layout(super::chrome::look_numbers(theme));
+            }
+            let g = scene::geometry(&self.workspace, theme, self.cell);
             self.workspace.set_geometry(g);
         }
         self.workspace.enter(here);
+        if dressed || self.wins.values().any(|ui| ui.dressing.selected()) {
+            self.list_problems();
+        }
     }
 }
 

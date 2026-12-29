@@ -46,6 +46,8 @@ pub(super) struct Ask<'a> {
 /// others" when more ask, "Hand over" and "Not now", and "⌘Y hands over from
 /// the keyboard". 280 px wide, or what it is over less 16 px.
 pub(super) fn draw(c: &mut Canvas, w: &Workspace, ask: &Ask) {
+    let look = c.look.person_look();
+    let c = &mut Canvas { s: c.s, look: &look, fonts: c.fonts };
     let askers = ask.pane.askers();
     let Some((first, others)) = askers.split_first() else { return };
     let lines = usize::from(ask.terminal.is_some()) + usize::from(!others.is_empty());

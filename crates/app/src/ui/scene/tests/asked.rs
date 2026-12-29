@@ -45,7 +45,7 @@ fn member(id: u64, name: &str, you: bool) -> Member {
 }
 
 /// `w`'s person is asked whether to end `pane`, and kai asks to drive it.
-fn asked(root: &str) -> (T, PaneId) {
+pub(super) fn asked(root: &str) -> (T, PaneId) {
     let mut w = showing(root);
     w.win_mut().quick_start = None;
     let pane = w.layout.stored_focus().unwrap();

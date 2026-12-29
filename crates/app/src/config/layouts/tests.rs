@@ -6,6 +6,10 @@ use crate::model::layouts::FILE;
 use std::os::unix::fs::symlink;
 use std::time::Duration;
 
+fn text(path: &Path) -> Result<String, Wrong> {
+    text_in(&open_folder(path)?)
+}
+
 const PANES: &str = r#"{ "format": 1, "root": { "type": "panes" } }"#;
 const AGENTS: &str = r#"{ "format": 1, "root": { "type": "agents" } }"#;
 
@@ -112,11 +116,18 @@ fn what_is_passed_over_is_a_problem_to_read_and_the_rest_is_counted() {
     let fields: String = (0..9).map(|n| format!(r#", "x{n}": 1"#)).collect();
     write(&dir, "work", format!(r#"{{ "format": 1, "root": {{ "type": "panes"{fields} }} }}"#));
     let mut problems = Vec::new();
-    load(&dir, &using(&["work"]), &mut problems);
+    let found = load(&dir, &using(&["work"]), &mut problems);
+    assert!(problems.is_empty());
+    let layout = found.file("work").unwrap().says.as_ref().unwrap();
+    let failure = Said::AsSent("missing picture".into());
+    let problems = layout.problems("work", [failure.clone(), failure.clone()].into_iter());
+    let one = read(PANES).unwrap().problems("work", [failure.clone(), failure].into_iter());
+    assert_eq!(one.len(), 1);
+    assert!(one[0].in_english().contains("layouts/work/layout.json"));
     let said: Vec<String> = problems.iter().map(Said::in_english).collect();
     assert_eq!(said.len(), 6, "{said:?}");
     assert_eq!(said[0], "`x0` in layout work, line 1, isn't a field this Yori knows");
-    assert_eq!(said[5], "layout work: and 4 more this Yori doesn't know");
+    assert_eq!(said[5], "layout work: and 5 more notices");
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -182,5 +193,28 @@ fn launch_supplies_missing_layout_references_and_leaves_existing_names_alone() {
     symlink(dir.join("private"), &schema).unwrap();
     start();
     assert!(!dir.join("private").exists() && schema.is_symlink());
+}
+
+#[test]
+fn accepted_pictures_stay_in_the_open_folder_when_its_name_is_replaced() {
+    use crate::config::layout_files::{self, ReadPicture};
+    let dir = scratch("layout-replaced");
+    let folder = write(&dir, "work", PANES);
+    std::fs::write(folder.join("sky"), b"accepted").unwrap();
+    let first = load(&dir, &using(&["work"]), &mut Vec::new());
+    let root = first.file("work").unwrap().folder.as_ref().unwrap();
+    std::fs::rename(&folder, dir.join("old")).unwrap();
+    let other = dir.join("other");
+    std::fs::create_dir(&other).unwrap();
+    std::fs::write(other.join("sky"), b"unrelated").unwrap();
+    std::fs::write(other.join(FILE), "{").unwrap();
+    symlink(&other, &folder).unwrap();
+    let failed = load(&dir, &first, &mut Vec::new());
+    assert!(failed.file("work").unwrap().folder.is_none());
+    let ReadPicture::Bytes(_, bytes) = layout_files::read(root, "sky", None).unwrap() else { panic!() };
+    assert_eq!(bytes, b"accepted");
+    std::fs::write(other.join(FILE), PANES).unwrap();
+    let again = load(&dir, &first, &mut Vec::new());
+    assert_ne!(again.file("work").unwrap().folder.as_ref().unwrap(), root);
     std::fs::remove_dir_all(dir).unwrap();
 }

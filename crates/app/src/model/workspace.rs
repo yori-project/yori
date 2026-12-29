@@ -90,7 +90,6 @@ use super::jump::Target;
 use super::keymap::Keymap;
 use super::layout::{Layout, PaneId, TabId, WindowId};
 use super::machines::{MachineId, Machines, Place, Reach, SessionView};
-use super::pane::ScreenSetup;
 use super::persist::SavedTab;
 use super::run::Run;
 use super::settings::LocalEcho;
@@ -242,8 +241,6 @@ pub struct Workspace {
     /// that is about the reply budget's rate fixes it.
     #[cfg(test)]
     replies_at: Option<std::time::Instant>,
-    /// How every pane's screen is set up (the theme's look, the cursor's default).
-    setup: ScreenSetup,
     /// What Jump anywhere picked lately, most recent first (this run only).
     pub recent: Vec<Target>,
     /// The installed extensions, as last read from this device.

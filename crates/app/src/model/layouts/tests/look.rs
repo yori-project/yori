@@ -1,0 +1,162 @@
+use super::*;
+
+fn layout(look: &str) -> Result<Layout, Mistake> {
+    read(&file(&format!(r#"{{"type":"panes","look":{look}}}"#)))
+}
+
+#[test]
+fn both_lights_of_a_windows_look_are_checked() {
+    let look = r##"{"background":{"dark":{"gradient":"linear","stops":[{"color":"#808080"},{"color":"none"}]},"light":{"image":"images/day.png"}},"each-pane":{"background":{"color":"ui.pane","opacity":0.75},"program-background":0.6}}"##;
+    assert_eq!(layout(look).unwrap().notices, []);
+    for bad in [
+        r##"{"background":"#12345"}"##,
+        r#"{"background":{"light":{"image":"../out"}}}"#,
+        r#"{"background":{"image":"one","gradient":"linear"}}"#,
+        r#"{"background":{"image":"one","scale":0}}"#,
+        r#"{"each-pane":{"program-background":1.01}}"#,
+        r#"{"background":{"gradient":"radial","stops":[]}}"#,
+        r#"{"background":{"gradient":"linear","stops":[{"color":"none","at":1},{"color":"none","at":0}]}}"#,
+    ] {
+        assert!(layout(bad).is_err(), "{bad}");
+    }
+}
+
+#[test]
+fn future_fields_kinds_and_words_are_local_notices() {
+    let look = r#"{"background":[{"image":"one","fit":"zoom","glow":0},{"pattern":"curves"},{"gradient":"conic"}],"sizes":{}}"#;
+    let parsed = layout(look).unwrap();
+    assert_eq!(parsed.notices.len(), 5, "{parsed:?}");
+    assert_eq!(parsed.more_notices, 0);
+    let nested = read(&file(r#"{"type":"row","children":[{"type":"panes","look":false}]}"#)).unwrap();
+    assert_eq!(nested.notices.len(), 1);
+}
+
+#[test]
+fn s251_layers_stops_and_files_have_independent_limits() {
+    let stops = |n| vec![r#"{"color":"none"}"#; n].join(",");
+    let pictures = |n| (0..n).map(|i| format!(r#"{{"image":"{i}"}}"#)).collect::<Vec<_>>().join(",");
+    for n in [64, 65] {
+        let layers = format!(r#"{{"background":[{}]}}"#, stops(n));
+        let gradient = format!(r#"{{"background":{{"gradient":"linear","stops":[{}]}}}}"#, stops(n));
+        let files = format!(r#"{{"background":[{}],"each-pane":{{"background":{{"image":"0"}}}}}}"#, pictures(64));
+        let other = files.replace(r#""image":"0"}}}"#, &format!(r#""image":"{}"}}}}}}"#, n - 1));
+        for input in [layers, gradient, other] {
+            assert_eq!(layout(&input).is_ok(), n == 64, "{input}");
+        }
+    }
+}
+
+#[test]
+fn the_root_theme_and_its_colours_are_checked_in_both_lights() {
+    let good = r##"{"theme":{"light":"light","dark":"dark"},"colors":{"ui.accent":"#ffbb00","look.cursor":"ui.accent","chrome.sidebar.current":{"color":"ui.current","opacity":0.5}}}"##;
+    assert!(layout(good).unwrap().notices.is_empty());
+    for bad in [
+        r#"{"theme":3}"#,
+        r#"{"colors":{"look.palette":[]}}"#,
+        r#"{"colors":{"ui.text":"ui.accent","ui.accent":{"light":"ui.text"}}}"#,
+    ] {
+        assert!(layout(bad).is_err(), "{bad}");
+    }
+}
+
+use crate::model::theme::{Rgba, Scheme, Theme};
+
+fn changed(colors: &str, mut theme: Theme) -> Theme {
+    let file = layout(&format!(r#"{{"colors":{{{colors}}}}}"#)).unwrap();
+    assert_eq!(file.notices, []);
+    file.look.unwrap().in_scheme(theme.scheme()).resolve(&mut theme);
+    theme
+}
+
+#[test]
+fn names_follow_final_values_and_self_gets_the_incoming_value() {
+    for order in [
+        r##""ui.text":"ui.accent","ui.accent":{"dark":"#121212","light":"#343434"}"##,
+        r##""ui.accent":{"dark":"#121212","light":"#343434"},"ui.text":"ui.accent""##,
+    ] {
+        for before in [Theme::dark(), Theme::light()] {
+            let v = match before.scheme() {
+                Scheme::Dark => 18,
+                Scheme::Light => 52,
+            };
+            let after = changed(order, before);
+            assert_eq!(after.ui.text, Rgba::rgb(v, v, v));
+        }
+    }
+    let before = Theme::dark();
+    let after = changed(r#""ui.text":{"color":"ui.text","opacity":0.5},"look.background":"ui.text""#, before.clone());
+    assert_eq!(after.ui.text, before.ui.text.with_alpha(0.5));
+    assert_eq!(after.look.background, before.ui.text);
+    assert!(layout(r#"{"colors":{"ui.current":"chrome.strip.current"}}"#).is_err());
+}
+
+#[test]
+fn the_four_levels_of_card_colours() {
+    use crate::model::look::colours::named;
+    let mut theme = Theme::dark();
+    theme.apply("[ui]\ncurrent='#111111'\n[chrome.sidebar]\ncurrent='#222222'\n[chrome.strip]\ncurrent='#333333'");
+    let cards = |theme: &mut Theme, expected: [u8; 3]| {
+        for (key, v) in ["ui.current", "chrome.sidebar.current", "chrome.strip.current"].into_iter().zip(expected) {
+            assert_eq!(named(theme, key), Some(Rgba::rgb(v, v, v)), "{key}");
+        }
+    };
+    cards(&mut theme, [17, 34, 51]);
+    let mut ui = changed(r##""ui.current":"#444444","ui.text":"chrome.strip.current""##, theme.clone());
+    cards(&mut ui, [68; 3]);
+    assert_eq!(ui.ui.current, ui.ui.text);
+    let mut both = changed(
+        r##""chrome.sidebar.current":"#555555","ui.current":"#444444","chrome.strip.current":"#666666""##,
+        theme,
+    );
+    cards(&mut both, [68, 85, 102]);
+}
+
+#[test]
+fn all_shipped_theme_colours_through_both_readers() {
+    fn collect(table: &toml::Table, prefix: &str, out: &mut Vec<String>) {
+        for (k, v) in table {
+            let name = format!("{prefix}{k}");
+            match v {
+                toml::Value::Table(t) => collect(t, &format!("{name}."), out),
+                toml::Value::String(_) | toml::Value::Array(_) if name != "name" => {
+                    out.push(format!(r#""{name}":{}"#, serde_json::to_string(v).unwrap()))
+                }
+                _ => {}
+            }
+        }
+    }
+    for source in
+        [include_str!("../../../../themes/yori-dark.toml"), include_str!("../../../../themes/yori-light.toml")]
+    {
+        let mut keys = Vec::new();
+        collect(&source.parse().unwrap(), "", &mut keys);
+        let mut base = Theme::dark();
+        base.chrome = None;
+        let mut expected = base.clone();
+        assert!(expected.apply(source).is_empty());
+        base.name = expected.name.clone();
+        base.pane = expected.pane;
+        let actual = changed(&keys.join(","), base);
+        assert_eq!(expected, actual);
+    }
+}
+
+#[test]
+fn a_future_palette_name_never_hides_a_malformed_entry() {
+    let mut colors = vec!["none"; 16];
+    colors[0] = "future";
+    colors[1] = "#oops";
+    for _ in 0..2 {
+        let look = serde_json::json!({"colors":{"look.palette":colors}});
+        assert!(layout(&look.to_string()).is_err());
+        colors.reverse();
+    }
+}
+
+#[test]
+fn a_known_option_alone_is_not_a_future_layer_and_errors_name_the_field() {
+    assert!(layout(r#"{"background":{"opacity":1}}"#).is_err());
+    assert!(layout(r#"{"background":{"pattern":"dots","opacity":1}}"#).is_ok());
+    let error = layout(r#"{"each-pane":{"background":[{"light":{"image":"test","scale":0}}]}}"#).unwrap_err();
+    assert_eq!(error.at.unwrap().path, "root.look.each-pane.background[0].light.scale");
+}

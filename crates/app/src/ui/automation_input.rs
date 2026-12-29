@@ -64,6 +64,11 @@ impl App {
                 self.redraw();
                 Ok(())
             }
+            #[cfg(feature = "harness")]
+            Some("recover-on-upload") => {
+                self.ui_mut().picture_frames.recover_on_upload = true;
+                Ok(())
+            }
             Some("resize") => self.resize_asked(event),
             _ => Err("a window event's `action` is `close`, `minimise`, `restore` or `resize`".into()),
         }
