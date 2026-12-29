@@ -14,6 +14,7 @@ use crate::model::layouts::YORI;
 use crate::model::sidebar;
 
 mod opening;
+mod stacks;
 
 impl Workspace {
     /// What Jump anywhere lists, in its own order: each machine's sessions
@@ -40,6 +41,7 @@ impl Workspace {
         items.extend(self.command_items());
         items.extend(self.theme_items());
         items.extend(self.layout_items());
+        items.extend(self.stack_items());
         items
     }
 

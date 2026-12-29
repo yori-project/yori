@@ -25,6 +25,7 @@ impl Workspace {
             | Command::EditLanguageFile
             | Command::AddQuickActionIcon => Err(refusals::needs_window().into()),
             Command::RunQuickAction => self.run_quick_action_id(args).map(|_| ()).map_err(Said::AsSent),
+            Command::TurnStack => self.turn_stack_command(args),
             Command::SwitchLayout => match args {
                 [name] => self.switch_layout(name),
                 _ => Err(refusals::usage(Theirs::code("layout.switch <name>")).into()),

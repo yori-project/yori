@@ -238,3 +238,36 @@ fn focus_and_agents_give_room_back_as_the_window_widens() {
         assert!(again.layouts_in_use().is_empty());
     }
 }
+
+#[test]
+fn a_stack_with_no_names_can_still_turn_in_jump_anywhere() {
+    let mut w = window();
+    show(
+        &mut w,
+        r#"{"format":1,"root":{"type":"stack","switcher":"none","children":[
+        {"type":"agents","id":"list"},{"type":"panes","id":"work"}
+    ]}}"#,
+    );
+    assert!(w.outside().spot("list").is_some());
+    assert!(w.keyboard_pane().is_none());
+    let item = w.jump_items().into_iter().find(|i| i.target.kind() == "stack" && i.target.id() == "work").unwrap();
+    let (command, args) = item.target.as_command().unwrap();
+    w.run(command, &args).unwrap();
+    assert!(w.outside().spot("work").is_some());
+    assert!(w.keyboard_pane().is_some());
+}
+
+#[test]
+fn opening_chat_turns_a_stack_to_its_panel() {
+    let (mut w, _) = super::super::tests::connected_one();
+    show(
+        &mut w,
+        r#"{"format":1,"root":{"type":"row","children":[
+        {"type":"panes"},{"type":"stack","size":360,"children":[{"type":"agents"},{"type":"chat"}]}
+    ]}}"#,
+    );
+    assert!(w.outside().spot("agents").is_some());
+    w.run(Command::Chat, &[]).unwrap();
+    assert!(w.outside().spot("chat").is_some());
+    assert!(w.outside().spot("agents").is_none());
+}

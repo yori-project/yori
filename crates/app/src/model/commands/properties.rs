@@ -43,6 +43,7 @@ impl Command {
                 | Command::TabToWindow
                 | Command::SwitchTheme
                 | Command::SwitchLayout
+                | Command::TurnStack
                 | Command::StarMachine
                 | Command::CollapseMachine
                 | Command::RemoveMachine

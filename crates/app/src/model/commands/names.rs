@@ -165,6 +165,7 @@ commands! {
         SettingsMachines => "settings.machines", settings_machines, Machine;
         AgentsView => "agents.view", agents_view, Window;
         SwitchTheme => "theme.switch", switch_theme, Window;
+        TurnStack => "stack.turn", turn_stack, Window;
         SwitchLayout => "layout.switch", switch_layout, Window;
         ResetLayout => "layout.reset", reset_layout, Window;
         ChooseTerminal => "block.choose-terminal", choose_terminal, Window;

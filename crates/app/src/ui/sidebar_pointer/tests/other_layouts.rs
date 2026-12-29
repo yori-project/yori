@@ -166,3 +166,27 @@ fn a_composer_nobody_sees_has_no_keys() {
     w.win_mut().tree = Some(Node::new("root", Holds::Row(vec![block("panes", Block::Panes)])).into());
     assert!(!w.chat_typing(), "its layout has no chat");
 }
+
+#[test]
+fn a_stack_can_put_the_names_below_its_content_or_hide_them() {
+    for switcher in [Switcher::Top(36.0), Switcher::Bottom(36.0), Switcher::None] {
+        let stack = Stack {
+            nodes: vec![block("who", Block::Agents), block("where", Block::Machines)],
+            first: Some(NodeId::from("where")),
+            switcher,
+        };
+        let mut w = showing(vec![Node::new("lists", Holds::Stack(stack))]);
+        let scene = drawn(&mut w);
+        let content = scene.places.spot("where").unwrap().content;
+        let names: Vec<_> = scene.hits.iter().filter(|h| matches!(h.target, Target::TurnStack(..))).collect();
+        match switcher {
+            Switcher::Top(_) => assert!(names.iter().all(|h| h.rect.bottom() <= content.y)),
+            Switcher::Bottom(_) => assert!(names.iter().all(|h| h.rect.y >= content.bottom())),
+            Switcher::None => {
+                assert!(names.is_empty());
+                continue;
+            }
+        }
+        assert_eq!(names.len(), 2);
+    }
+}

@@ -318,6 +318,7 @@ waits = "waits"
 who_reads = "Only these devices can read this chat. A device joins when the person who let it in adds it; everyone sees it join."
 
 [commands]
+turn_stack = "Show a block in a stack"
 choose_terminal = "Choose a terminal"
 show_nothing = "Show nothing here"
 open_in_panes = "Open in the panes"
@@ -1136,6 +1137,8 @@ theme = "theme"
 theme_named = "Theme: {theme}"
 
 [layouts]
+stack_named = "Stack: {name}"
+no_stack_child = "No stack in this layout has a block called {name}"
 focus = "Layout: Focus"
 agents = "Layout: Agents"
 at_file = "{file}"

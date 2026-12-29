@@ -111,12 +111,6 @@ impl Workspace {
         }
     }
 
-    /// `stack` shows its `node`.
-    pub fn turn_stack(&mut self, stack: NodeId, node: NodeId) {
-        self.win_mut().turn(stack, node);
-        self.layout_changed = true;
-    }
-
     /// The side of `node` was dragged, to where it is `len` long: folded, it
     /// opens, and one that folds is folded well short of its least.
     pub fn drag_node(&mut self, node: &NodeId, len: f32) {

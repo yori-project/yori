@@ -3,7 +3,6 @@
 use super::scene::{Look, Scene, Target, baseline};
 use super::sidebar::{text, text_size};
 use super::text::{Face, Fonts};
-use crate::language::{Said, Theirs};
 use crate::model::blocks::{Place, Places};
 use crate::model::layout::Rect;
 
@@ -19,7 +18,7 @@ pub(super) fn draw(s: &mut Scene, look: &Look, fonts: &mut Fonts, places: &Place
     let size = text_size(look);
     let mut x = row.x;
     for place in places.nodes_of(stack) {
-        let name = look.show(name(place));
+        let name = look.show(places.stack_title(stack, place));
         let left = row.right() - x;
         if left < 2.0 * PADDING {
             break;
@@ -39,9 +38,4 @@ pub(super) fn draw(s: &mut Scene, look: &Look, fonts: &mut Fonts, places: &Place
         s.hit_area(button, target, name);
         x += width + INSET;
     }
-}
-
-/// What a node is called: its block, or for rows and columns its own name.
-fn name(place: &Place) -> Said {
-    place.block.map_or_else(|| Theirs::name(place.id.as_str()).into(), |block| block.title().into())
 }

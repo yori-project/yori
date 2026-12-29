@@ -143,6 +143,11 @@ impl Placement {
         self.focus.filter(|pane| self.primary_shows(*pane))
     }
 
+    /// The block with the keyboard, including when two show the same tab.
+    pub(crate) fn keyboard_node(&self) -> Option<&NodeId> {
+        Some(self.views.that_draws(self.keyboard()?)?.node())
+    }
+
     /// `pane`, if it is on screen.
     pub fn shown(self: &Arc<Placement>, pane: PaneId) -> Option<ShownPane> {
         let node = self.drawing(pane)?.node.clone();

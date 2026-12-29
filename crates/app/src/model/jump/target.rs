@@ -39,6 +39,8 @@ pub enum Target {
     Theme(String),
     /// Show this layout in the window (`layout.switch`).
     Layout(String),
+    /// Show this child of a stack.
+    StackNode(String),
     /// Open the SSH address card for this machine (`machine.set-ssh`).
     SshAddress(String),
     /// Hand the focused pane over to this person (`drive.hand-over`).
@@ -109,6 +111,7 @@ impl Target {
             Target::Terminal { .. } => "terminal",
             Target::Command(_)
             | Target::Theme(_)
+            | Target::StackNode(_)
             | Target::Layout(_)
             | Target::SshAddress(_)
             | Target::HandOver(_)
@@ -125,6 +128,7 @@ impl Target {
         match self {
             Target::Theme(_) => "theme",
             Target::Layout(_) => "layout",
+            Target::StackNode(_) => "stack",
             Target::SshAddress(_) => "ssh",
             Target::HandOver(_) => "hand-over",
             Target::ToWindow(_) => "to-window",
@@ -147,6 +151,7 @@ impl Target {
             | Target::Terminal { terminal: id, .. }
             | Target::Machine(id)
             | Target::Theme(id)
+            | Target::StackNode(id)
             | Target::Layout(id)
             | Target::SshAddress(id)
             | Target::HandOver(id)
@@ -166,6 +171,7 @@ impl Target {
             Target::Session { machine, session } => {
                 Some((Command::OpenSession, vec![session.clone(), machine.clone()]))
             }
+            Target::StackNode(name) => Some((Command::TurnStack, vec![name.clone()])),
             Target::Layout(name) => Some((Command::SwitchLayout, vec![name.clone()])),
             Target::SshAddress(machine) => Some((Command::SetSsh, vec![machine.clone()])),
             Target::HandOver(who) => Some((Command::HandOver, vec![who.clone()])),

@@ -162,7 +162,7 @@ that the other is one line: each `panes` node has a `shown_tab`, and
 2. `terminal`, with the agents list. **Built.** Window state keeps the machine, session and terminal for each pick or choice. A choice also names its layout and node.
 3. Focus and Agents ship. **Built.** Both use the same reader as a layout from the config folder.
 4. More than one `panes`. **Built.** Each node has its own selection, stored by layout and node with the window.
-5. A stack's names.
+5. A stack's names. **Built.** The row and Jump anywhere use the same names. Repeated blocks use their node ids.
 
 ## Tests
 
@@ -179,3 +179,7 @@ that the other is one line: each `panes` node has a `shown_tab`, and
 - **The limit:** 65 `terminal` blocks, on 65 terminals.
 - **An ending** with a block looking on: the block keeps the last screen, and
   ⌘W there is refused.
+- **Several groups and stacks.** The `panes_in_a_stack` smoke check clicks the
+  second copy, opens a new tab there, hides and reveals it, then picks the
+  other tab in the strip. The model tests also cover closing, zoom, sizing,
+  restoring by node, opening chat and turning a stack without its row.

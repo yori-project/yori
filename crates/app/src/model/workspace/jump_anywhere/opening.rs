@@ -1,7 +1,7 @@
 //! Opening a terminal that runs: in the panes, or in the `terminal` block
 //! that shows the agent picked; and choosing one for a block of its own.
 
-use super::super::super::blocks::{Block, Holds, Node, NodeId};
+use super::super::super::blocks::{Block, NodeId};
 use super::super::super::layout::PaneId;
 use super::super::super::machines::{MachineId, Place};
 use super::super::Workspace;
@@ -66,7 +66,6 @@ impl Workspace {
             self.open_terminal_tab(machine, session, terminal)?;
         }
         let Some(pane) = shows(self) else { return Err(says::no_such_terminal(Theirs::id(terminal)).into()) };
-        self.turn_to(|node| node.block() == Some(Block::Panes));
         self.layout.focus(pane);
         self.relayout();
         self.layout_changed = true;
@@ -107,21 +106,6 @@ impl Workspace {
             self.attach_if_ready(pane, &place);
         }
         self.keep_machines();
-    }
-
-    /// Whatever stacks the first node that is `wanted` is in turn to it, and
-    /// what it is folded in unfolds.
-    fn turn_to(&mut self, wanted: impl Fn(&Node) -> bool) {
-        let tree = self.tree();
-        let path = tree.path_to(&wanted);
-        for (at, node) in path.iter().enumerate() {
-            if let (Holds::Stack(_), Some(shown)) = (&node.holds, path.get(at + 1)) {
-                self.turn_stack(node.id.clone(), shown.id.clone());
-            }
-            if self.outside().get(&node.id).is_some_and(|place| place.folded) {
-                self.unfold(&node.id);
-            }
-        }
     }
 
     /// `block.choose-terminal`: Jump anywhere, with terminals alone, for the

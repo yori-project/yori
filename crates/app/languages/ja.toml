@@ -317,6 +317,7 @@ waits = "待機中"
 who_reads = "このチャットを読めるのは、これらのデバイスだけです。デバイスは、それを招き入れた人が追加すると参加します。参加は全員に表示されます。"
 
 [commands]
+turn_stack = "スタック内のブロックを表示"
 choose_terminal = "ターミナルを選択"
 show_nothing = "ここに何も表示しない"
 open_in_panes = "ペインで開く"
@@ -1135,6 +1136,8 @@ theme = "テーマ"
 theme_named = "テーマ：{theme}"
 
 [layouts]
+stack_named = "スタック：{name}"
+no_stack_child = "このレイアウトのスタックに {name} というブロックはありません"
 focus = "レイアウト: 集中"
 agents = "レイアウト: エージェント"
 at_file = "{file}"

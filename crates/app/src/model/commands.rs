@@ -159,6 +159,8 @@ pub enum Command {
     /// Show another layout in this window: needs its name; Jump anywhere
     /// lists one for each.
     SwitchLayout,
+    /// Turn the stack containing the named child to it.
+    TurnStack,
     /// Show Yori's own layout in this window, all of its blocks shown.
     ResetLayout,
     /// Choose a terminal for a block.

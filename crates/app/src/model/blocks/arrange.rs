@@ -117,7 +117,7 @@ impl Arranging<'_> {
         let shown = open.iter().find(|n| Some(&n.id) == shown).or(open.first()).map(|n| n.id.clone());
         let (switcher, under) = stack.switcher.split(spot.content);
         self.places.drawn[at].switcher = switcher;
-        for node in &stack.nodes {
+        for node in open {
             if Some(&node.id) == shown.as_ref() {
                 let slot = if switcher.is_some() { under } else { spot.slot };
                 self.place(node, Spot { slot, content: inset(under, node.inset) }, Some(at));
