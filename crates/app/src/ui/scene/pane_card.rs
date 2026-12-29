@@ -7,28 +7,32 @@ use super::pane_overlays::note_card;
 use super::target::Target;
 use super::{Frame, Look, Scene, baseline, over, size};
 use crate::language::messages::{commands, footer, panes};
-use crate::language::{Said, Shown, Theirs};
-use crate::model::commands::Command;
+use crate::language::{Said, Theirs};
+use crate::model::blocks::Block;
 use crate::model::layout::Rect;
 use crate::model::pane::SeenPane;
-use crate::model::workspace::{Daemon, Workspace};
+use crate::model::workspace::Daemon;
+use crate::ui::canvas::{Canvas, Type};
 use crate::ui::sidebar::plus;
 use crate::ui::text::{Face, Fonts};
 
-pub(super) fn empty(s: &mut Scene, f: &Frame, fonts: &mut Fonts, node: &crate::model::blocks::NodeId, card: Rect) {
+pub(super) fn empty(s: &mut Scene, f: &Frame, fonts: &mut Fonts, node: &crate::model::blocks::Place, card: Rect) {
     let (w, look) = (f.w, f.look);
     let ui = &look.theme.ui;
-    s.pane_card(look, card, w.focused_group(node));
+    s.pane_card(look, card, w.focused_group(&node.id));
     if w.several_groups() {
         s.unnamed_area(card, Target::EmptyPanes);
     }
     let no_servers =
         w.machines.remote_only && w.machines.visible_owned().next().is_none() && w.machines.shared().next().is_none();
-    if matches!(w.daemon, Daemon::Connected) && no_servers {
-        empty_remote_only(s, look, fonts, card);
-        return;
-    }
-    let fitted = fonts.fit_shown(Face::Ui, look.ui_size, no_tab_words(w, look), card.w - 40.0);
+    let words = match &w.daemon {
+        Daemon::Connected if no_servers => return empty_remote_only(s, look, fonts, card),
+        Daemon::Connected => return selector(&mut Canvas { s, look, fonts }, node, card),
+        Daemon::Connecting if w.machines.remote_only => look.show(panes::opening_home()),
+        Daemon::Connecting => look.show(footer::connecting()).capitalised(),
+        Daemon::Unavailable(why) => look.show(Said::AsSent(why.clone())),
+    };
+    let fitted = fonts.fit_shown(Face::Ui, look.ui_size, words, card.w - 40.0);
     let tw = fonts.measure(Face::Ui, look.ui_size, fitted.text());
     s.items.push(Item::Text {
         x: (card.x + (card.w - tw) / 2.0).round(),
@@ -41,7 +45,7 @@ pub(super) fn empty(s: &mut Scene, f: &Frame, fonts: &mut Fonts, node: &crate::m
     });
 }
 
-/// The picked block waits for an agent. A chosen block opens its own picker.
+/// Empty terminal blocks offer the running programs they can show.
 pub(super) fn empty_terminal(
     s: &mut Scene,
     look: &Look,
@@ -49,49 +53,50 @@ pub(super) fn empty_terminal(
     node: &crate::model::blocks::Place,
     card: Rect,
 ) {
-    let ui = &look.theme.ui;
     s.pane_card(look, card, false);
-    let label = if node.draws.shows_chosen {
+    selector(&mut Canvas { s, look, fonts }, node, card);
+}
+
+fn selector(c: &mut Canvas, node: &crate::model::blocks::Place, card: Rect) {
+    let panes = node.block == Some(Block::Panes);
+    let label = if panes {
+        commands::new_tab()
+    } else if node.draws.shows_chosen {
         commands::choose_terminal()
     } else {
         crate::language::messages::blocks::pick_agent()
     };
-    let text = fonts.fit_shown(Face::Ui, look.ui_size, look.show(label), (card.w - 40.0).max(0.0));
-    let width = fonts.measure(Face::Ui, look.ui_size, text.text());
+    let ui = c.ui();
+    let set = Type { face: Face::UiMedium, size: c.look.ui_size, colour: ui.text };
+    let words = c.look.show(label);
+    let leading = if panes { PLUS + 4.0 } else { 0.0 };
+    let pad = 12.0;
+    let reserved = 2.0 * pad + leading + 20.0;
+    let width = (c.measure(set, words.text()) + reserved).ceil().min(card.w - 8.0);
+    let height = 34.0_f32.min(card.h - 4.0);
+    if width < 20.0 || height < 16.0 {
+        return;
+    }
     let x = (card.x + (card.w - width) / 2.0).round();
-    if node.draws.shows_chosen {
-        let target = Target::ChooseTerminal(node.id.clone());
-        let button = Rect::new(x - 12.0, card.y + card.h / 2.0 - 16.0, width + 24.0, 32.0).shared(card);
-        let fill = if look.hover.as_ref() == Some(&target) { ui.selected } else { ui.selected.with_alpha(0.7) };
-        s.rect(button, fill, 6.0);
-        s.hit_area(button, target, text.clone());
+    let y = (card.y + (card.h - height) / 2.0).round();
+    let button = Rect::new(x, y, width, height);
+    let target = Target::BlockMenu(node.id.clone(), button);
+    let hovered = c.look.hover.as_ref() == Some(&target);
+    let fill = if hovered { ui.selected } else { ui.selected.with_alpha(0.65) };
+    c.s.boxed(button, fill, if hovered { ui.focus } else { ui.border }, 1.0, 7.0);
+    let cy = (y + height / 2.0).round();
+    if width >= reserved {
+        if panes {
+            plus(c.s, x + pad + 7.0, cy, 16.0, ui.text);
+        }
+        c.fitted_shown(Rect::new(x + pad + leading, y, width - reserved, height), set, words.clone());
     }
-    s.items.push(Item::Text {
-        x,
-        baseline: baseline(fonts, Face::Ui, look.ui_size, card.y, card.h),
-        face: Face::Ui,
-        size: look.ui_size,
-        spacing: 0.0,
-        colour: ui.text,
-        text,
-    });
+    let cx = button.right() - 18.0_f32.min(width / 2.0);
+    crate::ui::files::chevron(c.s, cx - 8.0, cy - 8.0, 16.0, true, ui.secondary);
+    c.s.hit_area(button, target, words);
 }
 
-/// What the window says while no tab is open.
-fn no_tab_words(w: &Workspace, look: &Look) -> Shown {
-    match &w.daemon {
-        Daemon::Connecting if w.machines.remote_only => look.show(panes::opening_home()),
-        Daemon::Connecting => look.show(footer::connecting()).capitalised(),
-        Daemon::Unavailable(why) => look.show(Said::AsSent(why.clone())),
-        Daemon::Connected => look.show(match w.keymap.label(Command::NewTab).map(Theirs::keys) {
-            Some(keys) if w.machines.remote_only => panes::no_tabs_remote(keys),
-            Some(keys) => panes::no_tabs_keys(keys),
-            None => panes::no_tabs(),
-        }),
-    }
-}
-
-/// The "Add a machine" button's plus, and the space after it.
+/// Size of the plus in the welcome and new-tab buttons.
 const PLUS: f32 = 16.0;
 
 /// Welcome prompt shown in remote-only mode before any Linux server is paired.

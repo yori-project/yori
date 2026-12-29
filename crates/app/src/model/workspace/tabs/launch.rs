@@ -41,15 +41,6 @@ impl Workspace {
         Ok(Destination::Session { place: place.clone(), folder: self.focused_folder(), after })
     }
 
-    pub(in super::super) fn check_menu_destination(&self) -> Result<(), String> {
-        if let Some(menu) = &self.win().new_tab_menu
-            && self.tab_destination().as_ref() != Ok(&menu.destination)
-        {
-            return Err(self.languages.show(&refusals::no_machine_for_tab().into()).text().to_owned());
-        }
-        Ok(())
-    }
-
     pub(in super::super) fn new_tab_in_session(&mut self, run: Run) -> Result<(), Said> {
         self.launch_tab(self.tab_destination()?, run)
     }

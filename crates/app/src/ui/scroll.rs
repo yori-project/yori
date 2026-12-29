@@ -14,6 +14,25 @@ use yori_vt::MouseAction;
 const WHEEL_REPORTS: usize = 10;
 
 impl App {
+    fn scroll_dropdown(&mut self, rows: isize) -> bool {
+        if self.workspace.win().dropdown.is_some() {
+            self.workspace.dropdown_scroll(rows);
+            return true;
+        }
+        if self.workspace.win().new_tab_menu.is_none() {
+            return false;
+        }
+        let first = self.ui().scene.hits.iter().find_map(|h| match h.target {
+            Target::NewTabItem(i, _) => Some(i),
+            _ => None,
+        });
+        if let (Some(first), Some(menu)) = (first, self.workspace.win_mut().new_tab_menu.as_mut()) {
+            menu.top = Some(first.saturating_add_signed(rows));
+            menu.flyout = None;
+        }
+        true
+    }
+
     /// Scroll over the pane at `(x, y)` by `rows` (up is negative): the
     /// program's wheel, if it has the mouse; on the alternate screen
     /// cursor keys (alternate scroll, mode 1007),
@@ -42,8 +61,7 @@ impl App {
             return;
         }
         // A drop-down list scrolls, wherever the pointer is.
-        if self.workspace.win().dropdown.is_some() {
-            self.workspace.dropdown_scroll(rows);
+        if self.scroll_dropdown(rows) {
             self.redraw();
             return;
         }

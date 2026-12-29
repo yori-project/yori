@@ -1,6 +1,7 @@
 mod access;
 mod asked;
 mod backgrounds;
+mod empty_blocks;
 mod recorded;
 mod terminal_sizes;
 mod worst_layout;

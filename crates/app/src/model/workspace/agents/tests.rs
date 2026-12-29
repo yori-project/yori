@@ -325,3 +325,27 @@ fn regression_agent_menu_does_not_follow_focus_to_another_session() {
     assert!(w.new_tab_menu_pick_digit(1).is_err());
     assert!(!w.take_effects().iter().any(|e| matches!(e, Effect::Start { .. })));
 }
+
+#[test]
+fn inline_agent_digit_keeps_its_number_and_checks_its_group() {
+    let (mut w, _) = connected_one();
+    let layout = r#"{"format":1,"root":{"type":"row","children":[
+        {"type":"panes","id":"left"},{"type":"panes","id":"middle"},{"type":"panes","id":"right"}
+    ]}}"#;
+    super::super::layouts::tests::show(&mut w, layout);
+    with_stand_in(&mut w);
+    found(&mut w);
+    let before = w.layout.active().unwrap().id;
+    let button = w.outside().spot("middle").unwrap().content;
+    w.open_block_menu("middle".into(), button).unwrap();
+    w.focus_group(&"right".into());
+    w.take_effects();
+    assert!(w.new_tab_menu_pick_digit(1).is_err());
+    assert!(!w.take_effects().iter().any(|e| matches!(e, Effect::Start { .. })));
+    w.open_block_menu("middle".into(), button).unwrap();
+    w.new_tab_menu_pick_digit(1).unwrap();
+    let pane = super::super::tests::started(&mut w);
+    assert_eq!(w.tab_shown_by(&"left".into()), Some(before));
+    assert_eq!(w.tab_shown_by(&"middle".into()), Some(w.layout.tab_of(pane).unwrap().id));
+    assert!(w.tab_shown_by(&"right".into()).is_none());
+}

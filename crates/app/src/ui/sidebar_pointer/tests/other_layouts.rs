@@ -267,3 +267,19 @@ fn machine_lists() -> (Scene, T) {
     let mut w = showing(vec![block("usual", Block::Machines), sessions, block("files", Block::Files)]);
     (drawn(&mut w), w)
 }
+
+#[test]
+fn picked_scrolls_to_the_last_agent_and_shows_it_without_changing_tabs() {
+    let mut w = showing(vec![block("picked", Block::Terminal), block("panes", Block::Panes)]);
+    let s = drawn(&mut w);
+    let button = s.hits.iter().find(|h| matches!(h.target, Target::BlockMenu(..))).unwrap().rect;
+    let tabs = w.layout.tabs().len();
+    w.open_block_menu("picked".into(), button).unwrap();
+    let last = |s: &Scene| s.hits.iter().any(|h| matches!(h.target, Target::NewTabItem(14, _)));
+    assert!(!last(&drawn(&mut w)));
+    w.new_tab_menu_step(-1);
+    assert!(last(&drawn(&mut w)));
+    w.new_tab_menu_pick(None).unwrap();
+    assert_eq!(w.layout.tabs().len(), tabs);
+    assert!(w.placement().views().blocks.iter().any(|(_, v)| v.node().as_str() == "picked"));
+}

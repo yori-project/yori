@@ -91,7 +91,7 @@ macro_rules! chrome {
             | Target::Divider(..)
             | Target::Edge { .. }
             | Target::TurnFold(_)
-            | Target::ChooseTerminal(_)
+            | Target::BlockMenu(..)
             | Target::TurnStack { .. }
             | Target::MoveWindow
             | Target::PromptYes
@@ -141,7 +141,7 @@ impl App {
             t @ (Target::Divider(..)
             | Target::Edge { .. }
             | Target::TurnFold(_)
-            | Target::ChooseTerminal(_)
+            | Target::BlockMenu(..)
             | Target::TurnStack { .. }
             | Target::MoveWindow
             | Target::PromptYes

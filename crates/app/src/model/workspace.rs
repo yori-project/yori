@@ -12,6 +12,8 @@ mod arranging;
 mod asking;
 mod bar;
 mod bell;
+mod block_menu;
+pub use block_menu::BlockChoice;
 pub mod browser;
 mod changes;
 mod channels;

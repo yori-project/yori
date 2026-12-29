@@ -66,8 +66,8 @@ impl App {
         match target {
             Target::Edge { node, .. } => self.ui_mut().drag = Some(Drag::Edge(node)),
             Target::TurnFold(node) => self.workspace.turn_fold(&node),
-            Target::ChooseTerminal(node) => {
-                if let Err(why) = self.workspace.choose_terminal(Some(node.as_str())) {
+            Target::BlockMenu(node, button) => {
+                if let Err(why) = self.workspace.open_block_menu(node, button) {
                     self.workspace.say(why);
                 }
             }

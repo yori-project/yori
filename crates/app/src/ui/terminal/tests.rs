@@ -91,11 +91,19 @@ fn predicted_cells_are_put_in_a_row_of_their_own_in_the_look_of_the_cell_before(
 fn regression_a_tall_copy_gets_every_row_even_when_the_short_copy_sizes_the_tab() {
     use crate::model::layouts::{FileRead, Found, read};
     let (mut w, id) = crate::model::workspace::tests::connected_one();
-    let text = r#"{"format":1,"root":{"type":"column","children":[{"type":"panes","size":180},{"type":"panes"}]}}"#;
+    let text = r#"{"format":1,"root":{"type":"column","children":[
+        {"type":"panes","id":"short","size":180},{"type":"panes","id":"tall"}
+    ]}}"#;
     let file =
         FileRead { folder: None, name: "copies".into(), text: Some(text.into()), says: read(text).map(Into::into) };
     w.layouts_read(Found { names: vec![file.name.clone()], files: vec![file] });
     w.switch_layout("copies").unwrap();
+    let tall = w.outside().spot("tall").unwrap().content;
+    w.open_block_menu("tall".into(), tall).unwrap();
+    w.new_tab_menu_pick(None).unwrap();
+    let short = w.outside().spot("short").unwrap().content;
+    w.focus_panes_at((short.x + 10., short.y + 10.));
+    assert!(w.focused_group(&"short".into()));
     w.panes.get_mut(&id).unwrap().presence.driver = None;
     w.on_pane_event(id, yori_client::Event::Size { cols: 80, rows: 50 });
     let measured = w.win().geometry.unwrap();

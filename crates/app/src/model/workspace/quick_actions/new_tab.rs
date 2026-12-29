@@ -18,6 +18,8 @@ use crate::model::quick_actions::Surface;
 /// What kind of row sits in the `+` new-tab menu.
 #[derive(Debug, Clone, PartialEq)]
 pub enum NewTabRowKind {
+    /// An open tab or a choice in a terminal block.
+    Existing(super::super::BlockChoice),
     /// A user-placed quick action.
     QuickAction(Box<QuickButton>),
     /// A new terminal tab (`⌘T`).
@@ -33,6 +35,8 @@ pub enum NewTabRowKind {
 /// Section header shown directly above a [`NewTabRow`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum NewTabSection {
+    /// Tabs in the current window.
+    OpenTabs,
     /// Quick actions placed on the `+` menu for this machine.
     QuickActions,
     /// `NEW TAB` under a quick-actions group.
@@ -50,7 +54,7 @@ pub struct NewTabRow {
     /// Its displayed name.
     pub name: String,
     /// What `state` reports at the right: digit `"1"`..`"9"`,
-    /// `"not installed"`, or `""`.
+    /// `"not installed"`, a visibility indicator, or `""`.
     pub says: String,
     /// The keycap drawn at the right (`"⌘T"`, `"1"`..`"9"`, or `""`).
     pub key: String,
@@ -68,9 +72,11 @@ pub struct NewTabRow {
 /// What is selected in [`NewTabMenu`], kept by identity across reloads.
 #[derive(Debug, Clone, PartialEq)]
 pub enum NewTabSelection {
+    /// A choice in the empty block.
+    Existing(super::super::BlockChoice),
     /// A quick action (matched by [`QuickButton::same_as`]).
     QuickAction(Box<QuickButton>),
-    /// The `Terminal` row (initial default when the menu opens).
+    /// The `Terminal` row (default in the strip menu).
     Terminal,
     /// The `Browser` row.
     Browser,
@@ -85,6 +91,7 @@ impl NewTabRow {
     /// same command/target).
     pub fn matches(&self, sel: &NewTabSelection) -> bool {
         match (&self.kind, sel) {
+            (NewTabRowKind::Existing(a), NewTabSelection::Existing(b)) => a == b,
             (NewTabRowKind::QuickAction(a), NewTabSelection::QuickAction(b)) => a.same_as(b),
             (NewTabRowKind::Terminal, NewTabSelection::Terminal) => true,
             (NewTabRowKind::Browser, NewTabSelection::Browser) => true,
@@ -97,6 +104,7 @@ impl NewTabRow {
     /// This row as a selection token.
     pub fn as_selection(&self) -> NewTabSelection {
         match &self.kind {
+            NewTabRowKind::Existing(choice) => NewTabSelection::Existing(choice.clone()),
             NewTabRowKind::QuickAction(b) => NewTabSelection::QuickAction(b.clone()),
             NewTabRowKind::Terminal => NewTabSelection::Terminal,
             NewTabRowKind::Browser => NewTabSelection::Browser,
@@ -114,6 +122,7 @@ impl NewTabRow {
                 0u8.hash(&mut h);
                 b.fingerprint().hash(&mut h);
             }
+            NewTabRowKind::Existing(choice) => (5u8, choice).hash(&mut h),
             NewTabRowKind::Terminal => 1u8.hash(&mut h),
             NewTabRowKind::Browser => 4u8.hash(&mut h),
             NewTabRowKind::Agent(e) => {
@@ -226,7 +235,7 @@ impl Workspace {
     /// selected by identity, or clear selection if it went or changed.
     pub fn settle_new_tab_menu(&mut self) {
         let Some(menu) = self.win().new_tab_menu.clone() else { return };
-        let rows = self.new_tab_rows(&menu.machine);
+        let rows = self.menu_rows(&menu);
         let kept = Self::new_tab_selected_index(&menu, &rows).map(|i| rows[i].as_selection());
         let mut flyout = menu.flyout.clone();
         self.settle_flyout(&mut flyout, &PressedAt::NewTabMenu(menu.machine));
@@ -239,8 +248,8 @@ impl Workspace {
     /// Pick the `+` menu row numbered `digit` (1–9). Ignores digits with no
     /// matching row (menu stays open).
     pub fn new_tab_menu_pick_digit(&mut self, digit: usize) -> Result<(), String> {
-        let Some(machine) = self.win().new_tab_menu.as_ref().map(|m| m.machine.clone()) else { return Ok(()) };
-        let rows = self.new_tab_rows(&machine);
+        let Some(menu) = self.win().new_tab_menu.as_ref() else { return Ok(()) };
+        let rows = self.menu_rows(menu);
         let wanted = digit.to_string();
         let Some(index) = rows.iter().position(|r| r.says == wanted) else {
             return Err("there's no such item in the menu".into());
@@ -256,7 +265,7 @@ impl Workspace {
         row_rect: Option<crate::model::layout::Rect>,
     ) -> Result<(), String> {
         let Some(menu) = self.win().new_tab_menu.clone() else { return Ok(()) };
-        let rows = self.new_tab_rows(&menu.machine);
+        let rows = self.menu_rows(&menu);
         let picked = match checked {
             Some((i, fp)) => {
                 let Some(row) = rows.get(i).filter(|r| r.fingerprint() == fp) else {
@@ -278,14 +287,14 @@ impl Workspace {
         }
         self.check_menu_destination()?;
         self.win_mut().new_tab_menu = None;
-        self.dispatch_new_tab_row(row.kind, menu.machine)
+        self.dispatch_new_tab_row(row.kind, menu)
     }
 
     /// Pick row `index` (or the selected row when `None`) of the `+` menu.
     pub fn new_tab_menu_pick_row(&mut self, index: Option<usize>) -> Result<(), String> {
         let checked = index.and_then(|i| {
             let m = self.win().new_tab_menu.as_ref()?;
-            let rows = self.new_tab_rows(&m.machine);
+            let rows = self.menu_rows(m);
             rows.get(i).map(|r| (i, r.fingerprint()))
         });
         if index.is_some() && checked.is_none() {
@@ -320,8 +329,12 @@ impl Workspace {
         true
     }
 
-    fn dispatch_new_tab_row(&mut self, kind: NewTabRowKind, machine: MachineId) -> Result<(), String> {
+    fn dispatch_new_tab_row(&mut self, kind: NewTabRowKind, menu: NewTabMenu) -> Result<(), String> {
+        let machine = menu.machine;
         match kind {
+            NewTabRowKind::Existing(choice) => {
+                self.pick_block_choice(menu.origin, choice).map_err(|why| self.languages.show(&why).text().to_owned())
+            }
             NewTabRowKind::QuickAction(b) => {
                 let res = self.run_quick_action(&b.placed, &PressedAt::NewTabMenu(machine)).map(|_| ());
                 if let Err(why) = &res {

@@ -201,7 +201,7 @@ impl Workspace {
     }
 
     pub(in super::super) fn focus_group(&mut self, node: &NodeId) {
-        if self.layout.groups.get(&self.layout.current()).is_none_or(|g| &g.active == node && !self.chose_a_block()) {
+        if self.layout.groups.get(&self.layout.current()).is_none_or(|g| &g.active == node) && !self.chose_a_block() {
             return;
         }
         self.layout.use_group(node);

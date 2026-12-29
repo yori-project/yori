@@ -150,6 +150,10 @@ fn panes_in_a_stack() {
     let (x, y, _, _) = rect(&block(&state, "right").unwrap()["content"]);
     app.input(json!([{"type":"pointer","action":"click","x":x+20.0,"y":y+20.0}]));
     app.until("empty group focused", |s| block(s, "right").is_some_and(|b| b["keyboard"] == true));
+    app.click_rect(&block(&state, "right").unwrap()["content"]);
+    app.until("open tab offered", |s| s["new_tab_menu"]["rows"][0]["says"] == "Shown");
+    app.key("escape");
+    app.until("inline menu closed", |s| s["new_tab_menu"].is_null());
     app.key("cmd-t");
     let s = app.until("two different tabs at their prompts", |s| {
         shown(s).len() == 2 && shown(s).iter().all(|p| p["state"] == "running" && shows(p, "$"))
@@ -289,8 +293,15 @@ fn layout_views_look() {
     std::fs::write(folder.join("layout.json"), layout.to_string()).unwrap();
     app.until("layout found", |s| s["window"]["layout"]["names"].to_string().contains("views"));
     assert_eq!(app.try_run("layout.switch", &["views"])["ok"], true);
-    app.until("three places", |s| width_of(s, "pin").is_some());
-    app.run("block.choose-terminal");
+    let state = app.until("three places", |s| width_of(s, "pin").is_some());
+    app.click_rect(&block(&state, "right").unwrap()["content"]);
+    app.until("the tab on the left is offered", |s| s["new_tab_menu"]["rows"][0]["says"] == "Shown");
+    app.key("enter");
+    app.until("tab picked on the right", |s| {
+        s["new_tab_menu"].is_null() && block(s, "right").is_some_and(|b| b["keyboard"] == true)
+    });
+    app.click_rect(&block(&state, "pin").unwrap()["content"]);
+    app.until("the running terminal and search", |s| s["new_tab_menu"]["rows"][1]["name"] == "Jump anywhere");
     app.key("enter");
     let state = app.until("the same terminal chosen", |s| {
         focused(s).is_some_and(|p| p["tab"].is_null() && p["terminal"] == terminal)

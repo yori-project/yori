@@ -215,8 +215,8 @@ pub enum Target {
     TurnFold(NodeId),
     /// A name in a stack's switcher: the stack, and the node it shows then.
     TurnStack(NodeId, NodeId),
-    /// Open Jump anywhere for this empty terminal block.
-    ChooseTerminal(NodeId),
+    /// The selector on an empty block, anchored at its button.
+    BlockMenu(NodeId, crate::model::layout::Rect),
     /// Where a press moves the window (sidebar top row and empty strip end).
     MoveWindow,
     /// The question's confirming button.

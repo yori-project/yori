@@ -11,8 +11,8 @@ impl Layout {
     /// a tab from elsewhere goes: to the window that held
     /// one of its panes, else the window of the tab before it in its group
     /// (`same_group`), else of the one after it, else the window focused
-    /// last. A window whose shown tab went shows the one at its place, else
-    /// its first.
+    /// last. A single group follows a closed tab to its neighbour.
+    /// Independent groups keep their own selections, including empty ones.
     pub fn replace(&mut self, tabs: Vec<Tab>, active: Option<TabId>, same_group: impl Fn(TabId, TabId) -> bool) {
         let shown_at = self.shown_places();
         let pane_window = self.pane_windows();
@@ -72,8 +72,8 @@ impl Layout {
         }
     }
 
-    /// A window whose shown tab went shows the one at its place
-    /// (`shown_at`), else its first; one with no tabs shows none.
+    /// Only a fresh group may follow the first listing. A deliberate
+    /// empty selection survives later listings.
     fn show_where_shown_went(&mut self, shown_at: &HashMap<WindowId, usize>) {
         for w in self.windows.clone() {
             let shown = self.active.get(&w).copied().filter(|a| self.window_of(*a) == Some(w));
@@ -256,6 +256,17 @@ impl Layout {
     /// The person chose `tab`, of `window`.
     pub(super) fn choose(&mut self, window: WindowId, tab: TabId) {
         self.choose_group(window, tab);
+        self.remember_choice(window, tab);
+    }
+
+    /// An explicit choice from the empty group's own menu can show a second copy.
+    pub(crate) fn choose_here(&mut self, tab: TabId) {
+        let window = self.current;
+        self.pick_in(window, self.groups[&window].active.clone(), tab);
+        self.remember_choice(window, tab);
+    }
+
+    fn remember_choice(&mut self, window: WindowId, tab: TabId) {
         if let Some(groups) = self.groups.get_mut(&window) {
             groups.chosen.insert(groups.active.clone());
         }

@@ -20,8 +20,10 @@ pub struct NewTabMenu {
     /// The machine whose agents and quick actions it lists: the focused pane's,
     /// else the starred one (where a new tab would open).
     pub machine: MachineId,
-    pub(super) destination: super::tabs::Destination,
-    /// The selected row, kept by identity (`Terminal` when first opened).
+    /// First row after wheel input. Keyboard selection scrolls automatically.
+    pub(crate) top: Option<usize>,
+    pub(super) origin: super::block_menu::Origin,
+    /// The selected row, kept by identity (`Terminal` from the strip).
     pub selected: Option<super::quick_actions::NewTabSelection>,
     /// An open group flyout submenu beside the `+` menu.
     pub flyout: Option<super::quick_actions::GroupFlyout>,
@@ -205,6 +207,10 @@ impl Workspace {
         if self.win_mut().new_tab_menu.take().is_some() {
             return Ok(());
         }
+        self.open_tab_menu(None)
+    }
+
+    pub(super) fn open_tab_menu(&mut self, anchor: Option<super::block_menu::Anchor>) -> Result<(), Said> {
         let destination = self.tab_destination();
         self.place_for(crate::model::layout_card::Asked::terminal())?;
         let destination = destination?;
@@ -213,16 +219,7 @@ impl Workspace {
         if self.installs.of(&machine).is_none() && !self.installs.looking(&machine) {
             self.catalog_reached(&machine);
         }
-        self.win_mut().person_card = None;
-        self.win_mut().quick_more = None;
-        self.win_mut().quick_group = None;
-        self.win_mut().pane_menu = None;
-        self.win_mut().new_tab_menu = Some(NewTabMenu {
-            machine,
-            destination,
-            selected: Some(super::quick_actions::NewTabSelection::Terminal),
-            flyout: None,
-        });
+        self.show_menu(super::block_menu::Origin::Tabs { destination, anchor });
         Ok(())
     }
 
@@ -230,7 +227,7 @@ impl Workspace {
     /// quick actions and the footer).
     pub fn new_tab_menu_step(&mut self, by: isize) {
         let Some(menu) = self.win().new_tab_menu.clone() else { return };
-        let rows = self.new_tab_rows(&menu.machine);
+        let rows = self.menu_rows(&menu);
         if rows.is_empty() {
             return;
         }
@@ -240,6 +237,7 @@ impl Workspace {
             None => rows.len() - 1,
         };
         if let Some(open) = self.win_mut().new_tab_menu.as_mut() {
+            open.top = None;
             open.selected = Some(rows[next].as_selection());
         }
     }

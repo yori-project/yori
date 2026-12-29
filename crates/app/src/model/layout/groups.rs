@@ -78,13 +78,16 @@ impl Layout {
 
     pub(crate) fn use_group(&mut self, node: &NodeId) {
         let window = self.current;
+        self.aside.remove(&window);
+        if !self.groups.contains_key(&window) {
+            return;
+        }
         if let Some(tab) = self.tab_shown_in(window, node) {
             self.pick_in(window, node.clone(), tab);
         } else if let Some(groups) = self.groups.get_mut(&window) {
             groups.active = node.clone();
         }
         self.follow_group(window);
-        self.aside.remove(&window);
     }
 
     pub(super) fn choose_group(&mut self, window: WindowId, tab: TabId) {

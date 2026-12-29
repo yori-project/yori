@@ -41,7 +41,7 @@ impl App {
     pub(super) fn selected_new_tab_row_rect(&self) -> Rect {
         let fallback = Rect::new(0.0, 0.0, 0.0, 0.0);
         let Some(menu) = &self.workspace.win().new_tab_menu else { return fallback };
-        let rows = self.workspace.new_tab_rows(&menu.machine);
+        let rows = self.workspace.menu_rows(menu);
         let Some(idx) = Workspace::new_tab_selected_index(menu, &rows) else { return fallback };
         self.ui()
             .scene

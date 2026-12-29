@@ -35,8 +35,8 @@ pub(super) fn state_fields(workspace: &Workspace, ui: &UiFacts) -> serde_json::M
 /// looked at.
 pub(super) fn new_tab_menu(w: &Workspace) -> Value {
     let Some(menu) = &w.win().new_tab_menu else { return Value::Null };
-    let items = w.new_tab_items(&menu.machine);
-    let rows = w.new_tab_rows(&menu.machine);
+    let items = if menu.starts_tabs() { w.new_tab_items(&menu.machine) } else { Vec::new() };
+    let rows = w.menu_rows(menu);
     let selected = Workspace::new_tab_selected_index(menu, &rows);
     let rows_json: Vec<Value> = rows
         .iter()
