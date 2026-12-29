@@ -1,21 +1,22 @@
 # Design T5x.2d: One terminal in several places
 
-Gate: [M5x](../gates/M5x.md) · Status: **Draft**, reviewed once, not ready
-then; revised 2026-12-28 and not reviewed again
+Gate: [M5x](../gates/M5x.md) · Status: **Being built** (corrected against the
+code 2026-12-29; what is built is at the end)
 
-Part of [layout-files.md](layout-files.md), and the last to be built: more than
-one `panes`, the `terminal` block, and the shipped layouts that need them. Until
-it is merged the reader takes neither (layout-format.md). Paths are in
-`crates/app/src` unless they say otherwise.
+Part of [layout-files.md](layout-files.md), and the last to be built: the
+`terminal` block, more than one `panes`, a stack's names, and the shipped
+layouts that need them. Paths are in `crates/app/src` unless they say otherwise.
 
 ## Promises
 
 1. **A terminal is attached once** for each machine connection, however many
    places show it.
 2. **It has one size** (Q18): that of the place with the keyboard, or the last
-   to have been typed in. The others crop.
+   to have had it. The others crop, or have room to spare.
 3. **Looking at an agent never changes the tabs**, here or for anyone else.
 4. **Closing a place that only looks never ends a program.**
+5. **Switching layouts ends nothing, attaches nothing again and loses no
+   scrollback.**
 
 ## Why a second attachment can't work
 
@@ -31,74 +32,90 @@ the tab's pane (the agent must then be in a tab of this window, so looking adds
 tabs, and can change a shared session's). C) **One attachment and one screen for
 each terminal, owned by the app, with any number of views.** **Recommended: C.**
 
-**It is already needed.** A shared session's structure can have one terminal in
-two panes, and the model allows it (`workspace/ending/tests.rs`). Each `Pane` has
-its own screen and attaches for itself (`attach_if_ready`), so the second gets
-that refusal and shows "couldn't attach". This design mends that too.
+**It was already needed.** A shared session's structure can have one terminal in
+two panes. Each pane had its own screen and attached for itself, so the second
+got that refusal and said it couldn't attach.
 
 ## State
 
+A place that shows a terminal is a **pane**, named by a `PaneId`, whether it is
+in a tab or in a `terminal` block: what is on screen, what has the keyboard,
+hits, keys and menus all go by that already.
+
 | What | Holds | Kept |
 |---|---|---|
-| `LiveTerminal`, by `LiveId` | Attachment, screen, frame, status, presence, size sent, title, bells, predictions, replies, find, selection, scroll | While it has a view |
-| Which `LiveId` a machine and terminal have | | The same |
-| `Pane`, by `PaneId` | Its place in a tab, and its `LiveId` | With its tab |
-| `View` | A pane or a `terminal` node; its cells | With either |
-| What a `terminal` block shows | The machine and terminal | Its window's `block_terminals`, on this device |
+| `Pane` (`model/pane.rs`) | The terminal: attachment, screen, frame, status, presence, size, title, bells, predictions, replies, find, selection, scroll | While a pane shows it |
+| `Panes` (`model/panes.rs`) | Every `Pane` once, which one each `PaneId` shows, and in which pane each was used last | |
+| `SeenPane` | A `Pane` as one place has it: which place, and its cells there | While it is drawn |
+| `BlockPanes` of a window | The pane of the agent picked, and of each `terminal` that was given one | With the window, on this device |
 
-- **The effects of an attachment** (`Attach`, `Input`, `Resize`, `LookingAt`,
-  `Take` and the rest) name a `LiveId`; the bridge's `panes` map does too.
-  `Start` keeps its `PaneId`.
-- **A terminal not started yet** has a `LiveId` and no name. If its answer names
-  a terminal that has one already, its pane joins that one.
+- **A terminal's own name** is the pane it was first shown in (`Pane::id`); ids
+  are never used again. Its attachment, the effects and the bridge go by it, and
+  it stays when that pane goes and another shows it still. Effects name whatever
+  pane something was done in, and are given their terminal's name in one place,
+  as they are taken (`effects_by_terminal`).
 - **Scroll, selection and find are the terminal's**, so the same in each place.
   Q18 says the others show the same screen. A scroll for each would need a
   second screen fed the same bytes, for little.
-- **`machines` and `terminal_windows`** go by panes, as now. A `terminal` block
-  gives no terminal a window.
+- **`terminal_windows`** goes by the panes in tabs, as before. A `terminal`
+  block gives no terminal a window.
 
 ## Transitions
 
-**Attach** when the first view is placed. **Detach** when the last view goes. A
-pane in a tab counts, shown or not, so a hidden tab stays attached as it does
-now. Two views closed and opened in one turn change nothing: views are settled
-once, at the end of it.
+**Attach** when the first place that shows it is one a person could see.
+**Detach** when the last pane that shows it goes. A pane in a tab counts, shown
+or not. So does what a window's `terminal` blocks were given, whether its layout
+now has them or not: that is how a layout is switched and switched back with
+nothing attached again. It goes with its window, with "Show nothing here", and
+when another is picked in its place.
 
-**The size** is decided by one pure function, `sizing_view(live)`: the view with
-the keyboard in the window used last; else the one last typed in; else the first
-placed; else none, and nothing is sent. When it changes, the app sends its size
-once. The connection is the same, so there is no lead to pass between places.
-Other devices and people are the daemon's to weigh, as now (D26).
+**The size** is that of the pane used last, the one with the keyboard in the
+window used last; else of the first with a place. It is settled as the turn's
+effects are taken, and sent once. The connection is the same, so there is no
+lead to pass between places. Other devices and people are the daemon's to weigh,
+as now (D26).
 
-**Looking** is said once for the terminal: some shown view is looked at.
+**Looking** is said once for the terminal: some place that shows it is looked at.
 
-**Drawing.** The frame is brought up to date once. Each view crops it by its own
-cells (`Pane::crop` takes them as an argument), with the cursor where it falls.
-A click is turned into a cell by the view it was in.
+**Drawing.** The frame is brought up to date once. Each place crops it by its
+own cells, with the cursor where it falls. A click is turned into a cell by the
+place it was in.
 
-**Ending.** ⌘W in a tab's pane follows today's rule, which counts panes in tabs
-only (`workspace/tabs/closing.rs`). A block showing that terminal then has its
-last screen and says how it ended. With the keyboard in a `terminal` block, ⌘W
-and splits are refused, and it says why: what they would act on isn't what the
-person is looking at. "Show nothing here" empties the block.
+**Ending.** ⌘W in a tab's pane goes by the panes in tabs only
+(`workspace/tabs/closing.rs`). A block showing that terminal then has its last
+screen and says how it ended. With the keyboard in a `terminal` block, ⌘W,
+splits, zoom and what moves a pane are refused, and it says why: what they would
+act on isn't what the person is looking at. "Show nothing here" empties the
+block.
+
+**The keyboard** is in a `terminal` block from a click there, or a pick, until a
+tab or a pane is chosen (`Layout::aside_in`). In a layout with no `panes`, it is
+in the first `terminal` that shows something. It never goes elsewhere because
+what it is in went out of sight: keys then go nowhere, as with panes.
 
 ## `terminal`
 
-- **`picked`** follows the agent last picked in the window. **`chosen`** is one
-  the person chose for that block (**question 4**). Neither is in the file: an id
-  means nothing on another machine, and would tell others about this one.
-- **Where a pick opens** in a layout with both is **question 5**, one function,
-  `pick_goes_to(tree)`. If it is the `terminal`, the panes stay as they are.
-  "Open in the panes", in the agent row's menu and in Jump anywhere, does the
-  other on purpose. If the terminal is in no tab, that adds one, as a click does
+- **`picked`** shows the agent last picked in the window. A layout has one: the
+  reader passes another by, with a notice, as it does another `chat`.
+  **`chosen`** is one the person chose for that block. Neither is in the file: an
+  id means nothing on another machine, and would tell others about this one.
+- **Where a pick opens** is one function, `opens_in(terminal)`. A layout with
+  both `panes` and a `picked` one: an agent opens in the `terminal`, and the
+  panes stay as they are; a terminal that is no agent opens in the panes. With
+  one of the two, everything opens there. With neither, the card.
+  "Open in the panes", in the agent row's menu and in Jump anywhere, opens it
+  there on purpose. If the terminal is in no tab, that adds one, as a click does
   today.
+- **Choosing one:** an empty `chosen` block has a "Choose a terminal" button,
+  which opens Jump anywhere with terminals alone. The command
+  `block.choose-terminal` does the same for the block with the keyboard, or the
+  first; `block.show-nothing` empties it.
 - **At most 64 terminals** are attached for `terminal` blocks alone, in the whole
   app. A machine's connection has 256 channels (`MAX_CHANNELS`), shared with
   chats, transfers and commands, and a file could ask for a thousand. Over that a
-  block says "Too many terminals are shown", and the first 64 in reading order
-  win. One attached for a tab costs nothing more, and `attach_refused` still
-  counts all.
-- **With nothing to show** it says "Pick an agent" or "Choose a terminal".
+  block says "Too many terminals are shown". One attached for a tab costs nothing
+  more, and `attach_refused` still counts all.
+- **With nothing to show** it says "Pick an agent" or has the button.
 
 ## More than one `panes`
 
@@ -120,11 +137,14 @@ that the other is one line: each `panes` node has a `shown_tab`, and
 ## How it fails
 
 - **The attachment drops** (network, a restart): once for the terminal, and every
-  view says so.
-- **A view is closed while the attach is on its way:** if it was the last, the app
-  detaches when it is answered.
-- **The terminal is taken from this person:** all its views say what one does.
-- **A crash:** views are worked out again from tabs and layouts.
+  place says so.
+- **A place is closed while the attach is on its way:** if it was the last, the
+  app detaches when it is answered.
+- **The terminal is taken from this person:** all its places say what one does.
+- **The terminal has gone from its machine** when the app starts: the block says
+  it ended while Yori was closed.
+- **A crash:** what blocks show is saved with the window, and which panes there
+  are is worked out again from tabs and layouts.
 
 ## The shipped layouts
 
@@ -137,20 +157,25 @@ that the other is one line: each `panes` node has a `shown_tab`, and
 
 ## The order of the work
 
-1. `LiveTerminal` taken out of `Pane`, one view each, nothing visible.
-2. Two panes of one structure on one terminal, with a test that fails today.
-3. `terminal`. 4. More than one `panes`. 5. The reader takes both; Focus and
-   Agents ship; the guide.
+1. One attachment and any number of panes on it. **Built.** Nothing looks
+   different, but that one terminal in two panes of a tab now shows in both.
+2. `terminal`, with the agents list.
+3. Focus and Agents ship.
+4. More than one `panes`.
+5. A stack's names.
 
 ## Tests
 
-- **One attach:** a structure with a terminal in two panes, against the
-  harness's daemon: both draw, one channel is open. Close one, then the other.
-- **S-249:** one agent in `panes` and in `terminal`, the keyboard moved between
-  them, one much smaller: the size follows once each time, and the other crops.
+- **One attach:** a structure with a terminal in two panes: both draw, one
+  attachment is asked for. Close one, then the other
+  (`workspace/tabs/shown_twice_tests.rs`, `model/panes/tests.rs`).
+- **S-249:** one agent in `panes` and in `terminal`, against the harness's
+  daemon, the keyboard moved between them, one much smaller: the size follows
+  once each time, and the other crops.
 - **S-242**, whole, with the Agents layout: picked agents show, no tab is added
   here or in a shared session, and the terminal is typed into.
 - **Each of Focus and Agents** narrowed step by step and widened (Q12), and S-246
   again with both.
 - **The limit:** 65 `terminal` blocks, on 65 terminals.
-- **Every ending** in `ending/tests.rs`, with a block looking on.
+- **An ending** with a block looking on: the block keeps the last screen, and
+  ⌘W there is refused.
