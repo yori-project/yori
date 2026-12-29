@@ -49,7 +49,8 @@ this one, builds what else can be put in it.
     ([design](../designs/layout-views.md)). More than one `panes`, `terminal`,
     and the Focus and Agents layouts. Proven by S-242 and S-249.
 - **T5x.3 The look.** Images, gradients, fonts, borders, shadows and
-  see-through terminals and windows, for the whole window or one block.
+  see-through terminals and windows, for the whole window or one block
+  ([design](../designs/layout-look.md), in five slices, a to e).
 - **T5x.4 Inside the blocks.** Which pieces the pane bar, the sidebar and the
   tab strip show, and in what order.
 - **T5x.5 Settings → Layouts.** Pick, duplicate, edit and reset a layout,
@@ -338,6 +339,10 @@ a file, settings, a chat or a new terminal.
 | 6 | Should an agents list show every agent, or only its window's? (T5x.2b, c) | **Recommended:** a choice on the block. When a layout doesn't say, every agent where it has no `panes`, else only the window's, as now. A) Always only the window's (a window that is just an agents list would be nearly empty). B) Always every agent (changes the window everyone has today). | The choice on the block | Reviewer of T5x.2's design, 2026-12-28 | As recommended (2026-12-28). |
 | 7 | An agent asks Yori to open a file, and the window has nowhere for it. What happens? (T5x.2c) | **Recommended:** it opens in another window that has room, if there is one; else a quiet notice says so. No error card, as you asked for nothing. A) The error card (it would interrupt you for something an agent did). B) Nothing at all (the agent believes it opened, and you never hear of it). | The quiet notice | Reviewer of T5x.2's design, 2026-12-28 | As recommended (2026-12-28). |
 | 8 | Should Yori say once, when a layout you pick hides who is driving, or that the microphone is on? (T5x.2c) | **Recommended:** yes, one line, the first time such a layout is picked. It changes nothing about what a layout may hide. Yori can't know who wrote a layout, so it goes by what the layout hides. A) Never (you may not notice that a layout you were given hides them). B) Every time (tiresome once you know). | Everything but the line | Reviewer of T5x.2's design, 2026-12-28 | As recommended (2026-12-28). |
+| 9 | Should Yori say once when a layout's text is hard to read against its background? (T5x.3) | **Recommended:** yes, one quiet line the first time such a layout is picked. Nothing is changed or forbidden. A) Never (someone who picks another person's layout may think Yori is broken). B) Change the text's colour until it can be read (Yori's taste over the layout's). | Nothing yet | T5x.3's design, 2026-12-29 | |
+| 10 | What does Scene look like? (T5x.3) | **Recommended:** a calm landscape of hills and sky drawn for Yori, by day in a light theme and by night in a dark one, with see-through terminals and IBM Plex Mono. Drawn as shapes, it is sharp on any screen. You approve the shot before it ships. A) A photograph (striking, but softer on a large screen, and its licence must allow it). B) Gradients only (light, but shows off less). | Nothing yet | T5x.3's design, 2026-12-29 | |
+| 11 | May a layout change how questions that give access look: someone asking to join or drive, an extension asking for a permission? (T5x.3) | **Recommended:** no, for those and the small mistake card; yes for menus, Jump anywhere, Settings and everything else. A stranger's layout could otherwise hide what you are agreeing to. A) Yes, everything (complete freedom, and that risk). | Nothing yet | T5x.3's design, 2026-12-29 | |
+| 12 | A layout hides the title bar. How do you close, minimise and maximise the window on Windows and Linux? (T5x.3, T5x.4) | **Recommended:** the three buttons are a piece the layout can place, like the logo, or leave out. Keys and Jump anywhere have all three either way. A) Always draw them in a corner (Yori forcing its own part on a layout). B) Only keys and Jump anywhere (nothing on screen, even for a layout that wants them). | Nothing yet | T5x.3's design, 2026-12-29 | |
 
 ## Changes to locked answers
 

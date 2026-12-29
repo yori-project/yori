@@ -127,7 +127,10 @@ and how they look, and an extension is the only way to add a new thing (D40).
   each window, the card for what has no place or is wrong, and the reset key;
   **d** more than one `panes`, the `terminal` block, and the shipped layouts.
 - **T5x.3 The look**: images, gradients, fonts, borders, shadows and
-  see-through terminals and windows, for the window or one block.
+  see-through terminals and windows, for the window or one block
+  ([design](designs/layout-look.md)): **a** backgrounds and colours; **b** borders,
+  corners, shadows and blur; **c** fonts, and Scene ships; **d** the window itself;
+  **e** animated images.
 - **T5x.4 Inside the blocks**: which pieces the pane bar, the sidebar and the
   tab strip show, and in what order.
 - **T5x.5 Settings → Layouts**: pick, duplicate, edit and reset a layout,

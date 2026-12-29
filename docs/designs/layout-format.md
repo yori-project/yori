@@ -279,9 +279,10 @@ A table test holds a file for each rule and says which of the two refuses it.
 ## How the format grows
 
 - **A new field or block kind needs no new `format`.** An older Yori names it
-  and goes on. T5x.3 adds `look` to any node, and the images and fonts in the
-  folder; T5x.4 adds `pieces` to `panes`, `tabs`, `machines`, `agents` and
-  `account`, and lets `logo` and `collapse` go in any bar.
+  and goes on. T5x.3 adds `look` to any node, `window` beside `root`, and the
+  images and fonts in the folder ([layout-look-fields.md](layout-look-fields.md));
+  T5x.4 adds `pieces` to `panes`, `tabs`, `machines`, `agents` and `account`, and
+  lets `logo` and `collapse` go in any bar.
 - **`head` and `card` stay.** T5x.4 makes `head` take any piece, and `card` is
   the short form of the look it stands for.
 - **`format` rises only when a file would mean something else** to an older
