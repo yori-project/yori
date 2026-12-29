@@ -29,6 +29,8 @@ mod confirmed;
 pub use confirmed::ForkRequest;
 mod edits;
 mod homes;
+mod launch;
+pub(super) use launch::Destination;
 mod machine_state;
 mod moving;
 mod new_terminals;

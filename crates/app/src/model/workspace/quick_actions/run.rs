@@ -105,7 +105,7 @@ impl Workspace {
         run: Run,
     ) -> Result<(), String> {
         if let Some(opens) = opens {
-            return self.open_in_pane(opens, run);
+            return self.open_in_pane(machine, opens, run);
         }
         if spot.row.is_some() || *machine == spot.machine {
             return self.open_quick_terminal(spot, run);
@@ -127,9 +127,9 @@ impl Workspace {
         Ok(QuickOutcome::Done)
     }
 
-    fn open_in_pane(&mut self, opens: Opens, run: Run) -> Result<(), String> {
+    fn open_in_pane(&mut self, machine: &MachineId, opens: Opens, run: Run) -> Result<(), String> {
         let res = match opens {
-            Opens::NewTab => self.new_tab_in_session(run),
+            Opens::NewTab => self.quick_tab_on(machine, run),
             Opens::SplitRight => self.split_running(Axis::Right, run),
             Opens::SplitDown => self.split_running(Axis::Down, run),
         };
@@ -143,9 +143,19 @@ impl Workspace {
         let res = match &spot.row {
             Some(row) if row.surface == Surface::Machine => self.new_session_on(spot.machine.clone(), run).map(drop),
             Some(row) => self.new_tab_running_in(&spot.machine, &row.folder.clone()?, run),
-            None => self.new_tab_in_session(run),
+            None => self.quick_tab_on(&spot.machine, run),
         };
         res.map_err(|why| self.languages.show(&why).text().to_owned())
+    }
+
+    /// The command was resolved on this machine, even if the pane or
+    /// menu it came from is no longer current.
+    fn quick_tab_on(&mut self, machine: &MachineId, run: Run) -> Result<(), crate::language::Said> {
+        let destination = self.tab_destination()?;
+        if destination.machine() != machine {
+            return Err(crate::language::messages::refusals::no_machine_for_tab().into());
+        }
+        self.launch_tab(destination, run)
     }
 
     /// Build the command argv to run `snippet` in a new terminal on `machine`.
@@ -201,7 +211,7 @@ impl Workspace {
         let entry = self.agent_at(agent, &spot.machine).map_err(|dimmed| dimmed.why)?.clone();
         let run = self.agent_run(&entry, &spot.machine).map_err(|why| self.languages.show(&why).text().to_owned())?;
         if spot.pane.is_some() {
-            self.open_in_pane(opens, run)?;
+            self.open_in_pane(&spot.machine, opens, run)?;
         } else {
             self.open_quick_terminal(spot, run)?;
         }

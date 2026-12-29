@@ -102,7 +102,7 @@ impl Workspace {
 
     /// Why the focused pane's session takes no new tab from this app.
     fn takes_no_tab(&self) -> Option<String> {
-        let pane = self.layout.stored_focus()?;
+        let pane = self.chosen_pane()?;
         self.pane_takes_no_tab(pane)
     }
 

@@ -424,3 +424,41 @@ fn regression_start_adopts_the_screen_already_opened_from_the_listing() {
     assert_eq!(w.panes[&first].status, Status::Live);
     assert_eq!(w.take_effects().iter().filter(|e| matches!(e, Effect::Attach { .. })).count(), 1);
 }
+
+#[test]
+fn regression_new_tab_uses_the_chosen_blocks_machine_session_and_folder() {
+    let (mut w, build, _) = with_machines();
+    w.run(Command::NewSession, &[]).unwrap();
+    started(&mut w);
+    w.on_machine_reach(&build, Reach::online(Default::default()));
+    w.on_machine_connected(&build);
+    let mut remote = structured("work", &["b", "c"], &[&["c"]]);
+    remote.terminals[0].folder = Some("/project".into());
+    w.on_machine_sessions(&build, vec![remote]);
+    super::super::layouts::tests::show(
+        &mut w,
+        r#"{"format":1,"root":{"type":"row","children":[{"type":"panes"},{"type":"terminal","id":"pin","shows":"chosen"}]}}"#,
+    );
+    let session = SessionId::new("work");
+    w.choose(&"pin".into(), (Place::new(build.clone(), session.clone()), TerminalId::new("b"))).unwrap();
+    super::super::agents::tests::with_stand_in(&mut w);
+    let mut installed = crate::model::catalog::Installed { shell: Some("/bin/sh".into()), ..Default::default() };
+    installed.paths.insert("yori-fake-agent".into(), "/bin/yori-fake-agent".into());
+    w.on_looked(&build, Ok(installed));
+    w.take_effects();
+    for command in [Command::NewTab, Command::StartAgent] {
+        let block = w.panes_in_blocks(w.win())[0].1;
+        w.focus(block);
+        let args = if command == Command::StartAgent { vec!["yori-fake-agent".into()] } else { vec![] };
+        w.run(command, &args).in_english().unwrap();
+        let effects = w.take_effects();
+        let Some(Effect::Start { machine, what, .. }) = effects.iter().find(|e| matches!(e, Effect::Start { .. }))
+        else {
+            panic!("{effects:?}");
+        };
+        assert_eq!(machine, &build);
+        assert_eq!(what.session.as_ref(), Some(&session));
+        assert_eq!(what.folder, Some("/project".into()));
+        assert_eq!(what.command.is_some(), !args.is_empty());
+    }
+}

@@ -26,14 +26,6 @@ impl Workspace {
         pane
     }
 
-    /// The focused pane's session and its id there, and the tab's.
-    fn focused_key(&self) -> Option<(Place, SPaneId, STabId)> {
-        let pane = self.layout.stored_focus()?;
-        let (place, sp) = self.strip.pane_keys.get(&pane)?.clone();
-        let tab = self.layout.active().and_then(|t| self.tab_key(t.id))?;
-        Some((place, sp, tab))
-    }
-
     pub(in super::super) fn room_for_a_tab(&self) -> Result<(), Said> {
         let open = self.layout.tabs().len() + self.strip.unshown;
         if open >= MAX_TABS {
@@ -178,14 +170,6 @@ impl Workspace {
         self.strip.pane_ids.get(&(place, pane)).copied().ok_or_else(|| refusals::tab_not_drawn().into())
     }
 
-    /// ⌘T: a new tab in the focused pane's session, after the tab shown,
-    /// running `run`.
-    pub(in super::super) fn new_tab_in_session(&mut self, run: Run) -> Result<(), Said> {
-        let Some((place, _, shown)) = self.focused_key() else { return self.new_session(run) };
-        let folder = self.focused_folder();
-        self.new_tab_after(place, folder, Some(shown), run).map(drop)
-    }
-
     /// A new tab in `place`'s session, in `folder`, at the end of its tabs
     /// (a pin's new terminal tab), running `run` (an agent from a pin's
     /// quick action): the new tab's pane.
@@ -201,7 +185,7 @@ impl Workspace {
 
     /// A new tab in `place`'s session, after its tab `shown` (at the end if
     /// `None`), in `folder`, running `run`: the new tab's pane.
-    fn new_tab_after(
+    pub(super) fn new_tab_after(
         &mut self,
         place: Place,
         folder: Option<PathBuf>,
@@ -234,8 +218,7 @@ impl Workspace {
     /// Show `place`'s tab `tab`, if drawn.
     pub(super) fn show_key(&mut self, place: &Place, tab: STabId) {
         if let Some(id) = self.strip.tab_ids.get(&(place.clone(), tab)).copied() {
-            self.layout.show(id);
-            self.relayout();
+            self.show_tab(id);
         }
     }
 
@@ -264,8 +247,7 @@ impl Workspace {
         if self.settings_tab == Some(focused) || self.is_agents_view(focused) || self.viewers.contains_key(&focused) {
             return Err(refusals::cant_split().into());
         }
-        let Some((place, pane, _)) = self.focused_key() else { return Err(refusals::cant_split().into()) };
-        Ok((place, pane))
+        self.strip.pane_keys.get(&focused).cloned().ok_or_else(|| refusals::cant_split().into())
     }
 
     /// ⌘D and ⌘⇧D: a new terminal beside the focused pane, in its session.
