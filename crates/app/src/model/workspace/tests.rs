@@ -1778,10 +1778,13 @@ fn a_part_1_layout_moves_into_the_sessions_structures_once() {
     again.take_effects();
     assert!(again.strip.pending.is_empty());
     assert_eq!(again.layout.tabs().len(), 2);
+}
 
-    // Through the file: an older format 1 file (its machines and its
-    // tabs) reads as part 1's; what this writes reads back; and a newer
-    // format is left alone, never written over.
+/// An older format 1 file (its machines and its tabs) reads as part 1's; what
+/// this writes reads back; and a newer format is left alone, never written
+/// over.
+#[test]
+fn a_part_1_file_is_read_and_a_newer_one_left_alone() {
     let dir = std::env::temp_dir().join(format!("yori-app-migrate-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let path = dir.join(super::super::persist::COPY_FILE);
@@ -1806,7 +1809,7 @@ fn a_part_1_layout_moves_into_the_sessions_structures_once() {
     std::fs::write(&path, "{\"version\": 9, \"window\": {}}").unwrap();
     let super::super::persist::Opened { mut store, saved: read, said } = super::super::persist::Store::open(&dir);
     assert!(read.is_none() && said.first().is_some_and(|p| p.in_english().contains("newer Yori")));
-    assert_eq!(store.save(after).unwrap(), Saving::LeftAlone, "never written over");
+    assert_eq!(store.save(w56.saved()).unwrap(), Saving::LeftAlone, "never written over");
     assert_eq!(std::fs::read_to_string(&path).unwrap(), "{\"version\": 9, \"window\": {}}");
     std::fs::remove_dir_all(&dir).unwrap();
 }

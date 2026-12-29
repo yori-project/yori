@@ -74,13 +74,7 @@ fn run_with(paths: Paths, lock: persist::StateLock) -> Result<(), String> {
     // An SSH run's events file goes in the app's own state folder.
     workspace.connect.events_dir = Some(paths.app_home.clone());
     load_catalog(&mut workspace, &mut launch_problems);
-    // The release a harness build is tested with, compared with its
-    // machines in place of its own version.
-    let release = std::env::var_os(crate::model::workspace::TEST_APP_RELEASE);
-    if let Some(release) = crate::model::workspace::test_app_release(release) {
-        eprintln!("yori-app: compares machines with release {release} (YORI_TEST_APP_RELEASE, for tests only)");
-        workspace.machine_settings.compared_as = Some(release);
-    }
+    compare_with_test_release(&mut workspace);
     load_own_icons(&mut workspace, &paths, &mut launch_problems);
     // What each machine last said, shown dimmed until it answers.
     let machines = crate::model::cache::folder(&paths.app_home);
@@ -89,8 +83,7 @@ fn run_with(paths: Paths, lock: persist::StateLock) -> Result<(), String> {
     loaded.layouts = config::read_in_use(&paths.config, loaded.layouts, layouts_told.clone());
     let cache =
         crate::model::cache::Writer::start(machines).map_err(|e| format!("starting the cache's writer: {e}"))?;
-    let key_encoder = KeyEncoder::new().map_err(|e| format!("starting the key encoder: {e}"))?;
-    let mouse_encoder = MouseEncoder::new().map_err(|e| format!("starting the mouse encoder: {e}"))?;
+    let (key_encoder, mouse_encoder) = encoders()?;
 
     let background = platform::opens_in_background();
     let event_loop = build_event_loop(background)?;
@@ -250,6 +243,16 @@ fn load_catalog(workspace: &mut Workspace, launch_problems: &mut Vec<Said>) {
     workspace.catalog = catalog;
 }
 
+/// The release a harness build is tested with, compared with its machines in
+/// place of its own version.
+fn compare_with_test_release(workspace: &mut Workspace) {
+    let release = std::env::var_os(crate::model::workspace::TEST_APP_RELEASE);
+    if let Some(release) = crate::model::workspace::test_app_release(release) {
+        eprintln!("yori-app: compares machines with release {release} (YORI_TEST_APP_RELEASE, for tests only)");
+        workspace.machine_settings.compared_as = Some(release);
+    }
+}
+
 /// The person's own marks, over the catalog's.
 fn load_own_icons(workspace: &mut Workspace, paths: &Paths, launch_problems: &mut Vec<crate::language::Said>) {
     workspace.own_icons = crate::model::own_icons::OwnIcons::new(paths.config.join(crate::model::own_icons::FOLDER));
@@ -258,6 +261,13 @@ fn load_own_icons(workspace: &mut Workspace, paths: &Paths, launch_problems: &mu
         eprintln!("yori-app: {}", Languages::english(&why));
         launch_problems.push(why);
     }
+}
+
+/// What turns keys and the mouse into what a terminal's program reads.
+fn encoders() -> Result<(KeyEncoder, MouseEncoder), String> {
+    let keys = KeyEncoder::new().map_err(|e| format!("starting the key encoder: {e}"))?;
+    let mouse = MouseEncoder::new().map_err(|e| format!("starting the mouse encoder: {e}"))?;
+    Ok((keys, mouse))
 }
 
 fn build_event_loop(background: bool) -> Result<EventLoop<UserEvent>, String> {
