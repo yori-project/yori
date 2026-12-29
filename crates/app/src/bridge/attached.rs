@@ -7,37 +7,94 @@ use super::answers::as_sent;
 use super::notice::Notice;
 use super::{Notify, PANE_NOTICES, PaneCall};
 use crate::model::layout::PaneId;
+use crate::model::machines::MachineId;
+use std::collections::HashMap;
 use std::sync::Arc;
-use tokio::sync::{mpsc, watch};
-use yori_client::{Attachment, Client, Event, Size};
+use tokio::sync::{mpsc, oneshot, watch};
+use yori_client::{Attachment, Client, Event, Size, TerminalId};
 
-/// One pane's attachment: its events to the model, the model's calls to
-/// it. While the window's queue is full it holds one event and reads no
-/// more (so backpressure reaches the client crate and the daemon), but it
-/// keeps taking the model's calls.
-pub(super) async fn attached(
-    client: Arc<Client>,
-    pane: PaneId,
-    terminal: yori_client::TerminalId,
+type Handoff = oneshot::Sender<(Arc<Client>, Attachment, Size)>;
+
+/// Register successors in effect order, before spawning their tasks.
+#[derive(Default)]
+pub(super) struct Attachments(HashMap<(MachineId, TerminalId), oneshot::Sender<Handoff>>);
+
+pub(super) struct Turn {
+    terminal: TerminalId,
     size: Size,
-    mut calls: mpsc::Receiver<PaneCall>,
-    notify: Notify,
-    after: Option<watch::Receiver<bool>>,
-) {
-    if let Some(mut left) = after {
-        let _ = left.wait_for(|done| *done).await;
+    previous: Option<oneshot::Receiver<(Arc<Client>, Attachment, Size)>>,
+    next: oneshot::Receiver<Handoff>,
+    leaving: Option<watch::Receiver<bool>>,
+}
+
+impl Attachments {
+    pub(super) fn reserve(
+        &mut self,
+        machine: MachineId,
+        terminal: TerminalId,
+        size: Size,
+        leaving: Option<watch::Receiver<bool>>,
+    ) -> Turn {
+        self.0.retain(|_, task| !task.is_closed());
+        let (task, next) = oneshot::channel();
+        let previous = self.0.insert((machine, terminal.clone()), task).and_then(|task| {
+            let (send, receive) = oneshot::channel();
+            task.send(send).ok().map(|()| receive)
+        });
+        Turn { terminal, size, previous, next, leaving }
     }
-    let (own, notices) = mpsc::channel(PANE_NOTICES);
-    notify.send(Notice::Queue { pane, notices }).await;
-    let shared = notify;
-    let notify = Notify { tx: own, waker: shared.waker.clone() };
-    let mut attachment = match client.attach_with_history(&terminal, size).await {
-        Ok(a) => a,
-        Err(e) => {
-            shared.send(Notice::AttachFailed { pane, why: as_sent(e) }).await;
+}
+
+impl Turn {
+    /// A channel that has delivered events cannot be handed over: the new
+    /// screen needs its own redraw. Keep `next` alive until the old channel
+    /// drops, when the client marks it closing and serializes the next open.
+    pub(super) async fn run(
+        mut self,
+        client: Arc<Client>,
+        pane: PaneId,
+        calls: mpsc::Receiver<PaneCall>,
+        shared: Notify,
+    ) {
+        let (own, notices) = mpsc::channel(PANE_NOTICES);
+        shared.send(Notice::Queue { pane, notices }).await;
+        let notify = Notify { tx: own, waker: shared.waker.clone() };
+        let attachment = match self.open(&client).await {
+            Ok(a) => a,
+            Err(e) => {
+                shared.send(Notice::AttachFailed { pane, why: as_sent(e) }).await;
+                return;
+            }
+        };
+        if calls.is_closed()
+            && let Ok(send) = self.next.try_recv()
+        {
+            let _ = send.send((client, attachment, self.size));
             return;
         }
-    };
+        serve(pane, attachment, calls, notify).await;
+    }
+
+    async fn open(&mut self, client: &Arc<Client>) -> Result<Attachment, yori_client::Error> {
+        if let Some(previous) = self.previous.take()
+            && let Ok((owner, attachment, previous_size)) = previous.await
+            && Arc::ptr_eq(&owner, client)
+            && self.leaving.is_none()
+        {
+            if previous_size != self.size {
+                attachment.resize(self.size)?;
+            }
+            return Ok(attachment);
+        }
+        if let Some(mut left) = self.leaving.take() {
+            let _ = left.wait_for(|done| *done).await;
+        }
+        client.attach_with_history(&self.terminal, self.size).await
+    }
+}
+
+/// Keep taking calls while a full window queue holds up the next event.
+async fn serve(pane: PaneId, mut attachment: Attachment, mut calls: mpsc::Receiver<PaneCall>, notify: Notify) {
     let mut held: Option<Notice> = None;
     loop {
         tokio::select! {
