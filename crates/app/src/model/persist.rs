@@ -146,10 +146,10 @@ pub struct SavedAppWindow {
     pub layout: Option<String>,
     /// The terminals its blocks show, private to this window.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub terminals: Vec<SavedTerminal>,
+    pub block_terminals: Vec<SavedTerminal>,
     /// Tab choices by layout and node.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub panes: Vec<SavedPanes>,
+    pub block_tabs: Vec<SavedPanes>,
     /// The sessions' tabs it holds.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub tabs: Vec<SavedTabRef>,

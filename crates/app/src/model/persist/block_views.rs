@@ -13,6 +13,9 @@ pub struct SavedTerminal {
     pub terminal: String,
     /// Layout and node for a choice. The pick belongs to the window.
     pub chosen: Option<(String, String)>,
+    /// Fields from a later release.
+    #[serde(flatten)]
+    pub other: yori_proto::keeping::OtherKeys,
 }
 
 /// The last group of panes used in a layout and each group's tab.

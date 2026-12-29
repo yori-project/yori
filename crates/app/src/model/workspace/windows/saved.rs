@@ -32,8 +32,8 @@ impl Workspace {
                     sidebar_width: v.sidebar_width,
                     sidebar_visible: v.sidebar_visible,
                     layout: v.layout.to_save(),
-                    terminals: self.saved_terminals(v),
-                    panes: self.saved_groups(w, v),
+                    block_terminals: self.saved_terminals(v),
+                    block_tabs: self.saved_groups(w, v),
                     tabs: drawn.chain(self.closing_tabs(w)).chain(self.awaited_tabs(w)).collect(),
                     selected: self.saved_selected(w),
                     other: OtherKeys::default(),
@@ -191,13 +191,14 @@ impl Workspace {
                     session: place.session.as_str().to_owned(),
                     terminal,
                     chosen,
+                    other: OtherKeys::default(),
                 })
             })
             .collect()
     }
 
     fn restore_terminals(&mut self, window: WindowId, saved: &SavedAppWindow) {
-        for given in &saved.terminals {
+        for given in &saved.block_terminals {
             let shows = match &given.chosen {
                 Some((layout, node)) => Shows::Chosen { layout: layout.clone(), node: node.as_str().into() },
                 None => Shows::Picked,
@@ -231,7 +232,7 @@ fn state_as_saved(base: &WindowState, saved: &SavedAppWindow) -> WindowState {
     state.sidebar_width = saved.sidebar_width.clamp(SIDEBAR_MIN, SIDEBAR_MAX);
     state.full_screen = saved.full_screen;
     state.layout = Picked::saved(saved.layout.as_deref());
-    state.layout.panes = saved.panes.clone();
+    state.layout.panes = saved.block_tabs.clone();
     state
 }
 

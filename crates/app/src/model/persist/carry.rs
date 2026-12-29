@@ -20,6 +20,8 @@
 //!   understanding replaces it, and says so in the notes returned, so no
 //!   change is dropped silently.
 
+mod block_views;
+
 use super::{
     CTab, Saved, SavedAppWindow, SavedClose, SavedFiles, SavedFocus, SavedGroup, SavedLayout, SavedPlace, SavedTabRef,
     SavedViewer, SavedWindow,
@@ -133,6 +135,8 @@ fn carry_app_windows(new: &mut [SavedAppWindow], last: &[SavedAppWindow], kept: 
     for window in new {
         let Some(old) = last.iter().find(|old| old.id == window.id) else { continue };
         window.other = old.other.clone();
+        carry_keyed(&mut window.block_terminals, &old.block_terminals, notes);
+        carry_keyed(&mut window.block_tabs, &old.block_tabs, notes);
         window.tabs = carry_refs(std::mem::take(&mut window.tabs), &old.tabs, kept, notes);
         let what = format!("the tab window {} shows", window.id);
         carry_selected(&mut window.selected, &old.selected, kept, &what, notes);

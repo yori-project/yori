@@ -61,6 +61,8 @@ pub(super) fn merged(state: &Saved, copy: Saved, used: UsedOn) -> Merged {
     for window in &mut new.windows {
         if let Some(mine) = state.windows.iter().find(|mine| mine.id == window.id) {
             window.layout.clone_from(&mine.layout);
+            window.block_terminals.clone_from(&mine.block_terminals);
+            window.block_tabs.clone_from(&mine.block_tabs);
         }
     }
     // A window's layout, and the keys an older version doesn't know, are the
