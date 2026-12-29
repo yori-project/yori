@@ -138,12 +138,6 @@ impl Workspace {
         (self.win().window_focused && self.win().window_shown).then(|| self.layout.active().map(|t| t.id)).flatten()
     }
 
-    /// The panes of every tab viewed: each shown window's
-    /// tab shown, while one of the app's windows has the focus.
-    fn viewed_panes(&self) -> Vec<PaneId> {
-        self.viewed_tabs().into_iter().filter_map(|t| self.layout.tab(t)).flat_map(|t| t.root.panes()).collect()
-    }
-
     /// Whether `tab` has the bell mark: one of its panes rang while it
     /// wasn't viewed, and it hasn't been viewed since.
     pub fn tab_bell(&self, tab: TabId) -> bool {

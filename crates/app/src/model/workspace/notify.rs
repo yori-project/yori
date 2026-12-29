@@ -176,18 +176,10 @@ impl Workspace {
         self.notifies_terminal(t) && (!waits || shown)
     }
 
-    /// The terminals of the tab viewed now (selected, the window focused
-    /// and shown): seen here.
+    /// The terminals of the panes viewed now: seen here.
     pub(super) fn viewed_terminals(&self) -> BTreeSet<TerminalKey> {
-        self.viewed_tabs()
-            .into_iter()
-            .filter_map(|t| self.layout.tab(t))
-            .flat_map(|t| t.root.panes())
-            .collect::<Vec<_>>()
-            .iter()
-            .filter_map(|p| self.panes.get(p))
-            .filter_map(|p| Some((p.machine.clone(), p.terminal.clone()?)))
-            .collect()
+        let viewed = self.viewed_panes().into_iter().filter_map(|pane| self.panes.get(&pane));
+        viewed.filter_map(|p| Some((p.machine.clone(), p.terminal.clone()?))).collect()
     }
 
     /// `machine` listed its sessions again: each agent there whose own

@@ -226,22 +226,21 @@ fn a_tab_new_from_elsewhere_goes_to_the_window_holding_its_sessions_tabs() {
 fn every_shown_windows_tab_is_viewed_while_one_of_the_apps_windows_has_the_focus() {
     let mut w = app(Vec::new());
     let first = w.layout.current();
-    let a = w.layout.active().map(|t| t.id).unwrap();
+    let a = w.layout.stored_focus().unwrap();
     let second = w.new_window().unwrap();
-    started_as(&mut w, Some(false));
-    let b = w.layout.active().map(|t| t.id).unwrap();
+    let b = started_as(&mut w, Some(false));
     w.change_view(first, |v| (v.window_focused, v.window_shown) = (false, true));
     w.change_view(second, |v| (v.window_focused, v.window_shown) = (true, true));
-    let mut viewed = w.viewed_tabs();
+    let mut viewed = w.viewed_panes();
     viewed.sort();
     let mut both = vec![a, b];
     both.sort();
     assert_eq!(viewed, both);
     // Minimised, the first's isn't; with no window focused, none is.
     w.change_view(first, |v| v.window_shown = false);
-    assert_eq!(w.viewed_tabs(), [b]);
+    assert_eq!(w.viewed_panes(), [b]);
     w.change_view(second, |v| v.window_focused = false);
-    assert!(w.viewed_tabs().is_empty());
+    assert!(w.viewed_panes().is_empty());
 }
 
 #[test]

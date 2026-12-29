@@ -41,7 +41,7 @@ fn a_pane_nobody_sees_has_the_focus_still_and_no_keyboard() {
     let (mut w, pane) = in_a_folding_window();
     fold(&mut w);
     assert_eq!((w.layout.stored_focus(), w.keyboard_pane()), (Some(pane), None));
-    assert!(w.shown_panes().is_empty() && w.viewed_tabs().is_empty() && !w.is_shown(pane));
+    assert!(w.shown_panes().is_empty() && w.viewed_panes().is_empty() && !w.is_shown(pane));
     assert_eq!(w.looked_at(), None);
     w.set_window((1000.0, 800.0), None);
     assert_eq!(w.keyboard_pane(), Some(pane));

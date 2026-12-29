@@ -3723,7 +3723,8 @@ every machine, sessions shared with you included) plays the
 its tab unless that tab is being viewed.
 
 - **Viewed** means the tab is selected while the window has focus (not
-  minimised or hidden).
+  minimised or hidden). Where the window's layout hides one of its panes, as
+  under a float, that pane isn't viewed: it marks the tab and notifies.
 - **The bell mark**: a filled dot, about 5 px, in the theme's accent
   colour, at the top-right corner of the tab's icon; the tab stays 32 px
   wide. It goes when the tab is viewed. A bell in the viewed tab adds

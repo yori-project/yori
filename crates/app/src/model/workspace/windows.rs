@@ -312,11 +312,6 @@ impl Workspace {
         self.raise.take()
     }
 
-    /// Whether anything of window `window`'s tab shown is in view there.
-    fn draws_its_tab(&self, window: WindowId) -> bool {
-        self.placement_of(window).is_some_and(|placement| !placement.in_view().is_empty())
-    }
-
     /// The panes of every window's tab shown that are in view there, whether
     /// or not the window can be seen.
     pub fn shown_panes(&self) -> Vec<PaneId> {
@@ -324,17 +319,15 @@ impl Workspace {
         placements.flat_map(|placement| placement.in_view().to_vec()).collect()
     }
 
-    /// Each window's tab shown, while it is drawn and can be seen: the tabs viewed
-    /// as long as one of the app's
-    /// windows has the focus.
-    pub fn viewed_tabs(&self) -> Vec<TabId> {
+    /// The panes a person sees now: those in view in each window that isn't
+    /// minimised or hidden, while one of the app's windows has the focus.
+    pub fn viewed_panes(&self) -> Vec<PaneId> {
         if self.focused_window().is_none() {
             return Vec::new();
         }
-        self.windows()
-            .filter(|(w, v)| v.window_shown && self.draws_its_tab(*w))
-            .filter_map(|(w, _)| self.layout.active_in(w).map(|t| t.id))
-            .collect()
+        let placements =
+            self.windows().filter(|(_, state)| state.window_shown).filter_map(|(w, _)| self.placement_of(w));
+        placements.flat_map(|placement| placement.in_view().to_vec()).collect()
     }
 }
 

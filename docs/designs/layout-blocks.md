@@ -184,7 +184,8 @@ see-through; they count all the same, so one layout works alike in every theme.
   where the terminal isn't on screen, or shows too little to read it over.
 
 `shown_panes()` and `viewed_panes()` come from placements, not from active
-tabs, so an agent in a tab nothing shows still notifies, and `looked_at` says
+tabs, so an agent in a tab nothing shows, or in a pane under a float, still
+notifies, and `looked_at` says
 nobody looks. `Geometry::pane_area` becomes optional. Today a missing `panes`
 is an empty rectangle (`unwrap_or_default`, `ui/scene.rs`), and `relayout` would
 size every pane to 1 × 1.
