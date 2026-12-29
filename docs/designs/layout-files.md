@@ -1,7 +1,7 @@
 # Design T5x.2: Layout files
 
-Gate: [M5x](../gates/M5x.md) · Status: **Draft**, reviewed once, not ready
-then; revised 2026-12-28 and not reviewed again
+Gate: [M5x](../gates/M5x.md) · Status: **Partly built** (2026-12-29; what
+is built and what is left is at the end)
 
 A person's window is arranged from a file. This is the overview, with how a
 layout is applied, switched and got away from. It is built in four parts, each
@@ -248,3 +248,29 @@ field names.
 
 **Withdrawn from the first draft:** "the asker is told" for `yori open`. The daemon
 has answered before the app acts, and there is no message back.
+
+## What is built
+
+Parts a and b, and the first slice of c: a person's layouts are read, applied
+as they are saved, switched for each window with `layout.switch` or in Jump
+anywhere, and got away from with the reset key or `layout.reset`; a wrong file
+keeps the last tree that worked and shows the card.
+
+**Left of c:**
+
+- "Save to layout" and "Duplicate layout".
+- `block.hide` and `block.show`.
+- `layout_changes`: the person's drags in a layout of their own are kept for
+  each window and layout while Yori runs, and not across launches. In Yori's
+  own layout they are saved as before.
+- The winit patch that gives Yori the reset key before an input method. Until
+  then an input method that takes the key keeps it.
+- The line said once when a layout hides who drives or the microphone
+  (question 8).
+- The schema and the guide, and what the designs of its parts list.
+- Scenarios S-242 to S-246. The smoke check `layout_files` covers their middle
+  in one window: picked, edited, broken, mended, launched again, and reset with
+  Jump anywhere open.
+
+**Settled:** a drag under way isn't ended by a switch; a layout's notices join
+the problems the footer counts.

@@ -1,7 +1,7 @@
 # Design T5x.2c: What a layout has no place for
 
-Gate: [M5x](../gates/M5x.md) · Status: **Draft**, reviewed once, not ready
-then; revised 2026-12-28 and not reviewed again
+Gate: [M5x](../gates/M5x.md) · Status: **Partly built** (2026-12-29; what
+is built and what is left is at the end)
 
 Part of [layout-files.md](layout-files.md). A layout may leave any block out
 (Q5, Q7). This is what happens when something needs one, the card that says so
@@ -126,3 +126,27 @@ end it. The guide says to read a layout before handing it over.
 - **A hostile file:** an id with a fence, a line end, a right-to-left mark and
   10,000 characters; a folder named as an instruction. Everything from it is
   between the fences, and the card is one line.
+
+## What is built
+
+`place_for` and the card (`workspace/no_place.rs`, `model/layout_card.rs`): new
+terminals, tabs, splits, sessions and windows, starting an agent, forking and
+resuming, files, web pages, Yori's own views, moving a tab, the chat, the helper
+shells, an extension, a machine, and ⌘B. The first terminal of a launch isn't
+started without `panes`.
+
+**Not as the table says yet:**
+
+- **⌘N** from a layout without `panes` is refused with the card, and opens no
+  window: one without tabs would close at once.
+- **What an agent asks to open** makes its tab in the caller's window, undrawn,
+  with no card and no notice. The answer to question 7 (another window with
+  room, else a quiet notice) is to come.
+- **Tabs by key** change the tab though nothing shows it.
+- **A refusal for another reason** (no room, a machine that isn't answering) is
+  still said in the footer alone, so not at all without an `account`.
+- **Add a machine's remote step** starts in a tab behind its card as before.
+
+**The footer doesn't repeat the card.** Escape goes to a focused browser page
+before the card. The schema's and the guide's paths aren't in the copied text,
+as there are none yet.

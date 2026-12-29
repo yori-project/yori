@@ -1,7 +1,7 @@
 # Design T5x.2b: Blocks anywhere, and Yori unchanged
 
-Gate: [M5x](../gates/M5x.md) · Status: **Draft**, reviewed once, not ready
-then; revised 2026-12-28 and not reviewed again
+Gate: [M5x](../gates/M5x.md) · Status: **Built** (2026-12-29; what
+building it settled is at the end)
 
 Part of [layout-files.md](layout-files.md). T5x.1 arranged the window from a
 tree, but only from Yori's own. This is what the solver, the focus and the
@@ -247,3 +247,17 @@ Yori's tree outside `model/blocks/` and tests.
 - **Sizes:** a layout without `panes`, driven terminals and one not attached:
   no `Resize`, no `Attach`.
 - **Frame times and `idle`**, before and after.
+
+## What building it settled
+
+- **A placement is kept by comparing all it was made from**, not by a list of
+  what might change it.
+- **Yori's sidebar keeps its two saved fields**, its width and its fold, which
+  older versions read.
+- **Only the first `tabs`, `panes`, `chat`, `shells` and `extension` is
+  drawn.** A second one takes no room, and a notice says it needs a later Yori.
+- **An empty list of agents closes** only where its size is its content.
+- **A folded block without icons** shows the first two letters of its name.
+- **A block dragged under 80 % of its least folds**, as the sidebar did.
+- **A hidden block is no place for anything**, as if it weren't in the layout.
+- **A hidden root** is an empty window, not a mistake.

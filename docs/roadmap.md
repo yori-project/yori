@@ -119,7 +119,7 @@ and how they look, and an extension is the only way to add a new thing (D40).
 - **T5x.1 Blocks, with no visible change** ([design](designs/window-blocks.md), built 2026-12-28):
   one place works out every block's rectangle from a tree, and drawing,
   clicks, scrolling, drags and `state` all use it.
-- **T5x.2 Layout files** ([design](designs/layout-files.md), draft), in four
+- **T5x.2 Layout files** ([design](designs/layout-files.md); **a**, **b** and the first slice of **c** built 2026-12-29), in four
   parts, each merged alone: **a** the saved state moves to `window-state.json`
   ([design](designs/layout-state.md), built 2026-12-28);
   **b** the solver, the focus and the blocks take any tree, with Yori unchanged;

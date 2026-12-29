@@ -1,7 +1,7 @@
 # Design T5x.2c: Reading, checking and writing a layout
 
-Gate: [M5x](../gates/M5x.md) · Status: **Draft**, reviewed once, not ready
-then; revised 2026-12-28 and not reviewed again
+Gate: [M5x](../gates/M5x.md) · Status: **Partly built** (2026-12-29; what
+is built and what is left is at the end)
 
 Part of [layout-files.md](layout-files.md). [layout-format.md](layout-format.md)
 says what the fields mean. Paths are in `crates/app/src`.
@@ -154,3 +154,14 @@ Only for "Save to layout", "Duplicate" and T5x.5's editor.
   meanwhile isn't touched; a link put there meanwhile isn't followed.
 - **By hand on Windows:** a link and a junction for `layout.json`, and for the
   folder.
+
+## What is built
+
+Reading and checking, with every limit and refusal, on the three systems; the
+folder watched; names listed. **Left for later:** the schema file and the
+guide, and all of Yori's writing (saving to a layout, duplicating one).
+
+- **What the JSON parser says** of a file that isn't JSON is shown in its own
+  words, which are English.
+- **A file that isn't JSON at all** has its place from the parser; every other
+  mistake has the place of the value it is about.

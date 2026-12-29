@@ -4236,6 +4236,40 @@ app, is kept in `YORI_APP_HOME/fonts/`, and the app then changes to Japanese
 with no restart. `state` has `language.chosen`, `language.in_use` and
 `language.font` (`looking`, `asking`, `downloading` or null).
 
+### Layouts
+
+A layout of the person's own is `layouts/<name>/layout.json` in the config
+folder ([layout-format.md](designs/layout-format.md) has every field; Yori's
+own is `crates/app/layouts/yori/layout.json`). This one has the terminals over
+the tabs, and the lists on the right:
+
+```json
+{
+  "format": 1,
+  "root": {
+    "type": "row",
+    "children": [
+      { "type": "column", "children": [{ "type": "panes" }, { "type": "tabs" }] },
+      {
+        "type": "column", "id": "right", "size": 260, "drag-edge": "left",
+        "children": [
+          { "type": "machines", "padding": { "top": 8 } }, { "type": "agents" }, { "type": "account" }
+        ]
+      }
+    ]
+  }
+}
+```
+
+- **Picked** in Jump anywhere, a row for each, for the window it is picked in.
+  The window has it again at the next launch.
+- **Saved, it applies at once.** A file with a mistake changes nothing: a card
+  says what is wrong and where, and copies it for an agent.
+- **Ctrl+Alt+Shift+Escape** shows Yori's own layout again, whatever is open or
+  has the keyboard. Jump anywhere and the card have "Reset layout" too.
+- **Something the layout has no block for** starts nothing, and the card names
+  the block.
+
 ### Jump anywhere, settings and themes in part 1
 
 Status: **Built** (`crates/app/src/model/jump.rs`,
@@ -5072,12 +5106,19 @@ device's own, never in a structure, never sent.
 - **Where a window's blocks are**: `state`'s `blocks` lists that window's
   tree as it was drawn, each row and column before what is in it: `id`;
   `kind` (`row`, `column`, `machines`, `agents`, `account`, `tabs`,
-  `panes`, `chat`, `shells`, `extension`); `slot`, its part of the window,
+  `files`, `panes`, `chat`, `shells`, `extension`, `empty`, `stack`); `slot`, its part of the window,
   margins included, which is what the pointer goes by; `content`, the slot
   less its margins, where all but the extension draw (its card is placed
   from its slot's right and the window's top); and `folded`. In a folded column (the rail) what is in it has null
   for both rectangles. A block that is closed, or has no room, isn't
-  listed. The tree is `model::blocks` ([window-blocks.md](designs/window-blocks.md)).
+  listed. A list also has `scroll`, how far it is scrolled, and the panes
+  that the keyboard types in have `keyboard` true. The tree is
+  `model::blocks` ([window-blocks.md](designs/window-blocks.md)).
+- **A window's layout** is `state`'s `window.layout`: `name`, the person's
+  pick; `showing`, the one whose blocks show (`yori` until the pick's file has
+  been right once); `names`, all there are; and `card`, null or its `layout`,
+  `title`, `sentence` and `place`. `do` has `layout.switch <name>` and
+  `layout.reset`.
 
 **The sidebar** is this machine only: the logo and the Jump
 anywhere button (its key shown; it opens Jump anywhere; both gone

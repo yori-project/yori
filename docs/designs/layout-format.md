@@ -1,7 +1,7 @@
 # Design T5x.2c: The layout file
 
-Gate: [M5x](../gates/M5x.md) · Status: **Draft**, reviewed once, not ready
-then; revised 2026-12-28 and not reviewed again
+Gate: [M5x](../gates/M5x.md) · Status: **Partly built** (2026-12-29; what
+is built and what is left is at the end)
 
 Part of [layout-files.md](layout-files.md): what a layout file holds, its
 schema, and how it grows. [layout-reading.md](layout-reading.md) has how a file
@@ -290,3 +290,16 @@ A table test holds a file for each rule and says which of the two refuses it.
 - **A field's meaning and default never change** within a format. A golden
   copy of each release's shipped layouts is read by every later one, as
   `golden/0.1.1/layout.json` is for the saved state.
+
+## What building it settled
+
+- **`card` left out** is `true` only where every child is a list, the account
+  or an `empty`: a row with `panes` beside a list isn't one card.
+- **A card without a `head`** has its first list at its very top. A layout that
+  wants air there gives the list a `padding` with a `top`.
+- **`at` left out** on a float is `"center"`, `x` and `y` are 0, and `width` and
+  `height` are needed.
+- **An `id` in the file wins** over one made from a type, wherever each is.
+- **A group's own least** leaves out children that close or cover, and counts
+  those that fold at the width of their strip.
+- **Left for later:** the schema and the guide.
