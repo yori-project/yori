@@ -6,6 +6,10 @@ use crate::model::layouts::FILE;
 use std::os::unix::fs::symlink;
 use std::time::Duration;
 
+fn text(path: &Path) -> Result<String, Wrong> {
+    text_in(&open_folder(path)?)
+}
+
 const PANES: &str = r#"{ "format": 1, "root": { "type": "panes" } }"#;
 const AGENTS: &str = r#"{ "format": 1, "root": { "type": "agents" } }"#;
 
@@ -160,4 +164,28 @@ fn a_layout_in_use_is_read_again_as_soon_as_it_is_saved() {
     until("panes");
     drop(config);
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn accepted_pictures_stay_in_the_open_folder_when_its_name_is_replaced() {
+    use crate::config::layout_files::{self, ReadPicture};
+    let dir = scratch("layout-replaced");
+    let folder = write(&dir, "work", PANES);
+    std::fs::write(folder.join("sky"), b"accepted").unwrap();
+    let first = load(&dir, &using(&["work"]), &mut Vec::new());
+    let root = first.file("work").unwrap().folder.as_ref().unwrap();
+    std::fs::rename(&folder, dir.join("old")).unwrap();
+    let other = dir.join("other");
+    std::fs::create_dir(&other).unwrap();
+    std::fs::write(other.join("sky"), b"unrelated").unwrap();
+    std::fs::write(other.join(FILE), "{").unwrap();
+    symlink(&other, &folder).unwrap();
+    let failed = load(&dir, &first, &mut Vec::new());
+    assert!(failed.file("work").unwrap().folder.is_none());
+    let ReadPicture::Bytes(_, bytes) = layout_files::read(root, "sky", None).unwrap() else { panic!() };
+    assert_eq!(bytes, b"accepted");
+    std::fs::write(other.join(FILE), PANES).unwrap();
+    let again = load(&dir, &first, &mut Vec::new());
+    assert_ne!(again.file("work").unwrap().folder.as_ref().unwrap(), root);
+    std::fs::remove_dir_all(dir).unwrap();
 }

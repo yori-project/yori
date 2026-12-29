@@ -129,7 +129,7 @@ impl App {
             }
             return;
         };
-        let Some(name) = self.workspace.layout_folder(picked.showing()) else { return };
+        let Some(folder) = self.workspace.layout_folder(picked.showing()) else { return };
         let state = &mut self.wins.entry(window).or_default().dressing;
         if !state.select(layout, revision) {
             return;
@@ -140,7 +140,6 @@ impl App {
         let mut theme = state.theme(choice, &person, self.system_dark, &self.user_themes);
         let look = variants.in_scheme(theme.scheme());
         let backgrounds = look.resolve(&mut theme);
-        let folder = self.paths.config.join("layouts").join(name);
         for path in look.images() {
             if !state.waiting.iter().any(|k| k.path == path) {
                 state.waiting.push(Key { folder: folder.clone(), path: path.into(), revision });

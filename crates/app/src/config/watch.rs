@@ -206,7 +206,7 @@ mod linux {
             let old = std::mem::take(&mut self.watched);
             self.add_all(config);
             layouts::folders(config, &loaded.layouts).iter().for_each(|folder| self.add(folder));
-            crate::config::layout_files::watch(config, &loaded.layouts, |file| {
+            crate::config::layout_files::watch(&loaded.layouts, |file| {
                 self.add(Path::new(&format!("/proc/self/fd/{}", file.as_raw_fd())));
             });
             if let Some(fd) = &self.fd {
@@ -311,7 +311,7 @@ mod macos {
             paths.extend(in_use.into_iter().flat_map(|folder| [folder.join(FILE), folder]));
             self.rewatch(&paths);
             if let Some(kq) = self.kq.as_ref().map(AsRawFd::as_raw_fd) {
-                crate::config::layout_files::watch(config, &loaded.layouts, |file| self.observe(file.into(), kq));
+                crate::config::layout_files::watch(&loaded.layouts, |file| self.observe(file.into(), kq));
             }
         }
 

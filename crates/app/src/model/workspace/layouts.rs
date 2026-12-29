@@ -274,9 +274,9 @@ impl Workspace {
         }
     }
 
-    /// The actual folder spelling, even where the saved pick differs in case.
-    pub(crate) fn layout_folder<'a>(&'a self, name: &'a str) -> Option<&'a str> {
-        self.layouts.found.named(name)
+    /// A failed read leaves the last complete look alone.
+    pub(crate) fn layout_folder(&self, name: &str) -> Option<&crate::model::layouts::Folder> {
+        self.layouts.found.file(name)?.folder.as_ref()
     }
 }
 

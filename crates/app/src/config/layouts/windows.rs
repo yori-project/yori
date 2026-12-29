@@ -1,51 +1,106 @@
-//! Opening a layout's file on Windows.
-
+//! Follow a link to the layout itself. Beneath it each native open names
+//! exactly one child of a directory handle we have already checked.
 use crate::model::layouts::Wrong;
 use std::fs::File;
-use std::io::ErrorKind;
-use std::os::windows::ffi::OsStringExt as _;
 use std::os::windows::fs::{MetadataExt as _, OpenOptionsExt as _};
-use std::os::windows::io::AsRawHandle as _;
-use std::path::{Path, PathBuf};
+use std::os::windows::io::{AsRawHandle as _, FromRawHandle as _};
+use std::path::Path;
+use windows_sys::Wdk::Foundation::OBJECT_ATTRIBUTES;
+use windows_sys::Wdk::Storage::FileSystem::{FILE_OPEN_REPARSE_POINT, FILE_SYNCHRONOUS_IO_NONALERT, NtOpenFile};
+use windows_sys::Win32::Foundation::{OBJ_CASE_INSENSITIVE, RtlNtStatusToDosError, UNICODE_STRING};
 use windows_sys::Win32::Storage::FileSystem::{
-    FILE_ATTRIBUTE_REPARSE_POINT, FILE_FLAG_OPEN_REPARSE_POINT, GetFinalPathNameByHandleW,
+    FILE_ATTRIBUTE_REPARSE_POINT, FILE_FLAG_BACKUP_SEMANTICS, FILE_GENERIC_READ, FILE_SHARE_DELETE, FILE_SHARE_READ,
+    FILE_SHARE_WRITE,
 };
+use windows_sys::Win32::System::IO::IO_STATUS_BLOCK;
 
-/// The longest path Windows has, in UTF-16 units.
-const LONGEST_PATH: usize = 32_768;
-
-/// The file in the layout's `folder`, which may itself be a link: never
-/// through a link, and refused where the folder was changed for another
-/// meanwhile.
-pub(in crate::config) fn open_in(folder: &Path, path: &str) -> Result<File, Wrong> {
-    let wrong = |e: std::io::Error| match e.kind() {
-        ErrorKind::NotFound => Wrong::gone(),
-        _ => Wrong::cant_read(e),
-    };
-    let folder = std::fs::canonicalize(folder).map_err(wrong)?;
-    // Verbatim Windows paths do not treat forward slashes as separators.
-    let expected = path.split('/').fold(folder, |parent, part| parent.join(part));
-    // A link itself is opened, not what it leads to.
-    let mut options = std::fs::OpenOptions::new();
-    let file = options.read(true).custom_flags(FILE_FLAG_OPEN_REPARSE_POINT).open(&expected).map_err(wrong)?;
-    if file.metadata().map_err(wrong)?.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0 {
-        return Err(Wrong::link());
-    }
-    if path_of(&file).map_err(wrong)? != expected {
-        return Err(Wrong::link());
+pub(super) fn open_folder(path: &Path) -> Result<File, Wrong> {
+    let file = File::options().read(true).custom_flags(FILE_FLAG_BACKUP_SEMANTICS).open(path).map_err(wrong)?;
+    if !file.metadata().map_err(wrong)?.is_dir() {
+        return Err(Wrong::not_a_file());
     }
     Ok(file)
 }
 
-/// Where the opened `file` is, every link followed, as
-/// [`std::fs::canonicalize`] writes a path.
-fn path_of(file: &File) -> std::io::Result<PathBuf> {
-    let mut path = vec![0u16; LONGEST_PATH];
-    // SAFETY: a valid handle, and room for as many units as is said. Flags of
-    // 0 ask for the usual form of the path.
-    let len = unsafe { GetFinalPathNameByHandleW(file.as_raw_handle(), path.as_mut_ptr(), path.len() as u32, 0) };
-    if len == 0 || len as usize > path.len() {
-        return Err(std::io::Error::last_os_error());
+pub(in crate::config) fn open_in(folder: &File, path: &str) -> Result<File, Wrong> {
+    let mut parent = folder.try_clone().map_err(wrong)?;
+    for part in path.split('/') {
+        parent = child(&parent, part)?;
+        if parent.metadata().map_err(wrong)?.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0 {
+            return Err(Wrong::link());
+        }
     }
-    Ok(std::ffi::OsString::from_wide(&path[..len as usize]).into())
+    Ok(parent)
+}
+
+fn child(parent: &File, part: &str) -> Result<File, Wrong> {
+    let mut units: Vec<_> = part.encode_utf16().collect();
+    let length = u16::try_from(std::mem::size_of_val(units.as_slice())).map_err(Wrong::cant_read)?;
+    let name = UNICODE_STRING { Length: length, MaximumLength: length, Buffer: units.as_mut_ptr() };
+    let attributes = OBJECT_ATTRIBUTES {
+        Length: size_of::<OBJECT_ATTRIBUTES>() as u32,
+        RootDirectory: parent.as_raw_handle(),
+        ObjectName: &name,
+        Attributes: OBJ_CASE_INSENSITIVE,
+        ..Default::default()
+    };
+    let mut result = std::ptr::null_mut();
+    let mut status = IO_STATUS_BLOCK::default();
+    // SAFETY: name and parent live through this synchronous call. Both
+    // output pointers are writable. No remaining path can be reparsed.
+    let code = unsafe {
+        NtOpenFile(
+            &mut result,
+            FILE_GENERIC_READ,
+            &attributes,
+            &mut status,
+            FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+            FILE_OPEN_REPARSE_POINT | FILE_SYNCHRONOUS_IO_NONALERT,
+        )
+    };
+    if code < 0 {
+        // SAFETY: converts a returned NTSTATUS to the corresponding OS error.
+        let error = unsafe { RtlNtStatusToDosError(code) };
+        return Err(wrong(std::io::Error::from_raw_os_error(error as i32)));
+    }
+    // SAFETY: a successful open transferred ownership of a new handle.
+    Ok(unsafe { File::from_raw_handle(result) })
+}
+
+fn wrong(e: std::io::Error) -> Wrong {
+    match e.kind() {
+        std::io::ErrorKind::NotFound => Wrong::gone(),
+        _ => Wrong::cant_read(e),
+    }
+}
+
+#[test]
+fn intermediate_junctions_and_symlinks_open_only_the_reparse_point() {
+    let root = std::env::temp_dir().join(format!("layout-reparse-{}", std::process::id()));
+    let target = root.join("target");
+    std::fs::create_dir_all(&target).unwrap();
+    let folder = open_folder(&root).unwrap();
+    // Deny any second open of the target. Following the link would get a
+    // sharing violation instead of a handle to the reparse point.
+    let junction = root.join("junction");
+    assert!(
+        std::process::Command::new("cmd.exe")
+            .current_dir(&root)
+            .args(["/c", "mklink", "/J", "junction", "target"])
+            .status()
+            .unwrap()
+            .success()
+    );
+    std::os::windows::fs::symlink_dir(&target, root.join("link")).unwrap();
+    let denied =
+        File::options().read(true).share_mode(0).custom_flags(FILE_FLAG_BACKUP_SEMANTICS).open(&target).unwrap();
+    for path in ["link", "junction"] {
+        let point = child(&folder, path).unwrap();
+        assert_ne!(point.metadata().unwrap().file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT, 0);
+        assert_eq!(open_in(&folder, &format!("{path}/picture")).unwrap_err().kind, "link");
+    }
+    drop(denied);
+    drop(folder);
+    std::fs::remove_dir(junction).unwrap();
+    std::fs::remove_dir_all(root).unwrap();
 }

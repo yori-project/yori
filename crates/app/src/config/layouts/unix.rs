@@ -7,12 +7,16 @@ use std::os::fd::{AsRawFd as _, FromRawFd as _, OwnedFd};
 use std::os::unix::fs::OpenOptionsExt as _;
 use std::path::Path;
 
-/// The file in the layout's `folder`, which may itself be a link: from the
-/// opened folder, so that it is that folder's whatever takes its place, and
-/// never through a link. Neither waits: not on a FIFO, nor a terminal.
-pub(in crate::config) fn open_in(folder: &Path, path: &str) -> Result<File, Wrong> {
-    let folder = std::fs::OpenOptions::new().read(true).custom_flags(libc::O_DIRECTORY | libc::O_NONBLOCK).open(folder);
-    let mut parent = folder.map_err(|e| wrong(&e))?;
+pub(super) fn open_folder(folder: &Path) -> Result<File, Wrong> {
+    std::fs::OpenOptions::new()
+        .read(true)
+        .custom_flags(libc::O_DIRECTORY | libc::O_NONBLOCK)
+        .open(folder)
+        .map_err(|e| wrong(&e))
+}
+
+pub(in crate::config) fn open_in(folder: &File, path: &str) -> Result<File, Wrong> {
+    let mut parent = folder.try_clone().map_err(Wrong::cant_read)?;
     let mut parts = path.split('/').peekable();
     while let Some(part) = parts.next() {
         let flags = if parts.peek().is_some() { libc::O_DIRECTORY } else { 0 };

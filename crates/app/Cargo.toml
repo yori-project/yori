@@ -246,6 +246,9 @@ block2 = "=0.6.2"
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "=0.61.2", features = [
     "Win32_Foundation",
+    "Wdk_Foundation",
+    "Wdk_Storage_FileSystem",
+    "Win32_Security",
     "Win32_Graphics_Dwm",
     "Win32_Storage_FileSystem",
     "Win32_System_Console",

@@ -2,7 +2,7 @@
 //! their names, and the files of those in use. A layout may be a stranger's,
 //! so its file is opened without following a link, or waiting for anything.
 
-#[cfg(test)]
+#[cfg(all(test, unix))]
 mod tests;
 #[cfg(unix)]
 mod unix;
@@ -20,7 +20,11 @@ use std::path::Path;
 use std::path::PathBuf;
 use std::sync::Arc;
 #[cfg(unix)]
+use unix::open_folder;
+#[cfg(unix)]
 pub(super) use unix::open_in;
+#[cfg(windows)]
+use windows::open_folder;
 #[cfg(windows)]
 pub(super) use windows::open_in;
 
@@ -99,16 +103,30 @@ fn why_not(name: &str, before: &[String]) -> Result<bool, Said> {
 /// The file of the layout `before` was of, now in the folder `name` of `dir`
 /// if it is there at all.
 fn file(dir: &Path, name: Option<&str>, before: &FileRead) -> FileRead {
-    let text = name.ok_or_else(Wrong::gone).and_then(|name| text(&dir.join(name)));
-    match text {
-        Err(wrong) => FileRead { name: before.name.clone(), text: None, says: Err(wrong.into()) },
-        Ok(text) if before.text.as_deref() == Some(text.as_str()) => before.clone(),
-        Ok(text) => FileRead { name: before.name.clone(), says: read(&text).map(Arc::new), text: Some(text.into()) },
+    let opened = name
+        .ok_or_else(Wrong::gone)
+        .and_then(|name| folder(&dir.join(name)))
+        .and_then(|root| text_in(&root.file).map(|text| (root, text)));
+    let name = before.name.clone();
+    let (root, text) = match opened {
+        Err(wrong) => return FileRead { name, folder: None, text: None, says: Err(wrong.into()) },
+        Ok(pair) => pair,
+    };
+    if before.text.as_deref() == Some(text.as_str()) && before.folder.as_ref() == Some(&root) {
+        return before.clone();
     }
+    let says = read(&text).map(Arc::new);
+    let folder = says.is_ok().then_some(root);
+    FileRead { name, folder, says, text: Some(text.into()) }
 }
 
-/// The text of the layout in `folder`.
-fn text(folder: &Path) -> Result<String, Wrong> {
+pub(super) fn folder(path: &Path) -> Result<crate::model::layouts::Folder, Wrong> {
+    let file = open_folder(path)?;
+    let identity = super::layout_files::identity(&file).map_err(Wrong::cant_read)?;
+    Ok(crate::model::layouts::Folder { file: Arc::new(file), identity })
+}
+
+fn text_in(folder: &File) -> Result<String, Wrong> {
     let file = open_in(folder, crate::model::layouts::FILE)?;
     if !file.metadata().map_err(Wrong::cant_read)?.is_file() {
         return Err(Wrong::not_a_file());

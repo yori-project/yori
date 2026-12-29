@@ -8,7 +8,7 @@ fn dressed(theme: Theme) -> Dressed {
 fn a_change_arrives_together_or_after_one_second_and_old_answers_do_not_count() {
     let now = Instant::now();
     let mut state = Dressing::default();
-    let mut key = Key { folder: "clouds".into(), path: "sky.png".into(), revision: 1 };
+    let mut key = Key { folder: crate::config::layout_files::test_folder(), path: "sky.png".into(), revision: 1 };
     state.change(dressed(Theme::dark()), now);
     state.waiting.push(key.clone());
     state.change(dressed(Theme::light()), now);
@@ -34,7 +34,7 @@ fn superseding_selection_gets_its_own_full_second() {
     let now = Instant::now();
     let mut state = Dressing::default();
     state.change(dressed(Theme::dark()), now);
-    state.waiting.push(Key { folder: "clouds".into(), path: "sky.png".into(), revision: 1 });
+    state.waiting.push(Key { folder: crate::config::layout_files::test_folder(), path: "sky.png".into(), revision: 1 });
     state.change(dressed(Theme::light()), now);
     let again = now + Duration::from_millis(950);
     state.change(dressed(Theme::light()), again);

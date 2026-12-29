@@ -8,8 +8,8 @@ type GpuProxy = Arc<std::sync::Mutex<winit::event_loop::EventLoopProxy<UserEvent
 use super::{UserEvent, event_loop, gpu::Gpu};
 use crate::config::layout_files::{self, ReadPicture, Stamp};
 use crate::language::{Said, Theirs, messages::layouts as says};
+use crate::model::layouts::Folder;
 use std::collections::HashMap;
-use std::path::PathBuf;
 use std::sync::{Arc, Weak, mpsc};
 use std::time::{Duration, Instant};
 pub(super) use texture::Texture;
@@ -21,7 +21,7 @@ const MAX_MEMORY: u64 = 256 << 20;
 
 #[derive(Debug, Clone, Hash, PartialEq, Eq)]
 pub(super) struct Key {
-    pub folder: PathBuf,
+    pub folder: Folder,
     pub path: String,
     pub revision: u64,
 }
@@ -32,7 +32,7 @@ pub(super) struct Assets {
     thread: Option<mpsc::Sender<Job>>,
     active: Option<Active>,
     stuck: u8,
-    cache: HashMap<PathBuf, Weak<Texture>>,
+    cache: HashMap<((u64, u64), String), Weak<Texture>>,
     live: Vec<Weak<Texture>>,
 }
 
@@ -80,7 +80,7 @@ impl Assets {
             return;
         }
         self.cache.retain(|_, t| t.strong_count() != 0);
-        let previous = self.cache.get(&key.folder.join(&key.path)).and_then(Weak::upgrade);
+        let previous = self.cache.get(&(key.folder.identity, key.path.clone())).and_then(Weak::upgrade);
         self.live.retain(|t| t.strong_count() != 0);
         let used: u64 = self.live.iter().filter_map(Weak::upgrade).map(|t| t.bytes).sum();
         let upload =
@@ -107,7 +107,7 @@ impl Assets {
         };
         let key = self.active.take()?.key;
         if let Ok(texture) = &result {
-            let path = key.folder.join(&key.path);
+            let path = (key.folder.identity, key.path.clone());
             let weak = Arc::downgrade(texture);
             if !self.live.iter().any(|t| t.ptr_eq(&weak)) {
                 self.live.push(weak);

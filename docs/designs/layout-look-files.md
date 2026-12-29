@@ -24,12 +24,13 @@ ending (`con.png`), is refused on every system, so that a layout works on all.
 following no link inside the folder, and only a regular file, checked by its
 handle:
 
-- *Linux and macOS:* each folder is opened from the handle of the one before,
-  and the file from the last.
-- *Windows* has no such way in Rust's library. The layout's folder is made
-  canonical (`\\?\…`), the file is opened under it as itself where it is a link,
-  and its final path, asked of the handle, must be the one asked for, inside
-  that folder. A link at any step gives another path, and is refused.
+- On Linux, macOS and Windows, each child is opened relative to the
+  preceding directory handle. Windows opens reparse points themselves
+  and refuses them before asking for another component.
+- The directory containing the accepted `layout.json` stays open for its
+  pictures. Its own name may be a link. A replacement folder can supply
+  pictures only after its own layout has been accepted. A failed reload
+  leaves the previous look in place.
 
 Yori's own layouts have theirs in the app, by the same paths.
 

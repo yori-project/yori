@@ -19,10 +19,31 @@ pub struct Found {
 pub struct FileRead {
     /// The name it is used by.
     pub name: String,
+    /// The directory that supplied the accepted text, held across renames.
+    pub(crate) folder: Option<Folder>,
     /// Its text, where it could be read.
     pub text: Option<Arc<str>>,
     /// What it says, or what is wrong with it.
     pub says: Result<Arc<Layout>, Mistake>,
+}
+
+/// A directory opened by the config reader. The same directory may be
+/// reached by several layout names.
+#[derive(Clone, Debug)]
+pub(crate) struct Folder {
+    pub file: Arc<std::fs::File>,
+    pub identity: (u64, u64),
+}
+impl PartialEq for Folder {
+    fn eq(&self, other: &Self) -> bool {
+        self.identity == other.identity
+    }
+}
+impl Eq for Folder {}
+impl std::hash::Hash for Folder {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        self.identity.hash(state);
+    }
 }
 
 impl Found {
@@ -39,7 +60,7 @@ impl Found {
     /// `names` are in use from now on, and no others. One that wasn't is as
     /// if it were gone until the folder is read again.
     pub fn use_only(&mut self, names: Vec<String>) {
-        let unread = |name| FileRead { name, text: None, says: Err(Wrong::gone().into()) };
+        let unread = |name| FileRead { name, folder: None, text: None, says: Err(Wrong::gone().into()) };
         let file = |name: String| self.file(&name).cloned().unwrap_or_else(|| unread(name));
         self.files = names.into_iter().map(file).collect();
     }

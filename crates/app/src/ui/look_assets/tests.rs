@@ -8,7 +8,7 @@ fn s251_panics_and_stalled_readers_are_isolated() {
     let now = Instant::now();
     for reason in [Failure::Slow, Failure::Stopped] {
         let (tx, rx) = mpsc::channel();
-        let key = Key { folder: "study".into(), path: "sky.png".into(), revision: 0 };
+        let key = Key { folder: crate::config::layout_files::test_folder(), path: "sky.png".into(), revision: 0 };
         assets.active = Some(Active { key: key.clone(), due: now + WAIT, reply: rx });
         assert!(assets.received(now + Duration::from_secs(9)).is_none());
         let (lost, result) = assets.received(now + Duration::from_secs(10)).unwrap();

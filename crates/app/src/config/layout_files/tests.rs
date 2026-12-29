@@ -49,13 +49,14 @@ fn s251_files_are_bounded_and_only_unchanged_handles_are_reused() {
     fs::create_dir(folder.join("Images")).unwrap();
     let path = "Images/SkY.PNG";
     fs::write(folder.join(path), b"sky").unwrap();
-    let ReadPicture::Bytes(before, bytes) = read(&folder, path, None).unwrap() else { panic!() };
+    let root = crate::config::layouts::folder(&folder).unwrap();
+    let ReadPicture::Bytes(before, bytes) = read(&root, path, None).unwrap() else { panic!() };
     assert_eq!(bytes, b"sky");
-    assert!(matches!(read(&folder, path, Some(&before)), Ok(ReadPicture::Unchanged)));
+    assert!(matches!(read(&root, path, Some(&before)), Ok(ReadPicture::Unchanged)));
     let large = File::create(folder.join(path)).unwrap();
     large.set_len(MAX_BYTES + 1).unwrap();
-    assert!(matches!(read(&folder, path, Some(&before)), Err(Failure::Large)));
-    assert!(matches!(read(&folder, "Images", None), Err(Failure::Missing)));
+    assert!(matches!(read(&root, path, Some(&before)), Err(Failure::Large)));
+    assert!(matches!(read(&root, "Images", None), Err(Failure::Missing)));
     drop(large);
     fs::remove_dir_all(folder).unwrap();
 }
@@ -73,7 +74,7 @@ fn s251_a_link_at_either_step_and_a_pipe_are_never_read() {
     symlink(real.join("sky"), real.join("file")).unwrap();
     mkfifo(&folder.join("pipe"));
     for path in ["link/sky", "real/file", "pipe"] {
-        let here = folder.clone();
+        let here = crate::config::layouts::folder(&folder).unwrap();
         assert!(within(move || matches!(read(&here, path, None), Err(Failure::Missing))), "{path}");
     }
     fs::remove_dir_all(folder).unwrap();

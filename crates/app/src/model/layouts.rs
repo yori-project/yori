@@ -1,7 +1,7 @@
 //! Layouts in files: what one says ([`Layout`], from [`read`]) and the tree
 //! of blocks it is in a theme ([`Layout::tree`]). Pure: text goes in, and a
 //! tree or the first [`Mistake`] comes out. A layout runs nothing: no field
-//! names a program, a script or an address, and no word in it is opened.
+//! names a program, a script or an address, and only the config reader opens validated local pictures.
 //!
 //! A file may be a stranger's, so all of it is bounded: [`MAX_NODES`] deep to
 //! [`MAX_DEPTH`], and each field by its own range.
@@ -16,6 +16,7 @@ mod read;
 #[cfg(test)]
 mod tests;
 
+pub(crate) use found::Folder;
 pub use found::{FileRead, Found};
 pub use mistake::{At, Mistake, Notice, NoticeOf, Step, Wrong, is_unseen, shown_word, spelled};
 pub use read::read;
