@@ -5,9 +5,9 @@ use super::{Distance, Least, Padding, SwitcherAt};
 use crate::model::blocks::{Extent, HeadPiece, Length, Near, Side, WithoutRoom};
 
 /// The most of any length.
-const MOST_PIXELS: f64 = 10_000.0;
+const MOST_PIXELS: f32 = 10_000.0;
 /// The most a node weighs beside its siblings.
-const MOST_WEIGHT: f64 = 1000.0;
+const MOST_WEIGHT: f32 = 1000.0;
 /// The highest priority.
 const MOST_PRIORITY: f64 = 100.0;
 
@@ -19,8 +19,13 @@ pub(super) const DOWN: &[&str] = &["top", "bottom"];
 pub(super) const PLACES: &[&str] =
     &["top-left", "top", "top-right", "left", "center", "right", "bottom-left", "bottom", "bottom-right"];
 
+/// The number `value` is as it is kept: a small enough one is 0 then.
+fn number(value: Value) -> Option<f32> {
+    value.number().map(|number| number as f32)
+}
+
 pub(super) fn pixels(value: Value) -> Option<f32> {
-    value.number().filter(|px| (0.0..=MOST_PIXELS).contains(px)).map(|px| px as f32)
+    number(value).filter(|px| (0.0..=MOST_PIXELS).contains(px))
 }
 
 /// A window's width: one of 0 is no window's.
@@ -29,7 +34,7 @@ pub(super) fn width(value: Value) -> Option<f32> {
 }
 
 fn share(value: Value) -> Option<f32> {
-    value.number().filter(|share| *share > 0.0 && *share <= 1.0).map(|share| share as f32)
+    number(value).filter(|share| *share > 0.0 && *share <= 1.0)
 }
 
 pub(super) fn size(value: Value) -> Option<Length> {
@@ -42,8 +47,8 @@ pub(super) fn size(value: Value) -> Option<Length> {
     if let Some(content) = value.only("content") {
         return share(content).map(|share| Length::Content { share });
     }
-    let weight = value.only("rest")?.number()?;
-    (weight > 0.0 && weight <= MOST_WEIGHT).then_some(Length::Rest(weight as f32))
+    let weight = number(value.only("rest")?)?;
+    (weight > 0.0 && weight <= MOST_WEIGHT).then_some(Length::Rest(weight))
 }
 
 pub(super) fn least(value: Value) -> Option<Least> {

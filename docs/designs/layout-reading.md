@@ -74,7 +74,7 @@ each file; the error tells them to link the folder.
 | What | Limit | Why |
 |---|---|---|
 | Pixels | 0 to 10,000 | Finite sums at any scale |
-| Weight | over 0, to 1,000 | A lone 0 has no share |
+| Weight | over 0 as Yori keeps it (a 32-bit float), to 1,000 | A lone 0 has no share |
 | Share | over 0, to 1 | |
 | `narrow` | 16 entries | |
 | Layouts listed | 256 | Names only; a file is read when a window uses it |
