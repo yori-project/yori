@@ -255,7 +255,7 @@ fn blocks_json(w: &Workspace, places: &Places) -> Value {
             "content": place.spot.map(|spot| rect(&spot.content)),
             "folded": place.folded,
             "scroll": place.block.filter(|block| block.is_list()).map(|_| w.win().scroll_of(&place.id)),
-            "keyboard": keyboard == Some(&place.id),
+            "keyboard": keyboard == Some(&place.id) || (place.open().is_some() && w.focused_group(&place.id) && w.tab_shown_by(&place.id).is_none()),
         })
     };
     places.drawn.iter().map(node).collect()

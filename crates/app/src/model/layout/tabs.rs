@@ -80,6 +80,14 @@ impl Layout {
             if shown.is_some() {
                 continue;
             }
+            if let Some(groups) = self.groups.get(&w) {
+                if groups.awaiting_first
+                    && let Some(tab) = self.tabs_in(w).first().map(|t| t.id)
+                {
+                    self.select(w, tab);
+                }
+                continue;
+            }
             let mine = self.tabs_in(w);
             let at = shown_at.get(&w).copied().unwrap_or(0).min(mine.len().saturating_sub(1));
             match mine.get(at).map(|t| t.id) {
@@ -155,7 +163,9 @@ impl Layout {
     pub fn push_tab(&mut self, root: Node, focus: PaneId) -> TabId {
         let id = self.new_tab_id();
         self.tabs.push(Tab { id, root, focus });
-        self.active.entry(self.current).or_insert(id);
+        if !self.active.contains_key(&self.current) {
+            self.select(self.current, id);
+        }
         id
     }
 
@@ -175,6 +185,9 @@ impl Layout {
     /// Window `window` shows tab `tab` (one of its own), nothing wanted forward.
     pub fn select(&mut self, window: WindowId, tab: TabId) {
         if self.window_of(tab) == Some(window) {
+            if let Some(groups) = self.groups.get(&window) {
+                self.pick_in(window, groups.active.clone(), tab);
+            }
             self.active.insert(window, tab);
         }
     }

@@ -7,8 +7,13 @@ const SIDE: &str = r#"{"format":1,"root":{"type":"row","children":[
     {"type":"panes","id":"left","size":360},{"type":"panes","id":"right"}
 ]}}"#;
 
+fn show_here(w: &mut super::super::Workspace, tab: crate::model::layout::TabId) {
+    w.layout.select(w.layout.current(), tab);
+    w.relayout();
+}
+
 #[test]
-fn two_blocks_start_together_then_keep_their_tabs_and_keyboard() {
+fn two_blocks_keep_their_tabs_and_keyboard_after_an_explicit_copy() {
     let session = structured("pair", &["a", "b", "c"], &[&["a"], &["b"], &["c"]]);
     let mut w = connected(None, vec![session.clone()]);
     let (left, right) = (NodeId::from("left"), NodeId::from("right"));
@@ -19,6 +24,9 @@ fn two_blocks_start_together_then_keep_their_tabs_and_keyboard() {
     let tabs: Vec<_> = w.layout.tabs().iter().map(|t| t.id).collect();
     let (a, b, c) = (tabs[0], tabs[1], tabs[2]);
     w.show_tab(a);
+    w.focus_group(&right);
+    show_here(&mut w, a);
+    w.focus_group(&left);
     assert_eq!(w.pane_rects().len(), 2);
     let first = w.keyboard_pane().unwrap();
     w.run(Command::NextPane, &[]).unwrap();
@@ -61,6 +69,10 @@ fn clicking_the_other_copy_sizes_once_and_a_hidden_copy_cannot_take_keys() {
     let right = w.outside().spot("right").unwrap().content;
     let left = w.outside().spot("left").unwrap().content;
     assert_ne!(right.w, left.w);
+    let tab = w.layout.active().unwrap().id;
+    w.focus_group(&"right".into());
+    show_here(&mut w, tab);
+    w.focus_group(&"left".into());
     w.take_effects();
     for rect in [right, left, right] {
         w.focus_panes_at((rect.x + 10.0, rect.y + 10.0));
@@ -81,17 +93,19 @@ fn clicking_the_other_copy_sizes_once_and_a_hidden_copy_cannot_take_keys() {
 }
 
 #[test]
-fn a_tab_closing_in_the_other_block_leaves_both_on_the_selected_tab() {
+fn a_tab_closing_in_the_other_block_leaves_it_empty() {
     let mut w = connected(None, vec![structured("pair", &["a", "b"], &[&["a"], &["b"]])]);
     show(&mut w, SIDE);
     let current = w.layout.active().unwrap().id;
     let other = w.layout.tabs().iter().find(|t| t.id != current).unwrap().id;
     let pane = w.keyboard_pane().unwrap();
+    w.focus_group(&"right".into());
     w.show_tab(other);
     assert!(w.shown_in_another_group(current));
     w.layout.remove(pane);
     assert_eq!(w.tab_shown_by(&NodeId::from("right")), Some(other));
-    assert_eq!(w.pane_rects().len(), 2);
+    assert_eq!(w.tab_shown_by(&"left".into()), None);
+    assert_eq!(w.pane_rects().len(), 1);
 }
 
 const STACKED: &str = r#"{"format":1,"root":{"type":"row","children":[
@@ -131,6 +145,8 @@ fn regression_zoom_belongs_to_one_copy_of_a_split() {
     let [a, b] = w.layout.all_panes()[..] else { panic!() };
     w.toggle_zoom(Some(a)).unwrap();
     w.focus_group(&"right".into());
+    let tab = w.layout.tab_of(b).unwrap().id;
+    show_here(&mut w, tab);
     w.focus(b);
     assert_eq!(w.keyboard_pane(), Some(b));
     assert_eq!(w.pane_rects().len(), 3);
@@ -152,6 +168,7 @@ fn regression_sizing_prefers_the_last_used_of_several_visible_copies() {
     w.focus_group(&"right".into());
     w.show_tab(b);
     w.focus_group(&"middle".into());
+    show_here(&mut w, a);
     let pane = w.keyboard_pane().unwrap();
     let cells = w.panes[&pane].cells;
     w.show_tab(b);
@@ -287,4 +304,65 @@ fn regression_first_visible_group_is_chosen_before_the_first_listing() {
     );
     w.on_sessions(vec![structured("work", &["a"], &[&["a"]])]);
     assert!(w.keyboard_pane().is_some());
+}
+
+#[test]
+fn new_tab_in_an_empty_window_fills_only_the_first_group() {
+    let mut w = connected(None, vec![structured("pair", &["a"], &[&["a"]])]);
+    w.on_sessions(vec![]);
+    show(&mut w, SIDE);
+    assert!(w.layout.tabs().is_empty());
+    w.run(Command::NewTab, &[]).unwrap();
+    let pane = super::super::tests::started(&mut w);
+    assert_eq!(w.keyboard_pane(), Some(pane));
+    assert_eq!(w.tab_shown_by(&"right".into()), None);
+    assert_eq!(w.pane_rects().len(), 1);
+}
+
+#[test]
+fn switching_with_one_tab_leaves_the_second_group_empty() {
+    let mut w = connected(None, vec![structured("pair", &["a"], &[&["a"]])]);
+    let before = w.layout.active().unwrap().id;
+    show(&mut w, SIDE);
+    assert_eq!(w.tab_shown_by(&"left".into()), Some(before));
+    assert_eq!(w.tab_shown_by(&"right".into()), None);
+}
+
+#[test]
+fn clicking_an_empty_group_targets_new_tab_without_stealing_its_neighbour() {
+    let mut w = connected(None, vec![structured("pair", &["a"], &[&["a"]])]);
+    show(&mut w, SIDE);
+    let before = w.layout.active().unwrap().id;
+    let right = w.outside().spot("right").unwrap().content;
+    w.focus_panes_at((right.x + 10., right.y + 10.));
+    assert_eq!(w.keyboard_pane(), None);
+    assert_eq!(w.type_bytes(b"stay here".to_vec()), None);
+    w.run(Command::NewTab, &[]).unwrap();
+    let pane = super::super::tests::started(&mut w);
+    assert_eq!(w.keyboard_pane(), Some(pane));
+    assert_eq!(w.tab_shown_by(&"left".into()), Some(before));
+    assert_eq!(w.tab_shown_by(&"right".into()), Some(w.layout.tab_of(pane).unwrap().id));
+}
+
+#[test]
+fn closing_a_groups_tab_keeps_it_empty_through_rebuild_and_restore() {
+    let first = structured("pair", &["a"], &[&["a"]]);
+    let mut w = connected(None, vec![first.clone()]);
+    show(&mut w, SIDE);
+    let before = w.layout.active().unwrap().id;
+    w.focus_group(&"right".into());
+    w.run(Command::NewTab, &[]).unwrap();
+    super::super::tests::started(&mut w);
+    w.ends_terminals = true;
+    w.run(Command::ClosePane, &[]).unwrap();
+    w.take_effects();
+    w.rebuild();
+    assert_eq!(w.tab_shown_by(&"left".into()), Some(before));
+    assert_eq!(w.tab_shown_by(&"right".into()), None);
+    assert_eq!(w.keyboard_pane(), None);
+    let mut restored = connected(Some(w.saved()), vec![first]);
+    show(&mut restored, SIDE);
+    assert!(restored.tab_shown_by(&"left".into()).is_some());
+    assert_eq!(restored.tab_shown_by(&"right".into()), None);
+    assert_eq!(restored.keyboard_pane(), None);
 }

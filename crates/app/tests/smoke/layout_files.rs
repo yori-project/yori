@@ -123,8 +123,7 @@ fn layout_files() {
     assert_eq!(focused(&s).unwrap()["terminal"], terminal);
 }
 
-/// A second copy of the active tab can be picked, then given a new tab.
-/// Turning away from the active copy must leave the other one without keys.
+/// A new tab goes to the empty group that was clicked. Hiding it leaves no keyboard.
 #[test]
 #[ignore = "needs a display server: just app-smoke"]
 fn panes_in_a_stack() {
@@ -146,9 +145,11 @@ fn panes_in_a_stack() {
         s["window"]["layout"]["names"].as_array().is_some_and(|names| names.contains(&json!("together")))
     });
     assert_eq!(app.try_run("layout.switch", &["together"])["ok"], true);
-    let state = app.until("both copies", |s| width_of(s, "right").is_some());
-    app.click_rect(&block(&state, "right").unwrap()["content"]);
-    app.until("second copy selected", |s| block(s, "right").is_some_and(|b| b["keyboard"] == true));
+    let state = app.until("empty second group", |s| width_of(s, "right").is_some());
+    assert_eq!(shown(&state).len(), 1);
+    let (x, y, _, _) = rect(&block(&state, "right").unwrap()["content"]);
+    app.input(json!([{"type":"pointer","action":"click","x":x+20.0,"y":y+20.0}]));
+    app.until("empty group focused", |s| block(s, "right").is_some_and(|b| b["keyboard"] == true));
     app.key("cmd-t");
     let s = app.until("two different tabs at their prompts", |s| {
         shown(s).len() == 2 && shown(s).iter().all(|p| p["state"] == "running" && shows(p, "$"))

@@ -348,3 +348,5 @@ a file, settings, a chat or a new terminal.
 
 | Q | Was | Now | Date | Why |
 |---|---|---|---|---|
+| Open 2 | Both groups initially show the same tab | Only the first inherits the selected tab. Other groups start empty and stay empty on close until explicitly filled. | 2026-12-29 | Owner testing showed a new tab appeared twice. |
+| Open 4 | Choose a terminal opens Jump anywhere | Empty blocks offer an inline menu. Chosen also offers Jump anywhere. | 2026-12-29 | The owner wants to pick directly in the block. |

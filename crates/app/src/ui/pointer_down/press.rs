@@ -15,6 +15,7 @@ macro_rules! taken_above {
             | Target::ChatUnread { .. }
             | Target::ChatLink(_)
             | Target::Shells(_)
+            | Target::EmptyPanes
             | Target::Pane(_)
             | Target::PaneBar(_)
             | Target::Share(_)

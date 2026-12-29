@@ -15,9 +15,13 @@ use crate::model::workspace::{Daemon, Workspace};
 use crate::ui::sidebar::plus;
 use crate::ui::text::{Face, Fonts};
 
-pub(super) fn empty(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fonts, card: Rect) {
+pub(super) fn empty(s: &mut Scene, f: &Frame, fonts: &mut Fonts, node: &crate::model::blocks::NodeId, card: Rect) {
+    let (w, look) = (f.w, f.look);
     let ui = &look.theme.ui;
-    s.pane_card(look, card, false);
+    s.pane_card(look, card, w.focused_group(node));
+    if w.several_groups() {
+        s.unnamed_area(card, Target::EmptyPanes);
+    }
     let no_servers =
         w.machines.remote_only && w.machines.visible_owned().next().is_none() && w.machines.shared().next().is_none();
     if matches!(w.daemon, Daemon::Connected) && no_servers {

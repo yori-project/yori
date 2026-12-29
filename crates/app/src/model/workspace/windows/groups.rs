@@ -39,10 +39,18 @@ impl Workspace {
             let saved = self.saved_groups(window, state);
             self.change_view(window, |state| state.layout.panes = saved);
             self.layout.groups.remove(&window);
+            if self.layout.active_in(window).is_none()
+                && let Some(tab) = self.layout.tabs_in(window).first().map(|t| t.id)
+            {
+                self.layout.select(window, tab);
+            }
         }
-        if nodes.len() < 2 {
-            return;
+        if nodes.len() >= 2 {
+            self.start_groups(window, name, nodes);
         }
+    }
+
+    fn start_groups(&mut self, window: WindowId, name: String, nodes: Vec<NodeId>) {
         let saved = self.view_of(window).and_then(|s| s.layout.panes.iter().find(|p| names::same(&p.layout, &name)));
         let active = saved.map(|s| NodeId::from(s.active.as_str())).filter(|id| nodes.contains(id));
         // Before any tabs arrive the placement still knows which node
@@ -52,7 +60,15 @@ impl Workspace {
         if let Some(node) = active.or_else(first) {
             groups.active = node;
         }
+        if saved.is_none() {
+            if let Some(tab) = self.layout.active_in(window) {
+                groups.shown.insert(groups.active.clone(), tab.id);
+            } else {
+                groups.awaiting_first = true;
+            }
+        }
         self.layout.groups.insert(window, groups);
+        self.layout.follow_group(window);
         self.restore_groups();
     }
 
@@ -170,6 +186,10 @@ impl Workspace {
         }
     }
 
+    pub(crate) fn focused_group(&self, node: &NodeId) -> bool {
+        self.layout.groups.get(&self.layout.current()).is_some_and(|g| &g.active == node) && !self.chose_a_block()
+    }
+
     pub(crate) fn focus_panes_at(&mut self, at: (f32, f32)) {
         if !self.several_groups() {
             return;
@@ -181,7 +201,7 @@ impl Workspace {
     }
 
     pub(in super::super) fn focus_group(&mut self, node: &NodeId) {
-        if self.layout.groups.get(&self.layout.current()).is_none_or(|g| &g.active == node) {
+        if self.layout.groups.get(&self.layout.current()).is_none_or(|g| &g.active == node && !self.chose_a_block()) {
             return;
         }
         self.layout.use_group(node);

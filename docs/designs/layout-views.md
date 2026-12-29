@@ -120,30 +120,39 @@ action is refused.
   there on purpose. If the terminal is in no tab, that adds one, as a click does
   today. A hidden block or one inside a hidden container keeps its choice
   but cannot receive a pick. A fold or stack can open to show the pick.
-- **Choosing one:** an empty `chosen` block has a "Choose a terminal" button,
-  which opens Jump anywhere with terminals alone. The command
-  `block.choose-terminal` does the same for the block with the keyboard, or the
-  first; `block.show-nothing` empties it.
+- **Choosing one.** An empty block opens a menu under its button. A chosen
+  block lists running terminals including agents, then Jump anywhere with
+  terminals alone. The command `block.choose-terminal` opens that search for
+  the block with the keyboard or the first. A picked block lists running
+  agents or says there are none. A pick uses the same view as the agents
+  list. `block.show-nothing` empties the block.
 - **At most 64 terminals** are attached for `terminal` blocks alone, in the whole
   app. A machine's connection has 256 channels (`MAX_CHANNELS`), shared with
   chats, transfers and commands, and a file could ask for a thousand. Over that a
   block says "Too many terminals are shown". One attached for a tab costs nothing
   more, and `attach_refused` still counts all. When the last tab goes,
   any excess blocks keep their screens and wait for room again.
-- **With nothing to show** it says "Pick an agent" or has the button.
 
 ## More than one `panes`
 
-**Question 2** decides what the second shows. The recommended answer is built so
-that the other is one line: each `panes` node has a `shown_tab`, and
-`tab_shown_by(node)` answers with it, or with the window's one.
+Each group owns its selection. A missing selection means an empty card,
+even when another group has a tab. The window selection alone still drives
+a layout with one group.
 
 - **The `panes` used last** is where a new tab, a picked tab and a tab's keys go.
 - **The strip** highlights that one's tab. A tab another `panes` shows has the
   lighter mark that tabs have under the pointer. Pressing it moves the
   keyboard to a visible copy, or opens it in a usable group when every
   copy is hidden.
-- **At first** the second shows the same tab. So it does when its own tab closes.
+- **At first**, only the first group inherits the selected tab. Saved groups
+  keep their choices. Closing a tab clears each group showing it. A click
+  on an empty card puts the focus ring there and leaves terminal focus.
+  New tabs go to that group alone.
+- **An empty card** offers the new tab menu under its button when connected,
+  except at the remote welcome. In several groups it lists open window tabs
+  first and marks those shown elsewhere. Choosing one explicitly shows it
+  here too. The strip menu stays as it was. Menus are transient and use
+  stable identities so a closed tab or ended terminal cannot redirect a pick.
 - **A tab nothing shows** is sized by the `panes` it was last in. One tab in two
   is sized as any terminal in two places.
 - **Zoom** is the block's. **Next pane** goes on into the next block.
@@ -201,6 +210,6 @@ that the other is one line: each `panes` node has a `shown_tab`, and
 - **An ending** with a block looking on: the block keeps the last screen, and
   ⌘W there is refused.
 - **Several groups and stacks.** The `panes_in_a_stack` smoke check clicks the
-  second copy, opens a new tab there, hides and reveals it, then picks the
+  empty second group, opens a new tab there, hides and reveals it, then picks the
   other tab in the strip. The model tests also cover closing, zoom, sizing,
   restoring by node, opening chat and turning a stack without its row.

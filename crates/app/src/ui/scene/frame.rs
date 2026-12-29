@@ -122,7 +122,7 @@ fn draw_panes(s: &mut Scene, fonts: &mut Fonts, f: &Frame, layer: &Layer) {
             }
             Some(Block::Panes) => {
                 let Some(id) = f.w.tab_shown_by(&node.id) else {
-                    empty(s, f.w, f.look, fonts, spot.content);
+                    empty(s, f, fonts, &node.id, spot.content);
                     continue;
                 };
                 let Some(tab) = f.w.layout.tab(id) else { continue };

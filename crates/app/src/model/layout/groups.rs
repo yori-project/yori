@@ -1,5 +1,4 @@
-//! A window with several groups of panes. The active group's tab always
-//! comes from the strip, including when a tab closes or moves away.
+//! Each group owns its tab. The strip follows the active group, even when empty.
 
 use super::{Layout, PaneId, Tab, TabId, WindowId};
 use crate::model::blocks::NodeId;
@@ -11,6 +10,8 @@ pub(crate) struct Groups {
     pub nodes: Vec<NodeId>,
     pub active: NodeId,
     pub shown: HashMap<NodeId, TabId>,
+    /// Only a fresh layout may inherit the first tab from a delayed listing.
+    pub awaiting_first: bool,
     pub visible: Vec<NodeId>,
     pub chosen: HashSet<NodeId>,
     pub zoom: HashMap<NodeId, (TabId, PaneId)>,
@@ -25,6 +26,7 @@ impl Groups {
             active: nodes[0].clone(),
             nodes,
             shown: HashMap::new(),
+            awaiting_first: false,
             visible: Vec::new(),
             chosen: HashSet::new(),
             zoom: HashMap::new(),
@@ -43,14 +45,8 @@ impl Groups {
         (id == tab.id && tab.root.contains(pane)).then_some(pane)
     }
 
-    fn pick(&mut self, node: NodeId, tab: TabId, before: Option<TabId>) {
-        if let Some(old) = before {
-            self.last.insert(old, self.active.clone());
-            for other in &self.nodes {
-                self.shown.entry(other.clone()).or_insert(old);
-            }
-            self.shown.insert(self.active.clone(), old);
-        }
+    fn pick(&mut self, node: NodeId, tab: TabId) {
+        self.awaiting_first = false;
         if self.shown.insert(node.clone(), tab) != Some(tab) {
             self.zoom.remove(&node);
             self.focus.remove(&node);
@@ -62,22 +58,32 @@ impl Groups {
 
 impl Layout {
     pub(crate) fn tab_shown_in(&self, window: WindowId, node: &NodeId) -> Option<TabId> {
-        if let Some(groups) = self.groups.get(&window)
-            && node != &groups.active
-            && let Some(tab) = groups.shown.get(node)
-            && self.window_of(*tab) == Some(window)
-        {
-            return Some(*tab);
+        match self.groups.get(&window) {
+            Some(groups) => groups.shown.get(node).copied().filter(|t| self.window_of(*t) == Some(window)),
+            None => self.active.get(&window).copied(),
         }
-        self.active.get(&window).copied()
     }
 
-    /// A click or pane key can choose a different copy of the same tab.
+    pub(crate) fn follow_group(&mut self, window: WindowId) {
+        let groups = &self.groups[&window];
+        match groups.shown.get(&groups.active) {
+            Some(tab) => {
+                self.active.insert(window, *tab);
+            }
+            None => {
+                self.active.remove(&window);
+            }
+        }
+    }
+
     pub(crate) fn use_group(&mut self, node: &NodeId) {
         let window = self.current;
-        let Some(tab) = self.tab_shown_in(window, node) else { return };
-        self.pick_in(window, node.clone(), tab);
-        self.active.insert(window, tab);
+        if let Some(tab) = self.tab_shown_in(window, node) {
+            self.pick_in(window, node.clone(), tab);
+        } else if let Some(groups) = self.groups.get_mut(&window) {
+            groups.active = node.clone();
+        }
+        self.follow_group(window);
         self.aside.remove(&window);
     }
 
@@ -90,13 +96,14 @@ impl Layout {
         self.pick_in(window, node.clone(), tab);
     }
 
-    fn pick_in(&mut self, window: WindowId, node: NodeId, tab: TabId) {
+    pub(super) fn pick_in(&mut self, window: WindowId, node: NodeId, tab: TabId) {
         let before = self.active_in(window).map(|tab| (tab.id, tab.stored_focus()));
         let groups = self.groups.get_mut(&window).expect("several groups");
-        if let Some((_, pane)) = before {
+        if let Some((id, pane)) = before {
+            groups.last.insert(id, groups.active.clone());
             groups.focus.insert(groups.active.clone(), pane);
         }
-        groups.pick(node.clone(), tab, before.map(|(id, _)| id));
+        groups.pick(node.clone(), tab);
         if let Some(target) = self.tabs.iter_mut().find(|t| t.id == tab)
             && let Some(pane) = groups.zoomed(&node, target).or_else(|| groups.focus.get(&node).copied())
             && target.root.contains(pane)
@@ -112,9 +119,12 @@ impl Layout {
             groups.last.retain(|tab, _| here(tab));
             groups.focus.retain(|node, _| groups.shown.contains_key(node));
             groups.zoom.retain(|node, (id, pane)| {
-                let selected = if *node == groups.active { self.active.get(window) } else { groups.shown.get(node) };
-                selected == Some(id) && self.tabs.iter().any(|tab| tab.id == *id && tab.root.contains(*pane))
+                groups.shown.get(node) == Some(id)
+                    && self.tabs.iter().any(|tab| tab.id == *id && tab.root.contains(*pane))
             });
+            if !groups.shown.contains_key(&groups.active) {
+                self.active.remove(window);
+            }
         }
     }
 }

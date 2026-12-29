@@ -1,8 +1,7 @@
 //! Clickable and draggable targets in a rendered frame.
 
-use crate::model::blocks::NodeId;
-use crate::model::files::InTree;
 use crate::model::layout::{Axis, PaneId, TabId};
+use crate::model::{blocks::NodeId, files::InTree};
 
 /// Something that can be clicked or dragged.
 #[derive(Debug, Clone, PartialEq)]
@@ -84,8 +83,7 @@ pub enum Target {
     RailMachine(crate::model::machines::MachineId),
     /// A machine row's +: a shell in its home.
     MachineTerminal(crate::model::machines::MachineId),
-    /// A terminal's flat row in the sidebar: the tab it's
-    /// in, its pane focused.
+    /// A terminal row focuses its pane.
     SessionTerminal {
         /// Its machine.
         machine: crate::model::machines::MachineId,
@@ -211,6 +209,8 @@ pub enum Target {
         /// It is dragged across.
         across: bool,
     },
+    /// A click puts focus in this empty group.
+    EmptyPanes,
     /// The button that folds a column, or a folded node.
     TurnFold(NodeId),
     /// A name in a stack's switcher: the stack, and the node it shows then.
