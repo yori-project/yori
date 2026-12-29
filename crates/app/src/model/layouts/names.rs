@@ -5,7 +5,7 @@ use super::{YORI, is_unseen};
 /// The longest name, in characters.
 const LONGEST: usize = 64;
 /// The names of Yori's own layouts, those to come among them.
-const YORIS: [&str; 4] = [YORI, "focus", "agents", "scene"];
+const YORIS: [&str; 2] = [YORI, "scene"];
 
 /// Why a folder in `layouts/` is no layout a window can show.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -26,7 +26,7 @@ pub fn allowed(name: &str) -> Result<bool, NameRefused> {
     if name.is_empty() || name.chars().nth(LONGEST).is_some() || !seen {
         return Err(NameRefused::NotAName);
     }
-    if YORIS.iter().any(|yoris| same(yoris, name)) {
+    if super::shipped(name).is_some() || YORIS.iter().any(|yoris| same(yoris, name)) {
         return Err(NameRefused::Yoris);
     }
     Ok(true)

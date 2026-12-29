@@ -1,0 +1,10 @@
+{
+  "format": 1,
+  "root": {
+    "type": "row",
+    "children": [
+      { "type": "agents", "size": 320, "drag-edge": "right", "lists": "all" },
+      { "type": "terminal", "id": "picked", "shows": "picked" }
+    ]
+  }
+}

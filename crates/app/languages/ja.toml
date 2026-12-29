@@ -1135,6 +1135,8 @@ theme = "テーマ"
 theme_named = "テーマ：{theme}"
 
 [layouts]
+focus = "レイアウト: 集中"
+agents = "レイアウト: エージェント"
 at_file = "{file}"
 at_place = "{file} {line} 行 {column} 文字目"
 bad_file = "レイアウト {name} に間違いがあります"

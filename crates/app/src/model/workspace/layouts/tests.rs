@@ -197,6 +197,44 @@ fn every_layout_has_its_row_in_jump_anywhere() {
     hear(&mut w, &[("work", WORK), ("home", LISTS)]);
     let rows: Vec<String> =
         w.jump_items().iter().filter(|item| item.target.kind() == "layout").map(|item| item.target.id()).collect();
-    assert_eq!(rows, ["yori", "work", "home"]);
+    assert_eq!(rows, ["yori", "focus", "agents", "work", "home"]);
     assert!(w.jump_items().iter().any(|item| item.target.id() == "layout.reset"));
+}
+
+#[test]
+fn focus_and_agents_give_room_back_as_the_window_widens() {
+    for layout in ["focus", "agents"] {
+        let mut w = window();
+        w.switch_layout(layout).unwrap();
+        let mut widths = Vec::new();
+        for width in (300u16..=1200).step_by(20).rev() {
+            w.win_mut().window.0 = width as f32;
+            let places = w.outside();
+            let area = places.spot(if layout == "focus" { "panes" } else { "picked" }).unwrap().content;
+            assert!(area.w > 0.0 && area.right() <= width as f32);
+            if let Some(list) = places.get("agents") {
+                let size = list.spot.unwrap().slot.right() - places.drawn[0].spot.unwrap().content.x;
+                assert!(size <= 320.0, "width {width}, size {size}");
+                if width == 1200 {
+                    assert_eq!(size, 320.0);
+                    assert!(list.edge().is_some());
+                }
+                if width == 300 {
+                    assert!(list.folded);
+                }
+            } else {
+                assert_eq!(layout, "focus");
+                assert_eq!(places.drawn.len(), 1);
+            }
+            widths.push((width, area));
+        }
+        for (width, before) in widths.into_iter().rev() {
+            w.win_mut().window.0 = width as f32;
+            assert_eq!(w.outside().spot(if layout == "focus" { "panes" } else { "picked" }).unwrap().content, before);
+        }
+        let saved = w.saved();
+        let again = connected(Some(saved), vec![terminal("a", TerminalState::Running)]);
+        assert_eq!(again.win().layout.showing(), layout);
+        assert!(again.layouts_in_use().is_empty());
+    }
 }

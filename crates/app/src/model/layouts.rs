@@ -32,6 +32,16 @@ pub const MAX_DEPTH: usize = 32;
 pub const MAX_FILE: u64 = 4 << 20;
 /// The name of Yori's own layout.
 pub const YORI: &str = "yori";
+/// Other shipped layouts, available without a config folder.
+pub const SHIPPED: [(&str, &str); 2] = [
+    ("focus", include_str!("../../layouts/focus/layout.json")),
+    ("agents", include_str!("../../layouts/agents/layout.json")),
+];
+
+/// The shipped layout called `name`, in its own spelling, and its file.
+pub fn shipped(name: &str) -> Option<(&'static str, &'static str)> {
+    SHIPPED.into_iter().find(|(id, _)| names::same(id, name))
+}
 /// The file in a layout's folder.
 pub const FILE: &str = "layout.json";
 

@@ -279,6 +279,8 @@ impl Workspace {
             target: Target::Layout(name.into()),
             title: match name {
                 YORI => layouts::yoris().into(),
+                "focus" => layouts::focus().into(),
+                "agents" => layouts::agents().into(),
                 name => layouts::layout_named(Theirs::name(name)).into(),
             },
             detail: Some(layouts::layout().into()),

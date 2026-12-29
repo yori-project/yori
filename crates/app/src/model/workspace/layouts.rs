@@ -4,7 +4,7 @@
 use super::super::blocks::{LookNumbers, Node};
 use super::super::layout::WindowId;
 use super::super::layout_card::{CardAbout, LayoutCard};
-use super::super::layouts::{FileRead, Found, Layout, Mistake, YORI, names, yoris_tree};
+use super::super::layouts::{FileRead, Found, Layout, Mistake, SHIPPED, YORI, names, read, shipped, yoris_tree};
 use super::Workspace;
 use super::windows::{BlockState, WindowState};
 use crate::language::messages::layouts as says;
@@ -31,7 +31,9 @@ impl Default for Layouts {
 impl Layouts {
     /// The text of the file of the layout `name`, if it was read.
     pub(super) fn text_of(&self, name: &str) -> Option<Arc<str>> {
-        self.found.file(name).and_then(|file| file.text.clone())
+        shipped(name)
+            .map(|(_, text)| Arc::from(text))
+            .or_else(|| self.found.file(name).and_then(|file| file.text.clone()))
     }
 }
 
@@ -134,7 +136,7 @@ impl Workspace {
         let mut names: Vec<String> = Vec::new();
         for window in self.windows.values() {
             for name in std::iter::once(&window.layout.name).chain(&window.layout.asked) {
-                if name != YORI && !names.contains(name) {
+                if name != YORI && shipped(name).is_none() && !names.contains(name) {
                     names.push(name.clone());
                 }
             }
@@ -144,7 +146,9 @@ impl Workspace {
 
     /// The names of the layouts a window can show, Yori's own first.
     pub fn layout_names(&self) -> impl Iterator<Item = &str> {
-        std::iter::once(YORI).chain(self.layouts.found.names.iter().map(String::as_str))
+        std::iter::once(YORI)
+            .chain(SHIPPED.map(|(id, _)| id))
+            .chain(self.layouts.found.names.iter().map(String::as_str))
     }
 
     /// The config folder's layouts were read: each window goes by its own.
@@ -163,6 +167,10 @@ impl Workspace {
             self.show_yoris_layout();
             return Ok(());
         }
+        if let Some((name, text)) = shipped(name) {
+            self.show_shipped(self.layout.current(), name, text);
+            return Ok(());
+        }
         let found = self.layouts.found.named(name).map(str::to_string);
         let found = found.ok_or_else(|| says::no_layout(Theirs::typed(name)))?;
         let window = self.layout.current();
@@ -177,6 +185,16 @@ impl Workspace {
         self.show_yoris_layout();
         self.win_mut().blocks.show_all();
         self.win_mut().layout_card = None;
+    }
+
+    pub(super) fn show_shipped(&mut self, window: WindowId, name: &str, text: &str) {
+        let Ok(layout) = read(text) else { unreachable!("the shipped layouts are tested at build time") };
+        let tree = layout.tree(&self.layouts.look);
+        self.change_view(window, |view| {
+            view.show_layout(name, Some((Arc::new(layout), tree)));
+            view.layout_card = None;
+        });
+        self.layout_shown(window);
     }
 
     fn show_yoris_layout(&mut self) {

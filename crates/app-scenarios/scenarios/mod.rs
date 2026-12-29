@@ -143,6 +143,8 @@ fn files_in_the_sidebar_and_the_viewer() -> Vec<&'static Scenario> {
         &sidebar_drags::A_ROW_DRAGGED_ONTO_A_FOLDER_MOVES_THERE,
         &sidebar_drags::FILES_DROPPED_FROM_THE_OS_OPEN_OR_GO_INTO_A_FOLDER,
         &terminal_files::A_PATH_IN_A_TERMINAL_OPENS_BESIDE_IT_AT_ITS_LINE,
+        &layout_views::PICKING_AGENTS_LEAVES_TABS_ALONE,
+        &layout_views::A_WATCHED_TERMINAL_KEEPS_PRINTING_ACROSS_LAYOUT_CHANGES,
         &layout_views::ONE_AGENT_IN_TWO_PLACES_HAS_ONE_SIZE,
         &saved_windows::WINDOWS_AND_TABS_SURVIVE_AN_OLDER_RELEASE_AND_THIS_ONE_TURN_ABOUT,
     ]

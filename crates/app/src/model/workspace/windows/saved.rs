@@ -163,6 +163,9 @@ impl Workspace {
             self.windows.insert(*id, WindowState { without_tabs, ..state_as_saved(&base, s) });
             self.await_tabs(*id, s);
             self.restore_terminals(*id, s);
+            if let Some((name, text)) = s.layout.as_deref().and_then(crate::model::layouts::shipped) {
+                self.show_shipped(*id, name, text);
+            }
             self.layout.touch(*id);
         }
         if let Some((front, _)) = windows.last() {

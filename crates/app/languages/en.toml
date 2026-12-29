@@ -1136,6 +1136,8 @@ theme = "theme"
 theme_named = "Theme: {theme}"
 
 [layouts]
+focus = "Layout: Focus"
+agents = "Layout: Agents"
 at_file = "{file}"
 at_place = "{file}, line {line}, column {column}"
 bad_file = "Your layout {name} has a mistake"
