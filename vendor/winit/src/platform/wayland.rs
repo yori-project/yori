@@ -1,3 +1,4 @@
+// Modified by Yori (see vendor/winit/YORI_PATCHES.md).
 //! # Wayland
 //!
 //! **Note:** Windows don't appear on Wayland until you draw/present to them.
@@ -82,11 +83,23 @@ pub trait WindowExtWayland {
     /// Whether this Wayland compositor offers background blur.
     fn blur_supported(&self) -> bool;
 
+    /// Whether a background effect could be installed or removed.
+    fn try_set_blur(&self, enabled: bool) -> bool;
+
     /// Returns `xdg_toplevel` of the window or [`None`] if the window is X11 window.
     fn xdg_toplevel(&self) -> Option<NonNull<c_void>>;
 }
 
 impl WindowExtWayland for Window {
+    fn try_set_blur(&self, enabled: bool) -> bool {
+        match &self.window {
+            #[cfg(x11_platform)]
+            crate::platform_impl::Window::X(_) => false,
+            #[cfg(wayland_platform)]
+            crate::platform_impl::Window::Wayland(window) => window.try_set_blur(enabled),
+        }
+    }
+
     fn blur_supported(&self) -> bool {
         match &self.window {
             #[cfg(x11_platform)]

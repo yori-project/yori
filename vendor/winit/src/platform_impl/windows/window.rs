@@ -1005,14 +1005,14 @@ impl Window {
     }
 
     #[inline]
-    pub fn set_system_backdrop(&self, backdrop_type: BackdropType) {
+    pub fn set_system_backdrop(&self, backdrop_type: BackdropType) -> bool {
         unsafe {
             DwmSetWindowAttribute(
                 self.hwnd(),
                 DWMWA_SYSTEMBACKDROP_TYPE as u32,
                 &(backdrop_type as i32) as *const _ as _,
                 mem::size_of::<DWM_SYSTEMBACKDROP_TYPE>() as _,
-            );
+            ) >= 0
         }
     }
 

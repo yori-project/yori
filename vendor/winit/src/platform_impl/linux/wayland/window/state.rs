@@ -1,3 +1,4 @@
+// Modified by Yori (see vendor/winit/YORI_PATCHES.md).
 //! The state of the window, which is shared with the event-loop.
 
 use std::num::NonZeroU32;
@@ -5,7 +6,7 @@ use std::sync::{Arc, Mutex, Weak};
 use std::time::Duration;
 
 use ahash::HashSet;
-use tracing::{info, warn};
+use tracing::warn;
 
 use sctk::reexports::client::backend::ObjectId;
 use sctk::reexports::client::protocol::wl_seat::WlSeat;
@@ -36,6 +37,7 @@ use crate::error::{ExternalError, NotSupportedError};
 use crate::platform_impl::wayland::logical_to_physical_rounded;
 use crate::platform_impl::wayland::types::cursor::{CustomCursor, SelectedCursor};
 use crate::platform_impl::wayland::types::background_effect::Effects;
+use crate::platform_impl::wayland::types::blur_protocol::{preferred, reconcile, Effect, Protocol};
 use sctk::reexports::protocols::ext::background_effect::v1::client::ext_background_effect_surface_v1::ExtBackgroundEffectSurfaceV1;
 use crate::platform_impl::wayland::types::kwin_blur::KWinBlurManager;
 use crate::platform_impl::{PlatformCustomCursor, WindowId};
@@ -145,10 +147,9 @@ pub struct WindowState {
 
     viewport: Option<WpViewport>,
     fractional_scale: Option<WpFractionalScaleV1>,
-    blur: Option<OrgKdeKwinBlur>,
     blur_manager: Option<KWinBlurManager>,
     effects: Option<Effects>,
-    effect: Option<ExtBackgroundEffectSurfaceV1>,
+    effect: Option<Effect<ExtBackgroundEffectSurfaceV1, OrgKdeKwinBlur>>,
 
     /// Whether the client side decorations have pending move operations.
     ///
@@ -188,7 +189,6 @@ impl WindowState {
             .map(|fsm| fsm.fractional_scaling(window.wl_surface(), queue_handle));
 
         Self {
-            blur: None,
             blur_manager: winit_state.kwin_blur_manager.clone(),
             effects: winit_state.background_effects.clone(),
             effect: None,
@@ -1083,39 +1083,40 @@ impl WindowState {
         }
     }
 
-    pub fn blur_supported(&self) -> bool {
-        self.effects.as_ref().is_some_and(Effects::supports_blur) || self.blur_manager.is_some()
+    fn blur_protocol(&self) -> Option<Protocol> {
+        preferred(self.effects.as_ref().is_some_and(Effects::supports_blur), self.blur_manager.is_some())
     }
 
-    /// Make window background blurred
-    #[inline]
-    pub fn set_blur(&mut self, blurred: bool) {
-        if !blurred {
-            if let Some(effect) = self.effect.take() {
-                effect.destroy();
-            }
-        } else if self.effect.is_some() {
-            return;
-        } else if self.blur.is_none() {
-            if let Some(effects) = self.effects.as_ref().filter(|e| e.supports_blur()) {
-                self.effect = effects.blur(&self.compositor, self.window.wl_surface(), &self.queue_handle);
-                if self.effect.is_some() {
-                    return;
+    pub fn blur_supported(&self) -> bool {
+        self.blur_protocol().is_some()
+    }
+
+    pub fn set_blur(&mut self, blurred: bool) -> bool {
+        let wanted = if blurred { self.blur_protocol() } else { None };
+        let surface = self.window.wl_surface();
+        reconcile(&mut self.effect, wanted, |old| match old {
+            Effect::Common(effect) => effect.destroy(),
+            Effect::Kde(blur) => {
+                if let Some(manager) = &self.blur_manager {
+                    manager.unset(surface);
+                }
+                blur.release();
+            },
+        }, |protocol| {
+            if protocol == Protocol::Common {
+                if let Some(effect) = self.effects.as_ref()
+                    .and_then(|effects| effects.blur(&self.compositor, surface, &self.queue_handle))
+                {
+                    return Some(Effect::Common(effect));
                 }
             }
-        }
-        if blurred && self.blur.is_none() {
-            if let Some(blur_manager) = self.blur_manager.as_ref() {
-                let blur = blur_manager.blur(self.window.wl_surface(), &self.queue_handle);
+            self.blur_manager.as_ref().map(|manager| {
+                let blur = manager.blur(surface, &self.queue_handle);
                 blur.commit();
-                self.blur = Some(blur);
-            } else {
-                info!("Blur manager unavailable, unable to change blur")
-            }
-        } else if !blurred && self.blur.is_some() {
-            self.blur_manager.as_ref().unwrap().unset(self.window.wl_surface());
-            self.blur.take().unwrap().release();
-        }
+                Effect::Kde(blur)
+            })
+        });
+        self.effect.is_some() == blurred
     }
 
     /// Set the window title to a new value.
@@ -1173,12 +1174,7 @@ impl WindowState {
 
 impl Drop for WindowState {
     fn drop(&mut self) {
-        if let Some(effect) = self.effect.take() {
-            effect.destroy();
-        }
-        if let Some(blur) = self.blur.take() {
-            blur.release();
-        }
+        self.set_blur(false);
 
         if let Some(fs) = self.fractional_scale.take() {
             fs.destroy();

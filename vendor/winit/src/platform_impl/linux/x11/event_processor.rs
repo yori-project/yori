@@ -825,6 +825,14 @@ impl EventProcessor {
         let atoms = wt.x_connection().atoms();
         let atom = xev.atom as xproto::Atom;
 
+        if atom == atoms[_NET_WM_STATE] {
+            let Some(window) = self.with_window(xev.window as _, Arc::clone) else { return };
+            if window.refresh_desktop_state() {
+                let window_id = crate::window::WindowId(window.id());
+                callback(&self.target, Event::WindowEvent { window_id, event: WindowEvent::DesktopStateChanged });
+            }
+        }
+
         if atom == xproto::Atom::from(xproto::AtomEnum::RESOURCE_MANAGER)
             || atom == atoms[_XSETTINGS_SETTINGS]
         {
@@ -843,11 +851,11 @@ impl EventProcessor {
             window_id,
             event: WindowEvent::Occluded(xev.state == xlib::VisibilityFullyObscured),
         };
-        callback(&self.target, event);
-
+        // Applications can request activation only once the window is mapped.
         self.with_window(xwindow, |window| {
             window.visibility_notify();
         });
+        callback(&self.target, event);
     }
 
     fn expose<T: 'static, F>(&self, xev: &XExposeEvent, mut callback: F)

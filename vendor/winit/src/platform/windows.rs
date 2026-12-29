@@ -1,3 +1,4 @@
+// Modified by Yori (see vendor/winit/YORI_PATCHES.md).
 //! # Windows
 //!
 //! The supported OS version is Windows 7 or higher, though Windows 10 is
@@ -278,10 +279,10 @@ pub trait WindowExtWindows {
     /// Enabling the shadow causes a thin 1px line to appear on the top of the window.
     fn set_undecorated_shadow(&self, shadow: bool);
 
-    /// Sets system-drawn backdrop type.
+    /// Returns whether the system accepted the requested backdrop type.
     ///
     /// Requires Windows 11 build 22523+.
-    fn set_system_backdrop(&self, backdrop_type: BackdropType);
+    fn set_system_backdrop(&self, backdrop_type: BackdropType) -> bool;
 
     /// Sets the color of the window border.
     ///
@@ -380,7 +381,7 @@ impl WindowExtWindows for Window {
     }
 
     #[inline]
-    fn set_system_backdrop(&self, backdrop_type: BackdropType) {
+    fn set_system_backdrop(&self, backdrop_type: BackdropType) -> bool {
         self.window.set_system_backdrop(backdrop_type)
     }
 

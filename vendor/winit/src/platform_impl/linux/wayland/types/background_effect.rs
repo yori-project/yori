@@ -1,3 +1,4 @@
+// Modified by Yori (see vendor/winit/YORI_PATCHES.md).
 //! The compositor announces blur when the manager binds and when support changes.
 
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -47,7 +48,7 @@ impl Effects {
 
 impl Dispatch<ExtBackgroundEffectManagerV1, Arc<AtomicBool>> for WinitState {
     fn event(
-        _: &mut Self,
+        state: &mut Self,
         _: &ExtBackgroundEffectManagerV1,
         event: Event,
         blur: &Arc<AtomicBool>,
@@ -59,7 +60,13 @@ impl Dispatch<ExtBackgroundEffectManagerV1, Arc<AtomicBool>> for WinitState {
                 WEnum::Value(flags) => flags,
                 WEnum::Unknown(bits) => Capability::from_bits_truncate(bits),
             };
-            blur.store(flags.contains(Capability::Blur), Ordering::Relaxed);
+            let enabled = flags.contains(Capability::Blur);
+            if blur.swap(enabled, Ordering::Relaxed) != enabled {
+                for &id in state.windows.get_mut().keys() {
+                    state.events_sink.push_window_event(crate::event::WindowEvent::BlurCapabilitiesChanged, id);
+                }
+                state.dispatched_events = true;
+            }
         }
     }
 }

@@ -1,7 +1,9 @@
+// Modified by Yori (see vendor/winit/YORI_PATCHES.md).
 //! Wayland protocol implementation boilerplate.
 
 pub mod cursor;
 pub mod background_effect;
+pub mod blur_protocol;
 pub mod kwin_blur;
 pub mod wp_fractional_scaling;
 pub mod wp_viewporter;
