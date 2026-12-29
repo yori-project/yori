@@ -20,8 +20,10 @@ impl Workspace {
                 self.open_view_or_browser(command)
             }
             Command::Extensions => self.open_extensions(args),
-            // The window runs them: they write in the config folder.
+            // These need the native window or the config folder.
             Command::SwitchTheme
+            | Command::MinimizeWindow
+            | Command::MaximizeWindow
             | Command::FavouriteAgent
             | Command::EditLanguageFile
             | Command::AddQuickActionIcon => Err(refusals::needs_window().into()),

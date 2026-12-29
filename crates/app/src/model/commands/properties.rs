@@ -13,6 +13,8 @@ impl Command {
         !matches!(
             self,
             Command::Paste
+                | Command::MinimizeWindow
+                | Command::MaximizeWindow
                 | Command::SendText
                 | Command::RunSnippet
                 | Command::CreateSnippet

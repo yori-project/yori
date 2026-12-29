@@ -290,6 +290,38 @@ Set `pane.radius`, `pane.gap`, `pane.padding_x`, `pane.padding_y`,
 `pane.bar_height`, `chrome.inset` or `chrome.radius` from 0 to 10,000
 logical pixels. Changing the space for cells can resize a terminal.
 
+## Let the desktop show through
+
+Put `window` beside `root`. This example leaves a clear rim around the panes
+and lets some of the desktop show through each pane.
+
+```json
+{
+  "format": 1,
+  "window": { "behind": "blur", "if-no-blur": "solid", "title-bar": "hidden" },
+  "root": {
+    "type": "panes", "padding": 24,
+    "look": { "each-pane": { "background": { "color": "ui.pane", "opacity": 0.85 } } }
+  }
+}
+```
+
+- Leave out `behind` for a solid window. With `"see-through"` or `"blur"`,
+  the root starts clear. An opaque root background covers the desktop.
+  Keep text readable over a busy desktop by raising the pane opacity.
+  Yori can't check contrast against the desktop.
+- If the system can't blur, the window is see-through unless you set
+  `"if-no-blur": "solid"`. If transparency is unavailable it stays solid.
+  Full screen always draws solid. On X11 and Windows the window may
+  blink when you switch. Your tabs and terminals stay open.
+- Leave out `title-bar` for the usual frame, or use `"shown"`. With
+  `"hidden"`, drag an empty block, a gap, the root padding, a list head
+  or the empty end of the tab strip to move. Double-click to maximize
+  or restore. A `drag-edge` still resizes its block. Drag the outside
+  edges or corners to resize the window.
+- Jump anywhere offers `window.minimize`, `window.maximize` and
+  `window.close`. Reset the layout to restore the usual window.
+
 ## Check the file
 
 Use UTF-8 JSON up to 4 MiB, 1,000 nodes and 32 levels including floats.

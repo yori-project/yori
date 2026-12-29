@@ -1,5 +1,6 @@
 {
   "format": 1,
+  "window": {"behind":"blur", "if-no-blur":"solid", "title-bar":"hidden"},
   "root": {
     "type": "column", "padding": 24,
     "look": {

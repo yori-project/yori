@@ -46,6 +46,7 @@ impl Site {
 
 pub(super) fn schema() -> Value {
     let mut defs = lengths();
+    use crate::model::layouts::window::{BAR, BEHIND, FALLBACK};
     super::look::add_to(&mut defs);
     for site in Site::ALL {
         defs.insert(site.name().into(), node(site));
@@ -62,6 +63,11 @@ pub(super) fn schema() -> Value {
             "format": said("The format of this file: 1.", json!({ "const": 1 })),
             "note": note(),
             "root": Site::Window.reference(),
+            "window": { "type":"object", "additionalProperties":false, "properties":{
+                "behind": said("What shows through the background. Leave out for a solid window.", one_of(&BEHIND.map(|p|p.0))),
+                "if-no-blur": said("When blur is unavailable. Defaults to see-through.", one_of(&FALLBACK.map(|p|p.0))),
+                "title-bar": said("The system title bar or window buttons.", one_of(&BAR.map(|p|p.0)))
+            }},
         },
         "definitions": defs,
     })

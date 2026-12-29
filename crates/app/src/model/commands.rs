@@ -24,6 +24,10 @@ pub enum Command {
     /// Close a window (else this one) with its tabs, asking first when a
     /// terminal would end; the last one quits.
     CloseWindow,
+    /// Minimize this window.
+    MinimizeWindow,
+    /// Maximize this window or restore its previous size.
+    MaximizeWindow,
     /// The next window, in the order they were opened.
     NextWindow,
     /// The previous window.

@@ -33,6 +33,8 @@ const BEFORE_GIT_MENU: &[(&str, &str)] = &[
     ("session.new", "New session"),
     ("window.new", "New window"),
     ("window.close", "Close window"),
+    ("window.minimize", "Minimize window"),
+    ("window.maximize", "Maximize or restore window"),
     ("window.next", "Next window"),
     ("window.previous", "Previous window"),
     ("window.focus", "Go to window"),

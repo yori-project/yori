@@ -23,6 +23,33 @@
     },
     "root": {
       "$ref": "#/definitions/root"
+    },
+    "window": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "behind": {
+          "enum": [
+            "see-through",
+            "blur"
+          ],
+          "description": "What shows through the background. Leave out for a solid window."
+        },
+        "if-no-blur": {
+          "enum": [
+            "see-through",
+            "solid"
+          ],
+          "description": "When blur is unavailable. Defaults to see-through."
+        },
+        "title-bar": {
+          "enum": [
+            "hidden",
+            "shown"
+          ],
+          "description": "The system title bar or window buttons."
+        }
+      }
     }
   },
   "definitions": {

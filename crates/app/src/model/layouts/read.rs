@@ -4,6 +4,7 @@ mod along;
 mod draws;
 mod look;
 mod node_fields;
+mod window;
 
 use super::fields;
 use super::json::{NotJson, Value};
@@ -78,6 +79,7 @@ pub(super) fn read_placed(text: &str) -> Read<(Layout, Vec<Value<'_>>)> {
     reader.known_format(&mut file)?;
     file.passed_over_text("$schema")?;
     let root = file.take("root").ok_or_else(|| file.missing("root"))?;
+    let window = reader.window(file.take("window"))?;
     reader.rest_of(file)?;
     let site = Site { path: "root".into(), depth: 1, within: Within::Window };
     let nothing_known = reader.at(root, "root", Wrong::nothing_known());
@@ -85,6 +87,7 @@ pub(super) fn read_placed(text: &str) -> Read<(Layout, Vec<Value<'_>>)> {
     let mut layout = Layout {
         text: text.into(),
         root,
+        window,
         needs_fonts: reader.needs_fonts(),
         font_files: reader.font_files,
         images: reader.images.into_iter().map(|source| source.path).collect(),

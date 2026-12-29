@@ -20,6 +20,7 @@ mod read;
 pub(crate) mod scene;
 #[cfg(test)]
 mod tests;
+pub(crate) mod window;
 mod write;
 
 pub use copy::{CopyResult, Copying, NewFile, Over};
@@ -87,6 +88,7 @@ pub struct Layout {
     /// The file, which a copy is made from.
     pub text: Arc<str>,
     root: Written,
+    pub(crate) window: window::WindowRequest,
     pub(crate) has_look: bool,
     pub(crate) needs_fonts: bool,
     pub(crate) font_files: std::collections::BTreeSet<String>,

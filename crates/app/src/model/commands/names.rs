@@ -92,6 +92,8 @@ commands! {
         NewSession => "session.new", new_session, Window;
         NewWindow => "window.new", new_window, Window;
         CloseWindow => "window.close", close_window, Window;
+        MinimizeWindow => "window.minimize", minimize_window, Window;
+        MaximizeWindow => "window.maximize", maximize_window, Window;
         NextWindow => "window.next", next_window, Window;
         PreviousWindow => "window.previous", previous_window, Window;
         FocusWindow => "window.focus", focus_window, Window;

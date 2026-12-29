@@ -22,6 +22,7 @@ impl App {
                 self.quit_asked = true;
                 Ok(())
             }
+            Command::MinimizeWindow | Command::MaximizeWindow => self.control_window(command, args),
             Command::Jump => {
                 self.read_installed_extensions();
                 self.workspace.run(command, args)
@@ -46,6 +47,20 @@ impl App {
         }
         self.redraw();
         result
+    }
+
+    fn control_window(&self, command: Command, args: &[String]) -> Result<(), Said> {
+        if !args.is_empty() {
+            return Err(refusals::usage(Theirs::code(command.id())).into());
+        }
+        let surface = self.ui().surface.as_ref().ok_or_else(refusals::needs_window)?;
+        let window = &surface.window;
+        match command {
+            Command::MinimizeWindow => window.set_minimized(true),
+            Command::MaximizeWindow => window.set_maximized(!window.is_maximized()),
+            _ => unreachable!("only native window controls"),
+        }
+        Ok(())
     }
 
     /// Open the shown viewer's find field: over an SVG's preview, its source

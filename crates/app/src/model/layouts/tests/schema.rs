@@ -273,6 +273,9 @@ fn s252_covers_every_look_field() {
     let text = include_str!("every-look.json");
     reads(text).unwrap();
     let layout: Value = serde_json::from_str(text).unwrap();
+    for key in schema()["properties"]["window"]["properties"].as_object().unwrap().keys() {
+        assert!(layout["window"].get(key).is_some(), "window.{key}");
+    }
     assert!(validator().is_valid(&layout));
     let mut defs = serde_json::Map::new();
     look::add_to(&mut defs);
@@ -309,4 +312,27 @@ fn theme_names_in_utf8() {
         assert_eq!(read(&value.to_string()).is_ok(), accepted);
     }
     assert!(SHIPPED.contains("64 UTF-8 bytes"));
+}
+
+#[test]
+fn window_words_are_forward_compatible_but_types_are_checked() {
+    let validator = validator();
+    let file = |window| json!({"format":1, "window":window, "root":{"type":"empty"}});
+    for window in [json!(null), json!([]), json!({"title-bar":false}), json!({"behind":{}}), json!({"if-no-blur":1})] {
+        let text = file(window);
+        assert!(read(&text.to_string()).is_err(), "{text}");
+        assert!(!validator.is_valid(&text), "{text}");
+    }
+    let future = file(json!({"behind":"glass","title-bar":"left","if-no-blur":"dim","children":{"x":0}}));
+    assert_eq!(read(&future.to_string()).unwrap().notices.len(), 4);
+    assert!(!validator.is_valid(&future));
+    for behind in ["see-through", "blur"] {
+        for bar in ["hidden", "shown"] {
+            for fallback in ["solid", "see-through"] {
+                let text = file(json!({"behind":behind, "title-bar":bar, "if-no-blur":fallback}));
+                reads(&text.to_string()).unwrap();
+                assert!(validator.is_valid(&text), "{text}");
+            }
+        }
+    }
 }
