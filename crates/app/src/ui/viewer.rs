@@ -50,14 +50,35 @@ pub(super) fn draw(
     focused: bool,
     find: Option<&FindField>,
 ) {
-    let theme = look.theme;
-    let ui = &theme.ui;
     s.pane_card(look, rect, focused);
     s.unnamed_area(rect, Target::Pane(pane));
+    let machine = w.machines.get(&v.machine).map(|m| m.name.clone()).unwrap_or_default();
+    file_bar(Canvas { s, look, fonts }, w, (pane, v), rect, &machine);
 
-    // The bar: as a terminal pane's (24 px, padding 0 6px 0 10px, gap 10px).
+    // The file, under the bar, with the terminal's padding.
+    let inner = g.terminal_rect(rect);
+    if inner.w <= 0. || inner.h <= 0. {
+        return;
+    }
+    let md = super::viewer_markdown::MdTarget { pane, viewer: v, inner };
+    if !super::viewer_image::draw(s, look, v, inner) && !super::viewer_markdown::draw(s, look, fonts, md) {
+        let area =
+            TextArea { inner, machine: &machine, rows: g.viewer_rows(inner), focused: focused && find.is_none() };
+        file_text(s, look, fonts, v, &area);
+    }
+    if let Some(field) = find {
+        find_over(s, look, fonts, v, field, inner);
+    }
+}
+
+fn file_bar(c: Canvas, w: &Workspace, (pane, v): (PaneId, &Viewer), rect: Rect, machine: &str) {
+    let Canvas { s, look, fonts } = c;
+    let ui = &look.theme.ui;
     let bar_size = look.ui_size * 11.5 / 13.0;
-    let bar = Rect::new(rect.x + 1.0, rect.y + 1.0, rect.w - 2.0, theme.pane.bar_height);
+    let bar = super::panebar::bounds(rect, look.theme);
+    if bar.h < 20. || bar.w < 64. {
+        return;
+    }
     s.rect(Rect::new(bar.x, bar.bottom(), bar.w, 1.0), ui.pane_bar_border, 0.0);
     let ty = baseline(fonts, Face::Ui, bar_size, bar.y, bar.h);
     let mut right = bar.right() - 6.0;
@@ -99,21 +120,10 @@ pub(super) fn draw(
     let nw = fonts.measure(Face::Ui, bar_size, &name);
     text(s, x, ty, Face::Ui, bar_size, ui.pane_bar_title, look.show(Theirs::name(name)));
     x += nw + 10.0;
-    let machine = w.machines.get(&v.machine).map(|m| m.name.clone()).unwrap_or_default();
-    let place = look.show(says::joined(Theirs::path(folder_shown(&v.path)), Theirs::name(&machine)));
+
+    let place = look.show(says::joined(Theirs::path(folder_shown(&v.path)), Theirs::name(machine)));
     let place = fonts.fit_shown(Face::Ui, bar_size, place, (right - x).max(0.0));
     text(s, x, ty, Face::Ui, bar_size, ui.pane_bar_text, place);
-
-    // The file, under the bar, with the terminal's padding.
-    let inner = g.terminal_rect(rect);
-    let md = super::viewer_markdown::MdTarget { pane, viewer: v, inner };
-    if !super::viewer_image::draw(s, look, v, inner) && !super::viewer_markdown::draw(s, look, fonts, md) {
-        let area = TextArea { inner, machine: &machine, rows: v.rows.max(1), focused: focused && find.is_none() };
-        file_text(s, look, fonts, v, &area);
-    }
-    if let Some(field) = find {
-        find_over(s, look, fonts, v, field, inner);
-    }
 }
 
 /// The folder of the file at `path`, as the pane bar says it.

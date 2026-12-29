@@ -188,7 +188,7 @@ impl Workspace {
         if let Some(mode) = v.next_read() {
             self.read_viewer_inner(pane, mode);
         }
-        self.relayout_viewers();
+        self.relayout_viewers(&self.sizing_owners());
     }
 
     /// The viewer shown, if the tab shown is one.
@@ -213,21 +213,17 @@ impl Workspace {
         self.layout_changed = true;
     }
 
-    pub(in super::super) fn relayout_viewers(&mut self) {
-        for window in self.layout.windows() {
-            let Some(g) = self.view_of(*window).and_then(|v| v.geometry) else { continue };
-            for tab in self.layout.tabs_in(*window) {
-                for (pane, rect) in g.pane_rects(&tab.root) {
-                    let Some(v) = self.viewers.get_mut(&pane) else { continue };
-                    let inner = g.terminal_rect(rect);
-                    let lines = v.doc().map_or(1, |d| d.lines.len());
-                    let gutter = lines.to_string().len().max(3) as f32 * g.cell_w + 12.0;
-                    v.rows = ((inner.h / g.cell_h.max(1.0)).floor() as usize).max(1);
-                    v.cols = (((inner.w - gutter) / g.cell_w.max(1.0)).floor() as usize).max(4);
-                    v.apply_location();
-                    v.scroll(0);
-                }
-            }
+    pub(in super::super) fn relayout_viewers(&mut self, owners: &[super::super::geometry::SizedView]) {
+        for owner in owners {
+            let Some(v) = self.viewers.get_mut(&owner.pane) else { continue };
+            let g = owner.geometry;
+            let inner = g.terminal_rect(owner.rect);
+            let lines = v.doc().map_or(1, |d| d.lines.len());
+            let gutter = lines.to_string().len().max(3) as f32 * g.cell_w + 12.;
+            v.rows = g.viewer_rows(inner);
+            v.cols = (((inner.w - gutter) / g.cell_w.max(1.)).floor() as usize).max(4);
+            v.apply_location();
+            v.scroll(0);
         }
         self.viewer_visibility();
     }

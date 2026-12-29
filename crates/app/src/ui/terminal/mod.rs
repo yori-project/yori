@@ -184,9 +184,10 @@ pub struct Prepared {
 /// union is contiguous. A pane id alone cannot identify a copy's rectangle.
 fn visible_rows(w: &Workspace) -> HashMap<PaneId, std::ops::Range<usize>> {
     let mut shown = HashMap::new();
-    for (id, rect) in w.pane_rects() {
+    let Some(g) = w.win().geometry else { return shown };
+    for (id, rect, node) in w.pane_copies() {
         let Some(pane) = w.panes.get(&id) else { continue };
-        let Some(geometry) = w.geometry_for_pane(id, rect) else { continue };
+        let geometry = g.at_node(w.win(), &node);
         let seen = pane.seen_in(id, geometry.cells(rect));
         let top = usize::from(seen.crop().1);
         let bottom = top + usize::from(seen.cells.rows);

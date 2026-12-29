@@ -28,6 +28,7 @@ pub(super) const BUTTON: f32 = 26.0;
 const GROUP_BUTTON: f32 = 34.0;
 /// The track's padding around its buttons.
 const TRACK_PAD: f32 = 2.0;
+pub(super) const TRACK_HEIGHT: f32 = BUTTON + 2.0 * TRACK_PAD;
 /// An icon in its button.
 const ICON: f32 = 12.0;
 /// The 1 px divider between quick actions and the built-in buttons, plus breathing room.
@@ -107,8 +108,11 @@ pub(super) fn draw(s: &mut Scene, fonts: &mut Fonts, d: &Drawing) -> f32 {
         QuickTrack::None => 0.0,
     };
     let width = buttons.len() as f32 * BUTTON + chat_w + shells_w + quick_w + 2.0 * TRACK_PAD;
-    let height = BUTTON + 2.0 * TRACK_PAD;
+    let height = TRACK_HEIGHT;
     let track = Rect::new(d.at.right() - PAD.1 - width, d.mid() - height / 2.0, width, height);
+    if track.x < d.at.x {
+        return d.at.right();
+    }
     s.rect(track, over(ui.text.with_alpha(0.035), ui.pane), height / 2.0);
     let y = track.y + TRACK_PAD;
     let x = draw_standard_buttons(s, d, buttons, track.right() - TRACK_PAD, y);

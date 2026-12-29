@@ -170,3 +170,74 @@ fn regression_removing_the_pasting_view_while_taking_control_still_ends_the_past
     w.show_nothing().unwrap();
     assert_eq!(inputs(&w.take_effects(), tab), [b"\x1b[201~".to_vec()]);
 }
+
+const CHOSEN: &str = r#"{"format":1,"root":{"type":"row","children":[
+    {"type":"panes"},{"type":"terminal","size":300,"shows":"chosen","id":"pin","narrow":[{"below":800,"hidden":true}]}
+]}}"#;
+
+fn pinned(layout: &str) -> (crate::model::workspace::tests::T, PaneId, PaneId) {
+    let mut w = connected(None, vec![structured("a", &["a"], &[&["a"]])]);
+    w.win_mut().window = (1200., 800.);
+    let tab = w.keyboard_pane().unwrap();
+    show(&mut w, layout);
+    let place = w.place_of_pane(tab).unwrap().clone();
+    w.choose(&"pin".into(), (place, TerminalId::new("a"))).unwrap();
+    let block = w.keyboard_pane().unwrap();
+    (w, tab, block)
+}
+
+fn pad_pin(w: &mut Workspace, padding: f32) {
+    let mut theme = crate::model::theme::Theme::dark();
+    theme.pane.padding_x = padding;
+    let sizes = std::sync::Arc::new(
+        [(
+            "pin".into(),
+            crate::model::blocks::NodeMeasure { numbers: Default::default(), pane: theme.pane, covers: false },
+        )]
+        .into(),
+    );
+    w.measure_layout(Default::default(), Some(&sizes));
+}
+
+#[test]
+fn the_chosen_block_uses_its_own_padding_even_in_a_cached_placement() {
+    let (mut w, _, block) = pinned(CHOSEN);
+    assert!(w.placement().shown(block).is_some());
+    pad_pin(&mut w, 200.);
+    assert!(w.placement().shown(block).is_none());
+    assert!(w.block_rects().is_empty());
+    pad_pin(&mut w, 10.);
+    assert!(w.placement().shown(block).is_some());
+}
+
+#[test]
+fn a_hidden_pin_cannot_supply_the_shared_screen_colours() {
+    use crate::model::pane::ScreenSetup;
+    let (mut w, tab, block) = pinned(CHOSEN);
+    let light = ScreenSetup { colors: crate::model::theme::Theme::light().look.default_colors(), ..Default::default() };
+    w.panes.use_in(block);
+    w.set_node_screens(ScreenSetup::default(), [("pin".into(), light.clone())].into());
+    assert_eq!(w.panes[&tab].setup, light);
+    w.win_mut().window.0 = 700.;
+    w.relayout();
+    assert!(w.panes.are_one(tab, block));
+    assert!(w.block_rects().is_empty());
+    assert_eq!(w.panes[&tab].setup, ScreenSetup::default());
+}
+
+#[test]
+fn clearing_the_only_padding_override_resizes_the_pin() {
+    let padded = CHOSEN.replace(r#""size":300"#, r#""size":300,"look":{"sizes":{"pane.padding_x":70}}"#);
+    let (mut w, _, block) = pinned(&padded);
+    let g = w.win().geometry.unwrap();
+    w.panes.use_in(block);
+    w.relayout();
+    let initial = w.panes[&block].cells;
+    pad_pin(&mut w, 70.);
+    w.set_geometry(g);
+    assert_ne!(w.panes[&block].cells, initial);
+    super::super::super::layouts::tests::hear(&mut w, &[("test", CHOSEN)]);
+    w.measure_layout(Default::default(), None);
+    w.set_geometry(g);
+    assert_eq!(w.panes[&block].cells, initial);
+}

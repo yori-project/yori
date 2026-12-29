@@ -34,10 +34,7 @@ impl App {
     /// point is outside it (a drag that leaves the pane, or its release),
     /// with where in the cell, as fractions.
     pub(super) fn cell_in(&self, pane: PaneId, x: f32, y: f32) -> Option<CellHit> {
-        let rects = self.workspace.pane_rects();
-        let mut copies = rects.iter().filter(|(id, _)| *id == pane);
-        let (_, rect) = *copies.clone().find(|(_, rect)| rect.contains(x, y)).or_else(|| copies.next())?;
-        let g = self.workspace.geometry_for_pane(pane, rect)?;
+        let (rect, g) = self.workspace.pane_at(pane, Some((x, y)))?;
         let p = self.workspace.panes.get(&pane)?.seen_in(pane, g.cells(rect));
         let t = g.terminal_rect(rect);
         let (cw, ch) = self.cell;

@@ -155,29 +155,31 @@ pub(super) struct Place {
 /// `pane`'s card at `place`: its border and bar, its terminal, its find
 /// field, and the note over it.
 pub(super) fn pane_card(s: &mut Scene, fonts: &mut Fonts, f: &Frame, pane: &SeenPane, place: Place) {
-    let (theme, rect) = (f.look.theme, place.rect);
+    let rect = place.rect;
     s.pane_card(f.look, rect, place.focused);
     s.unnamed_area(rect, Target::Pane(pane.id));
-    // Its bar, under the bar's own buttons: where the pane is dragged from.
-    let bar = Rect::new(rect.x + 1.0, rect.y + 1.0, rect.w - 2.0, theme.pane.bar_height);
-    s.unnamed_area(bar, Target::PaneBar(pane.id));
-
-    // The pane bar: `panebar`.
     let dropped = crate::ui::panebar::draw(s, fonts, f, pane, rect);
     s.bars.push((pane.id, dropped.iter().map(|p| p.as_str()).collect()));
 
     // The terminal, under the bar, with its padding.
     let inner = f.g.terminal_rect(rect);
-    terminal(s, fonts, f.look, pane, Place { rect: inner, focused: place.focused });
+    terminal(s, fonts, f, pane, place);
+    if inner.w <= 0. || inner.h <= 0. {
+        return;
+    }
     // Its find field, while open.
     crate::ui::terminal::find::draw_field(s, f.look, fonts, pane, inner);
     over_terminal(s, fonts, f, pane, inner);
 }
 
 /// `pane`'s terminal in `place`, and what an input method is composing.
-fn terminal(s: &mut Scene, fonts: &mut Fonts, look: &Look, pane: &SeenPane, place: Place) {
+fn terminal(s: &mut Scene, fonts: &mut Fonts, f: &Frame, pane: &SeenPane, place: Place) {
     use crate::ui::terminal::CursorLook;
-    let Place { rect: inner, focused } = place;
+    let Place { rect, focused } = place;
+    let look = f.look;
+    let inner = f.g.terminal_rect(rect);
+    let edge = f.g.border;
+    let background = rect.inset(edge + f.g.bar, edge, edge, edge);
     // Solid in every pane of a focused window, someone else driving or
     // not;
     // hollow while the window doesn't have the keyboard. Only the focused
@@ -189,7 +191,8 @@ fn terminal(s: &mut Scene, fonts: &mut Fonts, look: &Look, pane: &SeenPane, plac
     } else {
         CursorLook::Off
     };
-    let view = crate::ui::terminal::Viewport { inner, cursor, background: look.program_background(focused) };
+    let view =
+        crate::ui::terminal::Viewport { inner, cursor, background, program_opacity: look.program_opacity(focused) };
     let drawn = crate::ui::terminal::draw(s, pane, view, look, fonts);
     if focused {
         s.cursor = drawn.cursor;

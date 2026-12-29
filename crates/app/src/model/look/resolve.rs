@@ -40,6 +40,16 @@ impl Backgrounds {
         self.focused_edges = Edges::from_nearest(focused.chain(plain), theme);
         self.program = path.find_map(|l| l.program).unwrap_or(1.);
     }
+
+    /// A picture may be opaque. Input eligibility must not wait for decoding.
+    pub fn covers(&self) -> bool {
+        self.root.iter().flatten().any(|layer| match &**layer {
+            Paint::Color(c) => c.a == 255,
+            Paint::Gradient(g) => g.opacity == 1. && g.stops.iter().all(|(_, c)| c.a == 255),
+            Paint::Image(image) => image.opacity == 1.,
+        })
+    }
+
     pub fn layers(&self) -> impl Iterator<Item = &Paint<Rgba>> {
         self.root.iter().chain(&self.panes).chain(&self.focused).flatten().map(Arc::as_ref)
     }

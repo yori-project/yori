@@ -155,9 +155,11 @@ impl Workspace {
         if self.win().block_panes.0.is_empty() {
             return Vec::new();
         }
-        let Some(geometry) = self.win().geometry else { return Vec::new() };
+        if self.win().geometry.is_none() {
+            return Vec::new();
+        }
         let placement = self.placement();
-        let seen = placement.views().blocks.iter().filter(|(_, view)| view.shows(view.area(), &geometry.insides()));
+        let seen = placement.views().blocks.iter().filter(|(_, view)| view.shows(view.area()));
         seen.map(|(pane, view)| (*pane, view.area())).collect()
     }
 

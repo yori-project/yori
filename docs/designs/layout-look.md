@@ -74,6 +74,12 @@ the layout's changes. Each window keeps its own colour and cell-pixel answers
 at its own scale. A pane inherits them on creation and on moving. A layout
 choosing `system` follows OS appearance even with a fixed personal theme. One shown in two
 places answers for the place that sets its size (layout-views.md).
+Only views with visible cells can supply that size. A decorative float with
+an opaque fill or a full-opacity picture counts as cover. A transparent
+empty block does not. When no view qualifies, the last used window supplies
+the defaults until one does. Each copy compares the program's background
+with the default supplied to that shared screen before drawing its own
+background.
 
 ## State
 

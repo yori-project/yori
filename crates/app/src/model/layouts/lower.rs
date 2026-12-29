@@ -47,7 +47,7 @@ struct Lowering<'a> {
 
 impl Lowering<'_> {
     fn numbers(&self, node: &Written) -> &LookNumbers {
-        self.sizes.and_then(|s| s.get(&node.id)).map_or(&self.look, |n| &n.0)
+        self.sizes.and_then(|s| s.get(&node.id)).map_or(&self.look, |n| &n.numbers)
     }
     fn node(&mut self, written: &Written, among: &Among) -> Node {
         let inset = self.inset(written, &among.beside);
@@ -193,6 +193,7 @@ impl Lowering<'_> {
         // Level with the panes of Yori's own layout, which are under a strip.
         let level = 2.0 * self.numbers(written).inset + self.numbers(written).strip;
         Draws {
+            covers: self.sizes.and_then(|s| s.get(&written.id)).is_some_and(|n| n.covers),
             card: card.unwrap_or_else(|| is_a_card(written)),
             head_level: if head.is_empty() { 0.0 } else { level },
             head: head.clone(),

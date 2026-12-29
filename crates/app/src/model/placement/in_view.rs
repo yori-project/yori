@@ -35,6 +35,7 @@ impl PaneInsides {
 pub struct PanesView {
     /// The node that draws them.
     pub(super) node: NodeId,
+    pub(crate) insides: PaneInsides,
     /// Which float it is in: 0 for none. Each is drawn over those before.
     pub(super) layer: u16,
     /// Where they are drawn.
@@ -59,9 +60,10 @@ pub struct Views {
 impl PanesView {
     /// Where `places` has the panes: nowhere while they are folded, closed or
     /// behind another in a stack.
-    fn of(places: &Places, (panes, spot): (&Place, Spot)) -> Option<PanesView> {
+    fn of(places: &Places, given: &super::Given, (panes, spot): (&Place, Spot)) -> Option<PanesView> {
         let (within, over) = visible_area(places, panes, spot.content)?;
-        Some(PanesView { node: panes.id.clone(), layer: panes.layer, area: spot.content, within, over })
+        let insides = given.by_node.get(&panes.id).copied().unwrap_or(given.insides);
+        Some(PanesView { insides, node: panes.id.clone(), layer: panes.layer, area: spot.content, within, over })
     }
 
     /// The block that draws these panes.
@@ -79,7 +81,11 @@ impl PanesView {
     }
 
     /// Whether a person can see the pane in `rect`.
-    pub fn shows(&self, rect: Rect, insides: &PaneInsides) -> bool {
+    pub(crate) fn shows(&self, rect: Rect) -> bool {
+        self.shows_with(rect, &self.insides)
+    }
+
+    pub(super) fn shows_with(&self, rect: Rect, insides: &PaneInsides) -> bool {
         let cells = insides.cells_of(rect).shared(self.within);
         let least = (LEAST_CELLS.0 * insides.cell.0, LEAST_CELLS.1 * insides.cell.1);
         has_opening(cells, &self.over, least)
@@ -111,19 +117,19 @@ impl Views {
     pub(super) fn of(places: &Places, given: &super::Given) -> Views {
         let in_block = |(node, pane): &(NodeId, PaneId)| {
             let place = places.get(node)?;
-            Some((*pane, PanesView::of(places, (place, place.open()?))?))
+            Some((*pane, PanesView::of(places, given, (place, place.open()?))?))
         };
         Views {
             tab: places
                 .open(Block::Panes)
                 .find(|(p, _)| given.active_node.as_ref().is_none_or(|n| n == &p.id))
-                .and_then(|panes| PanesView::of(places, panes)),
+                .and_then(|panes| PanesView::of(places, given, panes)),
             others: given
                 .others
                 .iter()
                 .filter_map(|tab| {
                     let place = places.get(&tab.node)?;
-                    Some((tab.clone(), PanesView::of(places, (place, place.open()?))?))
+                    Some((tab.clone(), PanesView::of(places, given, (place, place.open()?))?))
                 })
                 .collect(),
             blocks: given.in_blocks.iter().filter_map(in_block).collect(),

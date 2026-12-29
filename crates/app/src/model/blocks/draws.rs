@@ -5,6 +5,8 @@
 pub struct Draws {
     /// The sidebar's card is behind it.
     pub card: bool,
+    /// A decorative background can conceal a terminal beneath a float.
+    pub covers: bool,
     /// Over a column's first node, in order.
     pub head: Vec<HeadPiece>,
     /// How far down the column its head starts.

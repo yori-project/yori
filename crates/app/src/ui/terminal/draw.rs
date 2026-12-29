@@ -40,22 +40,22 @@ pub struct Viewport {
     pub inner: Rect,
     /// The cursor of this copy.
     pub cursor: CursorLook,
-    /// The default colour and opacity for program backgrounds.
-    pub background: (Rgba, f32),
+    /// The card interior below the bar, before padding collapses the cells.
+    pub background: Rect,
+    /// Present when a layout supplies this copy's own background.
+    pub program_opacity: Option<f32>,
 }
 
 /// Draw `pane`'s terminal in its viewport.
 pub fn draw(s: &mut Scene, pane: &SeenPane, view: Viewport, look: &Look, fonts: &Fonts) -> Drawn {
-    let Viewport { inner, cursor: cursor_look, background: (base, opacity) } = view;
+    let opacity = view.program_opacity.unwrap_or(1.);
+    let Viewport { inner, cursor: cursor_look, .. } = view;
     let theme = look.theme;
     let (cell_w, cell_h) = look.cell;
     let mut drawn = Drawn { cursor: None };
     let colors = &pane.frame.colors;
     let fg = rgba(colors.foreground);
-    let bg = rgba(colors.background);
-    if bg != base && pane.frame.size != (0, 0) {
-        s.rect(background_area(inner, look), bg.with_alpha(opacity), 0.0);
-    }
+    draw_background(s, pane, &view, look);
     let resolve = |ink: Ink, alpha: f32| resolve(colors, ink, alpha);
     let Some(cache) = look.terminals.rows.get(&pane.attachment()) else { return drawn };
     let grid = Grid::new(pane, inner, look, fonts);
@@ -197,15 +197,25 @@ pub fn draw(s: &mut Scene, pane: &SeenPane, view: Viewport, look: &Look, fonts: 
     drawn
 }
 
-/// An OSC 11 colour covers the terminal and its padding.
-fn background_area(inner: Rect, look: &Look) -> Rect {
-    let pad = &look.theme.pane;
-    Rect::new(
-        inner.x - pad.padding_x,
-        inner.y - pad.padding_y,
-        inner.w + 2.0 * pad.padding_x,
-        inner.h + 2.0 * pad.padding_y,
-    )
+/// Only an explicit program colour travels with the shared screen. Each
+/// copy keeps its own theme or picture when the screen uses its default.
+fn draw_background(s: &mut Scene, pane: &SeenPane, view: &Viewport, look: &Look) {
+    let area = view.background;
+    if pane.frame.size == (0, 0) || area.w <= 0. || area.h <= 0. {
+        return;
+    }
+    let actual = pane.frame.colors.background;
+    let color = if pane.default_background() == Some(actual) {
+        if view.program_opacity.is_some() {
+            return;
+        }
+        look.theme.look.background
+    } else {
+        rgba(actual)
+    };
+    if view.program_opacity.is_some() || color != look.theme.ui.pane {
+        s.rect(area, color.with_alpha(view.program_opacity.unwrap_or(1.)), 0.);
+    }
 }
 
 /// Draw one line along a row: an underline in its style, a strikethrough,

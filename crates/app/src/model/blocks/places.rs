@@ -87,7 +87,7 @@ impl Place {
     /// neighbour.
     pub fn hides(&self, other: &Place) -> bool {
         let is_panel = matches!(self.block, Some(Block::Chat | Block::Shells | Block::Extension));
-        let is_drawn = self.draws.card || self.block.is_some_and(|block| block != Block::Empty);
+        let is_drawn = self.draws.covers || self.draws.card || self.block.is_some_and(|block| block != Block::Empty);
         is_drawn && (self.layer > other.layer || (self.layer == other.layer && is_panel && self.id != other.id))
     }
 

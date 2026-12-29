@@ -115,9 +115,12 @@ pub(super) fn driver(s: &mut Scene, fonts: &mut Fonts, d: &Drawing, right: f32) 
     let room = (right - least - pill_width(0.0, action_w)).max(0.0);
     let short = driver.beside_button_short().map(|short| look.languages.show(&short));
     let words = fit_keeping_end(fonts, (Face::Ui, size), look.languages.show(&driver.beside_button()), short, room);
-    s.bar_words.push((d.pane, drawn_words(look.languages, &words, driver)));
     let pill = d.pill(0.0, pill_width(fonts.measure(Face::Ui, size, words.text()), action_w));
     let pill = Rect::new(right - pill.w, pill.y, pill.w, pill.h);
+    if pill.x < d.at.x {
+        return;
+    }
+    s.bar_words.push((d.pane, drawn_words(look.languages, &words, driver)));
     let ui = d.ui();
     s.rect(pill, pill_fill(ui, false), PILL / 2.0);
     // In their dulled colour; the needs-you colour while

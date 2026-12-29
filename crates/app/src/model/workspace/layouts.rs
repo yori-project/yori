@@ -140,6 +140,7 @@ impl WindowState {
         self.layout.shown = layout;
         self.layout.measured = None;
         self.node_sizes = None;
+        self.sized_in = None;
         self.layout.asked = None;
         self.layout.told = None;
         self.tree = tree.map(Arc::new);
@@ -150,8 +151,7 @@ impl WindowState {
         }
     }
 
-    /// The menus go, which open at a block that may be elsewhere now. Dialogs
-    /// stay.
+    /// A block may have moved. Close its menus and keep dialogs open.
     fn close_layout_menus(&mut self) {
         self.pane_menu = None;
         self.sidebar_menu = None;

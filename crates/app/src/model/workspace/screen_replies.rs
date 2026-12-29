@@ -20,23 +20,24 @@ impl Workspace {
         if self.win().screen_setup != setup || self.win().node_screens != nodes {
             self.win_mut().node_screens = nodes;
             self.win_mut().screen_setup = setup;
-            self.sync_screens();
+            self.sync_screens(&self.sizing_owners());
         }
     }
 
     /// A moved pane may have changed scheme without changing its size.
-    pub(super) fn sync_screens(&mut self) {
-        let mut owners = std::collections::HashMap::new();
-        for (window, state) in self.windows().filter(|(_, s)| !s.node_screens.is_empty()) {
-            let Some(placement) = self.placement_of(window) else { continue };
-            for tab in self.layout.tabs_in(window) {
-                if let Some(view) = self.sizing_group(window, placement.views(), tab) {
-                    owners.extend(tab.root.panes().into_iter().map(|p| (p, view.node().clone())));
-                }
-            }
-            owners.extend(self.panes_in_blocks(state).into_iter().map(|(node, p)| (p, node)));
+    pub(super) fn sync_screens(&mut self, owners: &[super::geometry::SizedView]) {
+        let mut supplied = std::collections::HashSet::new();
+        for owner in owners {
+            let Some(name) = self.panes.name_of(owner.pane) else { continue };
+            supplied.insert(name);
+            self.supply_screen(owner.window, owner.pane, Some(&owner.node));
         }
-        let views: Vec<_> = self
+        if supplied.len() == self.panes.values().count() {
+            return;
+        }
+        // Before measurement or while all copies are hidden, keep answering
+        // with the last used window's defaults until a view can size it.
+        let retained: Vec<_> = self
             .windows()
             .flat_map(|(window, state)| {
                 let tabs = self.layout.tabs_in(window).into_iter().flat_map(|tab| tab.root.panes());
@@ -44,20 +45,29 @@ impl Workspace {
                 tabs.chain(blocks).map(move |pane| (window, pane))
             })
             .collect();
+        for &(window, pane) in &retained {
+            if self.panes.name_of(pane).is_some_and(|id| !supplied.contains(&id))
+                && self.panes.sizes(pane, retained.iter().map(|(_, p)| *p))
+            {
+                self.supply_screen(window, pane, None);
+            }
+        }
+    }
+
+    fn supply_screen(
+        &mut self,
+        window: crate::model::layout::WindowId,
+        id: PaneId,
+        node: Option<&crate::model::blocks::NodeId>,
+    ) {
+        let Some(pane) = self.panes.get_mut(&id) else { return };
+        let state = &self.windows[&window];
+        let setup = node.and_then(|n| state.node_screens.get(n)).unwrap_or(&state.screen_setup);
         let scheme = |s: &ScreenSetup| s.answers.as_ref().map(|a| a.scheme);
-        for &(window, id) in &views {
-            // Several views share one screen. Its last used view owns the setup.
-            if !self.panes.sizes(id, views.iter().map(|(_, pane)| *pane)) {
-                continue;
-            }
-            let Some(pane) = self.panes.get_mut(&id) else { continue };
-            let state = &self.windows[&window];
-            let setup = owners.get(&id).and_then(|n| state.node_screens.get(n)).unwrap_or(&state.screen_setup);
-            let changed = scheme(&pane.setup) != scheme(setup);
-            pane.set_setup(setup);
-            if changed && let Some(report) = pane.screen.color_scheme_report() {
-                self.report_to(id, report);
-            }
+        let changed = scheme(&pane.setup) != scheme(setup);
+        pane.set_setup(setup);
+        if changed && let Some(report) = pane.screen.color_scheme_report() {
+            self.report_to(id, report);
         }
     }
 

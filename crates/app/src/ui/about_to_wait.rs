@@ -16,7 +16,16 @@ const BACKLOG_RETRY: Duration = Duration::from_millis(5);
 impl App {
     /// Sizes are sent after a frame: with none coming, send them now.
     fn send_resizes_without_a_frame(&mut self) {
-        if !self.resizes.is_empty() && (self.ui().surface.is_none() || self.ui().occluded) {
+        // A reload can finish measuring during the last redraw. Its effects
+        // reach this queue after that frame has already been presented.
+        if self.resizes.is_empty() {
+            return;
+        }
+        let coming = self
+            .wins
+            .values()
+            .any(|ui| ui.surface.is_some() && !ui.occluded && (ui.frame_asked || ui.frame_due.is_some()));
+        if !coming {
             self.send_resizes();
         }
     }

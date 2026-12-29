@@ -33,6 +33,7 @@ pub struct Given {
     pub asks: Asks,
     /// What a pane has round its cells there.
     pub insides: PaneInsides,
+    pub(crate) by_node: std::collections::HashMap<NodeId, PaneInsides>,
     /// The panes of the tab it shows.
     pub tab: Option<layout::Node>,
     pub(crate) active_node: Option<NodeId>,
@@ -51,6 +52,7 @@ impl PartialEq for Given {
         (Arc::ptr_eq(&self.tree, &other.tree) || self.tree == other.tree)
             && (self.size, self.zoomed, self.focus) == (other.size, other.zoomed, other.focus)
             && self.insides == other.insides
+            && self.by_node == other.by_node
             && self.tab == other.tab
             && self.active_node == other.active_node
             && self.others == other.others
@@ -68,7 +70,6 @@ pub struct Placement {
     /// The panes a person can see, those behind a zoomed one too.
     in_view: Vec<PaneId>,
     primary_count: usize,
-    insides: PaneInsides,
     zoomed: Option<PaneId>,
     focus: Option<PaneId>,
 }
@@ -78,30 +79,22 @@ impl Placement {
         let places = blocks::arrange(&given.tree, given.size, &given.asks);
         let views = Views::of(&places, given);
         let in_tab = views.tab.as_ref().zip(given.tab.as_ref()).map(|(view, tab)| {
-            let mut rects = tab.rects(view.area, given.insides.gap);
+            let mut rects = tab.rects(view.area, view.insides.gap);
             rects.iter_mut().filter(|(pane, _)| given.zoomed == Some(*pane)).for_each(|(_, rect)| *rect = view.area);
-            rects.into_iter().filter(|(_, rect)| view.shows(*rect, &given.insides)).map(|(pane, _)| pane)
+            rects.into_iter().filter(|(_, rect)| view.shows(*rect)).map(|(pane, _)| pane)
         });
-        let in_blocks = views.blocks.iter().filter(|(_, view)| view.shows(view.area, &given.insides));
+        let in_blocks = views.blocks.iter().filter(|(_, view)| view.shows(view.area));
         let mut in_view: Vec<_> = in_tab.into_iter().flatten().chain(in_blocks.map(|(pane, _)| *pane)).collect();
         let primary_count = in_view.len();
         for (tab, view) in &views.others {
-            for (pane, rect) in tab.root.rects(view.area, given.insides.gap) {
+            for (pane, rect) in tab.root.rects(view.area, view.insides.gap) {
                 let rect = if tab.zoomed == Some(pane) { view.area } else { rect };
-                if view.shows(rect, &given.insides) {
+                if view.shows(rect) {
                     in_view.push(pane);
                 }
             }
         }
-        Placement {
-            places: Arc::new(places),
-            views,
-            in_view,
-            primary_count,
-            insides: given.insides,
-            zoomed: given.zoomed,
-            focus: given.focus,
-        }
+        Placement { places: Arc::new(places), views, in_view, primary_count, zoomed: given.zoomed, focus: given.focus }
     }
 
     /// Where its blocks are.
@@ -116,7 +109,7 @@ impl Placement {
 
     /// Where its tab's panes go, while a person could see one that fills it.
     pub fn pane_area(&self, insides: &PaneInsides) -> Option<Rect> {
-        self.views.tab.as_ref().filter(|view| view.shows(view.area, insides)).map(|view| view.area)
+        self.views.tab.as_ref().filter(|view| view.shows_with(view.area, insides)).map(|view| view.area)
     }
 
     /// The panes that a person can see, but for a zoomed one over them.
@@ -162,9 +155,9 @@ impl Placement {
             let rect = match tab.zoomed {
                 Some(p) if p == pane => view.area,
                 Some(_) => return None,
-                None => tab.root.rects(view.area, self.insides.gap).into_iter().find(|(p, _)| *p == pane)?.1,
+                None => tab.root.rects(view.area, view.insides.gap).into_iter().find(|(p, _)| *p == pane)?.1,
             };
-            view.shows(rect, &self.insides).then_some(view)
+            view.shows(rect).then_some(view)
         })
     }
 

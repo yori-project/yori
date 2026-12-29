@@ -39,6 +39,11 @@ impl Pane {
 }
 
 impl SeenPane<'_> {
+    /// The default given to this attachment, shared by all its views.
+    pub(crate) fn default_background(&self) -> Option<yori_vt::Rgb> {
+        self.pane.setup.colors.background
+    }
+
     /// The attachment whose frame and shaped rows all copies share.
     pub(crate) fn attachment(&self) -> PaneId {
         self.pane.id

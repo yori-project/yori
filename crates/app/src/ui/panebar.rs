@@ -62,12 +62,21 @@ const TITLE_SIZE: f32 = 12.0 / 13.0;
 const WORDS_SIZE: f32 = 11.5 / 13.0;
 const COUNTS_SIZE: f32 = 11.0 / 13.0;
 
+pub(super) fn bounds(rect: Rect, theme: &Theme) -> Rect {
+    let inside = rect.inset(1., 1., 1., 1.);
+    Rect { h: theme.pane.bar_height.min((inside.h - 1.).max(0.)), ..inside }
+}
+
 /// Draw `pane`'s bar in the card at `rect`. What a narrow pane left out,
 /// in the order it dropped.
 pub(super) fn draw(s: &mut Scene, fonts: &mut Fonts, f: &Frame, pane: &SeenPane, rect: Rect) -> Vec<Piece> {
     let (w, look) = (f.w, f.look);
     let ui = &look.theme.ui;
-    let at = Rect::new(rect.x + 1.0, rect.y + 1.0, rect.w - 2.0, look.theme.pane.bar_height);
+    let at = bounds(rect, look.theme);
+    if at.h <= 0. || at.w <= 0. {
+        return Vec::new();
+    }
+    s.unnamed_area(at, Target::PaneBar(pane.id));
     s.rect(Rect::new(at.x, at.bottom(), at.w, 1.0), ui.pane_bar_border, 0.0);
     let bar = panebar::bar(w, pane);
     let chat = w.chat_button(pane);
@@ -77,6 +86,10 @@ pub(super) fn draw(s: &mut Scene, fonts: &mut Fonts, f: &Frame, pane: &SeenPane,
     let quick = w.quick_buttons(Surface::PaneBar, &PressedAt::PaneBar(pane.id));
     let extra = chat.map_or(0.0, |(_, w)| w) + shells.map_or(0.0, |(_, w)| w);
     let fit = fit_pieces(fonts, look, &bar, FitRoom { room: at.w, extra, quick: &quick });
+    if at.h < actions::TRACK_HEIGHT || at.w < PAD.0 + actions::fixed_width(extra) + PAD.1 {
+        people::ring(s, look, &bar, rect);
+        return Vec::new();
+    }
     let d = Drawing { w, look, bar: &bar, pane: pane.id, at, shown: &fit.shown, chat, shells, quick: &quick };
     let right = actions::draw(s, fonts, &d) - GAP;
     let right = people::members(s, fonts, &d, right);

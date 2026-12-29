@@ -109,6 +109,11 @@ impl Workspace {
             size: state.window,
             asks: self.asks_in(window, state, &tree),
             tree,
+            by_node: state
+                .geometry
+                .zip(state.node_sizes.as_deref())
+                .map(|(g, nodes)| nodes.keys().map(|id| (id.clone(), g.at_node(state, id).insides())).collect())
+                .unwrap_or_default(),
             insides: state.geometry.map_or(PaneInsides::UNMEASURED, |geometry| geometry.insides()),
             tab: tab.map(|tab| tab.root.clone()),
             zoomed: self.group_zoom(window),

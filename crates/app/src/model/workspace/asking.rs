@@ -12,9 +12,9 @@ impl Workspace {
     /// What of `pane` something can be asked over: a terminal's cells, or all
     /// of another view, where they are in the window.
     pub fn room_to_ask_in(&self, pane: PaneId) -> Option<Rect> {
-        let (_, rect) = self.pane_rects().into_iter().find(|(id, _)| *id == pane)?;
+        let (rect, g) = self.pane_at(pane, None)?;
         let is_terminal = self.panes.contains_key(&pane);
-        let part = if is_terminal { self.geometry_for_pane(pane, rect)?.terminal_rect(rect) } else { rect };
+        let part = if is_terminal { g.terminal_rect(rect) } else { rect };
         self.placement().part_in_view(pane, part).filter(has_room)
     }
 
@@ -29,7 +29,7 @@ impl Workspace {
         // Include drawn groups even when a float covers their cells.
         // Their cards can still be answered in the middle of the window.
         let mut asked = Vec::new();
-        for (pane, _) in self.all_group_rects() {
+        for (pane, _, _) in self.all_group_rects() {
             if !self.is_asked_for(pane) {
                 continue;
             }

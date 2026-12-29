@@ -46,7 +46,21 @@ pub(super) fn look_numbers(theme: &Theme) -> LookNumbers {
 pub(super) fn node_sizes(
     nodes: &std::collections::HashMap<NodeId, crate::model::layouts::NodeLook>,
 ) -> std::sync::Arc<crate::model::blocks::NodeSizes> {
-    std::sync::Arc::new(nodes.iter().map(|(id, n)| (id.clone(), (look_numbers(&n.theme), n.theme.pane))).collect())
+    std::sync::Arc::new(
+        nodes
+            .iter()
+            .map(|(id, n)| {
+                (
+                    id.clone(),
+                    crate::model::blocks::NodeMeasure {
+                        numbers: look_numbers(&n.theme),
+                        pane: n.theme.pane,
+                        covers: n.backgrounds.covers(),
+                    },
+                )
+            })
+            .collect(),
+    )
 }
 
 /// The tabs' row in the strip's `band`: floating, set in from the card's

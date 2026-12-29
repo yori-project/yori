@@ -318,8 +318,8 @@ impl App {
     /// The room the picture in `pane` is drawn in, and the picture's own size.
     fn image_viewport(&self, pane: PaneId) -> Option<((f32, f32), (u32, u32))> {
         let picture = self.workspace.viewers.get(&pane)?.active_surface()?;
-        let (_, rect) = self.workspace.pane_rects().into_iter().find(|(p, _)| *p == pane)?;
-        let inner = self.workspace.geometry_for_pane(pane, rect)?.terminal_rect(rect);
+        let (rect, g) = self.workspace.pane_at(pane, None)?;
+        let inner = g.terminal_rect(rect);
         Some(((inner.w, inner.h), (picture.width, picture.height)))
     }
 }

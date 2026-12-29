@@ -79,12 +79,7 @@ impl Workspace {
             return;
         }
         let Some(placement) = self.placement_of(window) else { return };
-        let insides = self
-            .view_of(window)
-            .and_then(|w| w.geometry)
-            .map_or(crate::model::placement::PaneInsides::UNMEASURED, |g| g.insides());
-        let shown =
-            placement.views().groups().filter(|v| v.shows(v.area(), &insides)).map(|v| v.node().clone()).collect();
+        let shown = placement.views().groups().filter(|v| v.shows(v.area())).map(|v| v.node().clone()).collect();
         if let Some(groups) = self.layout.groups.get_mut(&window) {
             groups.visible = shown;
         }

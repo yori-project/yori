@@ -354,3 +354,65 @@ fn a_delayed_picture_changes_neither_the_bar_nor_terminal_sizes_on_arrival() {
     assert_eq!(bars(&ready), bars(&before));
     assert!(!w.take_effects().iter().any(|e| matches!(e, Effect::Resize { .. })));
 }
+
+#[test]
+fn decorative_floats_cover_cells_only_when_painted() {
+    for (fill, hidden) in [(r##""#123456""##, true), (r#""none""#, false), (r#"{"image":"sky.png"}"#, true)] {
+        for kind in [r#""type":"empty""#, r#""type":"column","children":[{"type":"empty"}]"#] {
+            let mut w = fixture::window();
+            let mut drawer = Drawer::new(crate::model::theme::Theme::dark(), &mut w);
+            let text=r#"{"format":1,"root":{"type":"row","children":[{"type":"panes"}],"floats":[{KIND,"width":2000,"height":1500,"look":{"background":FILL}}]}}"#.replace("KIND",kind).replace("FILL",fill);
+            select(&mut w, &text);
+            drawer.frame(&mut w, Pointed::default());
+            assert!(drawer.dressing.selected());
+            assert_eq!(w.keyboard_pane().is_none(), hidden, "{text}");
+        }
+    }
+}
+
+#[test]
+fn zero_bar_has_no_buttons() {
+    let mut w = fixture::window();
+    let mut drawer = Drawer::new(crate::model::theme::Theme::dark(), &mut w);
+    select(&mut w, r#"{"format":1,"root":{"type":"panes","look":{"sizes":{"pane.bar_height":0}}}}"#);
+    let scene = drawer.frame(&mut w, Pointed::default());
+    assert!(!scene.hits.iter().any(|h| matches!(h.target, Target::Close(_) | Target::Split(_))));
+}
+
+#[test]
+fn program_background_stays_in_the_card_after_padding_collapses() {
+    use crate::model::theme::Rgba;
+    let mut w = fixture::window();
+    let mut drawer = Drawer::new(crate::model::theme::Theme::dark(), &mut w);
+    w.win_mut().window = (1440., 900.);
+    let p = w.keyboard_pane().unwrap();
+    select(&mut w, r#"{"format":1,"root":{"type":"panes","look":{"sizes":{"pane.padding_x":400}}}}"#);
+    let _ = drawer.frame(&mut w, Pointed::default());
+    w.panes.get_mut(&p).unwrap().frame.colors.background = yori_vt::Rgb { r: 18, g: 52, b: 86 };
+    let scene = drawer.build(&mut w, Pointed::default());
+    let rect = w.pane_rects().into_iter().find(|(id, _)| *id == p).unwrap().1;
+    let painted = scene
+        .items
+        .iter()
+        .find_map(|i| match i {
+            crate::ui::scene::Item::Rect { rect, fill, .. } if *fill == Rgba::rgb(18, 52, 86) => Some(*rect),
+            _ => None,
+        })
+        .unwrap();
+    assert!(painted.right() <= rect.right(), "{painted:?} {rect:?}");
+}
+
+#[test]
+fn a_light_copy_keeps_its_picture_under_a_dark_screen_default() {
+    use crate::model::{pane::ScreenSetup, theme::Theme};
+    let mut w = fixture::window();
+    let mut drawer = Drawer::new(Theme::dark(), &mut w);
+    w.set_screen_setup(ScreenSetup { colors: Theme::dark().look.default_colors(), ..Default::default() });
+    select(
+        &mut w,
+        r#"{"format":1,"root":{"type":"panes","look":{"theme":"light","each-pane":{"background":{"image":"sky.png"}}}}}"#,
+    );
+    let scene = drawer.frame(&mut w, Pointed::default());
+    assert!(drawer.dressing.waiting());
+    assert!(!scene.items.iter().any(|i| matches!(i,crate::ui::scene::Item::Rect{rect,fill,..} if rect.w>200. && *fill==Theme::dark().look.background)));
+}

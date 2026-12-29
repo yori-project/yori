@@ -69,8 +69,8 @@ impl App {
     pub(super) fn viewer_position(&self, pane: PaneId, x: f32, y: f32) -> Option<(usize, usize)> {
         let v = self.workspace.viewers.get(&pane)?;
         v.doc()?;
-        let (_, rect) = self.workspace.pane_rects().into_iter().find(|(p, _)| *p == pane)?;
-        Some(viewer::position(v, self.workspace.geometry_for_pane(pane, rect)?.terminal_rect(rect), self.cell, x, y))
+        let (rect, g) = self.workspace.pane_at(pane, Some((x, y)))?;
+        Some(viewer::position(v, g.terminal_rect(rect), self.cell, x, y))
     }
 
     /// A key in a viewer: edits when editable; otherwise scrolls text/Markdown

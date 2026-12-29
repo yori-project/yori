@@ -267,10 +267,8 @@ impl<'a> Style<'a> {
 }
 
 impl Look<'_> {
-    pub(in crate::ui) fn program_background(&self, focused: bool) -> (Rgba, f32) {
-        match self.dressed.filter(|_| Style::pane(self, focused, 0).layers.is_some()) {
-            Some(d) => (Rgba { a: 255, ..self.theme.look.background }, d.backgrounds.program),
-            None => (self.theme.ui.pane, 1.),
-        }
+    pub(in crate::ui) fn program_opacity(&self, focused: bool) -> Option<f32> {
+        Style::pane(self, focused, 0).layers?;
+        Some(self.dressed?.backgrounds.program)
     }
 }
