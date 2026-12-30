@@ -368,3 +368,9 @@ fn piece_names_and_drop_order_are_specific_to_the_block() {
         assert_eq!(schema.is_valid(&file), valid, "{file}");
     }
 }
+
+#[test]
+fn a_spacer_does_not_allow_other_pieces_to_repeat() {
+    let file = r#"{"format":1,"root":{"type":"panes","bar":["title","spacer","title"]}}"#;
+    assert!(read(file).is_err());
+}

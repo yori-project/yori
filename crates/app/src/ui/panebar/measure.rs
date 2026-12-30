@@ -1,14 +1,15 @@
 use super::*;
 
 /// Widths include trailing gaps. Keep the driver's own width for custom bars.
-pub(super) fn measure_pieces(fonts: &mut Fonts, d: &Drawing, extra: f32) -> (Widths, f32) {
+pub(super) fn measure_pieces(fonts: &mut Fonts, d: &Drawing, extra: f32) -> (Widths, people::DriverWidths) {
     let (look, bar, quick) = (d.look, d.bar, d.quick);
     let size = look.ui_size * WORDS_SIZE;
     let mono = look.ui_size * COUNTS_SIZE;
     let title_size = look.ui_size * TITLE_SIZE;
     let mut measure = |t: &str| fonts.measure(Face::Ui, size, t);
     let pill = |inner: f32| inner + 2.0 * PILL_PAD + GAP;
-    let driver_w = people::driver_width(&mut measure, look, bar).map(|w| w + GAP).unwrap_or(0.0);
+    let driver = people::driver_widths(&mut measure, look, bar);
+    let driver_w = if driver.full > 0. { driver.full + GAP } else { 0. };
     let fixed = PAD.0 + PROGRAM + GAP + DOT + DOT_GAP + GAP + driver_w + actions::fixed_width(extra) + PAD.1;
     let title = fonts.measure(TITLE_FACE, title_size, look.languages.show(&bar.title).text());
     let note = bar.note.as_ref().map(|n| fonts.measure(TITLE_FACE, title_size, look.languages.show(n).text()) + GAP);
@@ -34,5 +35,5 @@ pub(super) fn measure_pieces(fonts: &mut Fonts, d: &Drawing, extra: f32) -> (Wid
         (Piece::Split, actions::BUTTON),
     ];
     let pin_mic = bar.mic.as_ref().is_some_and(crate::model::mic::MicState::is_hot);
-    (Widths { fixed, title, note, pieces, pin_mic }, driver_w)
+    (Widths { fixed, title, note, pieces, pin_mic }, driver)
 }

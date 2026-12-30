@@ -92,12 +92,18 @@ pub(super) fn members(s: &mut Scene, fonts: &mut Fonts, d: &Drawing, right: f32)
     start - GAP
 }
 
-/// Who drives's pill: its width whole, or `None` for nobody.
-pub(super) fn driver_width(measure: &mut impl FnMut(&str) -> f32, look: &Look, bar: &Bar) -> Option<f32> {
-    let driver = bar.driver.as_ref()?;
+#[derive(Default)]
+pub(super) struct DriverWidths {
+    pub full: f32,
+    pub minimum: f32,
+}
+
+/// Even the shortest pill must fit the dot, an ellipsis and the whole action.
+pub(super) fn driver_widths(measure: &mut impl FnMut(&str) -> f32, look: &Look, bar: &Bar) -> DriverWidths {
+    let Some(driver) = &bar.driver else { return DriverWidths::default() };
     let words = measure(look.languages.show(&driver.beside_button()).text());
     let action = driver.offer.as_ref().map(|offer| measure(action_label(look, offer).text()));
-    Some(pill_width(words, action))
+    DriverWidths { full: pill_width(words, action), minimum: pill_width(words.min(measure("…")), action) }
 }
 
 /// Who drives (it never drops; shortened only when nothing else is

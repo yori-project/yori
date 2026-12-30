@@ -1,7 +1,7 @@
 //! Quiet lines remembered separately from each window’s current pick.
 use super::{WindowId, Workspace, names, says};
 use crate::model::blocks::{Block, LayoutPiece};
-use crate::model::placement::{PanesView, Placement};
+use crate::model::placement::{PaneInsides, PanesView, Placement};
 
 impl Workspace {
     /// Only a deliberate pick gets this line, never a reload or a launch.
@@ -25,10 +25,20 @@ impl Workspace {
 
     fn visible_indicators(&self, window: WindowId, placement: &Placement) -> (bool, bool) {
         let places = placement.places();
-        let views = placement.views();
-        let groups = views.groups().filter(|view| self.group_shows_bar(window, view));
-        let blocks = views.blocks.iter().map(|(_, view)| view).filter(|view| view.shows_bar(view.area()));
-        let bars = groups.chain(blocks).filter_map(|view| places.get(view.node()));
+        let state = &self.windows[&window];
+        // Views with attached panes alone miss empty groups and unpicked
+        // terminals. A pick is about the layout, including those blocks.
+        let bars = places.open(Block::Panes).chain(places.open(Block::Terminal));
+        let bars = bars.filter_map(|(place, spot)| {
+            let insides = state.geometry.map_or(PaneInsides::UNMEASURED, |g| g.at_node(state, &place.id).insides());
+            let view = PanesView::in_block(&places, place, spot, insides)?;
+            let visible = if place.block == Some(Block::Terminal) {
+                view.shows_bar(view.area())
+            } else {
+                self.group_shows_bar(window, &view)
+            };
+            visible.then_some(place)
+        });
         let mut driver = false;
         let mut mic = placement.shows_block(Block::Tabs)
             && places.open(Block::Tabs).any(|(place, _)| place.draws.includes(LayoutPiece::Mic));
@@ -41,7 +51,7 @@ impl Workspace {
 
     fn group_shows_bar(&self, window: WindowId, view: &PanesView) -> bool {
         let Some(tab) = self.layout.tab_shown_in(window, view.node()).and_then(|id| self.layout.tab(id)) else {
-            return false;
+            return view.shows_bar(view.area());
         };
         let zoomed = match self.layout.groups.get(&window) {
             Some(groups) => groups.zoomed(view.node(), tab),

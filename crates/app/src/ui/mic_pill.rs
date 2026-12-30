@@ -69,7 +69,7 @@ pub(crate) fn draw_inline(s: &mut Scene, look: &Look, fonts: &mut Fonts, plan: &
 }
 
 pub(super) fn draw_standalone(s: &mut Scene, look: &Look, fonts: &mut Fonts, plan: &MicPillPlan, rect: Rect) {
-    let (fill, border, radius) = super::chrome::jump_style(look, rect);
+    let (fill, border, radius) = super::chrome::jump_style(s, look, rect);
     s.boxed(rect, fill, border, 1., radius);
     draw_control(s, look, fonts, plan, InlineMicSlot { rect, radius });
 }

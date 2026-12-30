@@ -362,7 +362,7 @@ pub(super) fn button(s: &mut Scene, look: &Look, fonts: &mut Fonts, b: Button) {
     let Button { at: pill, search_w, key: label, compact, mic } = b;
     let ui = &look.theme.ui;
     let hovered = look.hover == Some(Target::Jump);
-    let (rest, border, radius) = super::chrome::jump_style(look, pill);
+    let (rest, border, radius) = super::chrome::jump_style(s, look, pill);
     s.boxed(pill, if hovered && !mic.visible { ui.selected } else { rest }, border, 1.0, radius);
 
     let search = Rect::new(pill.x, pill.y, search_w.min(pill.w), pill.h);

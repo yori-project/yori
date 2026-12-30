@@ -24,6 +24,12 @@ impl PaneInsides {
     pub const UNMEASURED: PaneInsides =
         PaneInsides { around: Sides { left: 0.0, top: 0.0, right: 0.0, bottom: 0.0 }, cell: (0.5, 1.0), gap: 0.0 };
 
+    /// Inside the pane's border, with space for the rule below the bar.
+    pub(crate) fn bar_bounds(rect: Rect, height: f32) -> Rect {
+        let inside = rect.inset(1., 1., 1., 1.);
+        Rect { h: height.clamp(0., (inside.h - 1.).max(0.)), ..inside }
+    }
+
     /// Where the cells of the pane in `rect` are.
     pub fn cells_of(&self, rect: Rect) -> Rect {
         rect.inset(self.around.top, self.around.right, self.around.bottom, self.around.left)
@@ -61,8 +67,13 @@ impl PanesView {
     /// Where `places` has the panes: nowhere while they are folded, closed or
     /// behind another in a stack.
     fn of(places: &Places, given: &super::Given, (panes, spot): (&Place, Spot)) -> Option<PanesView> {
-        let (within, over) = visible_area(places, panes, spot.content)?;
         let insides = given.by_node.get(&panes.id).copied().unwrap_or(given.insides);
+        Self::in_block(places, panes, spot, insides)
+    }
+
+    /// A block's own view, even before it has a terminal or a tab.
+    pub(crate) fn in_block(places: &Places, panes: &Place, spot: Spot, insides: PaneInsides) -> Option<PanesView> {
+        let (within, over) = visible_area(places, panes, spot.content)?;
         Some(PanesView { insides, node: panes.id.clone(), layer: panes.layer, area: spot.content, within, over })
     }
 
@@ -87,11 +98,16 @@ impl PanesView {
 
     /// A float may cover the whole bar while leaving the terminal visible.
     pub(crate) fn shows_bar(&self, rect: Rect) -> bool {
+        if !self.shows(rect) {
+            return false;
+        }
+        if self.insides == PaneInsides::UNMEASURED {
+            return true;
+        }
         let around = self.insides.around;
-        let height = around.top - around.bottom;
-        let bar = Rect { h: height.min(rect.h), ..rect };
-        self.shows(rect)
-            && (self.insides == PaneInsides::UNMEASURED || has_opening(bar.shared(self.within), &self.over, (1., 1.)))
+        // The top inset includes the rule as well as the bar itself.
+        let bar = PaneInsides::bar_bounds(rect, around.top - around.bottom - 1.);
+        bar.h > 0. && has_opening(bar.shared(self.within), &self.over, (1., 1.))
     }
 
     pub(super) fn shows_with(&self, rect: Rect, insides: &PaneInsides) -> bool {

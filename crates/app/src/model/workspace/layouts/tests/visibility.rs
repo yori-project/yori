@@ -156,7 +156,8 @@ fn visible_groups_can_supply_different_indicators() {
     let layout =
         SIDE.replace("\"left\"", r#""left","bar":["driver"]"#).replace("\"right\"", r#""right","bar":["mic"]"#);
     show(&mut w, &layout);
-    assert!(w.win().layout_notice.as_ref().unwrap().in_english().contains("microphone"));
+    assert_eq!(w.tab_shown_by(&"right".into()), None);
+    assert_eq!(w.win().layout_notice, None);
     let tab = w.layout.active().unwrap().id;
     w.focus_group(&"right".into());
     show_here(&mut w, tab);
@@ -164,4 +165,57 @@ fn visible_groups_can_supply_different_indicators() {
     let window = w.layout.current();
     w.warn_on_pick(window, "other");
     assert!(w.win().layout_notice.is_none());
+}
+
+#[test]
+fn visible_empty_blocks_still_offer_their_indicators() {
+    use crate::model::workspace::tests::structured;
+    for block in ["panes", "terminal"] {
+        let mut w = connected(None, vec![structured("pair", &["a"], &[&["a"]])]);
+        w.on_sessions(vec![]);
+        let text = r#"{"format":1,"root":{"type":"row","children":[
+            {"type":"agents"},{"type":"BLOCK","bar":["driver","mic"]}
+        ]}}"#
+            .replace("BLOCK", block);
+        show(&mut w, &text);
+        assert!(w.pane_rects().is_empty());
+        assert_eq!(w.win().layout_notice, None, "{block}");
+    }
+}
+
+#[test]
+fn an_empty_covered_terminal_does_not_supply_indicators() {
+    let mut w = window();
+    show(
+        &mut w,
+        r#"{"format":1,"root":{"type":"terminal","shows":"chosen","floats":[
+        {"type":"agents","at":"top","width":{"share":1},"height":60}
+    ]}}"#,
+    );
+    assert!(w.win().layout_notice.is_some());
+}
+
+#[test]
+fn the_bar_rule_alone_does_not_show_indicators() {
+    let mut w = window();
+    let mut g = w.win().geometry.unwrap();
+    g.bar = 1.;
+    g.theme_bar = 1.;
+    w.set_geometry(g);
+    show(&mut w, r#"{"format":1,"root":{"type":"panes"}}"#);
+    assert!(w.win().layout_notice.is_some());
+}
+
+#[test]
+fn exposing_only_the_top_border_does_not_show_the_bar() {
+    let mut w = window();
+    show(
+        &mut w,
+        r#"{"format":1,"root":{"type":"panes","padding":0,"floats":[
+        {"type":"agents","at":"top","y":1,"width":{"share":1},"height":30}
+    ]}}"#,
+    );
+    let panes = w.outside().spot("panes").unwrap();
+    assert_eq!(w.outside().spot("agents").unwrap().content.y, panes.content.y + 1.);
+    assert!(w.win().layout_notice.is_some());
 }

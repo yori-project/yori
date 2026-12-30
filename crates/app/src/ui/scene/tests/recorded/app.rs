@@ -19,6 +19,7 @@ pub(super) struct Drawer {
     pub fonts: Fonts,
     terminals: Terminals,
     pub dressing: crate::ui::dressed::Dressing,
+    pub dragging: Option<crate::ui::scene::StripDrag>,
 }
 
 /// What a frame is drawn with besides the model: what the pointer is over,
@@ -33,7 +34,13 @@ impl Drawer {
     /// `App::apply_theme`: the look's numbers the model needs.
     pub fn new(theme: Theme, w: &mut Workspace) -> Drawer {
         w.layouts.yoris = crate::model::layouts::yoris_tree(&chrome::look_numbers(&theme)).into();
-        Drawer { theme, fonts: Fonts::bundled(), terminals: Terminals::default(), dressing: Default::default() }
+        Drawer {
+            theme,
+            fonts: Fonts::bundled(),
+            terminals: Terminals::default(),
+            dressing: Default::default(),
+            dragging: None,
+        }
     }
 
     /// `App::measure`: every window's.
@@ -86,7 +93,7 @@ impl Drawer {
             pointer: (-1.0, -1.0),
             terminals: &self.terminals,
             blink_on: true,
-            dragging: None,
+            dragging: self.dragging,
             form: None,
             files: pointed.files,
             find: None,

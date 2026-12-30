@@ -56,11 +56,10 @@ fn ordered(c: &mut Canvas, w: &Workspace, row: Rect, pieces: &[Piece]) {
             Piece::Avatar => {
                 avatar(c.s, w, c.look, c.fonts, slot);
             }
-            Piece::Status if slot.w >= AVATAR => status(c.s, w, c.look, c.fonts, slot),
-            Piece::Status => {}
+            Piece::Status => status(c.s, w, c.look, c.fonts, slot),
             Piece::Settings => settings(c.s, w, c.look, at),
             Piece::AddMachine => add_machine(c.s, c.look, at),
-            _ => bar_row::draw(c, piece, slot, Target::ToggleSidebar),
+            _ => bar_row::draw(c, w, piece, slot, Target::ToggleSidebar),
         }
     }
 }
@@ -71,9 +70,12 @@ fn account_slots(row: Rect, pieces: &[Piece]) -> Vec<(Piece, Rect)> {
         Piece::Avatar => AVATAR,
         _ => bar_row::width(p),
     };
-    let room = row.w - pieces.iter().map(|&p| fixed(p)).sum::<f32>();
+    let room = row.w - pieces.iter().map(|&p| bar_row::spaced(fixed(p))).sum::<f32>();
     let status_width = if pieces.contains(&Piece::Spacer) { room.min(STATUS_WITH_SPACER) } else { room };
-    bar_row::slots(row, pieces, |p| if p == Piece::Status { status_width.max(0.) } else { fixed(p) })
+    bar_row::slots(row, pieces, |p| match p {
+        Piece::Status if status_width >= AVATAR => status_width,
+        _ => fixed(p),
+    })
 }
 
 fn settings(s: &mut Scene, w: &Workspace, look: &Look, gear: Rect) {

@@ -72,14 +72,13 @@ pub(crate) fn plan(w: &Workspace, look: &Look, fonts: &mut Fonts, budget: StripB
     let compact_w = cluster_width(&compact_widths);
     let menu_w = BUTTON + 2.0 * CLUSTER_PAD;
 
-    let room_with =
-        |cluster_w: f32, jump_w: f32| (budget.strip_w - cluster_w - jump_w - budget.other_controls).max(0.0);
+    let fits = |cluster: f32, jump: f32, tabs: f32| cluster + jump + budget.other_controls + tabs <= budget.strip_w;
     let jump_min = strip::JUMP_ICON.min(budget.jump_full);
-    let (tier, widths, width) = if budget.resting <= room_with(full_w, budget.jump_full) {
+    let (tier, widths, width) = if fits(full_w, budget.jump_full, budget.resting) {
         (Tier::Full, full_widths, full_w)
-    } else if room_with(compact_w, jump_min) >= MIN_TABS_COMPACT && compact_w <= budget.strip_w * 0.42 {
+    } else if fits(compact_w, jump_min, MIN_TABS_COMPACT) && compact_w <= budget.strip_w * 0.42 {
         (Tier::Compact, compact_widths, compact_w)
-    } else if room_with(menu_w, jump_min) >= MIN_TABS_MENU {
+    } else if fits(menu_w, jump_min, MIN_TABS_MENU) {
         (Tier::Menu, Vec::new(), menu_w)
     } else {
         return empty_plan();
@@ -101,7 +100,7 @@ pub(crate) fn draw(s: &mut Scene, look: &Look, fonts: &mut Fonts, plan: &TopBarP
 }
 
 pub(super) fn draw_at(s: &mut Scene, look: &Look, fonts: &mut Fonts, plan: &TopBarPlan, box_rect: Rect) {
-    let (fill, border, radius) = chrome::jump_style(look, box_rect);
+    let (fill, border, radius) = chrome::jump_style(s, look, box_rect);
     s.boxed(box_rect, fill, border, 1.0, radius);
     let btn_y = box_rect.y + (box_rect.h - BUTTON) / 2.0;
     if plan.tier == Tier::Menu {

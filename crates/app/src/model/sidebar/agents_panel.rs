@@ -45,9 +45,10 @@ pub(super) fn rows_of_agents(agents: &[Listed], pieces: &[LayoutPiece]) -> (Vec<
 
 /// A folded custom list counts only agents its expanded sections show.
 pub(crate) fn rail_agents(w: &Workspace, draws: &crate::model::blocks::Draws) -> Vec<Listed> {
-    let Some(order) = draws.pieces.as_deref() else { return agents(w) };
     let mut listed = if draws.every_agent { crate::model::agent_list::unhidden(w) } else { agents(w) };
-    listed.retain(|agent| order.iter().any(|&piece| state(piece) == Some(agent.state)));
+    if let Some(order) = &draws.pieces {
+        listed.retain(|agent| order.iter().any(|&piece| state(piece) == Some(agent.state)));
+    }
     listed
 }
 

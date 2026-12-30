@@ -87,3 +87,16 @@ fn a_tooltip_wider_than_the_window_goes_on_to_more_lines() {
     let whole: Vec<&str> = lines.iter().rev().map(|(_, line)| *line).collect();
     assert_eq!(whole.join(" "), said.trim());
 }
+
+#[test]
+fn custom_account_gaps_separate_the_avatar_status_and_buttons() {
+    use super::{Piece, Rect, account_slots};
+    let row = Rect::new(0., 0., 240., 32.);
+    let slots = account_slots(row, &[Piece::Avatar, Piece::Status, Piece::AddMachine, Piece::Settings]);
+    assert_eq!(slots.len(), 4);
+    assert_eq!(slots[0].1.x, row.x);
+    assert_eq!(slots[3].1.right(), row.right());
+    for pair in slots.windows(2) {
+        assert_eq!(pair[1].1.x - pair[0].1.right(), super::bar_row::GAP);
+    }
+}

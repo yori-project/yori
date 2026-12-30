@@ -31,9 +31,28 @@ pub(super) fn check_folder_order(w: &Workspace) {
         assert!(only.iter().any(|r| r == "pin /home/b/ci"));
         assert!(!only.iter().any(|r| r.starts_with("folder ")));
     }
+    let no_folders = Draws {
+        without_folders: true,
+        pieces: Some([Part::Pins, Part::Sessions, Part::Folders].into()),
+        ..Default::default()
+    };
+    assert_eq!(kinds(&lists.get(Block::Machines, &no_folders).placed), ordered(Block::Machines, vec![Part::Sessions]));
 }
 
 pub(super) fn check_agent_order(w: &Workspace) {
     let (ordered, _) = rows_of_agents(&agents(w), &[LayoutPiece::Idle, LayoutPiece::Heading]);
     assert_eq!(kinds(&ordered), ["Idle", "agent yori-fake-agent waiting · build", "Agents"]);
+}
+
+#[test]
+fn the_rail_counts_all_windows_without_an_explicit_section_order() {
+    use crate::model::blocks::Draws;
+    let mut w = workspace();
+    let other = w.layout.new_window().unwrap();
+    assert!(w.layout.set_current(other));
+    assert!(rail_agents(&w, &Draws::default()).is_empty());
+    let mut all = Draws { every_agent: true, ..Default::default() };
+    assert_eq!(rail_agents(&w, &all).len(), 1);
+    all.pieces = Some([LayoutPiece::Idle].into());
+    assert!(rail_agents(&w, &all).is_empty());
 }

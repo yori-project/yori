@@ -65,8 +65,7 @@ const WORDS_SIZE: f32 = 11.5 / 13.0;
 const COUNTS_SIZE: f32 = 11.0 / 13.0;
 
 pub(super) fn bounds(rect: Rect, theme: &Theme) -> Rect {
-    let inside = rect.inset(1., 1., 1., 1.);
-    Rect { h: theme.pane.bar_height.min((inside.h - 1.).max(0.)), ..inside }
+    crate::model::placement::PaneInsides::bar_bounds(rect, theme.pane.bar_height)
 }
 
 /// Draw `pane`'s bar in the card at `rect`. What a narrow pane left out,

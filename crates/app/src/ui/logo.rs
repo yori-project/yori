@@ -34,7 +34,7 @@ pub(super) fn sidebar(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fon
         let target = fold_target(s, column);
         let mut c = super::canvas::Canvas { s, look, fonts };
         for (piece, slot) in super::bar_row::slots(row, &column.draws.head, super::bar_row::width) {
-            super::bar_row::draw(&mut c, piece, slot, target.clone());
+            super::bar_row::draw(&mut c, w, piece, slot, target.clone());
         }
         return;
     }

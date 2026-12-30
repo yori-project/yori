@@ -33,7 +33,7 @@ pub(super) const TRACK_HEIGHT: f32 = BUTTON + 2.0 * TRACK_PAD;
 /// An icon in its button.
 const ICON: f32 = 12.0;
 /// The 1 px divider between quick actions and the built-in buttons, plus breathing room.
-const DIVIDER: f32 = 9.0;
+pub(super) const DIVIDER: f32 = 9.0;
 
 type DrawIcon = fn(&mut Scene, f32, f32, f32, Rgba);
 
@@ -314,7 +314,7 @@ pub(super) fn draw_one(s: &mut Scene, fonts: &mut Fonts, d: &Drawing, piece: Con
     let y = d.mid() - BUTTON / 2.;
     match piece {
         Control::QuickActions => {
-            let track = Rect::new(at.x, y - TRACK_PAD, at.w - DIVIDER, TRACK_HEIGHT);
+            let track = Rect::new(at.x, y - TRACK_PAD, at.w, TRACK_HEIGHT);
             s.rect(track, over(d.ui().text.with_alpha(0.035), d.ui().pane), TRACK_HEIGHT / 2.);
             match quick_track(d) {
                 QuickTrack::Inline => draw_quick_inline(s, fonts, d, y, track.right()),

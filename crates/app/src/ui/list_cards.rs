@@ -37,9 +37,27 @@ impl<'a> List<'a> {
     }
 }
 
-/// The card `card`, a row or column of the layout: its fill, the lists in it,
-/// its head and its account.
-pub(super) fn draw_card(s: &mut Scene, rows: &ListRows, look: &Look, fonts: &mut Fonts, card: &Place) {
+/// A card paints its lists below its head and its account above it.
+/// A column with only a head leaves each child to paint itself.
+pub(super) fn draw(s: &mut Scene, rows: &ListRows, look: &Look, fonts: &mut Fonts, place: &Place) {
+    let w = rows.workspace();
+    if place.draws.card {
+        draw_card(s, rows, look, fonts, place);
+    }
+    if !place.draws.head.is_empty() {
+        draw_head(s, w, look, fonts, place);
+    }
+    if place.draws.card {
+        let places = s.places.clone();
+        for account in places.nodes_of(place).filter(|child| child.block == Some(Block::Account)) {
+            draw_account(s, w, look, fonts, account);
+        }
+    } else if place.block.is_some_and(|b| b.is_list() || b == Block::Account) && !s.places.is_on_card(place) {
+        draw_alone(s, rows, look, fonts, place);
+    }
+}
+
+fn draw_card(s: &mut Scene, rows: &ListRows, look: &Look, fonts: &mut Fonts, card: &Place) {
     let Some(spot) = card.open() else { return };
     let (w, places) = (rows.workspace(), s.places.clone());
     // The rows of machines under the agents', wherever each is.
@@ -51,14 +69,10 @@ pub(super) fn draw_card(s: &mut Scene, rows: &ListRows, look: &Look, fonts: &mut
         s.rect(line, look.theme.ui.accent, 1.0);
     }
     s.drawing = Some(card.id.clone());
-    draw_head(s, w, look, fonts, card);
-    for account in places.nodes_of(card).filter(|place| place.block == Some(Block::Account)) {
-        draw_account(s, w, look, fonts, account);
-    }
 }
 
 /// The list or the account `place`, in no card but its own.
-pub(super) fn draw_alone(s: &mut Scene, rows: &ListRows, look: &Look, fonts: &mut Fonts, place: &Place) {
+fn draw_alone(s: &mut Scene, rows: &ListRows, look: &Look, fonts: &mut Fonts, place: &Place) {
     let Some(spot) = place.open() else { return };
     let w = rows.workspace();
     if place.block == Some(Block::Account) {
@@ -159,9 +173,6 @@ fn bands(lists: &[List], column: Rect) -> Vec<(f32, f32)> {
 /// window. Its logo and its collapse button go over it.
 fn draw_head(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fonts, card: &Place) {
     let Some(spot) = card.spot else { return };
-    if card.draws.head.is_empty() {
-        return;
-    }
     let top = crate::model::sidebar_top::rows_top(w, card) - spot.slot.y;
     if spot.slot.y <= 0.0 || s.kind.bar == crate::model::layouts::window::Bar::Hidden {
         s.unnamed_area(Rect { h: top, ..spot.slot }, Target::MoveWindow);

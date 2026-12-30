@@ -171,10 +171,8 @@ pub(super) fn lists(s: &mut Scene, rows: &ListRows, look: &Look, fonts: &mut Fon
         // What is folded has no card of its own: each of its icons is a chip.
         if place.folded {
             super::sidebar::strip(s, w, side, fonts, place);
-        } else if place.draws.card || !place.draws.head.is_empty() {
-            super::list_cards::draw_card(s, rows, side, fonts, place);
-        } else if place.block.is_some_and(|b| b.is_list() || b == Block::Account) && !places.is_on_card(place) {
-            super::list_cards::draw_alone(s, rows, side, fonts, place);
+        } else {
+            super::list_cards::draw(s, rows, side, fonts, place);
         }
         if place.switcher.is_some() {
             super::switcher_row::draw(s, side, fonts, &places, place);
@@ -255,13 +253,16 @@ pub(super) fn jump_place(theme: &Theme, band: Rect, row_y: f32, width: f32) -> R
     }
 }
 
-/// Jump anywhere's fill at rest, border and corners: floating, a card
-/// like the others (the window's colour, no border, round); flush, a
-/// bordered outline.
-pub(super) fn jump_style(look: &Look, button: Rect) -> (Rgba, Rgba, f32) {
+/// Floating buttons on their own card need no outline. Inside the
+/// strip card a border separates each pill from the same-coloured surface.
+pub(super) fn jump_style(s: &Scene, look: &Look, button: Rect) -> (Rgba, Rgba, f32) {
     let ui = &look.theme.ui;
     match look.theme.chrome {
-        Some(_) => (ui.window, Rgba::default(), button.h / 2.0),
+        Some(_) => {
+            let inside = s.places.open(Block::Tabs).any(|(p, _)| p.draws.pieces.is_some());
+            let border = if inside { ui.button_border } else { Rgba::default() };
+            (ui.window, border, button.h / 2.0)
+        }
         None => (Rgba::default(), ui.button_border, FLUSH_RADIUS),
     }
 }

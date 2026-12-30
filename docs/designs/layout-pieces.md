@@ -8,7 +8,8 @@ Gate [M5x](../gates/M5x.md) Q15 and Open 1, 8 and 12 · Status **Built** (2026-1
    and terminal sizes. S-247 checks the custom case, S-252 the format and reset.
 2. A written list replaces that arrangement. Read it left to right in a bar
    and top to bottom in a list. Only available pieces occupy room or take
-   clicks. Repeated `spacer`s share leftover width equally. Other repeats fail.
+   clicks. Custom rows leave 4 px between visible pieces. Repeated
+   `spacer`s share the remaining width equally. Other repeats fail.
 3. An empty pane bar has no hit, rule or height. The cells get the whole
    saving, including the rule, in each view of a terminal. Empty strips,
    account rows and lists take no room. An empty column head reserves no row.
@@ -26,7 +27,8 @@ Neither the file nor any choice is sent to a machine or another window.
   (that column in its head, otherwise the sidebar), `window-buttons`
   (Close, Minimize, Maximize in that order) and `spacer`. Yori's own
   `["logo","collapse"]` keeps its wordmark and the original button position.
-  A column without a head still starts with its rows.
+  A column without a head still starts with its rows. A head works with or
+  without a card. Only a card draws its children's rows on their behalf.
 - On `panes` and `terminal`, `bar` also accepts the usual pieces, in their
   ordinary visual order here. The left holds `icon`, `state`, `title`
   (including the note), `folder`, `branch`, `diff`, `ports`. At the right
@@ -41,12 +43,17 @@ Neither the file nor any choice is sent to a machine or another window.
   live mic pin. With a custom bar, try droppable pieces in written order.
   An explicit `drop-order` names only droppable pieces in that bar (or
   the default bar if omitted), once each. Try only those, in order,
-  folding quick actions before removing the menu at their turn. If even
-  fixed controls cannot fit, keep hits inside their own bar.
+  folding quick actions before removing the menu at their turn. When the
+  remaining controls crowd the driver, shorten the words and keep the
+  action whole. If fixed controls cannot fit, keep hits inside their bar.
 - On `tabs`, `pieces` also accepts `tabs` (the scrolling groups), `new-tab`,
   `quick-actions`, `jump`, `mic`. The default has the first two at the left,
   the last three at the right with the microphone inside Jump anywhere.
   A custom strip gives the microphone its own place even without Jump.
+  In floating chrome the controls sit inside both rounded ends, with
+  outlines around the pills. Lifting a tab preserves the width of its
+  slot. With no open tabs, the `tabs` piece takes the space left by the
+  controls so another window's tab can land there.
 - On `account`, `pieces` also accepts `avatar`, `status`, `add-machine`,
   `settings`, here in default order. The direct paths note belongs to the
   account. The status holds updates, messages and the version.
@@ -71,7 +78,9 @@ sizing owner and resize revision. A click dispatches the existing command
 to the clicked window. There are no new wire messages or writes.
 
 On a deliberate pick, inspect visible placements, excluding folded, hidden,
-covered and inactive blocks. Warn if no visible pane bar shows `driver`,
+covered and inactive blocks. An empty `panes` or `terminal` block counts
+where its pane bar would be visible. The pane border and the rule below
+the bar do not count. Warn if no visible pane bar shows `driver`,
 and if neither a visible strip nor a visible pane bar includes `mic`.
 Join the applicable lines and remember the layout name in the existing
 warning list, including across restarts. This checks the layout's choices

@@ -28,11 +28,16 @@ pub(super) fn add(scene: &mut Scene, platform: Platform, bar: Bar) {
     }
 }
 
-/// Beside macOS's window buttons the window is moved, where its layout has no
-/// column with a head to do it: under every block.
+/// Put movement above a custom strip and beside macOS's window buttons
+/// behind every block, so a column head above the strip still takes clicks.
 pub(super) fn movement(s: &mut Scene, w: &Workspace) {
     if s.kind.bar == Bar::Hidden {
         return;
+    }
+    let strip =
+        s.places.open(Block::Tabs).find_map(|(place, spot)| place.draws.pieces.is_some().then_some(spot.content));
+    if let Some(band) = strip.filter(|band| band.y > 0.) {
+        s.unnamed_area(Rect { y: 0., h: band.y, ..band }, Target::MoveWindow);
     }
     let Some(room) = crate::model::sidebar_top::buttons_room(w.win()) else { return };
     if s.places.drawn.iter().all(|place| place.draws.head.is_empty()) {
