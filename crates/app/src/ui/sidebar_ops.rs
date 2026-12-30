@@ -165,9 +165,12 @@ impl App {
 
     fn ask_delete_target(&mut self, target: &SidebarMenuTarget) {
         match target {
+            SidebarMenuTarget::Pin { machine, folder, .. } => {
+                self.workspace.ask_to_delete_entry(machine, &folder.display().to_string(), true)
+            }
             SidebarMenuTarget::Folder(at) => self.workspace.ask_to_delete_entry(&at.machine, &at.path, true),
             SidebarMenuTarget::File(at) => self.workspace.ask_to_delete_entry(&at.machine, &at.path, false),
-            _ => {}
+            SidebarMenuTarget::Machine(_) => {}
         }
     }
 }

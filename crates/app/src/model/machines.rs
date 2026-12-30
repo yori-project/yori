@@ -223,13 +223,22 @@ impl Machines {
         self.order.retain(|m| ids.contains(m));
     }
 
-    /// Put the others in this device's order: those it has an order for
-    /// first, in that order, then the rest as their daemon listed them.
+    /// Put the others in this device's order: an unplaced local sandbox sits
+    /// directly under this machine, then machines in this device's dragged
+    /// order, then the rest as their daemon listed them.
     fn sort(&mut self) {
         let order = &self.order;
         let local = self.list.remove(0);
         let mut rest: Vec<(usize, MachineView)> = self.list.drain(..).enumerate().collect();
-        rest.sort_by_key(|(i, m)| (order.iter().position(|o| o == &m.id).unwrap_or(usize::MAX), *i));
+        rest.sort_by_key(|(i, m)| {
+            if let Some(pos) = order.iter().position(|o| o == &m.id) {
+                (1, pos, *i)
+            } else if m.is_sandbox {
+                (0, 0, *i)
+            } else {
+                (2, 0, *i)
+            }
+        });
         self.list = std::iter::once(local).chain(rest.into_iter().map(|(_, m)| m)).collect();
     }
 

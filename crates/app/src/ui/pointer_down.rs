@@ -90,13 +90,10 @@ impl App {
     /// A card's field gives the keyboard back, put back, with a click
     /// anywhere but in it or on one of its suggestions.
     fn put_card_field_away(&mut self, target: &Target) {
-        use crate::model::sandbox::SandboxHit;
         use crate::model::workspace::CardField;
         let in_field = |t: &Target, typing: &crate::model::workspace::Typing| match t {
             Target::CardField(m, f) => *m == typing.machine && *f == typing.field,
             Target::CardSuggest(_) => typing.field == CardField::Ssh,
-            Target::Sandbox(SandboxHit::SubmitMount) => typing.field == CardField::SandboxMount,
-            Target::Sandbox(SandboxHit::SubmitClone) => typing.field == CardField::SandboxClone,
             _ => false,
         };
         if self.workspace.machine_settings.typing.as_ref().is_some_and(|t| !in_field(target, t)) {

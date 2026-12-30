@@ -1,53 +1,60 @@
 //! Mount and clone-into-VM project folder controls inside the Settings →
-//! Machines sandbox card.
+//! Machines sandbox card, backed by the native OS folder picker.
 
 use super::sandbox::CardCtx;
-use super::{FIELD, LINE, ROW, button, field, text};
+use super::{BUTTON, LINE, ROW, button, text};
+use crate::language::Theirs;
 use crate::language::messages::sandbox as msg;
-use crate::language::{Shown, Theirs};
-use crate::model::layout::Rect;
 use crate::model::sandbox::SandboxHit;
-use crate::model::workspace::CardField;
 use crate::ui::scene::Target;
 use crate::ui::text::Face;
 
-struct FolderInput {
-    field: CardField,
-    placeholder: Shown,
-    action_label: Shown,
-    hit: SandboxHit,
-    field_name: Shown,
-}
-
 pub(super) fn draw_mounts_section(ctx: &mut CardCtx, mut y: f32) -> f32 {
     let heading = ctx.ink.look.show(msg::mounts());
+    let add_label = ctx.ink.look.show(msg::add_folder());
+    let btn = button(
+        ctx.ink.s,
+        ctx.ink.look,
+        ctx.ink.fonts,
+        ctx.right,
+        y,
+        add_label.clone(),
+        Target::Sandbox(SandboxHit::PickMount),
+        add_label,
+        false,
+    );
     let label_colour = ctx.ink.look.theme.ui.label;
-    text(ctx.ink.s, ctx.ink.fonts, Face::UiMedium, ctx.small, ctx.left, y, LINE, label_colour, heading.clone());
-    y += LINE;
+    let fit = ctx.ink.fonts.fit(Face::UiMedium, ctx.small, heading.text(), (btn.x - ctx.left - 8.0).max(40.0));
+    let shown = ctx.ink.look.show(Theirs::typed(fit));
+    text(ctx.ink.s, ctx.ink.fonts, Face::UiMedium, ctx.small, ctx.left, y, BUTTON, label_colour, shown);
+    y += BUTTON + 4.0;
     y = draw_mount_list(ctx, y);
-    let input = FolderInput {
-        field: CardField::SandboxMount,
-        placeholder: ctx.ink.look.show(msg::mount_placeholder()),
-        action_label: ctx.ink.look.show(msg::mount()),
-        hit: SandboxHit::SubmitMount,
-        field_name: heading,
-    };
-    draw_folder_input(ctx, y, input) + 8.0
+    y + 8.0
 }
 
 pub(super) fn draw_clone_section(ctx: &mut CardCtx, mut y: f32) -> f32 {
     let heading = ctx.ink.look.show(msg::clone_title());
+    let clone_label = ctx.ink.look.show(msg::clone_folder());
+    let btn = button(
+        ctx.ink.s,
+        ctx.ink.look,
+        ctx.ink.fonts,
+        ctx.right,
+        y,
+        clone_label.clone(),
+        Target::Sandbox(SandboxHit::PickClone),
+        clone_label,
+        false,
+    );
     let label_colour = ctx.ink.look.theme.ui.label;
-    text(ctx.ink.s, ctx.ink.fonts, Face::UiMedium, ctx.small, ctx.left, y, LINE, label_colour, heading.clone());
-    y += LINE;
-    let input = FolderInput {
-        field: CardField::SandboxClone,
-        placeholder: ctx.ink.look.show(msg::clone_placeholder()),
-        action_label: ctx.ink.look.show(msg::clone()),
-        hit: SandboxHit::SubmitClone,
-        field_name: heading,
-    };
-    draw_folder_input(ctx, y, input) + 6.0
+    let fit = ctx.ink.fonts.fit(Face::UiMedium, ctx.small, heading.text(), (btn.x - ctx.left - 8.0).max(40.0));
+    let shown = ctx.ink.look.show(Theirs::typed(fit));
+    text(ctx.ink.s, ctx.ink.fonts, Face::UiMedium, ctx.small, ctx.left, y, BUTTON, label_colour, shown);
+    y += BUTTON + 2.0;
+    let muted = ctx.ink.look.theme.ui.muted;
+    let hint = ctx.ink.look.show(msg::clone_hint());
+    text(ctx.ink.s, ctx.ink.fonts, Face::Ui, ctx.small, ctx.left, y, LINE, muted, hint);
+    y + LINE + 6.0
 }
 
 fn draw_mount_list(ctx: &mut CardCtx, mut y: f32) -> f32 {
@@ -79,36 +86,4 @@ fn draw_mount_list(ctx: &mut CardCtx, mut y: f32) -> f32 {
         y += ROW;
     }
     y
-}
-
-fn draw_folder_input(ctx: &mut CardCtx, y: f32, input: FolderInput) -> f32 {
-    let local_id = ctx.ink.w.machines.local_id().clone();
-    let typing = ctx.ink.w.machine_settings.typing.as_ref().filter(|t| t.machine == local_id && t.field == input.field);
-    let shown = typing.map(|t| t.text.clone()).unwrap_or_default();
-    let is_typing = typing.is_some();
-    let btn = button(
-        ctx.ink.s,
-        ctx.ink.look,
-        ctx.ink.fonts,
-        ctx.right,
-        y + 2.0,
-        input.action_label.clone(),
-        Target::Sandbox(input.hit),
-        input.action_label,
-        false,
-    );
-    let box_rect = Rect::new(ctx.left, y, (btn.x - ctx.left - 8.0).max(80.0), FIELD);
-    field(
-        ctx.ink.s,
-        ctx.ink.look,
-        ctx.ink.fonts,
-        box_rect,
-        Face::Mono,
-        &shown,
-        input.placeholder,
-        is_typing,
-        Target::CardField(local_id, input.field),
-        input.field_name,
-    );
-    y + FIELD
 }

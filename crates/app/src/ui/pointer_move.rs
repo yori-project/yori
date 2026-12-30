@@ -23,12 +23,7 @@ impl App {
                 self.redraw();
             }
             Some(Drag::Sidebar) => self.sidebar_edge_dragged(x),
-            Some(Drag::Machine(id, from, moved)) => {
-                if !*moved && (x - from.0).hypot(y - from.1) > 4.0 {
-                    let id = id.clone();
-                    self.ui_mut().drag = Some(Drag::Machine(id, *from, true));
-                }
-            }
+            Some(Drag::Machine(..)) => self.machine_dragged(x, y),
             Some(Drag::Pin(..) | Drag::PinGroup(..)) => self.pin_dragged(x, y),
             Some(Drag::Entry { .. }) => self.entry_dragged(x, y),
             Some(Drag::ViewerSelect(pane, from)) => self.drag_viewer_select(*pane, *from, (x, y)),

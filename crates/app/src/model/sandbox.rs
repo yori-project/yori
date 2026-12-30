@@ -31,10 +31,10 @@ pub enum SandboxHit {
     ToggleRosetta,
     /// Remove a mounted RW project folder by its guest name.
     RemoveMount(String),
-    /// Submit the mount-folder field (`CardField::SandboxMount`).
-    SubmitMount,
-    /// Submit the clone-folder field (`CardField::SandboxClone`).
-    SubmitClone,
+    /// Open the OS folder picker to mount a host project folder read-write.
+    PickMount,
+    /// Open the OS folder picker to clone a host project folder into the VM.
+    PickClone,
 }
 
 /// Structured user-facing feedback rendered through the active language pack.

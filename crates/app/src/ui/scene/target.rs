@@ -257,6 +257,8 @@ pub enum Target {
     CardRelay(crate::model::machines::MachineId),
     /// A card's "Reset to default" button beside its relay address field.
     CardRelayReset(crate::model::machines::MachineId),
+    /// A card's "Choose…" button beside this machine's default folder.
+    CardFolderPick(crate::model::machines::MachineId),
     /// A card's "Reset to default" button beside its default folder field.
     CardFolderReset(crate::model::machines::MachineId),
     /// Relay warning: "Keep it on", close, or outside.

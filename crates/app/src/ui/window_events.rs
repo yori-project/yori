@@ -116,7 +116,6 @@ impl App {
             UserEvent::Notification(heard) => self.heard_notification(heard),
             UserEvent::LanguageFont(attempt, heard) => self.heard_language_font(&attempt, heard),
             UserEvent::QuitAsked => self.quit_asked = true,
-            UserEvent::IconFilePicked(draft, path) => self.icon_file_picked(draft, path),
             UserEvent::Browser(ev) => self.on_browser_host_event(ev),
             UserEvent::Mic(ev) => self.heard_mic_ui(ev),
             other => self.worker_event(other),
@@ -137,7 +136,19 @@ impl App {
             UserEvent::Config(notice) => self.heard_config(notice),
             UserEvent::Mono(faces) => self.mono_loaded(faces),
             UserEvent::GatherUsage(round) => self.reporting.gather(round),
-            _ => unreachable!("handled in user_event_in"),
+            other => self.picker_event(other),
+        }
+    }
+
+    fn picker_event(&mut self, event: UserEvent) {
+        match event {
+            UserEvent::IconFilePicked(draft, path) => self.icon_file_picked(draft, path),
+            UserEvent::OpenFolderPicker(purpose, title) => {
+                let picked = super::folder_chooser::choose_folder_on_main_thread(&title);
+                self.folder_picked(purpose, picked);
+            }
+            UserEvent::FolderPicked(purpose, path) => self.folder_picked(purpose, path),
+            _ => unreachable!("handled in user_event_in or worker_event"),
         }
     }
 

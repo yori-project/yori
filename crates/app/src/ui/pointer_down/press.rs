@@ -207,6 +207,7 @@ impl App {
             | Target::CardCopy(_)
             | Target::CardClear(_)
             | Target::CardRelayReset(_)
+            | Target::CardFolderPick(_)
             | Target::CardFolderReset(_)) => self.press_card_field(t),
             t @ (Target::CardUpdate(_)
             | Target::CardMatch(_)

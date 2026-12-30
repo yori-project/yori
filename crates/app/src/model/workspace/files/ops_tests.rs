@@ -75,6 +75,35 @@ fn sidebar_menu_dims_file_ops_on_older_daemons_and_enables_when_supported() {
 }
 
 #[test]
+fn pinned_folder_menu_offers_delete_and_deleting_folder_unpins_it() {
+    let (mut w, local) = at_home();
+    let folder = PathBuf::from("/home/u/proj");
+    let pin = pinned(&mut w, "/home/u/proj");
+    w.on_file_op(FileOpNotice::Capability { machine: local.clone(), supported: true });
+
+    w.open_sidebar_menu(SidebarMenuTarget::Pin { machine: local.clone(), pin, folder: folder.clone() }, (20.0, 20.0));
+    let items = w.sidebar_menu_items();
+    let delete = items.iter().find(|i| i.action == SidebarMenuAction::Delete).expect("Delete item on pinned folder");
+    assert!(delete.dimmed.is_none());
+
+    w.effects.clear();
+    w.on_file_op(FileOpNotice::DeletedPath {
+        asked: DeleteAsk {
+            machine: local.clone(),
+            path: folder.display().to_string(),
+            parent: "/home/u".into(),
+            is_folder: true,
+        },
+        result: Ok(()),
+    });
+    assert!(w.effects.iter().any(|e| matches!(
+        e,
+        Effect::EditPins { edit: yori_client::PinEdit::Unpin(yori_client::PinItem::Pin(p)), .. } if *p == pin
+    )));
+    assert!(w.shown_pins(&local).is_empty(), "deleted pinned folder is unpinned immediately");
+}
+
+#[test]
 fn rename_retargets_open_viewer_and_delete_closes_clean_but_keeps_dirty() {
     let mut w = test_workspace();
     let local = w.machines.local_id().clone();

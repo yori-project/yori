@@ -52,6 +52,12 @@ impl App {
             Target::CardCopy(machine) => self.copy_card_fingerprint(machine),
             Target::CardClear(machine) => drop(self.workspace.clear_card_ssh(&machine)),
             Target::CardRelayReset(machine) => drop(self.workspace.reset_home_relay(&machine)),
+            Target::CardFolderPick(machine) => {
+                use crate::language::messages::machines;
+                use crate::ui::folder_chooser::{FolderPickPurpose, request_folder};
+                let title = self.workspace.languages.show(&machines::choose_default_folder().into()).text().to_string();
+                request_folder(self.proxy.clone(), FolderPickPurpose::DefaultFolder(machine), title);
+            }
             Target::CardFolderReset(machine) => drop(self.workspace.reset_default_folder(&machine)),
             _ => unreachable!("only the targets `press` routes to `press_card_field` reach it"),
         }
@@ -89,8 +95,51 @@ impl App {
             // A refusal is said on the card.
             Target::CardRelay(machine) => drop(self.workspace.press_relay(&machine)),
             Target::KeepRelayOn => self.workspace.keep_relay_on(),
-            Target::Sandbox(hit) => self.workspace.press_sandbox(hit),
+            Target::Sandbox(hit) => self.press_sandbox_hit(hit),
             _ => unreachable!("only the targets `press` routes to `press_card_update` reach it"),
         }
+    }
+
+    fn press_sandbox_hit(&mut self, hit: crate::model::sandbox::SandboxHit) {
+        use crate::language::messages::sandbox as msg;
+        use crate::model::sandbox::SandboxHit;
+        use crate::ui::folder_chooser::{FolderPickPurpose, request_folder};
+
+        if !self.workspace.sandbox.supported || self.workspace.sandbox.busy {
+            if matches!(hit, SandboxHit::CancelReset) {
+                self.workspace.press_sandbox(hit);
+            }
+            return;
+        }
+        match hit {
+            SandboxHit::PickMount => {
+                let title = self.workspace.languages.show(&msg::choose_mount_title().into()).text().to_string();
+                request_folder(self.proxy.clone(), FolderPickPurpose::SandboxMount, title);
+            }
+            SandboxHit::PickClone => {
+                let title = self.workspace.languages.show(&msg::choose_clone_title().into()).text().to_string();
+                request_folder(self.proxy.clone(), FolderPickPurpose::SandboxClone, title);
+            }
+            other => self.workspace.press_sandbox(other),
+        }
+    }
+
+    /// Apply the directory chosen in the native OS folder picker.
+    pub(crate) fn folder_picked(
+        &mut self,
+        purpose: crate::ui::folder_chooser::FolderPickPurpose,
+        picked: Option<std::path::PathBuf>,
+    ) {
+        use crate::ui::folder_chooser::FolderPickPurpose;
+
+        let Some(path) = picked else { return };
+        match purpose {
+            FolderPickPurpose::SandboxMount => self.workspace.submit_sandbox_mount(path),
+            FolderPickPurpose::SandboxClone => self.workspace.submit_sandbox_clone(path),
+            FolderPickPurpose::DefaultFolder(machine) => {
+                let _ = self.workspace.set_default_folder_from_path(&machine, &path);
+            }
+        }
+        self.redraw();
     }
 }

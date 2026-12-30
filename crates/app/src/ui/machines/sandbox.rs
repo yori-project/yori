@@ -9,7 +9,7 @@
 
 use super::relay::draw_switch;
 use super::sandbox_folders::{draw_clone_section, draw_mounts_section};
-use super::{BUTTON, FIELD, Ink, LABEL, LINE, ROW, WIDE, button, text};
+use super::{BUTTON, Ink, LABEL, LINE, ROW, WIDE, button, text};
 use crate::language::messages::sandbox as msg;
 use crate::language::{Shown, Theirs};
 use crate::model::layout::Rect;
@@ -69,12 +69,13 @@ pub(super) fn sandbox_section_height(w: &Workspace, look: &Look, fonts: &mut Fon
         + 8.0
         + (ROW + extra_label + 6.0) * 3.0
         + 6.0
-        + LINE
+        + BUTTON
+        + 4.0
         + mounts_rows
-        + FIELD
         + 8.0
+        + BUTTON
+        + 2.0
         + LINE
-        + FIELD
         + 6.0
         + feedback_h
         + footer_h

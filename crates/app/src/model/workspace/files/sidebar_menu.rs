@@ -165,6 +165,7 @@ impl Workspace {
     fn pin_menu_items(&self, m: &MachineId, pin: PinId, hidden: Said, op_dim: Option<Said>) -> Vec<SidebarMenuItem> {
         let open = self.files.trees.get(m).is_some_and(|t| t.is_open(pin));
         let toggle = if open { files::hide_files() } else { files::show_files() };
+        let delete_dim = op_dim.clone();
         vec![
             row(SidebarMenuAction::TogglePinFiles, toggle.into(), None, false),
             row(SidebarMenuAction::ToggleHidden, hidden, None, false),
@@ -174,7 +175,8 @@ impl Workspace {
             row(SidebarMenuAction::NewTerminal, files::new_terminal_here().into(), None, true),
             row(SidebarMenuAction::OpenEditor, files::open_in_editor().into(), None, false),
             row(SidebarMenuAction::CopyPath, files::copy_path().into(), None, false),
-            row(SidebarMenuAction::Unpin, files::unpin_folder().into(), None, false),
+            row(SidebarMenuAction::Unpin, files::unpin_folder().into(), None, true),
+            row(SidebarMenuAction::Delete, files::delete_menu().into(), delete_dim, false),
         ]
     }
 

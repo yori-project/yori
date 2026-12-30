@@ -42,9 +42,7 @@ impl Workspace {
             SandboxHit::AskReset => self.sandbox.confirm_reset = true,
             SandboxHit::ConfirmReset => self.confirm_sandbox_reset(),
             SandboxHit::RepairImage => self.repair_sandbox_image(),
-            SandboxHit::SubmitMount | SandboxHit::SubmitClone => {
-                let _ = self.apply_card_field();
-            }
+            SandboxHit::PickMount | SandboxHit::PickClone => {}
             other => self.apply_sandbox_option(other),
         }
     }
@@ -68,13 +66,11 @@ impl Workspace {
         }
     }
 
-    /// Submit a host project folder path to mount RW into `/workspace/<name>`.
-    pub(super) fn submit_sandbox_mount(&mut self, raw_path: String) {
-        let trimmed = raw_path.trim();
-        if trimmed.is_empty() || self.sandbox.busy {
+    /// Mount a host project folder read-write into `/workspace/<name>`.
+    pub fn submit_sandbox_mount(&mut self, path: PathBuf) {
+        if path.as_os_str().is_empty() || self.sandbox.busy {
             return;
         }
-        let path = expand_tilde(trimmed, self.home.as_deref());
         self.sandbox.busy = true;
         self.sandbox.confirm_reset = false;
         self.sandbox.feedback = None;
@@ -82,13 +78,11 @@ impl Workspace {
             .push(Effect::Sandbox(SandboxEffect::AddMount { config: self.sandbox.config.clone(), host_path: path }));
     }
 
-    /// Submit a host project folder path to clone into `/home/yori/projects/`.
-    pub(super) fn submit_sandbox_clone(&mut self, raw_path: String) {
-        let trimmed = raw_path.trim();
-        if trimmed.is_empty() || self.sandbox.busy {
+    /// Clone a host project folder into `/home/yori/projects/`.
+    pub fn submit_sandbox_clone(&mut self, path: PathBuf) {
+        if path.as_os_str().is_empty() || self.sandbox.busy {
             return;
         }
-        let path = expand_tilde(trimmed, self.home.as_deref());
         self.sandbox.busy = true;
         self.sandbox.confirm_reset = false;
         self.sandbox.feedback = None;
@@ -240,15 +234,6 @@ impl Workspace {
             }
         }
     }
-}
-
-fn expand_tilde(raw: &str, home: Option<&std::path::Path>) -> PathBuf {
-    if let Some(rest) = raw.strip_prefix("~/")
-        && let Some(h) = home
-    {
-        return h.join(rest);
-    }
-    PathBuf::from(raw)
 }
 
 #[cfg(test)]

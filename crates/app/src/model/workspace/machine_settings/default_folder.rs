@@ -33,6 +33,20 @@ impl Workspace {
         !self.default_folder(machine).is_empty()
     }
 
+    /// Apply a local folder chosen in the OS folder picker as `machine`'s
+    /// default starting folder.
+    pub fn set_default_folder_from_path(&mut self, machine: &MachineId, path: &std::path::Path) -> Result<(), Said> {
+        let m = self.machines.get(machine).ok_or_else(refusals::no_longer_dialed)?;
+        self.can_edit_default_folder(m)?;
+        let formatted = match self.home.as_deref().and_then(|h| path.strip_prefix(h).ok()) {
+            Some(rel) if rel.as_os_str().is_empty() => String::new(),
+            Some(rel) => format!("~/{}", rel.display()),
+            None => path.display().to_string(),
+        };
+        let _ = self.apply_default_folder(machine, &formatted)?;
+        Ok(())
+    }
+
     /// Apply a typed default folder path from `machine`'s card field.
     pub(super) fn apply_default_folder(&mut self, machine: &MachineId, raw: &str) -> Result<Applied, Said> {
         let normalized = match normalize_default_folder(raw) {

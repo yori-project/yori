@@ -110,10 +110,31 @@ impl Workspace {
                 self.handle_viewers_on_delete(machine, path);
                 if *is_folder {
                     self.files.deleted(machine, path);
+                    self.unpin_deleted_folder(machine, path);
                 }
                 self.refresh_folder(machine, parent);
             }
             Err(err) => self.say(err.message),
+        }
+    }
+
+    /// Unpin any pinned folder on `machine` whose directory was just deleted
+    /// (or lives inside the deleted directory).
+    fn unpin_deleted_folder(&mut self, machine: &MachineId, path: &str) {
+        let deleted = self.full_path(machine, path);
+        let pinned = self.shown_pins(machine);
+        let matching: Vec<yori_client::PinId> = crate::model::files::all_pins(&pinned)
+            .into_iter()
+            .filter(|(pin, _)| {
+                let pin_full = self.full_path(machine, &pin.folder.display().to_string());
+                pin_full == deleted || pin_full.starts_with(&deleted)
+            })
+            .map(|(pin, _)| pin.id)
+            .collect();
+        for pin_id in matching {
+            if let Err(why) = self.edit_pins(machine, yori_client::PinEdit::Unpin(yori_client::PinItem::Pin(pin_id))) {
+                self.say(why);
+            }
         }
     }
 

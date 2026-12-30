@@ -2,7 +2,6 @@
 //! row dropped among the others. Its own module as the pointer's release.
 
 use super::drag::Drag;
-use super::scene::Target;
 use super::{App, files, scene};
 use crate::language::messages::refusals;
 use crate::model::commands::Command;
@@ -142,24 +141,6 @@ impl App {
             self.workspace.say(why);
         }
         self.ui_mut().pin_line = None;
-        self.redraw();
-    }
-
-    /// A machine's row dragged and let go at `(x, y)`: it moves among the
-    /// machines, onto the row it's let go over (this device's own order).
-    fn machine_dropped(&mut self, id: &crate::model::machines::MachineId, x: f32, y: f32) {
-        let over = self.ui().scene.hits.iter().rev().find_map(|h| match &h.target {
-            Target::Machine(m) if h.rect.contains(x, y) => Some(m.clone()),
-            _ => None,
-        });
-        let to = over.and_then(|m| self.workspace.machines.owned().position(|o| o.id == m));
-        if let Some(to) = to {
-            let from = self.workspace.machines.owned().position(|o| &o.id == id).unwrap_or(0);
-            let to = if to > from { to + 1 } else { to };
-            if self.workspace.machines.move_row(id, to) {
-                self.workspace.layout_changed = true;
-            }
-        }
         self.redraw();
     }
 

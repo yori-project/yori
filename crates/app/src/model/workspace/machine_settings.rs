@@ -48,10 +48,6 @@ pub enum CardField {
     Forward,
     /// Its configured home relay address (`network.relay` in `config.toml`).
     RelayAddress,
-    /// Host project folder path to mount read-write into the sandbox VM.
-    SandboxMount,
-    /// Host project folder path to clone into the sandbox VM's isolated disk.
-    SandboxClone,
     /// Its default starting folder for the sidebar (`""` is `~`).
     DefaultFolder,
 }
@@ -65,8 +61,6 @@ impl CardField {
             CardField::Version => "version",
             CardField::Forward => "forward",
             CardField::RelayAddress => "relay",
-            CardField::SandboxMount => "sandbox_mount",
-            CardField::SandboxClone => "sandbox_clone",
             CardField::DefaultFolder => "default_folder",
         }
     }

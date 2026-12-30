@@ -41,7 +41,6 @@ impl Workspace {
             CardField::Version => self.can_update(m).map(|()| (String::new(), None)),
             CardField::Forward => forwards_here(m, local).map(|()| (String::new(), None)),
             CardField::RelayAddress => self.can_edit_home_relay(m).map(|()| (self.home_relay_field_initial(m), None)),
-            CardField::SandboxMount | CardField::SandboxClone => Ok((String::new(), None)),
             CardField::DefaultFolder => {
                 self.can_edit_default_folder(m).map(|()| (self.default_folder_field_initial(machine), None))
             }
@@ -94,11 +93,9 @@ impl Workspace {
         for (n, ch) in text.chars().filter(|c| !c.is_control()).enumerate() {
             let full = match t.field {
                 CardField::Name => had + n >= MAX_NAME_TYPED,
-                CardField::Ssh
-                | CardField::Forward
-                | CardField::RelayAddress
-                | CardField::SandboxMount
-                | CardField::SandboxClone => t.text.len() + ch.len_utf8() > MAX_TYPED,
+                CardField::Ssh | CardField::Forward | CardField::RelayAddress => {
+                    t.text.len() + ch.len_utf8() > MAX_TYPED
+                }
                 CardField::DefaultFolder => {
                     t.text.len() + ch.len_utf8() > crate::model::files::browse::MAX_DEFAULT_FOLDER
                 }
@@ -149,14 +146,6 @@ impl Workspace {
             CardField::Forward => self.apply_forward(&t.machine, &text),
             CardField::Version => self.apply_version(&t.machine, text),
             CardField::RelayAddress => self.apply_home_relay(&t.machine, text),
-            CardField::SandboxMount => {
-                self.submit_sandbox_mount(text);
-                Ok(Applied::Unchanged)
-            }
-            CardField::SandboxClone => {
-                self.submit_sandbox_clone(text);
-                Ok(Applied::Unchanged)
-            }
             CardField::DefaultFolder => self.apply_default_folder(&t.machine, &text),
         }
     }

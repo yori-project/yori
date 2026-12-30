@@ -24,8 +24,10 @@ pub(super) struct DefaultFolderPlan {
     typing: bool,
     shown: String,
     placeholder: Shown,
+    offers_choose: bool,
+    choose_w: f32,
     offers_reset: bool,
-    reset_beside: bool,
+    actions_beside: bool,
     reset_w: f32,
     lines: Vec<Line>,
     pub(super) height: f32,
@@ -47,9 +49,10 @@ pub(super) fn default_folder_plan(
     let card = w.machine_settings.cards.get(&m.id).cloned().unwrap_or_default();
     let typing =
         w.machine_settings.typing.as_ref().filter(|t| t.machine == m.id && t.field == CardField::DefaultFolder);
+    let offers_choose = m.kind == crate::model::machines::Kind::Local;
     let offers_reset = w.default_folder_is_custom(&m.id);
-    let reset_w = fonts.measure(Face::UiMedium, small, look.show(machines::reset()).text()) + 20.0;
-    let reset_beside = offers_reset && (value_w - reset_w - 10.0) >= MIN_FOLDER_FIELD;
+    let (choose_w, reset_w, actions_beside) =
+        measure_actions(look, fonts, ActionMeasure { small, value_w, choose: offers_choose, reset: offers_reset });
     let configured = w.default_folder(&m.id);
     let shown = match typing {
         Some(t) => t.text.clone(),
@@ -58,17 +61,39 @@ pub(super) fn default_folder_plan(
     };
     let placeholder = look.show(Theirs::path("~"));
     let lines = wrapped(fonts, small, under_folder(look, &card, typing), value_w);
-    let height = measured_height(narrow, offers_reset, reset_beside, lines.len());
+    let height = measured_height(narrow, offers_choose || offers_reset, actions_beside, lines.len());
     Some(DefaultFolderPlan {
         typing: typing.is_some(),
         shown,
         placeholder,
+        offers_choose,
+        choose_w,
         offers_reset,
-        reset_beside,
+        actions_beside,
         reset_w,
         lines,
         height,
     })
+}
+
+struct ActionMeasure {
+    small: f32,
+    value_w: f32,
+    choose: bool,
+    reset: bool,
+}
+
+fn measure_actions(look: &Look, fonts: &mut Fonts, m: ActionMeasure) -> (f32, f32, bool) {
+    let choose_w = if m.choose {
+        fonts.measure(Face::UiMedium, m.small, look.show(machines::choose_folder()).text()) + 20.0
+    } else {
+        0.0
+    };
+    let reset_w =
+        if m.reset { fonts.measure(Face::UiMedium, m.small, look.show(machines::reset()).text()) + 20.0 } else { 0.0 };
+    let gap = if m.choose && m.reset { 8.0 } else { 0.0 } + if m.choose || m.reset { 10.0 } else { 0.0 };
+    let beside = (m.choose || m.reset) && (m.value_w - choose_w - reset_w - gap) >= MIN_FOLDER_FIELD;
+    (choose_w, reset_w, beside)
 }
 
 fn under_folder(look: &Look, card: &CardState, typing: Option<&Typing>) -> Vec<Line> {
@@ -140,11 +165,19 @@ pub(super) fn draw_default_folder(
 }
 
 fn draw_value_row(ink: &mut Ink, plan: &DefaultFolderPlan, m: &MachineView, band: RowBand) -> f32 {
-    let reset_gap = if plan.reset_beside { plan.reset_w + 10.0 } else { 0.0 };
-    let field_w = (band.right - band.left - reset_gap).clamp(0.0, MAX_FOLDER_FIELD);
+    let actions_gap = if plan.actions_beside {
+        plan.choose_w + plan.reset_w + if plan.offers_choose && plan.offers_reset { 8.0 } else { 0.0 } + 10.0
+    } else {
+        0.0
+    };
+    let field_w = (band.right - band.left - actions_gap).clamp(0.0, MAX_FOLDER_FIELD);
     let mut y = band.y;
     let rect = Rect::new(band.left, y + 2.0, field_w, FIELD);
-    let target = Target::CardField(m.id.clone(), CardField::DefaultFolder);
+    let target = if plan.offers_choose {
+        Target::CardFolderPick(m.id.clone())
+    } else {
+        Target::CardField(m.id.clone(), CardField::DefaultFolder)
+    };
     let name = ink.look.show(machines::default_folder_for(Theirs::name(&m.name)));
     field(
         ink.s,
@@ -158,17 +191,29 @@ fn draw_value_row(ink: &mut Ink, plan: &DefaultFolderPlan, m: &MachineView, band
         target,
         name,
     );
-    if plan.reset_beside {
-        let reset_right = rect.right() + 10.0 + plan.reset_w;
-        draw_reset_button(ink, m, reset_right, rect.y + 2.0);
+    if plan.actions_beside {
+        draw_folder_actions(ink, plan, m, rect.right() + 10.0, rect.y + 2.0);
     }
     y += FIELD + 4.0;
-    if plan.offers_reset && !plan.reset_beside {
+    if (plan.offers_choose || plan.offers_reset) && !plan.actions_beside {
         y += 6.0;
-        draw_reset_button(ink, m, band.left + plan.reset_w, y);
+        draw_folder_actions(ink, plan, m, band.left, y);
         y += BUTTON;
     }
     y
+}
+
+fn draw_folder_actions(ink: &mut Ink, plan: &DefaultFolderPlan, m: &MachineView, mut x: f32, y: f32) {
+    if plan.offers_choose {
+        let target = Target::CardFolderPick(m.id.clone());
+        let name = ink.look.show(machines::choose_default_folder());
+        let label = ink.look.show(machines::choose_folder());
+        let r = button(ink.s, ink.look, ink.fonts, x + plan.choose_w, y, label, target, name, false);
+        x = r.right() + 8.0;
+    }
+    if plan.offers_reset {
+        draw_reset_button(ink, m, x + plan.reset_w, y);
+    }
 }
 
 fn draw_reset_button(ink: &mut Ink, m: &MachineView, right: f32, y: f32) {

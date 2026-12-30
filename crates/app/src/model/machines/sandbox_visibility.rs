@@ -9,10 +9,13 @@ impl Machines {
         self.remote_only || self.sandbox_hides_local
     }
 
-    /// Record which dialed machine is the local sandbox VM and refresh flags.
+    /// Record which dialed machine is the local sandbox VM and refresh flags
+    /// and default sidebar placement (directly under `This machine` until
+    /// manually reordered).
     pub fn set_sandbox_id(&mut self, id: Option<MachineId>) {
         self.sandbox_id = id;
         self.apply_sandbox_flag();
+        self.sort();
     }
 
     pub(super) fn apply_sandbox_flag(&mut self) {
