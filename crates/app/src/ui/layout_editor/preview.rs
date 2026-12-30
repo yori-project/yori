@@ -90,21 +90,30 @@ fn contents(c: &mut Canvas, at: Rect, block: Block, selected: bool) {
 }
 
 fn sample(c: &mut Canvas, r: Rect, block: Block) {
-    let ui = c.ui();
     let inner = r.inset(4., 5., 4., 5.);
     if inner.w < 8. || inner.h < 2. {
         return;
     }
     if block == Block::Tabs {
-        for i in 0..3 {
-            let x = inner.x + i as f32 * 19.;
-            if x + 16. <= inner.right() {
-                let ink = if i == 0 { ui.focus } else { ui.label };
-                c.s.rect(Rect::new(x, inner.y, 16., inner.h.min(6.)), ink, 2.);
-            }
-        }
-        return;
+        sample_tabs(c, inner);
+    } else {
+        sample_rows(c, inner, block);
     }
+}
+
+fn sample_tabs(c: &mut Canvas, inner: Rect) {
+    let ui = c.ui();
+    for i in 0..3 {
+        let x = inner.x + i as f32 * 19.;
+        if x + 16. <= inner.right() {
+            let ink = if i == 0 { ui.focus } else { ui.label };
+            c.s.rect(Rect::new(x, inner.y, 16., inner.h.min(6.)), ink, 2.);
+        }
+    }
+}
+
+fn sample_rows(c: &mut Canvas, inner: Rect, block: Block) {
+    let ui = c.ui();
     let terminal = matches!(block, Block::Terminal | Block::Panes);
     let spacing = if terminal { 7. } else { 12. };
     for (i, fraction) in [0.62, 0.92, 0.45, 0.72].into_iter().enumerate() {

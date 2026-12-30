@@ -135,10 +135,11 @@ fn layout_edit(w: &Workspace, action: Press) -> Option<Edit> {
         Press::Add(id, block, side) => Edit::Add(id, block, side),
         Press::Move(from, to, side) => Edit::Move { from, to, side },
         Press::Remove(id) => Edit::Remove(id),
-        Press::Piece(id, change) => {
-            let node = node(id)?;
-            w.change_layout_field(node, pieces::apply(node, change)?)
-        }
+        Press::Piece(id, change) => return piece_edit(w, node(id)?, change),
         _ => unreachable!("only edits reach the writer"),
     })
+}
+
+fn piece_edit(w: &Workspace, node: &super::Node, change: pieces::Change) -> Option<Edit> {
+    Some(w.change_layout_field(node, pieces::apply(node, change)?))
 }

@@ -71,15 +71,19 @@ async fn finish_over_window(alice: &Person) -> Result<()> {
     remove_original_window(alice).await?;
     alice.sees_button("Done").await?;
     alice.sees_drawn_line("No panes in this layout").await?;
-    alice.sees_button("Undo").await?;
-    alice.clicks("Undo").await?;
-    alice.sees_button("Back to Settings").await?;
-    alice.sees_no_button_like("Done").await?;
+    undo_window_removal(alice).await?;
     remove_original_window(alice).await?;
     alice.sees_button("Done").await?;
     alice.clicks("Done").await?;
     alice.sees_no_button_like("Done").await?;
     alice.sees_no_button_like("Undo").await
+}
+
+async fn undo_window_removal(alice: &Person) -> Result<()> {
+    alice.sees_button("Undo").await?;
+    alice.clicks("Undo").await?;
+    alice.sees_button("Back to Settings").await?;
+    alice.sees_no_button_like("Done").await
 }
 
 async fn remove_original_window(alice: &Person) -> Result<()> {

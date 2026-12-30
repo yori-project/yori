@@ -129,16 +129,20 @@ impl Workspace {
                 }
             }
             Ok(CopyResult::Written(saved)) if current => {
-                self.reset_layout_editor(window);
-                if copy.enter_editor && copy.settings == self.settings_tab && self.has_settings(window) {
-                    self.layouts.copies.editor.live = true;
-                }
+                self.prepare_copy_editor(&copy);
                 self.show_copy(window, &copy.file, saved);
                 self.say_in(window, says::copied(name));
             }
             Ok(CopyResult::Unlisted | CopyResult::Written(_)) => {
                 self.copy_notice(window, says::saved_only(name).into())
             }
+        }
+    }
+
+    fn prepare_copy_editor(&mut self, copy: &Copy) {
+        self.reset_layout_editor(copy.window);
+        if copy.enter_editor && copy.settings == self.settings_tab && self.has_settings(copy.window) {
+            self.layouts.copies.editor.live = true;
         }
     }
 

@@ -90,7 +90,7 @@ fn strip(c: &mut Canvas, w: &Workspace, node: &Node, r: Rect, order: &[Piece]) {
     let ui = c.ui();
     c.s.boxed(r, ui.field, ui.border, 1., 10.);
     let inner = r.inset(8., 8., 8., 8.);
-    let vertical = order.iter().any(|p| pieces::MACHINES.contains(p) || pieces::AGENTS.contains(p));
+    let vertical = order.iter().any(is_list_piece);
     let spacers = order.iter().filter(|p| **p == Piece::Spacer).count();
     let step = (inner.w / order.len().max(1) as f32).min(52.);
     let gap = (inner.w - step * (order.len() - spacers) as f32) / spacers.max(1) as f32;
@@ -110,20 +110,17 @@ fn strip(c: &mut Canvas, w: &Workspace, node: &Node, r: Rect, order: &[Piece]) {
     }
 }
 
+fn is_list_piece(piece: &Piece) -> bool {
+    pieces::MACHINES.contains(piece) || pieces::AGENTS.contains(piece)
+}
+
 fn sample_piece(c: &mut Canvas, slot: Rect, piece: Piece, highlight: bool) {
     let ui = c.ui();
     let at = slot.inset(1., 1., 1., 1.);
     let colour = if highlight { ui.focus } else { ui.selected };
-    if pieces::MACHINES.contains(&piece) || pieces::AGENTS.contains(&piece) {
-        c.s.rect(Rect { w: 12., ..at }, ui.focus, 2.);
-        let rows = at.inset(0., 0., 0., 16.);
-        let width = rows.w
-            * match piece {
-                Piece::Heading | Piece::Folders => 0.5,
-                Piece::NeedsYou | Piece::Pins | Piece::Working => 0.75,
-                _ => 1.,
-            };
-        c.s.rect(Rect { w: width, ..rows }, if highlight { ui.focus } else { ui.dialog_border }, 2.);
+    if is_list_piece(&piece) {
+        let ink = if highlight { ui.focus } else { ui.dialog_border };
+        sample_list_row(c, at, piece, ink);
         return;
     }
     if piece == Piece::Spacer {
@@ -140,6 +137,19 @@ fn sample_piece(c: &mut Canvas, slot: Rect, piece: Piece, highlight: bool) {
         let initial = text.text().chars().next().unwrap().to_uppercase().to_string();
         controls::centered(c, at, font, c.look.show(Theirs::code(initial)));
     }
+}
+
+fn sample_list_row(c: &mut Canvas, at: Rect, piece: Piece, ink: crate::model::theme::Rgba) {
+    let ui = c.ui();
+    c.s.rect(Rect { w: 12., ..at }, ui.focus, 2.);
+    let rows = at.inset(0., 0., 0., 16.);
+    let width = rows.w
+        * match piece {
+            Piece::Heading | Piece::Folders => 0.5,
+            Piece::NeedsYou | Piece::Pins | Piece::Working => 0.75,
+            _ => 1.,
+        };
+    c.s.rect(Rect { w: width, ..rows }, ink, 2.);
 }
 
 /// Spacers can repeat without limit. Measure the full list but draw at most

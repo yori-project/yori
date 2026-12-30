@@ -232,12 +232,7 @@ impl Workspace {
             self.layouts.copies.editor.unsupported = saved.unsupported.clone();
         }
         if echo {
-            if !copy.file.changes.is_empty() {
-                self.change_view(window, |view| {
-                    view.blocks = view.copied_blocks(&copy.file.changes, &saved.unsupported);
-                });
-                self.refresh_layout(window);
-            }
+            self.reconcile_echo(&copy, &saved);
         } else if matches!(copy.file.edit, Some(Edit::Save | Edit::Change { .. })) {
             self.show_copy(window, &copy.file, saved);
         } else {
@@ -245,6 +240,17 @@ impl Workspace {
         }
         self.remember_edit(copy, &installed);
         Ok(())
+    }
+
+    // The watcher already installed the file. Only retire the overrides that it saved.
+    fn reconcile_echo(&mut self, copy: &Copy, saved: &Prepared) {
+        if copy.file.changes.is_empty() {
+            return;
+        }
+        self.change_view(copy.window, |view| {
+            view.blocks = view.copied_blocks(&copy.file.changes, &saved.unsupported);
+        });
+        self.refresh_layout(copy.window);
     }
 
     fn remember_edit(&mut self, copy: Copy, installed: &str) {

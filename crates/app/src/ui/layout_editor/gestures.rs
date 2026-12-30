@@ -18,6 +18,21 @@ pub(super) enum Gesture {
     Dock(Rect),
 }
 
+struct Motion {
+    at: (f32, f32),
+    delta: (f32, f32),
+}
+
+impl Motion {
+    fn from_start(start: (f32, f32), at: (f32, f32)) -> Self {
+        Self { at, delta: (at.0 - start.0, at.1 - start.1) }
+    }
+
+    fn distance(&self) -> f32 {
+        self.delta.0.hypot(self.delta.1)
+    }
+}
+
 pub(super) fn block(target: &Target) -> Option<&NodeId> {
     let Target::SettingsAction(Action::Layout(hit)) = target else { return None };
     match &hit.action {
@@ -41,7 +56,8 @@ impl App {
             self.cancel_drag();
             return;
         }
-        let delta = (at.0 - held.start.0, at.1 - held.start.1);
+        let motion = Motion::from_start(held.start, at);
+        let delta = motion.delta;
         let editor = &mut self.workspace.layouts.copies.editor;
         match &held.gesture {
             Gesture::Reorder(..) => {}
@@ -51,8 +67,8 @@ impl App {
                 editor.resize = Some((id.clone(), *side, px));
             }
             Gesture::Move(id) => {
-                editor.aiming = delta.0.hypot(delta.1) > DRAG_THRESHOLD;
-                let landing = landing(&self.workspace, &self.ui().scene, id, at, delta);
+                editor.aiming = motion.distance() > DRAG_THRESHOLD;
+                let landing = landing(&self.workspace, &self.ui().scene, id, &motion);
                 self.workspace.layouts.copies.editor.drop = landing;
             }
         }
@@ -62,7 +78,8 @@ impl App {
     pub(in crate::ui) fn release_layout(&mut self) {
         let Some(Drag::Layout(held)) = self.ui_mut().drag.take() else { return };
         let at = self.ui().pointer;
-        let delta = (at.0 - held.start.0, at.1 - held.start.1);
+        let motion = Motion::from_start(held.start, at);
+        let delta = motion.delta;
         self.workspace.layouts.copies.editor.cancel_drag();
         if held.revision != self.workspace.editor_revision() || !self.workspace.layout_overlay() {
             self.redraw();
@@ -70,13 +87,13 @@ impl App {
         }
         match held.gesture {
             Gesture::Move(from) => {
-                let place = landing(&self.workspace, &self.ui().scene, &from, at, delta);
+                let place = landing(&self.workspace, &self.ui().scene, &from, &motion);
                 self.workspace.layouts.copies.editor.select(from.clone());
                 if let Some((to, side)) = place {
                     self.workspace.edit_layout(Edit::Move { from, to, side });
                 }
             }
-            Gesture::Resize(id, side, r) if delta.0.hypot(delta.1) > DRAG_THRESHOLD => {
+            Gesture::Resize(id, side, r) if motion.distance() > DRAG_THRESHOLD => {
                 let px = length(r, side, delta);
                 self.apply_layout(Press::Change(id, Property::Dragged(px)));
             }
@@ -124,16 +141,11 @@ pub(super) fn can_land(source: &super::Node, target: &NodeId) -> bool {
     !source.walk().any(|node| node.id == *target)
 }
 
-fn landing(
-    w: &Workspace,
-    scene: &Scene,
-    from: &NodeId,
-    (x, y): (f32, f32),
-    delta: (f32, f32),
-) -> Option<(NodeId, Side)> {
-    if delta.0.hypot(delta.1) <= DRAG_THRESHOLD || !movable(w, from) {
+fn landing(w: &Workspace, scene: &Scene, from: &NodeId, motion: &Motion) -> Option<(NodeId, Side)> {
+    if motion.distance() <= DRAG_THRESHOLD || !movable(w, from) {
         return None;
     }
+    let (x, y) = motion.at;
     let hit = scene.hit(x, y)?;
     let id = block(&hit.target)?;
     let source = tree(w).walk().find(|n| n.id == *from)?;
@@ -161,7 +173,8 @@ mod tests {
         let scene = render(&w, 720., 13.);
         let hit = scene.hits.iter().find(|h| h.label.text() == "Block: files").unwrap();
         let at = (hit.rect.x + 2., hit.rect.y + 10.);
-        let drop = |id: &str| landing(&w, &scene, &id.into(), at, at);
+        let motion = Motion::from_start((0., 0.), at);
+        let drop = |id: &str| landing(&w, &scene, &id.into(), &motion);
         assert_eq!(drop("panes"), Some(("files".into(), Side::Left)));
         assert_eq!(drop("column"), None);
         assert_eq!(drop("row"), None);
