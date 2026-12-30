@@ -132,7 +132,10 @@ question 10's:
       },
       "sizes": { "pane.gap": 14, "pane.radius": 16 },
       "each-pane": {
-        "background": { "color": "ui.pane", "opacity": 0.72 },
+        "background": {
+          "dark": { "color": "ui.pane", "opacity": 0.72 },
+          "light": { "color": "ui.pane", "opacity": 0.46 }
+        },
         "blur-behind": 18,
         "border": {
           "width": 1,
@@ -146,7 +149,10 @@ question 10's:
         "type": "column", "id": "sidebar", "size": 250, "min": 200, "max": 400,
         "if-no-room": "fold", "drag-edge": "right", "head": ["logo", "collapse"], "card": true,
         "look": {
-          "background": { "color": "ui.window", "opacity": 0.6 },
+          "background": {
+            "dark": { "color": "ui.window", "opacity": 0.6 },
+            "light": { "color": "ui.window", "opacity": 0.42 }
+          },
           "blur-behind": 24
         },
         "children": [
