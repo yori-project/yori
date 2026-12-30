@@ -227,7 +227,7 @@ impl Workspace {
     /// Show the layout `name` in this window: once its file is read, if no
     /// window goes by it yet.
     pub fn switch_layout(&mut self, name: &str) -> Result<(), Said> {
-        self.layouts.copies.editor = Default::default();
+        self.reset_layout_editor(self.layout.current());
         if names::same(name, YORI) {
             self.show_yoris_layout();
             return Ok(());
@@ -249,7 +249,7 @@ impl Workspace {
     /// Show Yori's own layout in this window, with every block of it the
     /// person hid shown again: what gets a person back from any layout.
     pub fn reset_layout(&mut self) {
-        self.layouts.copies.editor = Default::default();
+        self.reset_layout_editor(self.layout.current());
         self.show_yoris_layout();
         self.win_mut().blocks.show_all();
         self.win_mut().layout_card = None;
@@ -356,7 +356,7 @@ impl Workspace {
         self.refresh_layout(window);
     }
 
-    fn refresh_layout(&mut self, window: WindowId) {
+    pub(super) fn refresh_layout(&mut self, window: WindowId) {
         self.arrange_groups(window);
         self.prepare_groups(window);
         self.version += 1;

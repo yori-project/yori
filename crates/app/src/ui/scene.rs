@@ -71,6 +71,7 @@ pub struct Hit {
 /// One frame.
 #[derive(Debug, Clone, Default)]
 pub struct Scene {
+    pub(super) layout_sheet: bool,
     pub(super) backdrops: Vec<super::readable::Layer>,
     pub(super) reading: Vec<super::readable::Area>,
     pub(super) access: access::Access,

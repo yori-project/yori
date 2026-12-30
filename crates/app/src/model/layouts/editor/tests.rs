@@ -151,3 +151,76 @@ fn wrapping_cannot_steal_an_existing_implicit_name() {
     assert!(!addable(&tree, Block::Tabs));
     assert!(addable(&tree, Block::Panes));
 }
+
+const FLOATING: &str = r#"{"format":1,"root":{"type":"row","children":[{"type":"panes"},{"type":"tabs"}],
+"floats":[{"type":"files","width":320,"height":180,
+"narrow":[{"below":700,"width":100},{"below":500,"height":80,"hidden":true}]}]}}"#;
+
+#[test]
+fn leaving_a_float_preserves_only_applicable_narrow_rules() {
+    for side in [Side::Left, Side::Top] {
+        let after = apply(FLOATING, moved("files", "panes", side));
+        let files = read(&after).unwrap().root.find(&"files".into()).unwrap().clone();
+        assert_eq!(files.narrow.len(), 1);
+        assert_eq!(files.narrow[0].hidden, Some(true));
+        assert!(!after.contains("width") && !after.contains("height"));
+    }
+}
+
+#[test]
+fn wrapping_a_float_moves_its_breakpoints_to_the_wrapper() {
+    let after = root(&apply(FLOATING, moved("tabs", "files", Side::Right)));
+    let wrapper = &after["floats"][0];
+    assert_eq!(wrapper["narrow"], root(FLOATING)["floats"][0]["narrow"]);
+    assert!(wrapper["children"][0].get("narrow").is_none());
+}
+
+const CONTENT: &str = r#"{"format":1,"root":{"type":"column","children":[
+{"type":"files","size":{"content":0.5},"narrow":[{"below":600,"size":{"content":0.25}}]},
+{"type":"panes"}]}}"#;
+
+#[test]
+fn entering_a_row_removes_content_sizes_at_every_width() {
+    let after = apply(CONTENT, moved("files", "panes", Side::Left));
+    assert!(!after.contains("content") && !after.contains("narrow"));
+}
+
+#[test]
+fn a_new_group_cannot_inherit_the_lists_content_size() {
+    let after = apply(CONTENT, moved("panes", "files", Side::Right));
+    assert!(!after.contains("content") && !after.contains("narrow"));
+    let mixed = CONTENT.replace(r#"{"content":0.25}"#, "240");
+    let after = root(&apply(&mixed, moved("panes", "files", Side::Right)));
+    assert_eq!(after["children"][0]["narrow"][0]["size"], 240);
+}
+
+#[test]
+fn additions_reserve_ids_even_in_opaque_subtrees() {
+    let before = r#"{"format":1,"root":{"type":"row","children":[
+        {"type":"future","id":"agents","more":[{"id":"agents-2"}]},
+        {"type":"future","id":"picked"},{"type":"panes"}]}}"#;
+    for (kind, expected) in [(Block::Agents, "agents-3"), (Block::Terminal, "picked-2")] {
+        let after = apply(before, Edit::Add("panes".into(), kind));
+        assert_eq!(root(&after)["children"][3]["id"], expected);
+    }
+}
+
+#[test]
+fn removing_the_only_known_block_leaves_opaque_siblings_beside_empty() {
+    let before = r#"{"format":1,"root":{"type":"row","children":[{"type":"future"},{"type":"panes"}]}}"#;
+    let after = apply(before, Edit::Remove("panes".into()));
+    assert_eq!(root(&after)["children"], serde_json::json!([{"type":"future"},{"type":"empty"}]));
+}
+
+#[test]
+fn removing_all_fields_keeps_an_object() {
+    for text in ["{}", r#"{"size":10}"#] {
+        assert_eq!(patch::without(text, &["size"]).unwrap(), "{}");
+    }
+}
+
+#[test]
+fn fixed_pixels_are_rounded_on_write() {
+    let after = root(&apply(CONTENT, set("files", Property::Fixed(321.75))));
+    assert_eq!(after["children"][0]["size"], 322);
+}

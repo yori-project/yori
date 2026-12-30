@@ -67,7 +67,11 @@ fn drag_in_preview(app: &Smoke) {
     });
     let changed = text(app);
     app.click("Undo");
-    app.until("the drag undone", |s| button(s, "Undo").is_none() && text(app) != changed);
+    app.until("the account is back at the bottom", |s| {
+        button(s, "Undo").is_none()
+            && button(s, "Preview: account").is_some_and(|b| rect(&b["rect"]).1 == y)
+            && text(app) != changed
+    });
     assert_eq!(text(app), yori_app::model::layouts::YORIS_FILE);
 }
 
@@ -81,6 +85,7 @@ fn drag(app: &Smoke, (x, y): (f64, f64), (a, b): (f64, f64)) {
 
 fn save_drag(app: &Smoke) {
     press(app, "Block: sidebar");
+    app.until("sidebar selected", |s| button(s, "Card: on").is_some());
     edit(app, "Increase size");
     assert_eq!(root(app)["children"][0]["size"], 270);
     let s = app.until("size applied", |s| width_of(s, "sidebar") == Some(270.));
@@ -108,6 +113,12 @@ fn pieces(app: &Smoke) {
     assert_eq!(root(app)["children"][1]["children"][1]["children"][0]["bar"], json!([]));
     edit(app, "Undo");
     assert_eq!(root(app)["children"][1]["children"][1]["children"][0]["bar"], bar);
+    edit(app, "Default order");
+    assert!(root(app)["children"][1]["children"][1]["children"][0].get("bar").is_none());
+    edit(app, "spacer: off");
+    edit(app, "spacer: off");
+    let pane = &root(app)["children"][1]["children"][1]["children"][0];
+    assert_eq!(pane["bar"].as_array().unwrap().iter().filter(|p| **p == "spacer").count(), 2);
 }
 
 fn narrow(app: &Smoke) {
@@ -126,4 +137,54 @@ fn narrow(app: &Smoke) {
     app.until("back in Yori", |s| shows_layout(s, "yori") && button(s, "Duplicate to edit").is_some());
     assert_eq!(text(app), before);
     assert!(!app.config.join("layouts/yori/layout.json").exists());
+}
+
+#[test]
+#[ignore = "needs a display server: just app-smoke"]
+fn layout_editor_sheet() {
+    let app = Smoke::with_settings("layout-sheet", Some("cursor_blink = false\n"), (1100., 680.), &[]);
+    app.until_ready();
+    app.run("settings.open");
+    app.click("Settings: Layouts");
+    app.click("Layout: Yori");
+    app.click("Layout option: Agents");
+    let sheet = app.until("editor over Agents", |s| shows_layout(s, "agents") && button(s, "Done").is_some());
+    assert!(button(&sheet, "Select an agent").is_none());
+    app.keep_shot("agents");
+    app.click("Layout: Agents");
+    app.click("Layout option: Yori");
+    app.until("back in the tab", |s| {
+        shows_layout(s, "yori") && button(s, "Layout: Yori").is_some() && button(s, "Done").is_none()
+    });
+    app.click("Layout: Yori");
+    app.click("Layout option: Agents");
+    app.until("sheet again", |s| button(s, "Done").is_some());
+    app.click("Save as…");
+    app.key("escape");
+    app.click("Duplicate to edit");
+    app.type_text("desk");
+    app.key("enter");
+    let s = app.until("editing Agents", |s| {
+        shows_layout(s, "desk") && button(s, "Done").is_some() && button(s, "Block: picked").is_some()
+    });
+    let (x, y, w, h) = rect(&button(&s, "Block: agents").unwrap()["rect"]);
+    let (a, b, width, height) = rect(&button(&s, "Block: picked").unwrap()["rect"]);
+    drag(&app, (x + w / 2., y + h / 2.), (a + width - 2., b + height / 2.));
+    app.until("reordered", |s| button(s, "Undo").is_some() && root(&app)["children"][0]["type"] == "terminal");
+    app.click("Undo");
+    app.until("restored", |s| {
+        button(s, "Undo").is_none()
+            && button(s, "Block: agents").is_some_and(|b| rect(&b["rect"]).0 == x)
+            && root(&app)["children"][0]["type"] == "agents"
+    });
+    press(&app, "Block: agents");
+    edit(&app, "Hide all");
+    assert_eq!(root(&app)["children"][0]["pieces"], json!([]));
+    app.key("escape");
+    app.until("closed", |s| {
+        button(s, "Done").is_none()
+            && button(s, "Select an agent").is_some()
+            && !s["tabs"].as_array().unwrap().iter().any(|tab| tab["kind"] == "settings")
+            && shows_layout(s, "desk")
+    });
 }

@@ -11,8 +11,7 @@ impl Reader<'_> {
             WrittenHolds::Row(_) | WrittenHolds::Column(_) => {
                 draws.card = node.read("card", says::takes_switch, Value::switch)?;
                 if matches!(holds, WrittenHolds::Column(_)) {
-                    draws.head =
-                        node.read("head", says::takes_head, |v| fields::pieces(v, pieces::HEAD))?.unwrap_or_default();
+                    draws.head = node.read("head", says::takes_head, |v| fields::pieces(v, pieces::HEAD))?;
                 }
             }
             WrittenHolds::Block(block) => {

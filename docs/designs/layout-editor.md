@@ -22,7 +22,9 @@ Gate [M5x](../gates/M5x.md) Q8, Q11, Q14–17 · Status **Reviewed** (2026-12-30
 One Settings tab owns selection by node id, the add choices and bounded
 undo history in memory. History belongs to a window, layout name and exact
 accepted text. Keep up to 16 snapshots, each within the 4 MiB reader limit.
-A switch or unrelated file change invalidates stale history. A drag carries
+A switch in that window or unrelated file change invalidates stale history.
+Consecutive fixed-size nudges of the same block at the same breakpoint
+share the snapshot before the first nudge. A drag carries
 its source and revision until release. Nothing new persists beyond the
 existing format 1 file and window state. No network, daemon or relay change.
 
@@ -36,6 +38,11 @@ write and completion path. In-place edits leave assets where they are.
 - Pick through the existing drop-down. Duplicate uses the file as written,
   Save as uses the window, both through the existing naming field and
   replacement confirmation. Q17 still governs opening Settings.
+- When the Layouts tab in this window loses its visible panes, draw its
+  editor once above the live layout. Keep Done and Undo in reach while
+  scrolling. The sheet takes input before the layout, and menus, naming
+  and confirmation take it before the sheet. Done or Escape closes the
+  Settings tab. Restoring the panes returns the editor to its tab.
 - Scale the window placement into the picture, including groups, stacks,
   floats and folded slots. Label the nodes and distinguish the selection.
   Hidden, inactive and closed blocks remain selectable in the list.
@@ -50,6 +57,9 @@ write and completion path. In-place edits leave assets where they are.
   kind's piece vocabulary in current order, including column heads and
   pane bars. Toggle or move one position, preserving repeated spacers.
   Removing pieces also removes their drop priorities. An empty bar is [].
+  Default order removes the field and any bar drop order. A selected
+  choice writes only if it clears a window change. Show content sizing
+  and use the dragged length for pixel steps, rounded to whole pixels.
   Size and visibility follow the same narrow rule as a window drag at
   this width. Editing either clears only its matching window override.
   Leave out choices the reader would skip, such as a second tabs block
@@ -72,10 +82,6 @@ failure and keeps the last good view and Undo. A late reply cannot switch
 a window back or reverse another writer. Restart reads the installed file
 and forgets in-memory history. A daemon handover or disconnect changes no
 local file operation. Layouts carry no commands or authority.
-
-## Questions for the owner
-
-Open 13 covers the already open editor losing its panes.
 
 ## Review
 

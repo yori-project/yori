@@ -15,7 +15,9 @@ pub(super) fn draw(c: &mut Canvas, w: &Workspace, column: Rect, selected: &NodeI
     let frame = Rect::new(column.x + (column.w - width * scale) / 2., column.y, width * scale, height * scale);
     let map = |r: Rect| Rect::new(frame.x + r.x * scale, frame.y + r.y * scale, r.w * scale, r.h * scale).shared(frame);
     c.s.boxed(frame, c.ui().field, c.ui().dialog_border, 1., 6.);
-    for place in &places.drawn {
+    let mut layers: Vec<_> = places.drawn.iter().collect();
+    layers.sort_by_key(|p| p.layer);
+    for place in layers {
         if let Some(spot) = place.spot {
             tile(c, w, place, map(spot.slot), place.id == *selected);
         }
@@ -33,7 +35,12 @@ pub(super) fn draw(c: &mut Canvas, w: &Workspace, column: Rect, selected: &NodeI
         let text = label(c, w, node, &places);
         let tip = c.look.show(words::block(Theirs::name(node.id.as_str())));
         let button = Button { text, tip, selected: node.id == *selected, action: Press::Select(node.id.clone()) };
-        line.choice(c, w, button);
+        let chip = line.choice(c, w, button);
+        if let Some((id, side)) = &w.layouts.copies.editor.drop
+            && *id == node.id
+        {
+            indicator(c, chip, *side);
+        }
     }
     line.bottom()
 }

@@ -36,10 +36,12 @@ block. **Add block** puts a new neighbor beside the selection. Removing
 a group removes its contents too. Set a size and drag edge, hide a block,
 or switch pieces on and off and use the arrows to reorder them.
 
-Each edit writes your file immediately. **Undo** restores the previous
-file. **Save to layout** includes changes made in the window itself, like
-dragging an edge. **Save as…** gives that view a new name. Keep a visible
-`panes` block while editing so Settings has somewhere to appear.
+**Default order** restores built-in pieces and their drop order. Edits save
+immediately. **Undo** restores the previous file, grouping size steps on
+one block. **Save to layout** includes window changes like dragged edges.
+**Save as…** names a copy. Pick Agents or remove the last visible `panes`
+and you can still duplicate or undo over the live layout. **Done** or Escape
+closes Settings. Opening it again needs visible `panes`.
 
 ## Arrange the blocks
 

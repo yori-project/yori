@@ -10,7 +10,7 @@ pub(in crate::ui) struct Held {
     start: (f32, f32),
 }
 
-pub(in crate::ui) fn block(target: &Target) -> Option<&NodeId> {
+fn block(target: &Target) -> Option<&NodeId> {
     let Target::SettingsAction(Action::Layout(hit)) = target else { return None };
     match &hit.action {
         Press::Preview(id) | Press::Select(id) => Some(id),
@@ -20,6 +20,10 @@ pub(in crate::ui) fn block(target: &Target) -> Option<&NodeId> {
 
 impl App {
     pub(in crate::ui) fn press_layout(&mut self, hit: Hit, start: (f32, f32)) {
+        if hit.action == Press::Done {
+            self.finish_layout_sheet();
+            return;
+        }
         if hit.revision != self.workspace.editor_revision() || self.workspace.editing_layout() {
             return;
         }
@@ -28,7 +32,13 @@ impl App {
                 let _ = self.run_command(command, &[]);
             }
             Press::Select(id) | Press::Preview(id) => {
-                self.ui_mut().drag = Some(Drag::Layout(Held { id, revision: hit.revision, start }));
+                if hit.draggable {
+                    self.ui_mut().drag = Some(Drag::Layout(Held { id, revision: hit.revision, start }));
+                } else {
+                    let editor = &mut self.workspace.layouts.copies.editor;
+                    editor.selected = Some(id);
+                    editor.adding = false;
+                }
             }
             Press::AddMenu => {
                 let editor = &mut self.workspace.layouts.copies.editor;
@@ -62,21 +72,9 @@ impl App {
 
     pub(in crate::ui) fn aim_layout(&mut self, at: (f32, f32)) {
         let Some(Drag::Layout(held)) = &self.ui().drag else { return };
-        let landing = self.layout_landing(held, at);
+        let landing = layout_landing(&self.workspace, &self.ui().scene, held, at);
         self.workspace.layouts.copies.editor.drop = landing;
         self.redraw();
-    }
-
-    fn layout_landing(&self, held: &Held, (x, y): (f32, f32)) -> Option<(NodeId, Side)> {
-        if (x - held.start.0).hypot(y - held.start.1) <= DRAG_THRESHOLD || !self.workspace.editable_layout() {
-            return None;
-        }
-        let hit = self.ui().scene.hit(x, y)?;
-        let id = block(&hit.target)?;
-        if *id == held.id {
-            return None;
-        }
-        Some((id.clone(), side(hit.rect, x, y)))
     }
 
     pub(in crate::ui) fn release_layout(&mut self) {
@@ -84,7 +82,7 @@ impl App {
         let pointer = self.ui().pointer;
         self.workspace.layouts.copies.editor.drop = None;
         if held.revision == self.workspace.editor_revision() {
-            if let Some((to, side)) = self.layout_landing(&held, pointer) {
+            if let Some((to, side)) = layout_landing(&self.workspace, &self.ui().scene, &held, pointer) {
                 self.workspace.edit_layout(Edit::Move { from: held.id.clone(), to, side });
             }
             let editor = &mut self.workspace.layouts.copies.editor;
@@ -104,5 +102,49 @@ fn side(r: Rect, x: f32, y: f32) -> Side {
         Side::Top
     } else {
         Side::Bottom
+    }
+}
+
+fn layout_landing(
+    w: &super::Workspace,
+    scene: &crate::ui::scene::Scene,
+    held: &Held,
+    at: (f32, f32),
+) -> Option<(NodeId, Side)> {
+    let (x, y) = at;
+    if (x - held.start.0).hypot(y - held.start.1) <= DRAG_THRESHOLD
+        || !super::movable(w, &held.id)
+        || w.editor_revision() != held.revision
+    {
+        return None;
+    }
+    let hit = scene.hit(x, y)?;
+    let id = block(&hit.target)?;
+    let source = tree(w).walk().find(|n| n.id == held.id)?;
+    if source.walk().any(|node| node.id == *id) {
+        return None;
+    }
+    Some((id.clone(), side(hit.rect, x, y)))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::ui::layout_editor::tests::{editor, render};
+
+    #[test]
+    fn neither_the_root_nor_a_parent_can_land_on_a_descendant() {
+        let w =
+            editor(r#"{"type":"row","children":[{"type":"column","children":[{"type":"files"}]},{"type":"panes"}]}"#);
+        let scene = render(&w, 720., 13.);
+        let hit = scene.hits.iter().find(|h| h.label.text() == "Block: files").unwrap();
+        let at = (hit.rect.x + 2., hit.rect.y + 10.);
+        let drop = |id: &str| {
+            let held = Held { id: id.into(), revision: w.editor_revision(), start: (0., 0.) };
+            layout_landing(&w, &scene, &held, at)
+        };
+        assert_eq!(drop("panes"), Some(("files".into(), Side::Left)));
+        assert_eq!(drop("column"), None);
+        assert_eq!(drop("row"), None);
     }
 }

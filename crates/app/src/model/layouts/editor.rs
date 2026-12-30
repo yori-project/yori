@@ -18,6 +18,12 @@ pub(crate) fn addable(root: &Node, kind: Block) -> bool {
 }
 
 impl super::Layout {
+    pub(crate) fn default_pieces(&self, node: &Node) -> bool {
+        self.root
+            .find(&node.id)
+            .is_some_and(|n| n.draws.head.is_none() && n.draws.pieces.is_none() && n.draws.drop_order.is_none())
+    }
+
     pub(crate) fn written_size(&self, node: &Node, width: f32) -> Option<Length> {
         let written = self.root.find(&node.id)?;
         let below = node.narrow_at(width).find(|n| n.size.is_some()).map(|n| n.below);
@@ -50,6 +56,7 @@ pub(crate) enum Property {
     Shows(Terminal),
     Folders(bool),
     Card(bool),
+    DefaultPieces,
     Pieces(Vec<LayoutPiece>),
 }
 
@@ -91,7 +98,7 @@ fn revised(text: &str, edit: &Edit) -> Result<String, WriteError> {
         }
         _ => {
             let root = sites.last().ok_or(Verification)?.1;
-            (root, structure::arrange(&sites, edit)?)
+            (root, structure::arrange(text, &sites, edit)?)
         }
     };
     write::apply(text, vec![(at.range_in(text), replacement)])
@@ -101,7 +108,7 @@ fn change(at: Value, node: &Written, field: &Property) -> Result<String, WriteEr
     use Property::*;
     let (key, value) = match field {
         Rest => ("size", r#""rest""#.into()),
-        Fixed(px) => ("size", px.to_string()),
+        Fixed(px) => ("size", px.round().to_string()),
         Edge(None) => return patch::without(at.written(), &["drag-edge"]),
         Edge(Some(edge)) => ("drag-edge", format!("\"{}\"", edge.name())),
         Hidden(hidden) => ("hidden", hidden.to_string()),
@@ -109,17 +116,22 @@ fn change(at: Value, node: &Written, field: &Property) -> Result<String, WriteEr
         Shows(choice) => ("shows", if *choice == Terminal::Picked { r#""picked""# } else { r#""chosen""# }.into()),
         Folders(on) => ("folders", on.to_string()),
         Card(on) => ("card", on.to_string()),
+        DefaultPieces => return patch::without(at.written(), piece_fields(node)),
         Pieces(pieces) => return change_pieces(at, node, pieces),
     };
     patch::set(at.written(), key, &value)
 }
 
+fn piece_fields(node: &Written) -> &'static [&'static str] {
+    match node.block() {
+        Some(block) if block.shows_terminals() => &["bar", "drop-order"],
+        Some(_) => &["pieces"],
+        None => &["head"],
+    }
+}
+
 fn change_pieces(at: Value, node: &Written, pieces: &[LayoutPiece]) -> Result<String, WriteError> {
-    let key = match node.block() {
-        Some(block) if block.shows_terminals() => "bar",
-        Some(_) => "pieces",
-        None => "head",
-    };
+    let key = piece_fields(node)[0];
     let mut text = patch::set(at.written(), key, &serde_json::to_string(pieces).map_err(|_| Verification)?)?;
     if let Some(order) = &node.draws.drop_order {
         let kept: Vec<_> = order.iter().filter(|piece| pieces.contains(piece)).collect();

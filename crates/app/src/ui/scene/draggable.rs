@@ -5,7 +5,7 @@ use super::Target;
 impl Target {
     /// Whether pressing on it and moving drags it somewhere (shows hand cursor).
     pub fn draggable(&self) -> bool {
-        super::super::layout_editor::block(self).is_some()
+        matches!(self, Target::SettingsAction(crate::ui::form::Action::Layout(hit)) if hit.draggable)
             || matches!(self, Target::QuickActionsSettings(hit) if hit.draggable())
             || matches!(
                 self,

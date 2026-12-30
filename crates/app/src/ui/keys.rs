@@ -31,10 +31,9 @@ impl App {
         }
     }
 
-    /// Whether Jump anywhere or a question is open over the panes: then
-    /// no pointer event reaches a pane's program.
+    /// While an overlay is open no pointer event reaches a pane's program.
     pub(super) fn overlay_open(&self) -> bool {
-        self.dialog_open() || self.menu_open()
+        self.dialog_open() || self.menu_open() || self.ui().scene.layout_sheet
     }
 
     fn dialog_open(&self) -> bool {

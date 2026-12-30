@@ -23,6 +23,12 @@ impl App {
             self.redraw();
             return true;
         }
+        self.scroll_over_layout(x, y, rows)
+            || self.scroll_browser_or_sidebar(x, y, rows)
+            || self.scrolled_settings_at((x, y), rows)
+    }
+
+    fn scroll_over_layout(&mut self, x: f32, y: f32, rows: isize) -> bool {
         let panel = &self.workspace.win().panel;
         if (panel.side_visible() || panel.browser.enlarged().is_some()) && self.over_panel(x, y) {
             return true;
@@ -35,7 +41,10 @@ impl App {
             self.redraw();
             return true;
         }
-        self.overlay_open() || self.scroll_browser_or_sidebar(x, y, rows) || self.scrolled_settings_at((x, y), rows)
+        if self.ui().scene.layout_sheet && self.workspace.win().prompt.is_none() {
+            self.scrolled_settings_at((x, y), rows);
+        }
+        self.overlay_open()
     }
 
     fn scroll_dropdown(&mut self, rows: isize) -> bool {

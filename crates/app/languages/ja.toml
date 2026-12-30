@@ -2314,6 +2314,8 @@ would_lose_changes = "未コミットの変更{count}件が失われます"
 would_lose_unknown = "gitが読み込めなかったため、削除すると何が失われるか分かりません"
 
 [layout_editor]
+done = "完了"
+content = "内容に合わせる"
 duplicate = "複製"
 fork = "複製して編集"
 save = "レイアウトに保存"

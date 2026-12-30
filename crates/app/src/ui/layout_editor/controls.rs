@@ -7,7 +7,7 @@ use crate::ui::scene::over;
 use crate::ui::text::Face;
 
 const HEIGHT: f32 = 30.;
-const GAP: f32 = 6.;
+pub(super) const GAP: f32 = 6.;
 const PAD: f32 = 10.;
 
 pub(super) struct Line {
@@ -47,10 +47,10 @@ impl Line {
         self.choice(c, w, Button::new(text, action));
     }
 
-    pub(super) fn choice(&mut self, c: &mut Canvas, w: &Workspace, button: Button) {
+    pub(super) fn choice(&mut self, c: &mut Canvas, w: &Workspace, button: Button) -> Rect {
         let ui = c.ui();
         let label = style(c, if button.selected { ui.text_on_accent } else { ui.text });
-        let width = c.measure(label, button.text.text()) + 2. * PAD + 2.;
+        let width = button.width(c);
         let r = self.next(width);
         let target = target(w, button.action);
         let fill = if button.selected {
@@ -63,6 +63,7 @@ impl Line {
         c.s.rect(r, fill, 8.);
         c.fitted_shown(r.inset(0., PAD, 0., PAD), label, button.text);
         c.s.hit_area(r, target, button.tip);
+        r
     }
 }
 
@@ -74,6 +75,10 @@ pub(super) struct Button {
 }
 
 impl Button {
+    pub fn width(&self, c: &mut Canvas) -> f32 {
+        c.measure(style(c, c.ui().text), self.text.text()).ceil() + 2. * PAD + 2.
+    }
+
     pub fn new(text: Shown, action: Press) -> Self {
         Self { tip: text.clone(), text, action, selected: false }
     }
@@ -91,7 +96,10 @@ pub(super) struct Switch {
 pub(super) fn switch(c: &mut Canvas, w: &Workspace, row: Rect, label: impl Into<Said>, state: Switch) {
     let name = label.into();
     let at = form::Place { right: row.right(), y: row.y, key: "", name: name.clone(), under: false };
-    let text = Rect { w: row.w - form::switch_extent().w - 6., h: form::CONTROL, ..row };
-    c.fitted_shown(text, style(c, c.ui().text), c.look.show(name));
+    c.fitted_shown(switch_label(row), style(c, c.ui().text), c.look.show(name));
     form::switch_to(c.s, c.look, at, state.on, target(w, state.action));
+}
+
+pub(super) fn switch_label(row: Rect) -> Rect {
+    Rect { w: (row.w - form::switch_extent().w - GAP).max(0.), h: form::CONTROL, ..row }
 }

@@ -11,12 +11,11 @@ const INITIAL: f32 = 300.;
 struct Setting {
     label: Message,
     field: Property,
-    selected: bool,
 }
 
 impl Setting {
-    fn new(label: Message, field: Property, selected: bool) -> Self {
-        Self { label, field, selected }
+    fn new(label: Message, field: Property) -> Self {
+        Self { label, field }
     }
 }
 
@@ -26,20 +25,21 @@ pub(super) fn draw(c: &mut Canvas, w: &Workspace, mut area: Rect, node: &Node) -
         && let Some(edges) = edges(parent, node)
     {
         area.y = size(c, w, area, node);
-        let mut line = Line::new(area);
-        line.label(c, words::edge());
-        let current = node.draws.edge;
-        let none = Setting::new(words::none(), Property::Edge(None), current.is_none());
-        choice(c, w, &mut line, node, none);
-        for (side, label) in edges {
-            let edge = Setting::new(label, Property::Edge(Some(side)), current == Some(side));
-            choice(c, w, &mut line, node, edge);
+        if !edges.is_empty() {
+            let mut line = Line::new(area);
+            line.label(c, words::edge());
+            let none = Setting::new(words::none(), Property::Edge(None));
+            choice(c, w, &mut line, node, none);
+            for (side, label) in edges {
+                let edge = Setting::new(label, Property::Edge(Some(side)));
+                choice(c, w, &mut line, node, edge);
+            }
+            area.y = line.bottom();
         }
-        area.y = line.bottom();
     }
-    let hidden = w.inspected_hidden(node);
-    let visibility = Setting::new(words::hidden(), Property::Hidden(!hidden), hidden);
-    toggle(c, w, &mut area, node, visibility);
+    let visibility = toggle(node, w.inspected_hidden(node), Property::Hidden);
+    controls::switch(c, w, area, words::hidden(), visibility);
+    area.y += form::CONTROL + 4.;
     area.y = specific(c, w, area, node);
     pieces::draw(c, w, area, node)
 }
@@ -48,10 +48,8 @@ fn size(c: &mut Canvas, w: &Workspace, area: Rect, node: &Node) -> f32 {
     let mut line = Line::new(area);
     line.label(c, words::size());
     let size = w.inspected_size(node);
-    let on = matches!(size, Length::Rest(_));
-    choice(c, w, &mut line, node, Setting::new(words::rest(), Property::Rest, on));
+    choice(c, w, &mut line, node, Setting::new(words::rest(), Property::Rest));
     if let Length::Fixed(px) = size {
-        let px = w.win().change_of(node).len.unwrap_or(px);
         if px > 0. {
             line.button(c, w, words::decrease(), Press::Change(node.id.clone(), Property::Fixed((px - STEP).max(0.))));
         }
@@ -65,6 +63,9 @@ fn size(c: &mut Canvas, w: &Workspace, area: Rect, node: &Node) -> f32 {
             );
         }
     } else {
+        if matches!(size, Length::Content { .. }) {
+            line.label(c, words::content());
+        }
         line.button(c, w, words::fixed(), Press::Change(node.id.clone(), Property::Fixed(INITIAL)));
     }
     line.bottom()
@@ -88,14 +89,14 @@ fn edges(parent: &Node, node: &Node) -> Option<Vec<(Side, Message)>> {
     Some(sides)
 }
 
-fn specific(c: &mut Canvas, w: &Workspace, mut area: Rect, node: &Node) -> f32 {
+fn specific(c: &mut Canvas, w: &Workspace, area: Rect, node: &Node) -> f32 {
     let mut line = Line::new(area);
     let draws = &node.draws;
     match node.holds {
         Holds::Block(Block::Agents) => {
             line.label(c, words::lists());
-            let window = Setting::new(words::window(), Property::Lists(Agents::Window), !draws.every_agent);
-            let all = Setting::new(words::all(), Property::Lists(Agents::All), draws.every_agent);
+            let window = Setting::new(words::window(), Property::Lists(Agents::Window));
+            let all = Setting::new(words::all(), Property::Lists(Agents::All));
             choice(c, w, &mut line, node, window);
             choice(c, w, &mut line, node, all);
             return line.bottom();
@@ -103,35 +104,33 @@ fn specific(c: &mut Canvas, w: &Workspace, mut area: Rect, node: &Node) -> f32 {
         Holds::Block(Block::Terminal) => {
             line.label(c, words::shows());
             if !tree(w).walk().any(|n| n.id != node.id && n.block() == Some(Block::Terminal) && !n.draws.shows_chosen) {
-                let picked = Setting::new(words::picked(), Property::Shows(Terminal::Picked), !draws.shows_chosen);
+                let picked = Setting::new(words::picked(), Property::Shows(Terminal::Picked));
                 choice(c, w, &mut line, node, picked);
             }
-            let chosen = Setting::new(words::chosen(), Property::Shows(Terminal::Chosen), draws.shows_chosen);
+            let chosen = Setting::new(words::chosen(), Property::Shows(Terminal::Chosen));
             choice(c, w, &mut line, node, chosen);
             return line.bottom();
         }
         Holds::Block(Block::Machines) => {
-            let folders =
-                Setting::new(words::folders(), Property::Folders(draws.without_folders), !draws.without_folders);
-            toggle(c, w, &mut area, node, folders);
+            let folders = toggle(node, !draws.without_folders, Property::Folders);
+            controls::switch(c, w, area, words::folders(), folders);
         }
-        Holds::Column(_) => {
-            let card = Setting::new(words::card(), Property::Card(!draws.card), draws.card);
-            toggle(c, w, &mut area, node, card);
+        Holds::Row(_) | Holds::Column(_) => {
+            let card = toggle(node, draws.card, Property::Card);
+            controls::switch(c, w, area, words::card(), card);
         }
-        _ => {}
+        _ => return area.y,
     }
-    area.y
+    area.y + form::CONTROL + 4.
 }
 
-fn toggle(c: &mut Canvas, w: &Workspace, area: &mut Rect, node: &Node, setting: Setting) {
-    let action = Press::Change(node.id.clone(), setting.field);
-    controls::switch(c, w, *area, setting.label, Switch { on: setting.selected, action });
-    area.y += form::CONTROL + 4.;
+fn toggle(node: &Node, on: bool, field: fn(bool) -> Property) -> Switch {
+    Switch { on, action: Press::Change(node.id.clone(), field(!on)) }
 }
 
 fn choice(c: &mut Canvas, w: &Workspace, line: &mut Line, node: &Node, setting: Setting) {
+    let selected = w.layout_choice_selected(node, &setting.field);
     let mut button = Button::new(c.look.show(setting.label), Press::Change(node.id.clone(), setting.field));
-    button.selected = setting.selected;
+    button.selected = selected;
     line.choice(c, w, button);
 }

@@ -192,7 +192,7 @@ struct WrittenFloat {
 #[derive(Debug, Clone, PartialEq, Default)]
 struct WrittenDraws {
     card: Option<bool>,
-    head: Vec<LayoutPiece>,
+    head: Option<Vec<LayoutPiece>>,
     pieces: Option<Arc<[LayoutPiece]>>,
     drop_order: Option<Arc<[LayoutPiece]>>,
     without_folders: bool,

@@ -342,20 +342,25 @@ pub(in crate::ui) struct Dropdown<'a> {
 /// row's list (or closes it, while open). Only the button under the
 /// pointer lights.
 pub(in crate::ui) fn dropdown(s: &mut Scene, look: &Look, fonts: &mut Fonts, at: Place, of: Dropdown) {
+    let button = Rect::new(at.right - FIELD, at.y, FIELD, CONTROL);
+    dropdown_at(&mut crate::ui::canvas::Canvas { s, look, fonts }, button, at.name, of);
+}
+
+pub(in crate::ui) fn dropdown_at(c: &mut crate::ui::canvas::Canvas, button: Rect, name: Said, of: Dropdown) {
+    let (s, look, fonts) = (&mut *c.s, c.look, &mut *c.fonts);
     let Dropdown { row, shows } = of;
     let ui = &look.theme.ui;
-    let button = Rect::new(at.right - FIELD, at.y, FIELD, CONTROL);
     let target = Target::DropdownButton(row);
     let hovered = look.hover.as_ref() == Some(&target);
     s.rect(button, if shows.open || hovered { ui.selected } else { track(ui) }, 10.0);
     let style = Style { face: Face::UiMedium, size: word_size(look), colour: ui.text };
-    let label = fonts.fit_shown(style.face, style.size, look.languages.show(shows.words), FIELD - 12.0 - 28.0);
+    let label = fonts.fit_shown(style.face, style.size, look.languages.show(shows.words), (button.w - 40.).max(0.));
     text(s, fonts, Rect::new(button.x + 12.0, button.y, button.w, button.h), style, label);
     let (cx, cy) = (button.right() - 16.0, button.y + CONTROL / 2.0);
     s.line((cx - 4.0, cy - 2.0), (cx, cy + 2.0), crate::ui::files::STROKE, ui.label);
     s.line((cx, cy + 2.0), (cx + 4.0, cy - 2.0), crate::ui::files::STROKE, ui.label);
     s.dropdown_buttons.push((row, button));
-    s.hit_area(button, target, look.show(settings::control(at.name, shows.words.clone())));
+    s.hit_area(button, target, look.show(settings::control(name, shows.words.clone())));
 }
 
 /// A text field showing `shows.words`, typed into once clicked (open: its

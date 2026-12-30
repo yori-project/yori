@@ -248,6 +248,7 @@ fn pane(s: &mut Scene, fonts: &mut Fonts, f: &Frame, id: PaneId, place: Place) {
 fn over_panes(s: &mut Scene, fonts: &mut Fonts, f: &Frame, rects: &[(PaneId, Rect)]) {
     let (w, look) = (f.w, f.look);
     asks(s, fonts, f);
+    super::super::layout_editor::draw_sheet(&mut Canvas { s, look, fonts }, w);
     if let Some(prompt) = &w.win().prompt {
         prompt_card(s, look, fonts, prompt_place(w, prompt.pane), prompt);
     }
@@ -285,16 +286,17 @@ fn over_panes(s: &mut Scene, fonts: &mut Fonts, f: &Frame, rects: &[(PaneId, Rec
     }
     // The floating quick start guide, hidden whenever a modal dialog is open.
     if let Some(guide) = &w.win().quick_start
-        && !modal_dialog_open(w)
+        && !modal_dialog_open(s, w)
     {
         super::super::quick_start::draw(s, w, guide, look, fonts);
     }
 }
 
 /// Whether a modal dialog covers the window (suppressing the floating quick start).
-fn modal_dialog_open(w: &Workspace) -> bool {
+fn modal_dialog_open(s: &Scene, w: &Workspace) -> bool {
     let win = w.win();
-    win.panel.visible
+    s.layout_sheet
+        || win.panel.visible
         || w.connect_here()
         || win.share.is_some()
         || win.ssh_card.is_some()
@@ -386,7 +388,7 @@ fn dialogs(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fonts) {
 
 /// What Settings → Quick actions has over its page.
 fn over_quick_actions(s: &mut Scene, fonts: &mut Fonts, f: &Frame) {
-    if modal_dialog_open(f.w) {
+    if modal_dialog_open(s, f.w) {
         s.quick_actions = None;
         return;
     }

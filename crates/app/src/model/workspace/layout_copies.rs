@@ -119,7 +119,7 @@ impl Workspace {
                 }
             }
             Ok(CopyResult::Written(saved)) if current => {
-                self.layouts.copies.editor = Default::default();
+                self.reset_layout_editor(window);
                 self.show_copy(window, &copy.file, saved);
                 self.say_in(window, says::copied(name));
             }

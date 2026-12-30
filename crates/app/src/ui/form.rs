@@ -213,6 +213,28 @@ fn header(s: &mut Scene, form: &Form, look: &Look, fonts: &mut Fonts, inner: Rec
         Style { face: Face::UiSemibold, size: title, colour: ui.text },
         look.show(commands::settings()),
     );
+    save_status(s, form, look, fonts, inner);
+    let quiet = Style { face: Face::Ui, size: small, colour: ui.label };
+    let file = look.show(settings::file(Theirs::path(form.file)));
+    let mut y = lines(s, fonts, Rect::new(inner.x, inner.y + 34.0, inner.w, 0.0), quiet, &file);
+    // What's wrong in the files, a line each (the first few).
+    for problem in form.problems.iter().take(4) {
+        let line = fonts.fit_shown(Face::Ui, small, look.languages.show(problem), inner.w);
+        text(
+            s,
+            fonts,
+            Rect::new(inner.x, y + 4.0, 0.0, LINE),
+            Style { face: Face::Ui, size: small, colour: ui.needs_you_text },
+            line,
+        );
+        y += 22.0;
+    }
+    y
+}
+
+pub(super) fn save_status(s: &mut Scene, form: &Form, look: &Look, fonts: &mut Fonts, inner: Rect) {
+    let ui = &look.theme.ui;
+    let small = look.ui_size * 12.5 / 13.0;
     let (status, colour) = match (form.saving, form.status) {
         (true, _) => (Some(settings::saving().into()), ui.label),
         (false, Some(SaveOutcome::Saved)) => (Some(settings::saved().into()), ui.running),
@@ -230,22 +252,6 @@ fn header(s: &mut Scene, form: &Form, look: &Look, fonts: &mut Fonts, inner: Rec
             status,
         );
     }
-    let quiet = Style { face: Face::Ui, size: small, colour: ui.label };
-    let file = look.show(settings::file(Theirs::path(form.file)));
-    let mut y = lines(s, fonts, Rect::new(inner.x, inner.y + 34.0, inner.w, 0.0), quiet, &file);
-    // What's wrong in the files, a line each (the first few).
-    for problem in form.problems.iter().take(4) {
-        let line = fonts.fit_shown(Face::Ui, small, look.languages.show(problem), inner.w);
-        text(
-            s,
-            fonts,
-            Rect::new(inner.x, y + 4.0, 0.0, LINE),
-            Style { face: Face::Ui, size: small, colour: ui.needs_you_text },
-            line,
-        );
-        y += 22.0;
-    }
-    y
 }
 
 /// `t` in `style` over as many lines as `at`'s width needs, from its top;
@@ -327,11 +333,16 @@ fn quick_page<'a>(page: sections::Page<'a>, view: Rect) -> super::quick_actions_
     super::quick_actions_settings::Page { w: page.w, drag: page.form.quick_drag, view }
 }
 
+pub(super) fn layout_rows(c: &mut super::canvas::Canvas, w: &Workspace, form: &Form, view: Rect) {
+    let page = sections::Page { w, form, look: c.look, width: SettingsWidth::of(view.w) };
+    rows(c.s, c.fonts, page, view, view);
+}
+
 /// The chosen section's rows, scrolled in `view`: their height measured
 /// first (drawn where nothing shows), the offset held within what there
 /// is, only what's in view clickable. `column` is where they go.
 fn rows(s: &mut Scene, fonts: &mut Fonts, page: sections::Page, view: Rect, column: Rect) {
-    let mut measured = Scene::default();
+    let mut measured = Scene { layout_sheet: s.layout_sheet, ..Scene::default() };
     let total = match page.w.settings_section {
         Section::Extensions => {
             let mut canvas = super::canvas::Canvas { s: &mut measured, look: page.look, fonts };

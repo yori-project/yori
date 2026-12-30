@@ -4,6 +4,10 @@ mod input;
 mod inspector;
 mod pieces;
 mod preview;
+mod sheet;
+pub(super) use sheet::draw as draw_sheet;
+#[cfg(test)]
+mod tests;
 
 use super::canvas::Canvas;
 use super::form::Action;
@@ -17,17 +21,19 @@ use crate::model::layout::Rect;
 use crate::model::layouts::editor::{BLOCKS, Property, addable};
 use crate::model::workspace::{DropdownRow, Workspace};
 use controls::Line;
-pub(super) use input::{Held, block};
+pub(super) use input::Held;
 
 /// A hit belongs to the displayed revision, even during a file reload.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Hit {
     revision: u64,
     action: Press,
+    pub(super) draggable: bool,
 }
 
 #[derive(Debug, Clone, PartialEq)]
 enum Press {
+    Done,
     Command(Command),
     Save,
     Undo,
@@ -41,7 +47,12 @@ enum Press {
 }
 
 fn target(w: &Workspace, action: Press) -> Target {
-    Target::SettingsAction(Action::Layout(Hit { revision: w.editor_revision(), action }))
+    let draggable = matches!(&action, Press::Preview(id) | Press::Select(id) if movable(w,id));
+    Target::SettingsAction(Action::Layout(Hit { revision: w.editor_revision(), action, draggable }))
+}
+
+fn movable(w: &Workspace, id: &NodeId) -> bool {
+    *id != tree(w).id && w.editable_layout()
 }
 
 fn tree(w: &Workspace) -> &Node {
@@ -65,21 +76,15 @@ fn actions(c: &mut Canvas, w: &Workspace, column: Rect) -> f32 {
     let row = DropdownRow::Layout;
     let open = w.win().dropdown.as_ref().is_some_and(|list| list.row == row);
     let shows = form::Shows { words: &w.dropdown_shows(row), open };
-    let at = form::Place {
-        right: column.x + form::field_extent().w,
-        y: column.y,
-        key: row.key(),
-        name: settings::layout().into(),
-        under: false,
-    };
-    form::dropdown(c.s, c.look, c.fonts, at, form::Dropdown { row, shows });
+    let button = Rect::new(column.x, column.y, column.w.min(form::field_extent().w), form::CONTROL);
+    form::dropdown_at(c, button, settings::layout().into(), form::Dropdown { row, shows });
     let mut line = Line::new(Rect { y: column.y + form::CONTROL + 8., ..column });
     let label = if w.editable_layout() { words::duplicate() } else { words::fork() };
     line.button(c, w, label, Press::Command(Command::DuplicateLayout));
     line.button(c, w, words::save_as(), Press::Command(Command::SaveLayoutAs));
     if w.editable_layout() {
         line.button(c, w, words::save(), Press::Save);
-        if w.previous_layout().is_some() && !w.editing_layout() {
+        if !c.s.layout_sheet && w.previous_layout().is_some() && !w.editing_layout() {
             line.button(c, w, words::undo(), Press::Undo);
         }
     }

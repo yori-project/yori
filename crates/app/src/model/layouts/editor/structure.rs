@@ -1,14 +1,14 @@
-//! Move whole source objects. Only containers on the two paths change.
+//! Rearrange source objects, pin unstable names and repair placement fields.
 //! Nodes skipped by this reader remain opaque entries in their original lists.
 use super::{Block, Edit, NodeId, Side, Value, Verification, WriteError, patch};
 use crate::model::layouts::fields;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 type Result<T> = std::result::Result<T, WriteError>;
 const FLOAT: &[&str] = &["at", "x", "y", "width", "height"];
 const SLOT: &[&str] = &["size", "min", "max", "gap", "drag-edge", "if-no-room", "priority", "folded", "narrow"];
 
-pub(super) fn arrange(sites: &[(NodeId, Value)], edit: &Edit) -> Result<String> {
+pub(super) fn arrange(source: &str, sites: &[(NodeId, Value)], edit: &Edit) -> Result<String> {
     let root = sites.last().ok_or(Verification)?.1;
     let text = root.written();
     let index = sites.iter().map(|(id, at)| (at.range_in(text).start, id)).collect();
@@ -16,7 +16,7 @@ pub(super) fn arrange(sites: &[(NodeId, Value)], edit: &Edit) -> Result<String> 
     if matches!(edit, Edit::Remove(id) if tree.id() == Some(id)) {
         return blank(text);
     }
-    tree.apply(sites, edit)?;
+    tree.apply(source, sites, edit)?;
     match tree.render()? {
         Some(root) => Ok(root),
         None => blank(text),
@@ -44,7 +44,7 @@ fn blank(text: &str) -> Result<String> {
     patch::set(&patch::without(text, &keys)?, "type", r#""empty""#)
 }
 
-fn added(block: Block, sites: &[(NodeId, Value)]) -> Result<Branch> {
+fn added(block: Block, sites: &[(NodeId, Value)], source: &str) -> Result<Branch> {
     let mut node = serde_json::json!({"type": block.as_str()});
     let mut name = block.as_str();
     if block == Block::Terminal {
@@ -60,14 +60,34 @@ fn added(block: Block, sites: &[(NodeId, Value)]) -> Result<Branch> {
         }
         .into();
     }
-    let taken = |name: &str| sites.iter().any(|(id, _)| id.as_str() == name);
-    let id = if taken(name) {
-        (2..=sites.len() + 2).map(|i| format!("{name}-{i}")).find(|n| !taken(n)).ok_or(Verification)?
+    let mut taken = explicit_ids(source)?;
+    taken.extend(sites.iter().map(|(id, _)| id.as_str().to_owned()));
+    let id = if taken.contains(name) {
+        (2..=taken.len() + 2).map(|i| format!("{name}-{i}")).find(|n| !taken.contains(n)).ok_or(Verification)?
     } else {
         name.into()
     };
     node["id"] = id.as_str().into();
     Ok(Branch::new(node.to_string(), Some(id.as_str().into())))
+}
+
+/// Read string tokens from verified JSON without recursing into arbitrarily
+/// deep opaque values or treating a quoted example as another node.
+fn explicit_ids(mut text: &str) -> Result<HashSet<String>> {
+    let mut ids = HashSet::new();
+    let mut id_key = false;
+    while let Some(start) = text.find('"') {
+        let mut token = serde_json::Deserializer::from_str(&text[start..]).into_iter::<String>();
+        let word = token.next().ok_or(Verification)?.map_err(|_| Verification)?;
+        if id_key && text[..start].trim() == ":" {
+            ids.insert(word);
+            id_key = false;
+        } else {
+            id_key = word == "id";
+        }
+        text = &text[start + token.byte_offset()..];
+    }
+    Ok(ids)
 }
 
 struct Branch {
@@ -80,15 +100,21 @@ struct Branch {
 }
 
 impl Branch {
-    fn apply(&mut self, sites: &[(NodeId, Value)], edit: &Edit) -> Result<()> {
+    fn apply(&mut self, source: &str, sites: &[(NodeId, Value)], edit: &Edit) -> Result<()> {
         match edit {
-            Edit::Remove(id) => self.take(id).map(|_| ()).ok_or(Verification),
+            Edit::Remove(id) => {
+                self.take(id).ok_or(Verification)?;
+                if !self.has_block() && self.has_opaque() {
+                    self.children.push(Self::new(r#"{"type":"empty"}"#.into(), None));
+                }
+                Ok(())
+            }
             Edit::Move { from, to, side } => {
                 let branch = self.take(from).ok_or(Verification)?;
                 self.insert(to, branch, *side)
             }
             Edit::Add(id, block) => {
-                let branch = added(*block, sites)?;
+                let branch = added(*block, sites, source)?;
                 let side = self.parent_axis(id).unwrap_or(Side::Right);
                 self.insert(id, branch, side)
             }
@@ -182,19 +208,53 @@ impl Branch {
         self.id() == Some(id) || self.children.iter().chain(&self.floats).any(|child| child.contains(id))
     }
 
+    fn has_block(&self) -> bool {
+        (self.key.is_some() && !self.group) || self.children.iter().chain(&self.floats).any(Self::has_block)
+    }
+
+    fn has_opaque(&self) -> bool {
+        self.key.is_none() || self.children.iter().chain(&self.floats).any(Self::has_opaque)
+    }
+
     fn detach(&mut self, axis: &str) -> Result<()> {
         if self.floating {
             self.raw = patch::without(&self.raw, FLOAT)?;
+            self.normalize_narrow(|_| &["width", "height"])?;
             self.floating = false;
         }
-        if axis == "row" && self.object()?.field("size").is_some_and(|size| size.field("content").is_some()) {
-            self.raw = patch::without(&self.raw, &["size"])?;
+        if axis == "row" {
+            self.remove_content_sizes()?;
         }
         Ok(())
     }
 
+    fn remove_content_sizes(&mut self) -> Result<()> {
+        fn obsolete(value: Value) -> &'static [&'static str] {
+            if value.field("size").and_then(|size| size.field("content")).is_some() { &["size"] } else { &[] }
+        }
+        self.raw = patch::without(&self.raw, obsolete(self.object()?))?;
+        self.normalize_narrow(obsolete)
+    }
+
+    fn normalize_narrow(&mut self, obsolete: fn(Value) -> &'static [&'static str]) -> Result<()> {
+        let Some(narrow) = self.object()?.field("narrow") else { return Ok(()) };
+        let mut kept = Vec::new();
+        for entry in narrow.list().ok_or(Verification)? {
+            let removed = obsolete(entry);
+            if keeps_overrides(entry, removed)? {
+                kept.push(patch::without(entry.written(), removed)?);
+            }
+        }
+        self.raw = match kept.as_slice() {
+            [] => patch::without(&self.raw, &["narrow"]),
+            _ => array(&self.raw, "narrow", kept),
+        }?;
+        Ok(())
+    }
+
     fn wrap(&mut self, axis: &str, other: Self, after: bool) -> Result<()> {
-        let keys = if self.floating { FLOAT } else { SLOT };
+        let float_keys = [FLOAT, &["narrow"]].concat();
+        let keys = if self.floating { &float_keys } else { SLOT };
         let mut wrapper = Self::new(format!(r#"{{"type":"{axis}","children":[]}}"#), None);
         wrapper.group = true;
         wrapper.floating = self.floating;
@@ -205,6 +265,7 @@ impl Branch {
             }
         }
         self.raw = patch::without(&self.raw, keys)?;
+        wrapper.remove_content_sizes()?;
         self.floating = false;
         let old = std::mem::replace(self, wrapper);
         self.children = if after { vec![old, other] } else { vec![other, old] };
@@ -234,6 +295,11 @@ impl Branch {
         tidy(&mut self.raw, &mut entries, &axis)?;
         array(&self.raw, "children", entries).map(Some)
     }
+}
+
+fn keeps_overrides(entry: Value, removed: &[&str]) -> Result<bool> {
+    let fields = entry.fields().ok_or(Verification)?;
+    Ok(fields.iter().any(|(key, _)| key != "below" && !removed.contains(&key.as_str())))
 }
 
 fn render_list(branches: Vec<Branch>) -> Result<Vec<String>> {

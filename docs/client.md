@@ -4280,7 +4280,9 @@ the tabs, and the lists on the right:
   switches and arrows. Each edit writes your copy immediately. **Undo** restores the
   previous file. **Save to layout** writes the window's own changes to that file.
   **Save as…** makes a named copy of this view. **Reset** returns the window to Yori.
-  Removing the last visible `panes` leaves Settings nowhere to appear.
+  If the layout stops showing Settings, the open Layouts editor stays
+  above the live window. You can duplicate, edit or undo there. **Done**
+  or Escape closes Settings. Opening it again needs visible `panes`.
 - **Saved, it applies at once.** A file with a mistake changes nothing: a card
   says what is wrong and where, and copies it for an agent.
 - **"Save as layout…"** in Jump anywhere makes what the window shows, sizes

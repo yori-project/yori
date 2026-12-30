@@ -91,7 +91,9 @@ impl App {
             return;
         }
         self.put_fields_away(&target);
-        self.workspace.focus_panes_at((x, y));
+        if !self.ui().scene.layout_sheet {
+            self.workspace.focus_panes_at((x, y));
+        }
         if let Target::Pane(id) | Target::PaneBar(id) = target {
             self.press_pane(&target, id, Press { at: (x, y), button, shift });
             return;

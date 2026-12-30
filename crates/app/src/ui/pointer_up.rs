@@ -165,7 +165,8 @@ impl App {
 
     fn release_pre_drag(&mut self, button: yori_vt::MouseButton) -> bool {
         if self.layout_in_transition() {
-            self.ui_mut().drag = None;
+            let ui = self.wins.entry(self.ui_current).or_default();
+            cancel_transition_drag(&mut self.workspace, &mut ui.drag);
             return true;
         }
         if matches!(self.ui().drag, Some(Drag::Layout(_))) {
@@ -174,4 +175,19 @@ impl App {
         }
         self.panel_release(button) || self.browser_pointer_up(button)
     }
+}
+
+fn cancel_transition_drag(w: &mut crate::model::workspace::Workspace, drag: &mut Option<Drag>) {
+    w.layouts.copies.editor.drop = None;
+    *drag = None;
+}
+
+#[test]
+fn layout_editor_transition_cancels_the_drop_indicator_too() {
+    use crate::model::{blocks::Side, workspace::tests::connected};
+    let mut w = connected(None, vec![]);
+    w.layouts.copies.editor.drop = Some(("files".into(), Side::Top));
+    let mut drag = Some(Drag::Edge("sidebar".into()));
+    cancel_transition_drag(&mut w, &mut drag);
+    assert!(drag.is_none() && w.layouts.copies.editor.drop.is_none());
 }

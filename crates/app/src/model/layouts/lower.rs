@@ -196,8 +196,8 @@ impl Lowering<'_> {
         Draws {
             covers: self.sizes.and_then(|s| s.get(&written.id)).is_some_and(|n| n.covers),
             card: card.unwrap_or_else(|| is_a_card(written)),
-            head_level: if head.is_empty() { 0.0 } else { level },
-            head: head.clone(),
+            head_level: if head.as_ref().is_none_or(Vec::is_empty) { 0.0 } else { level },
+            head: head.clone().unwrap_or_default(),
             pieces: pieces.clone(),
             drop_order: drop_order.clone(),
             edge: written.along.edge,

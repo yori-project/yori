@@ -23,6 +23,9 @@ pub(super) fn without(text: &str, keys: &[&str]) -> Result<String, WriteError> {
         }
         start = range.end;
     }
+    if output.is_empty() {
+        output.push('{');
+    }
     output.push_str(&text[start..]);
     Ok(output)
 }

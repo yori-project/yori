@@ -2315,6 +2315,8 @@ would_lose_changes = { one = "{count} uncommitted change would be lost", other =
 would_lose_unknown = "Git couldn't read it: what removing it would lose isn't known"
 
 [layout_editor]
+done = "Done"
+content = "Content"
 duplicate = "Duplicate"
 fork = "Duplicate to edit"
 save = "Save to layout"

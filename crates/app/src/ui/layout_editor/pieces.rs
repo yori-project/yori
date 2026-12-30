@@ -27,21 +27,20 @@ struct Position {
 struct List {
     order: Vec<Piece>,
     available: Vec<Piece>,
-    defaults: Vec<Piece>,
 }
 
 fn list(node: &Node) -> Option<List> {
     if matches!(node.holds, Holds::Column(_)) {
-        return Some(List { order: node.draws.head.clone(), available: pieces::HEAD.to_vec(), defaults: vec![] });
+        return Some(List { order: node.draws.head.clone(), available: pieces::HEAD.to_vec() });
     }
     let available = pieces::available(node.block()?)?;
     let defaults = available.iter().copied().filter(|p| !pieces::HEAD.contains(p)).collect::<Vec<_>>();
     let order = node.draws.pieces.as_deref().unwrap_or(&defaults).to_vec();
-    Some(List { order, available, defaults })
+    Some(List { order, available })
 }
 
 pub(super) fn apply(node: &Node, change: Change) -> Option<Property> {
-    let List { mut order, defaults, .. } = list(node)?;
+    let List { mut order, .. } = list(node)?;
     match change {
         Change::Include(piece) => order.push(piece),
         Change::Remove(i) => {
@@ -50,7 +49,7 @@ pub(super) fn apply(node: &Node, change: Change) -> Option<Property> {
         Change::Earlier(i) => order.swap(i, i - 1),
         Change::Later(i) => order.swap(i, i + 1),
         Change::Clear => order.clear(),
-        Change::Defaults => order = defaults,
+        Change::Defaults => return Some(Property::DefaultPieces),
     }
     Some(Property::Pieces(order))
 }
@@ -69,7 +68,7 @@ pub(super) fn draw(c: &mut Canvas, w: &Workspace, mut area: Rect, node: &Node) -
     line.button(c, w, words::defaults(), press(Change::Defaults));
     area.y = line.bottom();
     area.y = ordered_rows(c, w, area, node, &order);
-    for piece in available.iter().filter(|p| !order.contains(p)) {
+    for piece in available.iter().filter(|p| **p == Piece::Spacer || !order.contains(p)) {
         row(c, w, area, node, PieceRow { piece: *piece, position: None });
         area.y += form::CONTROL + 4.;
     }
@@ -103,16 +102,16 @@ fn row(c: &mut Canvas, w: &Workspace, area: Rect, node: &Node, entry: PieceRow) 
     let toggle = position.as_ref().map_or(Change::Include(piece), |p| Change::Remove(p.index));
     let mut row = area;
     if let Some(Position { index, count }) = position {
-        let width = 92.;
+        let mut up = Button::new(c.look.show(words::up()), press(Change::Earlier(index)));
+        let mut down = Button::new(c.look.show(words::down()), press(Change::Later(index)));
+        let width = up.width(c) + controls::GAP + down.width(c);
         row.w -= width + 8.;
         let mut line = Line::new(Rect { x: row.right() + 8., w: width, ..area });
         if index > 0 {
-            let mut up = Button::new(c.look.show(words::up()), press(Change::Earlier(index)));
             up.tip = c.look.show(words::earlier(name.clone()));
             line.choice(c, w, up);
         }
         if index + 1 < count {
-            let mut down = Button::new(c.look.show(words::down()), press(Change::Later(index)));
             down.tip = c.look.show(words::later(name.clone()));
             line.choice(c, w, down);
         }

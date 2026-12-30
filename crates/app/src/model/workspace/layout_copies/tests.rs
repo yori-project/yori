@@ -393,4 +393,97 @@ mod editor {
         assert!(w.layouts.copies.take_asked().is_empty());
         assert!(w.previous_layout().is_none());
     }
+
+    fn commit(w: &mut Workspace, edit: Edit) {
+        let request = send(w, edit);
+        w.on_layout_copied(request.id, Ok(CopyResult::Written(prepare(&request).unwrap())));
+    }
+
+    #[test]
+    fn a_different_window_never_resets_the_open_editor() {
+        let mut w = dragged();
+        w.open_settings();
+        let owner = w.layout.current();
+        let edit = w.change_layout_field(&w.tree().nodes()[1], Property::Hidden(true));
+        commit(&mut w, edit);
+        w.layouts.copies.editor.selected = Some("list".into());
+        let other = w.new_window().unwrap();
+        for action in ["switch", "reset", "duplicate"] {
+            w.enter(other);
+            match action {
+                "switch" => w.switch_layout("focus").unwrap(),
+                "reset" => w.reset_layout(),
+                _ => {
+                    w.copy_layout(Copying::AsWritten, "another").unwrap();
+                    let file = w.layouts.copies.take_asked().pop().unwrap();
+                    w.on_layout_copied(file.id, Ok(CopyResult::Written(prepare(&file).unwrap())));
+                }
+            }
+            w.enter(owner);
+            assert_eq!(w.layouts.copies.editor.selected, Some("list".into()), "{action}");
+            assert_eq!(&**w.previous_layout().unwrap(), WORK);
+        }
+        w.reset_layout();
+        assert!(w.layouts.copies.editor.selected.is_none());
+    }
+
+    #[test]
+    fn dragged_rest_uses_the_actual_pixel_length() {
+        let mut w = window();
+        super::super::super::layouts::tests::show(&mut w, &WORK.replace("300", r#""rest""#));
+        w.size_node(&"list".into(), 355.75);
+        assert_eq!(w.inspected_size(&w.tree().nodes()[1]), crate::model::blocks::Length::Fixed(356.));
+    }
+
+    #[test]
+    fn repeated_nudges_leave_the_previous_structural_edit_reachable() {
+        let mut w = dragged();
+        commit(&mut w, Edit::Add("list".into(), crate::model::blocks::Block::Files));
+        let before = w.win().layout.shown().unwrap().text.clone();
+        for i in 1..=20 {
+            let edit = w.change_layout_field(&w.tree().nodes()[1], Property::Fixed(350. + i as f32 * 10.));
+            commit(&mut w, edit);
+        }
+        assert_eq!(w.previous_layout(), Some(&before));
+        commit(&mut w, Edit::Undo(before));
+        assert_eq!(&**w.previous_layout().unwrap(), WORK);
+    }
+
+    #[test]
+    fn selected_values_do_not_write_unless_clearing_a_matching_override() {
+        use crate::model::layouts::editor::Agents;
+        let mut w = dragged();
+        let node = w.tree().nodes()[1].clone();
+        let revision = w.editor_revision();
+        for field in [Property::Lists(Agents::Window), Property::Edge(node.draws.edge), Property::Hidden(false)] {
+            let edit = w.change_layout_field(&node, field);
+            w.edit_layout(edit);
+            assert!(w.layouts.copies.take_asked().is_empty());
+            assert_eq!(w.editor_revision(), revision);
+        }
+        let edit = w.change_layout_field(&node, Property::Fixed(300.));
+        commit(&mut w, edit);
+        assert_eq!(w.win().change_of(&node).len, None);
+        let edit = w.change_layout_field(&node, Property::Fixed(300.));
+        w.edit_layout(edit);
+        assert!(w.layouts.copies.take_asked().is_empty());
+    }
+
+    #[test]
+    fn watcher_echo_with_equivalent_spelling_keeps_the_loaded_revision() {
+        for spelling in ["work", "WORK"] {
+            let mut w = dragged();
+            let request = send(&mut w, Edit::Save);
+            let saved = prepare(&request).unwrap();
+            hear(&mut w, &[("work", &saved.layout.text)]);
+            w.win_mut().layout.name = spelling.into();
+            let revision = w.editor_revision();
+            w.size_node(&"list".into(), 395.);
+            let dragged = list_length(&w);
+            w.on_layout_copied(request.id, Ok(CopyResult::Written(saved)));
+            assert_eq!(w.editor_revision(), revision);
+            assert_eq!(&**w.previous_layout().unwrap(), WORK);
+            assert_eq!(list_length(&w), dragged);
+        }
+    }
 }
