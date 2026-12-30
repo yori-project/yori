@@ -187,8 +187,7 @@ fn pill_button(c: &mut Ctx, at: Place, button: Button) {
     c.s.hit_area(r, button.target, button.tip);
 }
 
-/// The theme (Yori's own, the system's, then the person's) and the
-/// interface's font and size.
+/// The theme, this window's layout and the interface's font and size.
 fn appearance(c: &mut Ctx, card: &mut Card) {
     let settings = c.page.form.settings;
     let help = settings::theme_help();
@@ -201,6 +200,7 @@ fn appearance(c: &mut Ctx, card: &mut Card) {
     options.extend(theirs.map(|(id, name)| (Theirs::name(name).into(), word(id))));
     let chosen = word(&settings.theme.id());
     wrapped(c, card, row(settings::theme(), help, "theme"), Choices { options: &options, chosen: &chosen });
+    dropdown(c, card, DropdownRow::Layout, settings::layout_help());
     let help = settings::ui_font_help();
     let options: Vec<_> = UiFont::ALL.iter().map(|f| (Theirs::name(f.name()).into(), word(f.id()))).collect();
     let chosen = word(settings.ui_font.id());

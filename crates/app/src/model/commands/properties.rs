@@ -22,6 +22,7 @@ impl Command {
                 | Command::AddQuickActionIcon
                 | Command::ForkConversation
                 | Command::MicToggle
+                | Command::SwitchLayout
                 | Command::SaveLayoutAs
                 | Command::DuplicateLayout
         )
@@ -46,7 +47,6 @@ impl Command {
                 | Command::FocusWindow
                 | Command::TabToWindow
                 | Command::SwitchTheme
-                | Command::SwitchLayout
                 | Command::HideBlock
                 | Command::ShowBlock
                 | Command::TurnStack

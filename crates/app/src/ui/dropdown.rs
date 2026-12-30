@@ -43,9 +43,8 @@ pub fn draw(s: &mut Scene, w: &Workspace, list: &Dropdown, look: &Look, fonts: &
     let more = choices.count() > shown;
     let at = Rows { list, card, choices: &choices, more };
     rows(s, w, look, fonts, &at);
-    if more {
-        scroll_mark(s, look, &at);
-    }
+    let track = Rect::new(card.x, card.y + PAD, card.w - PAD, card.h - 2.0 * PAD);
+    menu_look::scroll_mark(s, &look.theme.ui, track, list.top..list.top + shown, choices.count());
 }
 
 /// The rows a list shows, in its card.
@@ -88,15 +87,4 @@ fn rows(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fonts, at: &Rows)
         });
         s.hit_area(row, target, look.show(settings::option(list.row.name(), name)));
     }
-}
-
-/// How far the list is scrolled: a thumb at its card's right edge.
-fn scroll_mark(s: &mut Scene, look: &Look, at: &Rows) {
-    let (card, top, total) = (at.card, at.list.top, at.choices.count());
-    let shown = total.min(DROPDOWN_ROWS);
-    let track = card.h - 2.0 * PAD;
-    let thumb = (track * shown as f32 / total as f32).max(16.0);
-    let most = (total - shown) as f32;
-    let at = card.y + PAD + (track - thumb) * top as f32 / most;
-    s.rect(Rect::new(card.right() - PAD - 3.0, at, 3.0, thumb), look.theme.ui.dialog_border, 1.5);
 }

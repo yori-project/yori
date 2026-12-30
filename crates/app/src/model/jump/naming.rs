@@ -3,7 +3,7 @@
 
 use super::super::commands::Command;
 use super::super::layouts::Copying;
-use super::{Item, Jump, Target};
+use super::{Item, Jump, Mode, Target};
 use crate::language::messages::{jump, layouts};
 use crate::language::{Languages, Message};
 
@@ -32,14 +32,15 @@ impl Item {
 impl Jump {
     /// Open for a name to do `copying` under.
     pub fn naming(copying: Copying, languages: &Languages) -> Jump {
-        let mut jump = Jump::new(Vec::new(), &[], languages);
-        jump.naming = Some(copying);
-        jump.set_items(vec![Item::naming(copying)], &[], languages);
-        jump
+        Jump::in_mode(Mode::Naming(copying), vec![Item::naming(copying)], &[], languages)
     }
 
     /// What the empty field says.
     pub fn hint(&self) -> Message {
-        if self.naming.is_some() { layouts::name_hint() } else { jump::hint() }
+        match self.mode {
+            Mode::Naming(_) => layouts::name_hint(),
+            Mode::Layouts => layouts::search_hint(),
+            Mode::Anywhere | Mode::Terminal(_) => jump::hint(),
+        }
     }
 }

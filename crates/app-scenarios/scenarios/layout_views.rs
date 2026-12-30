@@ -157,7 +157,7 @@ async fn fill_scrollback(app: &Person, shell: &Terminal) -> Result<()> {
 }
 
 async fn print_across_switches(app: &Person, watcher: &Person, shell: &Terminal) -> Result<()> {
-    app.does("layout.switch", &["agents"]).await?;
+    pick_layout_in_jump(app, "agents").await?;
     app.clicks("Agent indexer on desk").await?;
     app.commits_text("i=0; while [ $i -lt 10 ]; do read line; i=$((i+1)); echo printed-$i; done\r").await?;
     for i in 1..=10 {
@@ -167,4 +167,13 @@ async fn print_across_switches(app: &Person, watcher: &Person, shell: &Terminal)
         watcher.sees(shell, &format!("printed-{i}")).await?;
     }
     Ok(())
+}
+
+async fn pick_layout_in_jump(app: &Person, name: &str) -> Result<()> {
+    app.presses("cmd-k").await?;
+    app.types_in_jump("switch layout").await?;
+    app.presses("enter").await?;
+    app.types_in_jump(name).await?;
+    app.presses("enter").await?;
+    app.sees_window_layout(name).await
 }

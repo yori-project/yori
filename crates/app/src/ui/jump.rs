@@ -1,9 +1,5 @@
-//! Jump anywhere's button at the tab strip's right end, and its card,
-//! drawn over the
-//! window: the search field on its own dark box, the results under their
-//! groups' labels, each with its kind's chip, the letters that matched
-//! brightened and each command's key on a keycap, the selected one lime;
-//! and a footer that says how to move, or why a pick didn't run.
+//! Jump anywhere's button and search card. Row hits use absolute result
+//! indices so a click after scrolling picks the same item as the keyboard.
 
 mod snippet;
 
@@ -13,15 +9,13 @@ use super::canvas::Canvas;
 use super::menu_look;
 use super::scene::{Item, Look, Scene, Target, baseline, magnifier, over};
 use super::text::{Face, Fonts};
-use crate::language::messages::jump as says;
+use crate::language::messages::{jump as says, layouts};
 use crate::language::{Message, Shown, Theirs};
-use crate::model::jump::{Jump, Listed, Target as JumpTarget};
+use crate::model::jump::{Jump, Listed, Mode, Target as JumpTarget, VISIBLE};
 use crate::model::jump_order::{Group, group};
 use crate::model::layout::Rect;
 use crate::model::theme::{Rgba, UiColours};
 
-/// Result rows shown at once; the list scrolls to keep the selection in view.
-pub const VISIBLE: usize = 9;
 /// A result row's height, and a group's label's above its first row.
 const ROW: f32 = 44.0;
 const LABEL: f32 = 30.0;
@@ -35,9 +29,9 @@ const RADIUS: f32 = 18.0;
 /// A result's kind chip.
 const CHIP: f32 = 28.0;
 
-/// The first result shown, so that `selected` is in view.
+/// First visible result, including when the wheel has moved the list.
 pub fn first_shown(jump: &Jump) -> usize {
-    jump.selected.unwrap_or(0).saturating_sub(VISIBLE - 1).min(jump.results.len().saturating_sub(VISIBLE))
+    jump.top.min(jump.results.len().saturating_sub(VISIBLE))
 }
 
 #[allow(clippy::too_many_arguments)] // one run of text: where, in what, and what
@@ -87,6 +81,9 @@ pub fn draw(s: &mut Scene, jump: &Jump, does: Message, look: &Look, fonts: &mut 
     s.unnamed_area(card, Target::JumpCard);
     field(s, look, fonts, jump, Rect::new(card.x + INSET, card.y + INSET, card.w - 2.0 * INSET, FIELD));
     let mut y = card.y + INSET + FIELD + 6.0;
+    let track = Rect::new(card.x, y, card.w - 3.0, list);
+    let first = first_shown(jump);
+    menu_look::scroll_mark(s, ui, track, first..first + rows.len(), jump.results.len());
     if rows.is_empty() {
         let none = if jump.query.is_empty() { says::nothing() } else { says::nothing_matches() };
         text(s, fonts, Face::Ui, look.ui_size, card.x + 18.0, y, ROW, ui.label, look.show(none));
@@ -98,7 +95,7 @@ pub fn draw(s: &mut Scene, jump: &Jump, does: Message, look: &Look, fonts: &mut 
                 look,
                 fonts,
                 Rect::new(card.x + INSET + 10.0, y + 6.0, 0.0, LABEL - 6.0),
-                look.show(group.label()),
+                look.show(if jump.mode == Mode::Layouts { layouts::title() } else { group.label() }),
             );
             y += LABEL;
         }

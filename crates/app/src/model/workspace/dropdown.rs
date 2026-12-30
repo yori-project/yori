@@ -1,12 +1,7 @@
-//! The settings tab's drop-down lists: Echo voice's, the three sound rows' and
-//! the snippet form's two, one list with each row's own choices. A window has at
-//! most one open, opening one closes any other and the pane and new-tab menus,
-//! and it closes whenever the window shows a tab other than settings, so no
-//! list is left taking keys from another tab. Settings showing another
-//! section keeps it open, its row out of view, until a pick, Escape or a
-//! click outside.
-//! The window's own, in memory: nothing of it is sent to a daemon.
+//! A window keeps one settings drop-down open until a pick, Escape,
+//! a click outside, or a change of tab. Changing section keeps it open.
 
+use super::super::layouts::{YORI, names};
 use super::super::settings::Settings;
 use super::snippets::SnippetDropdown;
 use super::{Section, Workspace};
@@ -54,6 +49,8 @@ impl SoundRow {
 /// The row a drop-down list belongs to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DropdownRow {
+    /// The layout shown in this window.
+    Layout,
     /// Echo voice (`echo_voice`).
     Voice,
     /// Microphone input device (`mic_device`).
@@ -70,6 +67,7 @@ impl DropdownRow {
     /// The setting it writes; `state`'s name for one that writes none.
     pub fn key(self) -> &'static str {
         match self {
+            DropdownRow::Layout => "layout",
             DropdownRow::Voice => "echo_voice",
             DropdownRow::MicDevice => "mic_device",
             DropdownRow::Sound(row) => row.key(),
@@ -82,6 +80,7 @@ impl DropdownRow {
     /// and each of its list's rows "<name> option: <choice>".
     pub fn name(self) -> Message {
         match self {
+            DropdownRow::Layout => settings::layout(),
             DropdownRow::Voice => settings::voice(),
             DropdownRow::MicDevice => settings::mic_device(),
             DropdownRow::Sound(row) => row.name(),
@@ -100,9 +99,7 @@ pub struct Dropdown {
     pub selected: usize,
     /// The first row shown.
     pub top: usize,
-    /// The values of the snippet form's list as it opened: they follow the
-    /// machines there are, so a row could come to mean another under the
-    /// pointer. Then the list closes.
+    /// Changing choices invalidate the open list before a row can change meaning.
     offered: Option<Vec<String>>,
 }
 
@@ -142,7 +139,7 @@ impl SoundChoices {
 /// its own name if it is none of those, so a value set by hand, or no
 /// longer installed, still shows and stays picked.
 pub struct Choices<'a> {
-    first: (&'static str, Message),
+    first: (&'static str, Said),
     listed: Listed<'a>,
     /// The value set, when it is none of the others.
     extra: Option<&'a str>,
@@ -188,7 +185,7 @@ impl<'a> Choices<'a> {
     /// `first`, then `listed`, then `set` if it is none of those.
     pub(super) fn new(first: (&'static str, Message), listed: Listed<'a>, set: &'a str) -> Choices<'a> {
         let known = set == first.0 || listed.position(set).is_some();
-        Choices { first, listed, extra: (!known).then_some(set) }
+        Choices { first: (first.0, first.1.into()), listed, extra: (!known).then_some(set) }
     }
 
     /// How many choices there are.
@@ -200,7 +197,7 @@ impl<'a> Choices<'a> {
     pub fn get(&self, index: usize) -> Option<(&str, Said)> {
         let listed = self.listed.len();
         match index {
-            0 => Some((self.first.0, self.first.1.clone().into())),
+            0 => Some(self.first.clone()),
             i if i <= listed => self.listed.get(i - 1),
             i if i == listed + 1 => self.extra.map(|value| (value, Theirs::name(value).into())),
             _ => None,
@@ -226,7 +223,7 @@ impl<'a> Choices<'a> {
 
 /// The values `row`'s list offers, where they may change while it is open.
 fn offered(row: DropdownRow, choices: &Choices<'_>) -> Option<Vec<String>> {
-    matches!(row, DropdownRow::Snippet(_) | DropdownRow::QuickActionTarget)
+    matches!(row, DropdownRow::Layout | DropdownRow::Snippet(_) | DropdownRow::QuickActionTarget)
         .then(|| choices.iter().map(|(value, _)| value.to_string()).collect())
 }
 
@@ -259,6 +256,10 @@ impl Workspace {
     pub fn dropdown_choices(&self, row: DropdownRow) -> Choices<'_> {
         let set = self.dropdown_set(row);
         match row {
+            DropdownRow::Layout => {
+                let choices = self.layout_names().skip(1).map(|id| (id.into(), names::display(id))).collect();
+                Choices { first: (YORI, names::display(YORI)), listed: Listed::Made(choices), extra: None }
+            }
             DropdownRow::Voice => {
                 Choices::new(("system", settings::choice_system()), Listed::Voices(self.echo.voices()), set)
             }
@@ -277,6 +278,7 @@ impl Workspace {
     /// for no sound, nothing for a snippet that names none.
     pub fn dropdown_set(&self, row: DropdownRow) -> &str {
         match row {
+            DropdownRow::Layout => self.win().layout.showing(),
             DropdownRow::Voice => self.echo.voice.as_deref().unwrap_or("system"),
             DropdownRow::MicDevice => self.mic.device.as_deref().unwrap_or("system"),
             DropdownRow::Sound(sound) => self.sounds.choices.set(sound).unwrap_or("off"),
@@ -287,7 +289,11 @@ impl Workspace {
 
     /// The name of the value `row` has set, as its button says it.
     pub fn dropdown_shows(&self, row: DropdownRow) -> Said {
-        let (set, choices) = (self.dropdown_set(row), self.dropdown_choices(row));
+        let set = self.dropdown_set(row);
+        if row == DropdownRow::Layout {
+            return names::display(set);
+        }
+        let choices = self.dropdown_choices(row);
         choices.position(set).and_then(|i| choices.get(i)).map_or_else(|| Theirs::name(set).into(), |(_, name)| name)
     }
 
@@ -339,10 +345,10 @@ impl Workspace {
         Some((list.row, value.to_string()))
     }
 
-    /// Whether `list` is the snippet form's and no longer offers what it
-    /// opened with: the form has closed, or a machine came or went.
+    /// A form closed or the list no longer offers the same values in order.
     fn is_stale(&self, list: &Dropdown) -> bool {
-        let form = match list.row {
+        let available = match list.row {
+            DropdownRow::Layout => true,
             DropdownRow::Snippet(_) => self.settings_section == Section::Snippets && self.snippets.draft.is_some(),
             DropdownRow::QuickActionTarget => {
                 self.settings_section == Section::QuickActions
@@ -350,13 +356,10 @@ impl Workspace {
             }
             _ => return false,
         };
-        !form || list.offered != offered(list.row, &self.dropdown_choices(list.row))
+        !available || list.offered != offered(list.row, &self.dropdown_choices(list.row))
     }
 
-    /// Close each window's list while the window shows a tab other than
-    /// settings, and one gone stale. Another section shown keeps a setting's
-    /// open, its row out of view, until a pick, Escape or a click outside
-    /// ("Keep it open").
+    /// Close stale lists and those whose settings tab is hidden.
     pub fn close_hidden_dropdowns(&mut self) {
         let stale: Vec<_> = self
             .windows

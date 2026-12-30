@@ -9,7 +9,7 @@ use super::super::windows::Shows;
 use crate::language::messages::{jump as says, refusals};
 use crate::language::{Said, Theirs};
 use crate::model::agent_list;
-use crate::model::jump::Jump;
+use crate::model::jump::{Jump, Mode};
 use crate::model::layout_card::Asked;
 use yori_client::{SessionId, TerminalId};
 
@@ -125,9 +125,7 @@ impl Workspace {
     /// a chosen one.
     pub fn choose_terminal(&mut self, node: Option<&str>) -> Result<(), Said> {
         let node = self.block_to_choose_for(node).ok_or_else(refusals::no_block_to_choose_for)?;
-        let mut jump = Jump::new(Vec::new(), &self.recent, &self.languages);
-        jump.chooses_for = Some(node);
-        jump.set_items(self.terminal_items(), &self.recent, &self.languages);
+        let jump = Jump::in_mode(Mode::Terminal(node), self.terminal_items(), &self.recent, &self.languages);
         self.win_mut().jump = Some(jump);
         Ok(())
     }

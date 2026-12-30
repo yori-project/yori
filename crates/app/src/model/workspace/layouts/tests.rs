@@ -213,13 +213,36 @@ fn another_look_measures_every_layout_again() {
 }
 
 #[test]
-fn every_layout_has_its_row_in_jump_anywhere() {
+fn switch_layout_opens_a_searchable_list_in_jump_anywhere() {
+    use crate::model::jump::Target;
     let mut w = window();
     hear(&mut w, &[("work", WORK), ("home", LISTS)]);
-    let rows: Vec<String> =
-        w.jump_items().iter().filter(|item| item.target.kind() == "layout").map(|item| item.target.id()).collect();
-    assert_eq!(rows, ["yori", "focus", "agents", "scene", "work", "home"]);
-    assert!(w.jump_items().iter().any(|item| item.target.id() == "layout.reset"));
+    let items = w.jump_items();
+    assert!(!items.iter().any(|item| matches!(item.target, Target::Layout(_))));
+    assert!(items.iter().any(|item| item.target.id() == "layout.reset"));
+    w.run(Command::Jump, &[]).unwrap();
+    let jump = w.win_mut().jump.as_mut().unwrap();
+    jump.type_text("switch layout", &[]);
+    assert_eq!(jump.selected_item().unwrap().target, Target::Command(Command::SwitchLayout));
+    w.run(Command::SwitchLayout, &[]).unwrap();
+    let jump = w.win_mut().jump.as_mut().unwrap();
+    assert_eq!(jump.query, "");
+    assert_eq!(jump.hint().in_english(), "Search layouts…");
+    let rows: Vec<_> = (0..jump.results.len()).map(|i| jump.result(i).unwrap().title.text()).collect();
+    assert_eq!(rows, ["Yori", "Focus", "Agents", "Scene", "work", "home"]);
+    assert_eq!(jump.result(0).unwrap().detail.as_ref().unwrap().text(), "current");
+    assert!(jump.result(1).unwrap().detail.is_none());
+    jump.type_text("WRK", &[]);
+    assert_eq!(jump.results.len(), 1);
+    let (command, args) = jump.selected_item().unwrap().target.as_command().unwrap();
+    assert_eq!(command, Command::SwitchLayout);
+    assert_eq!(args, ["work"]);
+    w.run(command, &args).unwrap();
+    hear(&mut w, &[("work", WORK)]);
+    assert_eq!(w.win().layout.showing(), "work");
+    let why = w.run(command, &["one".into(), "two".into()]).unwrap_err();
+    assert!(why.in_english().contains("layout.switch [name]"));
+    assert_eq!(w.win().layout.showing(), "work");
 }
 
 #[test]
@@ -302,4 +325,41 @@ fn a_late_contrast_notice_is_saved_only_for_a_pick() {
     assert!(w.warn_contrast());
     assert!(w.layout_changed);
     assert!(!w.warn_contrast());
+}
+
+#[test]
+fn the_layout_search_scrolls_through_every_match_and_refreshes_in_place() {
+    use crate::model::jump::{SHOWN, VISIBLE};
+    let mut w = window();
+    let count = SHOWN + 5;
+    let names = (0..count).map(|i| format!("custom-{i:02}")).collect();
+    w.layouts_read(Found { names, files: vec![] });
+    w.run(Command::SwitchLayout, &["scene".into()]).unwrap();
+    w.run(Command::SwitchLayout, &[]).unwrap();
+    let jump = w.win_mut().jump.as_mut().unwrap();
+    assert_eq!(jump.result(3).unwrap().detail.as_ref().unwrap().text(), "current");
+    jump.scroll(isize::MAX);
+    assert_eq!(jump.top, count + 4 - VISIBLE);
+    jump.type_text("custom", &[]);
+    assert_eq!((jump.top, jump.results.len()), (0, count));
+    jump.step(-1);
+    assert_eq!((jump.top, jump.selected), (count - VISIBLE, Some(count - 1)));
+    jump.step(1);
+    assert_eq!((jump.top, jump.selected), (0, Some(0)));
+    jump.scroll(3);
+    assert!(jump.selected_item().is_none(), "Enter cannot pick a row scrolled away");
+    jump.step(1);
+    assert_eq!(jump.selected, Some(3));
+    w.refresh_jump();
+    let jump = w.win_mut().jump.as_mut().unwrap();
+    assert_eq!(jump.top, 3);
+    assert_eq!(jump.selected_item().unwrap().title.text(), "custom-03");
+    hear(&mut w, &[("custom-new", WORK), ("other", WORK)]);
+    w.refresh_jump();
+    let jump = w.win_mut().jump.as_mut().unwrap();
+    assert_eq!((jump.top, jump.results.len()), (0, 1));
+    assert_eq!(jump.result(0).unwrap().title.text(), "custom-new");
+    assert!(jump.selected_item().is_none(), "the selected layout disappeared");
+    jump.scroll(isize::MIN);
+    assert_eq!(jump.top, 0);
 }

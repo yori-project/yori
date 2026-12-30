@@ -27,7 +27,8 @@ fn the_chooser_only_lists_terminals_and_a_choice_survives_a_restart() {
     w.refresh_jump();
     let jump = w.win_mut().jump.take().unwrap();
     assert!(matches!(jump.selected_item().unwrap().target, crate::model::jump::Target::Terminal { .. }));
-    w.choose(&jump.chooses_for.unwrap(), (Place::new(local(), SessionId::new("a")), TerminalId::new("a"))).unwrap();
+    let Mode::Terminal(node) = jump.mode else { panic!("expected the terminal chooser") };
+    w.choose(&node, (Place::new(local(), SessionId::new("a")), TerminalId::new("a"))).unwrap();
     assert!(w.chose_a_block());
     let mut w = connected(Some(w.saved()), vec![session()]);
     show(&mut w, BOTH);

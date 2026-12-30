@@ -1,9 +1,10 @@
 # Write a Yori layout
 
-In the folder that holds this guide, create `work/layout.json`. The folder
-name is the name you pick in Jump anywhere. Or use **Duplicate layout** to
-start from the current file. **Save as layout** includes your changes in the
-window. A layout belongs to one window and runs nothing.
+In the folder that holds this guide, create `work/layout.json`. Pick **work**
+in **Settings → Appearance → Layout** or open **Switch layout** in Jump
+anywhere and search for the folder name. To start from the current file,
+use **Duplicate layout**. **Save as layout** includes your changes in the
+window. Each window keeps its own choice. A layout runs nothing.
 
 Layout names ignore letter case. Try the built-in **Focus** layout for just
 the current tab's splits, **Agents** for the agent list and the last agent

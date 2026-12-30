@@ -1,6 +1,19 @@
 //! What a layout can be called: its folder's name is its only one.
 
-use super::{YORI, is_unseen};
+use super::{YORI, is_unseen, scene};
+use crate::language::messages::layouts;
+use crate::language::{Said, Theirs};
+
+/// The label in both layout pickers. A person's folder keeps its spelling.
+pub(crate) fn display(name: &str) -> Said {
+    match name {
+        YORI => layouts::yoris().into(),
+        "focus" => layouts::focus().into(),
+        "agents" => layouts::agents().into(),
+        scene::NAME => layouts::scene().into(),
+        _ => Theirs::name(name).into(),
+    }
+}
 
 /// The longest name, in characters.
 const LONGEST: usize = 64;

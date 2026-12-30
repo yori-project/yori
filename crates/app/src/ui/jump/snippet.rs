@@ -4,7 +4,7 @@
 
 use crate::language::messages::{jump as opens, layouts, snippets as says};
 use crate::language::{Message, Shown, Theirs};
-use crate::model::jump::Jump;
+use crate::model::jump::{Jump, Mode};
 use crate::model::layout::Rect;
 use crate::model::snippets::shown_command;
 use crate::model::workspace::{Plan, Workspace};
@@ -74,7 +74,7 @@ pub(super) fn preview(c: &mut Canvas, jump: &Jump, at: Rect) {
 /// What Enter does with what is selected: a snippet runs where `w` says it
 /// would now; the rest opens.
 pub(in crate::ui) fn enter_does(jump: &Jump, w: &Workspace) -> Message {
-    if let Some(copying) = jump.naming {
+    if let Mode::Naming(copying) = jump.mode {
         use crate::model::layouts::Copying;
         return match copying {
             Copying::AsShown => layouts::copy_key(),

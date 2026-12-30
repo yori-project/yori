@@ -80,8 +80,9 @@ default.
 
 ## Switching
 
-`layout.switch <name>`, with a row for each layout in Jump anywhere, as themes
-have. It needs no block. T5x.5 adds the picker.
+`layout.switch [name]` needs no block. A name switches directly. Without
+one, **Switch layout** opens the [layout list](layout-picker.md) in Jump
+anywhere. Settings → Appearance offers the same choices under Theme.
 
 1. The layout is read, if no window uses it. An error is the card, and nothing
    changes.

@@ -489,3 +489,45 @@ fn wayland_window() {
 #[cfg(target_os = "linux")]
 #[path = "layout_files/native.rs"]
 mod native;
+
+#[test]
+#[ignore = "needs a display server: just app-smoke"]
+fn layout_pickers() {
+    let app = Smoke::new("layout-pickers");
+    app.until_ready();
+    for i in 0..12 {
+        let folder = app.config.join(format!("layouts/desk-{i:02}"));
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(folder.join("layout.json"), WORK).unwrap();
+    }
+    app.until("all folders detected", |s| s["window"]["layout"]["names"].as_array().unwrap().len() == 16);
+    app.run("settings.open");
+    app.click("Settings: Appearance");
+    let before = app.settings_file();
+    app.click("Layout: Yori");
+    app.until("layouts under Theme", |s| s["dropdown"]["row"] == "layout");
+    app.click("Layout option: desk-00");
+    app.until("the window switched", |s| shows_layout(s, "desk-00") && s["dropdown"].is_null());
+    assert_eq!(app.settings_file(), before);
+
+    app.key("cmd-k");
+    app.type_text("switch layout");
+    app.click("Switch layout");
+    let s = app.until("fresh layout search", |s| s["jump"]["query"] == "" && jump_items(s).len() == 16);
+    assert!(jump_items(&s).iter().all(|item| item["kind"] == "layout"));
+    assert_eq!(jump_items(&s)[4]["detail"], "current");
+    assert!(jump_items(&s)[15]["rect"].is_null());
+    app.input(json!([{"type":"scroll","x":400,"y":300,"rows":20}]));
+    let s = app.until("last layout visible", |s| s["jump"]["items"][15]["rect"].is_object());
+    app.click_rect(&s["jump"]["items"][15]["rect"]);
+    app.until("clicked layout", |s| shows_layout(s, "desk-11") && s["jump"].is_null());
+
+    app.key("cmd-k");
+    app.type_text("switch layout");
+    app.key("enter");
+    app.until("layouts by keyboard", |s| s["jump"]["items"][0]["kind"] == "layout");
+    app.type_text("yori");
+    app.key("enter");
+    app.until("back to Yori", |s| shows_layout(s, "yori") && s["jump"].is_null());
+    assert_eq!(app.settings_file(), before);
+}

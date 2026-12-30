@@ -2,7 +2,7 @@
 //! list changes, and going to what was picked.
 
 use super::super::commands::Command;
-use super::super::jump::{self, Forwarding, Item, Target};
+use super::super::jump::{self, Forwarding, Item, Jump, Mode, Target};
 use super::super::layout::WindowId;
 use super::super::machines::{MachineId, MachineView, SessionView};
 use super::Workspace;
@@ -10,7 +10,7 @@ use crate::language::messages::jump as says;
 use crate::language::messages::layouts;
 use crate::language::messages::words::joined;
 use crate::language::{Message, Theirs};
-use crate::model::layouts::YORI;
+use crate::model::layouts::names;
 use crate::model::sidebar;
 
 mod opening;
@@ -23,7 +23,7 @@ impl Workspace {
     /// the rail shows), every pin of the machines this home owns, each
     /// other machine's SSH address and forwards, the open tabs, the snippets,
     /// the installed extensions, every command that runs alone, with its key,
-    /// the themes and the layouts.
+    /// the themes and the layout controls.
     /// At most [`jump::MAX_CANDIDATES`] sessions, terminals and pins.
     pub fn jump_items(&self) -> Vec<Item> {
         let mut items = self.session_items();
@@ -40,7 +40,6 @@ impl Workspace {
         items.extend(self.extension_items());
         items.extend(self.command_items());
         items.extend(self.theme_items());
-        items.extend(self.layout_items());
         items.extend(self.block_items());
         items.extend(self.stack_items());
         items
@@ -276,17 +275,18 @@ impl Workspace {
         items
     }
 
+    /// Open the layout list with a fresh query in this window.
+    pub(super) fn choose_layout(&mut self) {
+        let jump = Jump::in_mode(Mode::Layouts, self.layout_items(), &[], &self.languages);
+        self.win_mut().jump = Some(jump);
+    }
+
     /// The layouts, Yori's own first.
     fn layout_items(&self) -> Vec<Item> {
         let item = |name: &str| Item {
             target: Target::Layout(name.into()),
-            title: match name {
-                YORI => layouts::yoris().into(),
-                "focus" => layouts::focus().into(),
-                "agents" => layouts::agents().into(),
-                name => layouts::layout_named(Theirs::name(name)).into(),
-            },
-            detail: Some(layouts::layout().into()),
+            title: names::display(name),
+            detail: (name == self.win().layout.showing()).then(|| layouts::current().into()),
             key: None,
             runs: None,
         };
@@ -320,12 +320,13 @@ impl Workspace {
             self.windows().filter(|(_, v)| v.jump.is_some()).map(|(w, _)| w).collect();
         for window in open {
             self.layout.set_current(window);
-            let choosing = self.win().jump.as_ref().is_some_and(|jump| jump.chooses_for.is_some());
-            let naming = self.win().jump.as_ref().and_then(|jump| jump.naming);
-            let items = naming.map_or_else(
-                || if choosing { self.terminal_items() } else { self.jump_items() },
-                |copying| vec![Item::naming(copying)],
-            );
+            let Some(jump) = &self.win().jump else { continue };
+            let items = match &jump.mode {
+                Mode::Anywhere => self.jump_items(),
+                Mode::Layouts => self.layout_items(),
+                Mode::Terminal(_) => self.terminal_items(),
+                Mode::Naming(copying) => vec![Item::naming(*copying)],
+            };
             let (recent, languages) = (self.recent.clone(), self.languages.clone());
             if let Some(j) = self.win_mut().jump.as_mut() {
                 j.set_items(items, &recent, &languages);

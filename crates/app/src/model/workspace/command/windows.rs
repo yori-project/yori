@@ -46,10 +46,7 @@ impl Workspace {
     fn layout_command(&mut self, command: Command, args: &[String]) -> Result<(), Said> {
         match command {
             Command::TurnStack => self.turn_stack_command(args),
-            Command::SwitchLayout => match args {
-                [name] => self.switch_layout(name),
-                _ => Err(refusals::usage(Theirs::code("layout.switch <name>")).into()),
-            },
+            Command::SwitchLayout => self.switch_layout_command(args),
             Command::ChooseTerminal => self.choose_terminal(None),
             Command::ShowNothing => self.show_nothing(),
             Command::OpenInPanes => self.open_blocks_terminal_in_panes(),
@@ -60,6 +57,17 @@ impl Workspace {
             Command::SaveLayoutAs => self.copy_layout_command(Copying::AsShown, args),
             Command::DuplicateLayout => self.copy_layout_command(Copying::AsWritten, args),
             _ => unreachable!("only layout commands"),
+        }
+    }
+
+    fn switch_layout_command(&mut self, args: &[String]) -> Result<(), Said> {
+        match args {
+            [] => {
+                self.choose_layout();
+                Ok(())
+            }
+            [name] => self.switch_layout(name),
+            _ => Err(refusals::usage(Theirs::code("layout.switch [name]")).into()),
         }
     }
 

@@ -18,6 +18,11 @@ impl App {
         if self.layout_in_transition() {
             return true;
         }
+        if let Some(jump) = self.workspace.win_mut().jump.as_mut() {
+            jump.scroll(rows);
+            self.redraw();
+            return true;
+        }
         let panel = &self.workspace.win().panel;
         if (panel.side_visible() || panel.browser.enlarged().is_some()) && self.over_panel(x, y) {
             return true;
@@ -149,7 +154,7 @@ impl App {
 
     // The Share dialog always uses the person's own font.
     fn scroll_share(&mut self, x: f32, y: f32, rows: isize) -> bool {
-        if self.workspace.win().jump.is_some() || self.workspace.win().share.is_none() {
+        if self.workspace.win().share.is_none() {
             return false;
         }
         let shift = rows as f32 * self.personal_cell().1 * 2.0;

@@ -6,9 +6,10 @@ use super::input::KeyPress;
 use super::viewer_keys::EditorMods;
 use super::{App, form};
 use crate::language::Said;
+use crate::model::jump::{Mode, Target as JumpTarget};
 use crate::model::snippets::{Control, Draft};
 use crate::model::workspace::{Dropdown, DropdownRow, PaneMenu, PaneMenuAction, SnippetDropdown};
-use crate::model::{commands::Command, jump::Target as JumpTarget, keymap::Platform};
+use crate::model::{commands::Command, keymap::Platform};
 use yori_vt::KeyAction;
 
 impl App {
@@ -59,16 +60,11 @@ impl App {
         }
     }
 
-    /// Enter in Jump anywhere. Only a new press runs something in a terminal:
-    /// not the Enter still held from what came before.
+    /// Holding Enter through a transition must not run a command or pick a layout.
     fn jump_enter(&mut self, action: KeyAction) {
-        let guarded = self.workspace.win().jump.as_ref().is_some_and(|j| {
-            j.selected_snippet().is_some()
-                || matches!(
-                    j.selected_item().map(|i| &i.target),
-                    Some(JumpTarget::QuickAction { .. } | JumpTarget::NameLayout(_))
-                )
-        });
+        use JumpTarget::{Layout, NameLayout, QuickAction, Snippet};
+        let Some(item) = self.workspace.win().jump.as_ref().and_then(|jump| jump.selected_item()) else { return };
+        let guarded = matches!(item.target, Snippet(_) | QuickAction { .. } | NameLayout(_) | Layout(_));
         if !(guarded && action == KeyAction::Repeat) {
             self.jump_pick();
         }
@@ -86,9 +82,9 @@ impl App {
         if let JumpTarget::Theme(id) = &target {
             return self.pick_theme(jump, id.clone());
         }
-        let result = match (&jump.chooses_for, &target) {
+        let result = match (&jump.mode, &target) {
             (_, JumpTarget::NameLayout(copying)) => self.workspace.copy_layout(*copying, &jump.query),
-            (Some(node), JumpTarget::Terminal { machine, session, terminal }) => {
+            (Mode::Terminal(node), JumpTarget::Terminal { machine, session, terminal }) => {
                 use crate::model::machines::{MachineId, Place};
                 let place = Place::new(MachineId::new(machine), yori_client::SessionId::new(session));
                 self.workspace.choose(node, (place, yori_client::TerminalId::new(terminal)))
@@ -367,29 +363,29 @@ impl App {
             && EditorMods::of(press, self.platform).primary
     }
 
-    /// `row`'s button pressed: its list opens, or closes. What an input
-    /// method was composing in the snippets' form goes, so it can't be typed
-    /// under the list, and one of the form's own lists has the keys once it
-    /// closes.
+    /// Stop composition so no text can be typed under the list.
     pub(super) fn toggle_dropdown(&mut self, row: DropdownRow) {
         if self.workspace.snippets.draft.as_mut().is_some_and(Draft::stop_composing) {
             self.reset_ime();
         }
         self.snippet_press = None;
-        match row {
-            DropdownRow::Snippet(SnippetDropdown::Machine) => self.focus_snippet_control(Control::Machine),
-            DropdownRow::Snippet(SnippetDropdown::Target) => self.focus_snippet_control(Control::Target),
-            DropdownRow::Voice | DropdownRow::MicDevice | DropdownRow::Sound(_) | DropdownRow::QuickActionTarget => {}
+        if let DropdownRow::Snippet(field) = row {
+            self.focus_snippet_control(match field {
+                SnippetDropdown::Machine => Control::Machine,
+                SnippetDropdown::Target => Control::Target,
+            });
         }
         self.workspace.toggle_dropdown(row);
     }
 
-    /// Pick the open list's row `index` (the selected one, for `None`):
-    /// the list closes and the value is the snippet's being written, or the
-    /// setting, through the settings tab's one path, which previews it (a
-    /// voice says a line, a sound plays once, Off nothing).
+    /// Only settings go through the settings file. Layouts belong to the window.
     pub(super) fn dropdown_pick(&mut self, index: Option<usize>) {
         match self.workspace.dropdown_pick(index) {
+            Some((DropdownRow::Layout, value)) => {
+                if let Err(why) = self.workspace.switch_layout(&value) {
+                    self.workspace.say(why);
+                }
+            }
             Some((DropdownRow::Snippet(row), value)) => self.workspace.choose_for_snippet(row, &value),
             Some((DropdownRow::QuickActionTarget, value)) => self.workspace.choose_quick_action_target(&value),
             Some((row, value)) => self.choose(row.key(), form::Choice::Word(value)),

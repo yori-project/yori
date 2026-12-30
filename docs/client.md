@@ -4270,10 +4270,10 @@ the tabs, and the lists on the right:
 }
 ```
 
-- **Picked** in Jump anywhere, a row for each, for the window it is picked in.
-  The window has it again at the next launch, with the sizes you dragged there
-  and what you folded. They are the window's own: your file isn't written, and
-  where you edit the same size in it, the file has the say.
+- **Pick a layout** in Settings → Appearance or choose **Switch layout** in Jump anywhere.
+  The searchable list marks the current layout and keeps every match. Both lists offer
+  Yori, Focus, Agents, Scene and your layouts by folder name. The window remembers its own
+  pick, sizes and folds across launches. Editing a size in the file overrides a drag.
 - **Saved, it applies at once.** A file with a mistake changes nothing: a card
   says what is wrong and where, and copies it for an agent.
 - **"Save as layout…"** in Jump anywhere makes what the window shows, sizes
@@ -4325,8 +4325,9 @@ on a keycap, the selected one lime as the sidebar's current row.
   list's own order; the letters that matched are drawn brighter. In a
   language other than English, a command is also found by its English
   title and by its id (`pane.split-right`), whatever is drawn. With
-  nothing typed, what was used last comes first. ↑ and ↓ move (wrapping),
-  Enter or a click picks, Escape, ⌘K again or a click outside closes.
+  nothing typed, what was used last comes first. Wheel or trackpad scrolling clears a
+  selection that leaves view. ↑ and ↓ wrap and reveal the selection. Enter or a click
+  picks. Escape, ⌘K again or a click outside closes.
   Keys never reach a program while it's open, nor does the pointer
   (motion, buttons or the wheel: the same under the end-terminal
   question; a button held over a program that has the mouse when one
@@ -4381,9 +4382,9 @@ on a keycap, the selected one lime as the sidebar's current row.
   is a card of rows, a setting's name and what it does at the left and
   its control at the right (pills on a track, a switch, round − and +,
   a field, a drop-down): General has the language and its file ("Languages", above), Yori's version and Update all, Keep
-  terminals and Programs may copy; Appearance the theme (Dark, Light,
-  System, then the person's themes), the interface font and its size;
-  Terminal the terminal font (a field: click, type, Enter applies), its
+  terminals and Programs may copy. Appearance has Theme (Dark, Light, System, then your themes),
+  Layout for this window, the interface font and its size.
+  Terminal has the terminal font (click, type, Enter applies), its
   size, cursor style, cursor blink, Option as Alt (the Mac's) and local
   echo; Agents & sounds the favourite agent, notifications, Sounds (one
   switch: `sounds`), Bell sound, Needs you sound and Finished sound
@@ -4398,9 +4399,8 @@ on a keycap, the selected one lime as the sidebar's current row.
   trackpad over it, and, while the tab is shown, ↑ and ↓, Page Up and Page
   Down (and Space), Home and End, as in a viewer; held within what there
   is, and only what is in view can be clicked (`state`'s
-  `settings.scroll`). It isn't
-  kept in `window-state.json`, can't be split, and closes like a pane (⌘W). A
-  choice is written to `settings.toml` on the config thread: the top
+  `settings.scroll`). The tab can't be split or saved and closes like a pane (⌘W).
+  Layout belongs to the window. For changes written to `settings.toml` by the config thread, the top
   right says "Saving…", then "Saved" only once it was written (Machines
   says each change's outcome on its card), or "couldn't save: …" and why (the file isn't TOML, or couldn't be written); the
   form shows the settings that apply, which change once the file has.
@@ -5137,7 +5137,7 @@ device's own, never in a structure, never sent.
 - **A window's layout** is `state`'s `window.layout`: `name`, the person's
   pick; `showing`, the one whose blocks show (`yori` until the pick's file has
   been right once); `names`, all there are; and `card`, null or its `layout`,
-  `title`, `sentence` and `place`. `do` has `layout.switch <name>`,
+  `title`, `sentence` and `place`. `do` has `layout.switch [name]` (opens the list without a name),
   `layout.save-as [name]`, `layout.duplicate [name]` and `layout.reset`.
 
 **The sidebar** is this machine only: the logo and the Jump

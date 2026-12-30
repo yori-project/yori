@@ -161,3 +161,47 @@ fn enter_on_a_scrolled_list_picks_the_sound_the_keys_are_on() {
     assert_eq!(open(&w).map(|(_, _, top)| top), Some(12));
     assert_eq!(w.dropdown_pick(Some(12 + 3)), Some((BELL, "Sound 14".into())));
 }
+
+#[test]
+fn appearance_lists_layouts_and_picks_only_for_this_window() {
+    use crate::model::workspace::layouts::tests::hear;
+    let (mut w, _) = connected_one();
+    let first = w.layout.current();
+    w.run(Command::NewWindow, &[]).unwrap();
+    w.run(Command::Settings, &[]).unwrap();
+    w.show_section(Section::Appearance);
+    let files = [("vapor", r#"{"format":1,"root":{"type":"panes"}}"#)];
+    hear(&mut w, &files);
+    let row = DropdownRow::Layout;
+    assert_eq!(row.name().in_english(), "Layout");
+    assert_eq!(names(&w.dropdown_choices(row)), ["Yori", "Focus", "Agents", "Scene", "vapor"]);
+    assert_eq!(w.dropdown_shows(row).in_english(), "Yori");
+    w.toggle_dropdown(row);
+    assert_eq!(w.dropdown_json()["row"], "layout");
+    let (picked, name) = w.dropdown_pick(Some(4)).unwrap();
+    assert_eq!((picked, name.as_str()), (row, "vapor"));
+    w.switch_layout(&name).unwrap();
+    hear(&mut w, &files);
+    assert_eq!(w.dropdown_set(row), "vapor");
+    w.toggle_dropdown(row);
+    assert_eq!(open(&w), Some((row, 4, 0)));
+    w.enter(first);
+    assert_eq!(w.dropdown_set(row), "yori");
+}
+
+#[test]
+fn changing_the_layout_folders_invalidates_both_click_and_enter() {
+    use crate::model::workspace::layouts::tests::hear;
+    let (mut w, _) = connected_one();
+    w.run(Command::Settings, &[]).unwrap();
+    w.show_section(Section::Appearance);
+    for index in [Some(4), None] {
+        hear(&mut w, &[("vapor", "")]);
+        w.toggle_dropdown(DropdownRow::Layout);
+        w.dropdown_step(4);
+        hear(&mut w, &[("other", "")]);
+        assert_eq!(w.dropdown_pick(index), None);
+        assert_eq!(open(&w), None);
+        assert_eq!(w.win().layout.showing(), "yori");
+    }
+}
