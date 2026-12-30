@@ -73,9 +73,22 @@ fn hover_cursor(hover: Option<&Target>) -> CursorIcon {
     }
 }
 
+fn is_draggable(target: &Target) -> bool {
+    matches!(target, Target::QuickActionsSettings(hit) if hit.draggable())
+        || matches!(
+            target,
+            Target::Tab(..)
+                | Target::GroupLabel(_)
+                | Target::Pin { .. }
+                | Target::Group { .. }
+                | Target::Machine(_)
+                | Target::Entry { .. }
+        )
+}
+
 fn cursor_over(hover: Option<&Target>) -> CursorIcon {
     match hover {
-        Some(t) if t.draggable() || matches!(t, Target::PaneBar(_)) => CursorIcon::Grab,
+        Some(t) if is_draggable(t) || matches!(t, Target::PaneBar(_)) => CursorIcon::Grab,
         other => match other {
             Some(Target::Divider(_, Axis::Right)) | Some(Target::SidebarEdge) => CursorIcon::ColResize,
             Some(Target::Divider(_, Axis::Down)) => CursorIcon::RowResize,

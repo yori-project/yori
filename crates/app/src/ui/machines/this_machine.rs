@@ -1,19 +1,19 @@
 //! This machine's own card in the Machines section: read-only, its name and
 //! its fingerprint, then the version it runs and its relay.
 
-use super::default_folder::{default_folder_plan, draw_default_folder, RowBand};
+use super::default_folder::{RowBand, default_folder_plan, draw_default_folder};
 use super::home_relay::{draw_home_relay, home_relay_plan};
 use super::sandbox::{draw_sandbox_section, sandbox_section_height};
-use super::setup::{draw_setup, setup_plan, SetupArea};
+use super::setup::{SetupArea, draw_setup, setup_plan};
 use super::version::{draw_version, version_plan};
-use super::{button, text, Ink, LABEL, LINE, PAD, ROW, WIDE};
+use super::{Ink, LABEL, LINE, PAD, ROW, WIDE, button, text};
 use crate::language::messages::words;
 use crate::language::messages::{commands, machines, sharing};
 use crate::language::{Shown, Theirs};
 use crate::model::layout::Rect;
 use crate::model::machines::Reach;
-use crate::model::workspace::{grouped, Workspace};
-use crate::ui::scene::{over, Look, Scene, Target};
+use crate::model::workspace::{Workspace, grouped};
+use crate::ui::scene::{Look, Scene, Target, over};
 use crate::ui::text::{Face, Fonts};
 
 /// This machine's card's height at `width`.

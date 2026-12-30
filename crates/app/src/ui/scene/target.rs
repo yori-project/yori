@@ -1,6 +1,6 @@
 //! Clickable and draggable targets in a rendered frame.
 
-use crate::model::files::InTree;
+use crate::model::files::{FolderNavHit, InTree};
 use crate::model::layout::{Axis, PaneId, TabId};
 
 /// Something that can be clicked or dragged.
@@ -266,7 +266,7 @@ pub enum Target {
     /// A machine's folders button: shows or hides its folder tree.
     Folders(crate::model::machines::MachineId),
     /// A control inside the Browse-mode folder navigation bar or `"Go to ~"`.
-    FolderNav(crate::model::files::FolderNavHit),
+    FolderNav(FolderNavHit),
     /// A pin row's pushpin: unpins it.
     PinUnpin {
         /// Its machine.
@@ -389,13 +389,4 @@ pub enum Target {
     ViewerControl(crate::ui::viewer_controls::ControlHit),
     /// A control on the Settings → Machines local sandbox VM card (M10j).
     Sandbox(crate::model::sandbox::SandboxHit),
-}
-
-impl Target {
-    /// Whether pressing on it and moving drags it somewhere (shows hand cursor).
-    pub fn draggable(&self) -> bool {
-        use Target::*;
-        matches!(self, QuickActionsSettings(hit) if hit.draggable())
-            || matches!(self, Tab(..) | GroupLabel(_) | Pin { .. } | Group { .. } | Machine(_) | Entry { .. })
-    }
 }

@@ -2,16 +2,16 @@
 //! foot and its height, so only the cards in view are drawn. Its own module
 //! as the measuring, apart from the drawing.
 
-use super::default_folder::{default_folder_plan, DefaultFolderPlan};
-use super::home_relay::{home_relay_plan, HomeRelayPlan};
-use super::setup::{setup_plan, SetupPlan};
-use super::version::{version_plan, VersionPlan};
+use super::default_folder::{DefaultFolderPlan, default_folder_plan};
+use super::home_relay::{HomeRelayPlan, home_relay_plan};
+use super::setup::{SetupPlan, setup_plan};
+use super::version::{VersionPlan, version_plan};
 use super::{BUTTON, CHIP, FIELD, LABEL, LINE, PAD, ROW, WIDE};
 use crate::language::messages::{machines, settings};
 use crate::language::{Message, Shown, Theirs};
 use crate::model::machines::MachineView;
 use crate::model::theme::Rgba;
-use crate::model::workspace::{foot, CardField, CardLine, CardState, Foot, Question, Typing, Workspace};
+use crate::model::workspace::{CardField, CardLine, CardState, Foot, Question, Typing, Workspace, foot};
 use crate::ui::scene::Look;
 use crate::ui::text::{Face, Fonts};
 
@@ -60,11 +60,7 @@ pub(super) fn said_line(said: &Option<CardLine>, look: &Look) -> Option<Line> {
     let ui = &look.theme.ui;
     said.as_ref().map(|s| {
         let words = look.show(s.text.clone());
-        if s.refused {
-            (words, ui.needs_you_text, false)
-        } else {
-            (words, ui.running, true)
-        }
+        if s.refused { (words, ui.needs_you_text, false) } else { (words, ui.running, true) }
     })
 }
 
@@ -189,11 +185,7 @@ fn port_line(t: &Typing) -> Option<Message> {
 /// `same` address, gone with a new one.
 pub(in crate::ui) fn port_stays(port: u16, same: bool) -> Message {
     let port = Theirs::number(port);
-    if same {
-        machines::port_kept(port)
-    } else {
-        machines::port_goes(port)
-    }
+    if same { machines::port_kept(port) } else { machines::port_goes(port) }
 }
 
 /// `lines` wrapped to `width` at `size` (a done dot takes 12 px), the dot
