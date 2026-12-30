@@ -216,3 +216,67 @@ fn device_initialization_contains_invalid_allocations() {
     let invalid = gpu.device.limits().max_buffer_size + 1;
     assert!(Gpu::allocate(gpu.instance, gpu.adapter, gpu.device, gpu.queue, invalid).is_err());
 }
+
+#[test]
+#[ignore = "requires a graphics adapter"]
+fn animation_replays_with_only_the_chosen_texture_changed_and_shots_keep_frame_one() {
+    use crate::model::look::{Fit, Paint, Picture, Plays};
+    use crate::ui::look_assets::{
+        Assets,
+        animation::Player,
+        tests::{picture, remove, upload},
+    };
+    use crate::ui::scene::{Ink, Item, Painted};
+    use std::sync::Arc;
+    let mut gpu = Gpu::new(wgpu::Instance::default(), None).unwrap();
+    let mut assets = Assets::default();
+    let key = picture("moving");
+    assets.plan(std::iter::once(&key), 32);
+    let mut source = |color| {
+        image::RgbaImage::from_pixel(4, 4, image::Rgba(color))
+            .save_with_format(std::env::temp_dir().join(&key.source.path), image::ImageFormat::Png)
+            .unwrap();
+        upload(&mut assets, &gpu, &key)
+    };
+    let first = source([255, 0, 0, 255]);
+    let next = source([0, 0, 255, 255]);
+    remove(&key);
+    let mut scene = Scene { size: (16., 8.), device_scale: 1., painted: 128., ..Default::default() };
+    let picture = Picture {
+        source: key.source.clone(),
+        position: 1,
+        plays: Plays::Always,
+        fit: Fit::Tile,
+        anchor: [0.5; 2],
+        scale: 1.,
+        opacity: 1.,
+    };
+    for position in [0, 1] {
+        scene.items.push(Item::Paint(Arc::new(Painted {
+            rect: Rect::new(8. * position as f32, 0., 8., 8.),
+            corners: [0.; 4],
+            ink: Ink::Layer(Arc::new(Paint::Image(Picture { position, ..picture.clone() }))),
+            texture: Some(Arc::downgrade(&first)),
+        })));
+    }
+    let target = gpu.device.create_texture(&wgpu::TextureDescriptor {
+        label: Some("replay"),
+        size: wgpu::Extent3d { width: 16, height: 8, depth_or_array_layers: 1 },
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D2,
+        format: wgpu::TextureFormat::Rgba8Unorm,
+        usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
+        view_formats: &[],
+    });
+    let view = target.create_view(&Default::default());
+    let mut fonts = Fonts::bundled();
+    let mut frame = gpu.moving_frame(&scene, &mut fonts, &view, &[]);
+    gpu.change_picture(&mut frame, &Player::new(&picture, key, next)).unwrap();
+    let png = gpu.shot(&scene, &mut fonts, 1., None).finish().unwrap().0;
+    assert_eq!(image::load_from_memory(&png).unwrap().into_rgb8()[(12, 4)].0, [255, 0, 0]);
+    assert!(gpu.replay(&frame, &view));
+    let row = gpu.read_pixels(&target, wgpu::Origin3d::ZERO, 16, 1).pixels().unwrap();
+    assert_eq!(&row[16..20], &[255, 0, 0, 255]);
+    assert_eq!(&row[48..52], &[0, 0, 255, 255]);
+}

@@ -3,6 +3,7 @@
 //! kept for `state`, and the driving panes' sizes sent. Its own module as
 //! the window's side of drawing.
 
+mod animation;
 #[cfg(any(windows, feature = "harness"))]
 mod composition;
 mod placement;
@@ -41,6 +42,11 @@ pub(super) fn fault(stage: &str) -> bool {
 #[derive(Default, serde::Serialize)]
 pub(super) struct PictureFrames {
     pub recover_on_upload: bool,
+    pub(super) animation_wakes: u64,
+    animation_steps: u64,
+    pub(super) scene_builds: u64,
+    animation_builds: u64,
+    consecutive_replays: u64,
     visible: u64,
     missing: u64,
     pending: u64,
@@ -235,6 +241,10 @@ impl App {
         // UI text with a character not looked up yet (the box for now)
         // makes the frame provisional too, as a terminal row does.
         let deferred = self.fonts.deferred();
+        #[cfg(feature = "harness")]
+        {
+            self.ui_mut().picture_frames.consecutive_replays = 0;
+        }
         let scene = self.build();
         let cur = self.ui_current;
         let Some(ui) = self.wins.get_mut(&cur) else { return };
@@ -250,7 +260,15 @@ impl App {
             return;
         }
         let Some(texture) = s.acquire(gpu) else { return };
-        s.draw(gpu, &scene, &mut self.fonts, texture);
+        let playback = &mut ui.dressing.playback;
+        if playback.players.is_empty() || playback.reduced {
+            s.draw(gpu, &scene, &mut self.fonts, texture);
+        } else {
+            let view = texture.texture.create_view(&Default::default());
+            playback.frame = Some(gpu.moving_frame(&scene, &mut self.fonts, &view, &playback.players));
+            s.window.pre_present_notify();
+            gpu.queue.present(texture);
+        }
         self.provisional |= self.fonts.deferred() != deferred;
         if gpu.paint_failed() {
             ui.dressing.paint_failed = true;

@@ -65,6 +65,7 @@ impl ApplicationHandler<UserEvent> for App {
         let everywhere = !matches!(
             event,
             UserEvent::Wake
+                | UserEvent::Animation
                 | UserEvent::Paste { .. }
                 | UserEvent::Automation(_)
                 | UserEvent::GatherUsage(_)
@@ -135,7 +136,7 @@ impl App {
             }
             // More of the installed fonts is known: rows drawn without some for now again.
             UserEvent::Fonts if self.provisional => self.redraw(),
-            UserEvent::Fonts | UserEvent::Picture => {}
+            UserEvent::Fonts | UserEvent::Picture | UserEvent::Animation => {}
             UserEvent::Config(notice) => self.heard_config(notice),
             UserEvent::Saving(problem) => self.heard_saver(problem),
             UserEvent::Mono(faces) => self.mono_loaded(faces),
@@ -240,21 +241,7 @@ impl App {
                     ElementState::Released => self.pointer_up(button),
                 }
             }
-            WindowEvent::RedrawRequested => {
-                // Given: drawn now, or nothing while hidden. One the app
-                // didn't ask for is the display server's: the window
-                // uncovered or shown (X11's Expose), which no other event says.
-                if !std::mem::take(&mut self.ui_mut().frame_asked) {
-                    self.because("the display server (exposed)");
-                }
-                if !self.ui().occluded {
-                    // Exposed again after being minimised: shown again.
-                    if !self.workspace.win().window_shown {
-                        self.note_shown();
-                    }
-                    self.frame();
-                }
-            }
+            WindowEvent::RedrawRequested => self.redraw_requested(),
             other => self.desktop_event(other),
         }
     }
@@ -275,7 +262,7 @@ impl App {
         }
     }
 
-    fn occluded_changed(&mut self, occluded: bool) {
+    pub(super) fn occluded_changed(&mut self, occluded: bool) {
         if let Some(s) = self.ui_mut().surface.as_mut() {
             s.mapped();
         }
@@ -296,6 +283,8 @@ impl App {
         }
         self.workspace.win_mut().window_focused = focused;
         if focused {
+            #[cfg(target_os = "linux")]
+            self.assets.motion.revisit();
             self.workspace.layout.touch(self.ui_current);
         }
         self.note_shown();

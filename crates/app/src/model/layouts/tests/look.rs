@@ -251,3 +251,13 @@ fn font_fields_and_limits() {
         assert!(parse(limit + 1).is_err());
     }
 }
+
+#[test]
+fn image_playback_words_are_forward_compatible_but_types_are_checked() {
+    for word in ["always", "focused", "never"] {
+        let text = format!(r#"{{"background":{{"image":"sky","plays":"{word}"}}}}"#);
+        assert!(layout(&text).unwrap().notices.is_empty());
+    }
+    assert_eq!(layout(r#"{"background":{"image":"sky","plays":"later"}}"#).unwrap().notices.len(), 1);
+    assert!(layout(r#"{"background":{"image":"sky","plays":false}}"#).is_err());
+}

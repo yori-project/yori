@@ -104,7 +104,7 @@ impl App {
         let now = Instant::now();
         self.save_when_due(now);
         // Each window's paced frame, when it's due.
-        let pictures = self.pictures_turn(now);
+        let pictures = earliest(self.pictures_turn(now), self.animations_due(now));
         let frames = self.frames_due(now);
         // The cursor's blink, and a frame held too long: a frame each.
         if self.blink_due.is_some_and(|t| t <= now) || self.hold_due.is_some_and(|t| t <= now) {

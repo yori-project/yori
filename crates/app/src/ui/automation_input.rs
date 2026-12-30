@@ -77,6 +77,10 @@ impl App {
     #[cfg(feature = "harness")]
     fn harness_window_action(&mut self, action: Option<&str>) -> Result<(), String> {
         match action {
+            Some("occlude" | "reveal") => {
+                self.occluded_changed(action == Some("occlude"));
+                Ok(())
+            }
             Some("recover-on-upload") => {
                 self.ui_mut().picture_frames.recover_on_upload = true;
                 Ok(())

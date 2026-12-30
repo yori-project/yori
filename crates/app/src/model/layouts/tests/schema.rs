@@ -238,6 +238,8 @@ fn shipped_layouts_and_root_looks_agree_with_the_reader() {
         json!({"background":{"image":"one","color":"none"}}),
         json!({"background":{"gradient":"linear","stops":[{"color":"none"}]}}),
         json!({"background":{"image":"one","scale":0}}),
+        json!({"background":{"image":"one","plays":false}}),
+        json!({"background":{"image":"one","plays":"sometimes"}}),
         json!({"background":{"image":"sky/Com2.png"}}),
         json!({"each-pane":{"program-background":1.00000001}}),
         json!({"background":"#12345"}),

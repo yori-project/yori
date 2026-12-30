@@ -17,6 +17,14 @@ follows, which are [testing.md](testing.md)'s.
 
 ## Layout windows
 
+Run `just app-smoke x11 1 moving_pictures idle` for moving backgrounds.
+The harness alone takes `YORI_TEST_REDUCE_MOTION` (`1` to keep the first
+frame, `0` to play). Its `occlude` and `reveal` window actions use the same
+path as a change in window visibility. The picture counters in `state`
+count animation requests, steps, consecutive replays and scene builds
+during replay. Asking for state itself builds a separate scene for hit
+targets. Shots use the first frame even while the window plays.
+
 Run `just app-smoke x11 1 layout_files layouts` for window replacement.
 On its private Xvfb, `layout_window_survives_compositor_changes` takes and
 releases the compositor selection and moves keyboard focus away and back.

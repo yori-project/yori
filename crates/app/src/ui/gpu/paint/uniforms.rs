@@ -1,5 +1,5 @@
 //! Each frame writes one aligned array. Bind once per sampled view and
-//! sampler within the frame, releasing all picture references at submit.
+//! sampler within the frame, retaining the buffer for a window that replays its draws.
 use super::super::checked;
 use crate::model::look::MAX_STOPS;
 use std::collections::HashMap;
@@ -87,21 +87,35 @@ impl Uniforms {
         let group = match self.bindings.entry((texture.clone(), sampler.clone())) {
             std::collections::hash_map::Entry::Occupied(entry) => entry.into_mut(),
             std::collections::hash_map::Entry::Vacant(entry) => {
-                let binding = wgpu::BufferBinding { buffer, offset: 0, size: NonZeroU64::new(SIZE as u64) };
-                entry.insert(checked(device, || {
-                    device.create_bind_group(&wgpu::BindGroupDescriptor {
-                        label: Some("paint"),
-                        layout: &self.layout,
-                        entries: &[
-                            wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::Buffer(binding) },
-                            wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::TextureView(texture) },
-                            wgpu::BindGroupEntry { binding: 2, resource: wgpu::BindingResource::Sampler(sampler) },
-                        ],
-                    })
-                })?)
+                entry.insert(Self::bind(device, &self.layout, buffer, texture, sampler)?)
             }
         };
         Ok((group.clone(), offset as u32))
+    }
+
+    pub fn detach(&mut self) -> Option<wgpu::Buffer> {
+        self.buffer.take()
+    }
+
+    pub fn bind(
+        device: &wgpu::Device,
+        layout: &wgpu::BindGroupLayout,
+        buffer: &wgpu::Buffer,
+        texture: &wgpu::TextureView,
+        sampler: &wgpu::Sampler,
+    ) -> Result<wgpu::BindGroup, ()> {
+        let binding = wgpu::BufferBinding { buffer, offset: 0, size: NonZeroU64::new(SIZE as u64) };
+        checked(device, || {
+            device.create_bind_group(&wgpu::BindGroupDescriptor {
+                label: Some("paint"),
+                layout,
+                entries: &[
+                    wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::Buffer(binding) },
+                    wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::TextureView(texture) },
+                    wgpu::BindGroupEntry { binding: 2, resource: wgpu::BindingResource::Sampler(sampler) },
+                ],
+            })
+        })
     }
 
     pub fn flush(&mut self, device: &wgpu::Device, queue: &wgpu::Queue) -> Result<(), ()> {

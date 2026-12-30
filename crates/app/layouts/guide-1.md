@@ -200,6 +200,16 @@ a theme change. Colour names and light or dark in them follow the pane's block.
   **Save as layout** and **Duplicate layout** copy the named pictures and
   fonts, including the licence for Scene’s fonts. Existing assets must
   match. Copy any other licences alongside the files.
+- Animated GIF, WebP and PNG (APNG) pictures play by default
+  (`"plays":"always"`). Use `"plays":"focused"` to pause when the window
+  loses focus, or `"plays":"never"` to keep the first frame. For example,
+  try `{"image":"waves.gif","plays":"focused"}`.
+  Playback pauses when Yori knows the window is hidden or minimised.
+  With Reduce Motion turned on, only the first frame shows. Shots always
+  use that frame. The first four moving pictures in file order play at up
+  to 30 frames per second, with at most 1,920 pixels on either side.
+  Others stay on their first frame. Yori stops a picture if three frames
+  in a row each take over a second to decode.
 - A theme, a colour assignment, a layer, a whole background or
   `program-background` can vary by scheme as shown for `ui.pane`.
   Either side can be left out. The inherited scheme selects the theme,

@@ -4,19 +4,21 @@ use super::{Failure, Stamp, mipmaps::Mipmaps};
 use crate::ui::gpu::{Gpu, checked};
 use crate::ui::readable::SIDE;
 
-pub(super) const PER_FRAME: u32 = 4 << 20;
+pub(in crate::ui) const PER_FRAME: u32 = 4 << 20;
 
 #[derive(Debug, PartialEq)]
 pub(in crate::ui) struct Texture {
     pub view: wgpu::TextureView,
     pub sample: image::RgbaImage,
+    pub(in crate::ui) delay: Option<std::time::Duration>,
     pub original: [f32; 2],
     pub(super) stamp: Stamp,
-    pub(super) bytes: u64,
+    pub(super) bytes: std::sync::Arc<u64>,
     pub(super) side: u32,
 }
 
 pub(super) struct Upload {
+    pub bytes: std::sync::Arc<u64>,
     texture: wgpu::Texture,
     level: usize,
     row: u32,
@@ -38,14 +40,18 @@ impl Upload {
             })
         })
         .map_err(|()| Failure::Gpu)?;
-        Ok(Self { texture, level: 0, row: 0 })
+        Ok(Self { bytes: std::sync::Arc::new(pixels.bytes()), texture, level: 0, row: 0 })
     }
 
     pub fn advance(&mut self, gpu: &Gpu, pixels: &Mipmaps) -> Result<Option<Texture>, Failure> {
+        let mut budget = PER_FRAME;
+        self.band(gpu, pixels, &mut budget)
+    }
+
+    pub fn band(&mut self, gpu: &Gpu, pixels: &Mipmaps, budget: &mut u32) -> Result<Option<Texture>, Failure> {
         checked(&gpu.device, || {
-            let mut left = PER_FRAME;
-            while let Some(bytes) = self.write_rows(&gpu.queue, pixels, left) {
-                left -= bytes;
+            while let Some(bytes) = self.write_rows(&gpu.queue, pixels, *budget) {
+                *budget -= bytes;
             }
             gpu.queue.submit([]);
             (self.level == pixels.levels.len()).then(|| Texture {
@@ -60,9 +66,10 @@ impl Upload {
                     SIDE,
                     SIDE,
                 ),
+                delay: pixels.delay,
                 stamp: pixels.stamp.clone(),
                 original: pixels.original,
-                bytes: pixels.bytes(),
+                bytes: self.bytes.clone(),
                 side: pixels.side,
             })
         })

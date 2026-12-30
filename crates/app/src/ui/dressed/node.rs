@@ -82,3 +82,24 @@ impl<'a> Look<'a> {
         Scoped { look: self, _restore }
     }
 }
+
+impl Dressed {
+    pub(super) fn moving_layers(
+        &self,
+        animated: impl Fn(&crate::model::look::Source) -> bool,
+    ) -> (Vec<&crate::model::look::Picture>, Option<crate::language::Said>) {
+        use crate::model::look::{Paint, Plays};
+        use crate::ui::look_assets::animation::LIMIT;
+        let mut pictures = std::collections::BTreeMap::new();
+        for layer in self.boxes().flat_map(Backgrounds::layers) {
+            if let Paint::Image(p) = layer
+                && p.plays != Plays::Never
+                && animated(&p.source)
+            {
+                pictures.insert(p.position, p);
+            }
+        }
+        let notice = (pictures.len() > LIMIT).then(|| crate::language::messages::layouts::animation_limit().into());
+        (pictures.into_values().take(LIMIT).collect(), notice)
+    }
+}

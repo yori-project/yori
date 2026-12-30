@@ -66,3 +66,21 @@ fn a_picture_never_delays_the_new_bar_or_visits_the_root_twice() {
     assert!(state.received(&current, &failed));
     assert!(!state.waiting());
 }
+
+#[test]
+fn first_four_moving_layers_in_file_order_even_when_the_picture_is_shared() {
+    let layout = crate::model::layouts::read(
+        r#"{"format":1,"root":{"type":"row","look":{"background":[
+        {"image":"z.gif"},{"image":"a.gif","plays":"never"},{"image":"z.gif","plays":"focused"}]},
+        "children":[{"type":"panes","look":{"background":[{"image":"b.gif"},{"image":"c.gif"},{"image":"a.gif"}]}}]}}"#,
+    )
+    .unwrap();
+    let mut d = dressed(Theme::dark());
+    d.nodes = layout.resolve_looks(&d.theme, |_| unreachable!());
+    let (picked, notice) = d.moving_layers(|_| true);
+    assert_eq!(picked.iter().map(|p| p.source.path.as_str()).collect::<Vec<_>>(), ["z.gif", "z.gif", "b.gif", "c.gif"]);
+    assert!(notice.unwrap().in_english().contains("four"));
+    assert_eq!(picked[0].plays, crate::model::look::Plays::Always);
+    assert_eq!(picked[1].plays, crate::model::look::Plays::Focused);
+    assert!(d.moving_layers(|_| false).0.is_empty());
+}

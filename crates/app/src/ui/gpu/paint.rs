@@ -6,13 +6,20 @@ use crate::model::layout::WindowId;
 use crate::model::look::{Fit, Paint, Picture, Shape};
 use crate::ui::scene::{Ink, Item, Painted};
 use std::collections::{HashMap, HashSet};
+mod motion;
 mod uniforms;
 use uniforms::Uniforms;
 
 pub(super) enum Draw {
     Snapshot([f32; 2]),
     Surface(u64),
-    Paint { erase: Option<wgpu::RenderPipeline>, fill: wgpu::RenderPipeline, bind: wgpu::BindGroup, offset: u32 },
+    Paint {
+        erase: Option<wgpu::RenderPipeline>,
+        fill: wgpu::RenderPipeline,
+        bind: wgpu::BindGroup,
+        offset: u32,
+        picture: Option<usize>,
+    },
 }
 
 pub(super) struct View {
@@ -27,7 +34,7 @@ pub(super) struct View {
 pub(super) struct Pipelines {
     painting: HashSet<Option<WindowId>>,
     formats: HashMap<wgpu::TextureFormat, Pipeline>,
-    failed: bool,
+    pub(super) failed: bool,
     warned: bool,
     blur: HashMap<wgpu::TextureFormat, Blur>,
 }
@@ -48,7 +55,7 @@ impl Pipelines {
         self.blur.get(&format)
     }
 
-    fn prepare_blur(&mut self, device: &wgpu::Device, view: &View) -> Result<(), ()> {
+    pub(super) fn prepare_blur(&mut self, device: &wgpu::Device, view: &View) -> Result<(), ()> {
         use std::collections::hash_map::Entry;
         match self.blur.entry(view.format) {
             Entry::Occupied(mut entry) => entry.get_mut().resize(device, view),
@@ -289,7 +296,14 @@ impl Pipeline {
             Ink::Frost(_) => (Some(self.erase.clone()), &self.add),
             _ => (None, &self.pipeline),
         };
-        Draw::Paint { erase, fill: fill.clone(), bind, offset }
+        let picture = match ink {
+            Ink::Layer(layer) => match &**layer {
+                Paint::Image(image) => Some(image.position),
+                _ => None,
+            },
+            _ => None,
+        };
+        Draw::Paint { erase, fill: fill.clone(), bind, offset, picture }
     }
 }
 
@@ -326,6 +340,8 @@ fn layer_pipeline(
 #[test]
 fn centered_at_one_keeps_the_original_size() {
     let picture = Picture {
+        position: 0,
+        plays: crate::model::look::Plays::Always,
         source: crate::model::look::Source::new("photo.jpg".into(), 0.),
         fit: Fit::Center,
         anchor: [0.5; 2],

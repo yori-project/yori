@@ -2226,6 +2226,7 @@ fn idle() {
     // check's own work, not the app's while idle.
     let ticks_after = app.cpu_ticks();
     let (frames, changes) = app.drawn_since(&settled, Duration::ZERO, "idle");
+    assert_eq!(app.state()["window"]["pictures"]["animation_wakes"], 0);
     let pressure = cpu_pressure().zip(pressure).map(|(after, before)| (after - before) as f64 / 1e4 / seconds as f64);
     let s = app.state();
     let hz = 100.0; // USER_HZ on Linux

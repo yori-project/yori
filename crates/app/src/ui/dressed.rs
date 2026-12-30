@@ -15,6 +15,7 @@ enum Turn {
 
 #[derive(Default)]
 pub(super) struct Dressing {
+    pub(super) playback: playback::Playback,
     fonts: fonts::FontLoad,
     pub(super) unpresented: bool,
     pub(super) checked_contrast: super::readable::Checked,
@@ -31,6 +32,7 @@ pub(super) struct Dressing {
 
 mod fonts;
 mod node;
+mod playback;
 pub(super) use node::AtNode;
 pub(super) use node::Scoped;
 pub(super) struct Dressed {
@@ -99,6 +101,7 @@ impl Dressing {
         if self.selected.as_ref().is_some_and(|(last, r)| *r == revision && Arc::ptr_eq(last, layout)) {
             return false;
         }
+        self.playback = Default::default();
         self.unpresented = true;
         self.selected = Some((layout.clone(), revision));
         self.checked_contrast = Default::default();
@@ -142,6 +145,9 @@ impl Dressing {
                     self.problems.push(failure);
                 }
             }
+        }
+        if self.waiting.is_empty() {
+            self.plan_playback();
         }
         true
     }
@@ -229,6 +235,7 @@ impl Dressing {
     }
 
     fn replan(&mut self) {
+        self.playback = Default::default();
         self.waiting.clone_from(&self.sources);
     }
 
@@ -311,6 +318,7 @@ impl App {
 
     pub(super) fn upload_picture(&mut self) {
         if self.assets.uploading() && self.picture_step(Instant::now(), Turn::Frame) {
+            self.list_problems();
             self.measure();
             self.redraw_all();
         }
@@ -375,7 +383,7 @@ impl App {
 
 impl Dressing {
     fn failures(&self) -> impl Iterator<Item = Said> + '_ {
-        self.problems.iter().cloned().chain(
+        self.problems.iter().cloned().chain(self.playback.notice.clone()).chain(
             (self.over_budget || self.paint_failed).then(|| crate::language::messages::layouts::paint_limit().into()),
         )
     }

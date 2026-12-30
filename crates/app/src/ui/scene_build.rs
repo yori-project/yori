@@ -32,6 +32,10 @@ impl App {
     }
 
     pub(super) fn build_for(&mut self, kind: crate::model::layouts::window::WindowKind) -> Scene {
+        #[cfg(feature = "harness")]
+        {
+            self.ui_mut().picture_frames.scene_builds += 1;
+        }
         super::sidebar::note::measure(&mut self.workspace, self.settings.ui_font_size, &mut self.fonts);
         // The rows as laid out now: a pin kept at their top follows its row.
         self.workspace.settle_sidebar_anchor();

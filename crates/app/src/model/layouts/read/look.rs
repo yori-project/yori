@@ -7,11 +7,11 @@ use super::{NodeFields, NoticeOf, Read, Reader, Theirs, Value, Wrong, fields, sa
 use crate::language::Message;
 use crate::model::blocks::Near;
 use crate::model::look::colours::{ColorRef, Colour, named};
-use crate::model::look::{ByScheme, Fit, Look, MAX_LAYERS, MAX_VARIANTS, Paint, Picture};
+use crate::model::look::{ByScheme, Fit, Look, MAX_LAYERS, MAX_VARIANTS, Paint, Picture, Plays};
 use crate::model::theme::{Rgba, Scheme, Theme};
 use std::collections::HashSet;
 
-const LAYER_OPTIONS: &[&str] = &["opacity", "fit", "at", "scale", "blur", "angle", "stops", "from", "radius"];
+const LAYER_OPTIONS: &[&str] = &["opacity", "fit", "plays", "at", "scale", "blur", "angle", "stops", "from", "radius"];
 
 impl<'t> Reader<'t> {
     pub(super) fn node_look(
@@ -238,6 +238,8 @@ impl<'t> Reading<'_, 't> {
         let scale = obj.take("scale").map_or(Ok(1.0), |v| self.number(v, 0.01..=100.0))?;
         let blur = obj.take("blur").map_or(Ok(0.), |v| self.number(v, 0.0..=1.0))?;
         Ok(Picture {
+            position: v.range_in(self.reader.text).start,
+            plays: obj.take("plays").map_or(Ok(Plays::Always), |v| self.plays(v))?,
             source: crate::model::look::Source::new(path, blur),
             fit,
             anchor,
@@ -260,6 +262,19 @@ impl<'t> Reading<'_, 't> {
             }
         }
         Ok(anchor)
+    }
+
+    fn plays(&mut self, v: Value) -> Read<Plays> {
+        let word = self.word(v)?;
+        Ok(match word.as_str() {
+            "always" => Plays::Always,
+            "focused" => Plays::Focused,
+            "never" => Plays::Never,
+            _ => {
+                self.notice(v, NoticeOf::Word(word));
+                Plays::Always
+            }
+        })
     }
 
     fn fit(&mut self, v: Value) -> Read<Fit> {

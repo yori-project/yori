@@ -81,6 +81,8 @@ fn the_sidebar_clips_rows_and_never_repaints_the_desk_on_a_picture() {
     };
     assert!(strips(&plain) > 0);
     d.backgrounds.root = Some(vec![Arc::new(Paint::Image(crate::model::look::Picture {
+        position: 0,
+        plays: crate::model::look::Plays::Always,
         source: crate::model::look::Source::new("sky.png".into(), 0.),
         fit: crate::model::look::Fit::Cover,
         anchor: [0.5; 2],

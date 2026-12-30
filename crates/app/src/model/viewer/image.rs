@@ -7,7 +7,7 @@ mod gif_frames;
 use crate::language::messages::files;
 use crate::language::{Said, Theirs};
 pub use format::{ImageFormat, sniff_format};
-use gif_frames::count_gif_frames;
+pub(crate) use gif_frames::gif_frames;
 use image::{ImageReader, Limits};
 use std::io::Cursor;
 use std::path::Path;
@@ -71,7 +71,7 @@ fn decode_bounded(format: ImageFormat, bytes: &[u8], size: u64) -> Result<ImageD
     reader.limits(limits);
     let rgba = reader.decode().map_err(undecoded)?.into_rgba8();
     let (width, height) = rgba.dimensions();
-    let frames = if format == ImageFormat::Gif { count_gif_frames(bytes) } else { 1 };
+    let frames = if format == ImageFormat::Gif { gif_frames(bytes).0 } else { 1 };
     let (bgra, has_alpha) = rgba_to_bgra(rgba.into_raw());
     Ok(ImageDoc { texture_id: next_texture_id(), format, width, height, frames, has_alpha, size, bgra: Arc::new(bgra) })
 }

@@ -518,6 +518,14 @@
               "minimum": 0,
               "maximum": 1
             },
+            "plays": {
+              "enum": [
+                "always",
+                "focused",
+                "never"
+              ],
+              "default": "always"
+            },
             "fit": {
               "enum": [
                 "cover",

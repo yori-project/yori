@@ -8,19 +8,20 @@ const IMAGE_DESCRIPTOR: usize = 9;
 const EXTENSION: u8 = 0x21;
 const IMAGE: u8 = 0x2C;
 
-/// The frames of the GIF `bytes`, up to where it ends or is broken; at least one.
-pub(super) fn count_gif_frames(bytes: &[u8]) -> u32 {
-    let mut blocks = Blocks { bytes, at: 0 };
+/// Frame count (at least one) and the optional number of repetitions after the first play.
+pub(crate) fn gif_frames(bytes: &[u8]) -> (u32, Option<u16>) {
+    let mut blocks = Blocks { bytes, at: 0, repeats: None };
     let mut frames = 0;
     if blocks.skip_with_colours(HEADER, 10).is_some() {
         while blocks.next_block(&mut frames).is_some() {}
     }
-    frames.max(1)
+    (frames.max(1), blocks.repeats)
 }
 
 struct Blocks<'a> {
     bytes: &'a [u8],
     at: usize,
+    repeats: Option<u16>,
 }
 
 impl Blocks<'_> {
@@ -31,7 +32,17 @@ impl Blocks<'_> {
         self.at += 1;
         match introducer {
             // Its label, then its data.
-            EXTENSION => self.at += 1,
+            EXTENSION => {
+                // No extension means play once. An explicit zero means repeat forever.
+                let extension = &self.bytes[self.at..];
+                if let Some([lo, hi, ..]) = extension
+                    .strip_prefix(b"\xff\x0bNETSCAPE2.0\x03\x01")
+                    .or_else(|| extension.strip_prefix(b"\xff\x0bANIMEXTS1.0\x03\x01"))
+                {
+                    self.repeats = Some(u16::from_le_bytes([*lo, *hi]));
+                }
+                self.at += 1;
+            }
             IMAGE => {
                 self.skip_with_colours(IMAGE_DESCRIPTOR, IMAGE_DESCRIPTOR - 1)?;
                 // The code size its pixels start with, then the pixels.
@@ -70,6 +81,10 @@ impl Blocks<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn count_gif_frames(bytes: &[u8]) -> u32 {
+        gif_frames(bytes).0
+    }
 
     /// A GIF of `frames` pictures 65535 across and down, whose pixels are
     /// left out: any decoder would refuse it, or run out of memory.

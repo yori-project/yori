@@ -13,6 +13,8 @@ pub(super) mod paint;
 mod pass;
 use pass::{PassDraw, PassTarget};
 mod readback;
+mod replay;
+pub(super) use replay::Frame;
 mod shader;
 mod shot;
 mod surfaces;
@@ -282,8 +284,19 @@ impl Gpu {
     ) {
         let viewport = [size.0 as f32, size.1 as f32, 0.0, 0.0];
         let view = paint::View { window: scene.window_id, scale, offset, viewport, format };
+        let frame = self.compile(scene, fonts, view);
+        self.submit(&frame, target);
+    }
+
+    fn compile(&mut self, scene: &Scene, fonts: &mut Fonts, view: paint::View) -> Frame {
         let (instances, draws) =
             build_frame(self, |g| &mut g.atlas.packer, Instant::now(), |g| g.instances(scene, fonts, &view));
+        Frame { view, instances, draws, clear: scene.clear, uniforms: None, atlas: self.atlas.packer.cleared }
+    }
+
+    fn submit(&mut self, frame: &Frame, target: &wgpu::TextureView) {
+        let Frame { instances, draws, clear, .. } = frame;
+        let paint::View { viewport, format, .. } = frame.view;
         self.queue.write_buffer(&self.globals, 0, bytemuck::cast_slice(&viewport));
         let bytes = std::mem::size_of_val(instances.as_slice()).max(std::mem::size_of::<Instance>());
         let needs = self.instances.as_ref().is_none_or(|(_, cap)| *cap < bytes);
@@ -299,7 +312,7 @@ impl Gpu {
         }
         let Some((buffer, _)) = &self.instances else { return };
         if !instances.is_empty() {
-            self.queue.write_buffer(buffer, 0, bytemuck::cast_slice(&instances));
+            self.queue.write_buffer(buffer, 0, bytemuck::cast_slice(instances));
         }
         let bind = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("yori"),
@@ -316,14 +329,8 @@ impl Gpu {
         let mut encoder = self.device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("frame") });
         self.encode_pass(
             &mut encoder,
-            PassTarget { target, clear: scene.clear, blur: self.paint.backdrop(format, &draws) },
-            PassDraw {
-                pipeline: &pipeline,
-                bind: &bind,
-                buffer: &buffer,
-                total: instances.len() as u32,
-                draws: &draws,
-            },
+            PassTarget { target, clear: *clear, blur: self.paint.backdrop(format, draws) },
+            PassDraw { pipeline: &pipeline, bind: &bind, buffer: &buffer, total: instances.len() as u32, draws },
         );
         self.queue.submit([encoder.finish()]);
     }

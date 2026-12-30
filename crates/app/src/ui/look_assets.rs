@@ -1,5 +1,6 @@
 //! One picture in flight across the app. A timed-out job loses its
 //! receiver, so even a very late answer cannot replace a newer picture.
+pub(in crate::ui) mod animation;
 mod decode;
 pub(in crate::ui) mod font_file;
 mod mipmaps;
@@ -8,7 +9,7 @@ mod texture;
 mod webp;
 mod worker;
 
-type GpuProxy = Arc<std::sync::Mutex<winit::event_loop::EventLoopProxy<UserEvent>>>;
+pub(super) type GpuProxy = Arc<std::sync::Mutex<winit::event_loop::EventLoopProxy<UserEvent>>>;
 use super::{UserEvent, event_loop, gpu::Gpu};
 use crate::config::layout_files::Stamp;
 use crate::language::{Said, Theirs, messages::layouts as says};
@@ -16,8 +17,8 @@ use crate::model::{layouts::Folder, look::Source};
 use std::collections::HashMap;
 use std::sync::{Arc, Weak, mpsc};
 use std::time::{Duration, Instant};
-pub(super) use texture::Texture;
 use texture::Upload;
+pub(super) use texture::{PER_FRAME, Texture};
 use worker::Job;
 
 const WAIT: Duration = Duration::from_secs(10);
@@ -41,7 +42,9 @@ pub(super) struct Assets {
     active: Option<Active>,
     stuck: u8,
     cache: HashMap<Location, Weak<Texture>>,
-    live: Vec<Weak<Texture>>,
+    live: Vec<Weak<u64>>,
+    decoders: Vec<Weak<()>>,
+    pub motion: super::reduced_motion::Preference,
 }
 
 struct Active {
@@ -71,6 +74,7 @@ pub(super) enum Failure {
     Gpu,
     Slow,
     Stopped,
+    SlowAnimation,
 }
 
 impl Assets {
@@ -185,7 +189,6 @@ impl Assets {
             Ok(None) => None,
             Ok(Some(texture)) => {
                 let texture = Arc::new(texture);
-                self.live.push(Arc::downgrade(&texture));
                 self.cache.insert(active.key.location(), Arc::downgrade(&texture));
                 Some(Ok(texture))
             }
@@ -193,19 +196,34 @@ impl Assets {
         }
     }
 
-    fn upload(&self, active: &mut Active, gpu: &Gpu) -> Result<Option<Texture>, Failure> {
+    fn upload(&mut self, active: &mut Active, gpu: &Gpu) -> Result<Option<Texture>, Failure> {
         let Stage::Pixels { batch, upload } = &mut active.stage else { unreachable!("only decoded batches upload") };
         let upload = match upload {
             Some(upload) => upload,
-            None => {
-                let used: u64 = self.live.iter().filter_map(Weak::upgrade).map(|t| t.bytes).sum();
-                if used + batch.bytes() > mipmaps::MAX_MEMORY {
-                    return Err(Failure::Gpu);
-                }
-                upload.insert(Upload::start(gpu, batch)?)
-            }
+            None => upload.insert(self.begin_upload(gpu, batch)?),
         };
         upload.advance(gpu, batch)
+    }
+
+    fn begin_upload(&mut self, gpu: &Gpu, batch: &mipmaps::Mipmaps) -> Result<Upload, Failure> {
+        self.prune();
+        let used: u64 = self.live.iter().filter_map(Weak::upgrade).map(|bytes| *bytes).sum();
+        if used + batch.bytes() > mipmaps::MAX_MEMORY {
+            return Err(Failure::Gpu);
+        }
+        let upload = Upload::start(gpu, batch)?;
+        self.live.push(Arc::downgrade(&upload.bytes));
+        Ok(upload)
+    }
+
+    fn decoder_guard(&mut self) -> Result<Arc<()>, Failure> {
+        self.decoders.retain(|worker| worker.strong_count() > 0);
+        if self.stuck >= MAX_STUCK || self.decoders.len() >= animation::LIMIT + usize::from(MAX_STUCK) {
+            return Err(Failure::Stopped);
+        }
+        let guard = Arc::new(());
+        self.decoders.push(Arc::downgrade(&guard));
+        Ok(guard)
     }
 }
 
@@ -218,6 +236,7 @@ impl Failure {
             Self::Invalid => says::picture_invalid(file),
             Self::Gpu => says::picture_failed(file),
             Self::Slow => says::picture_slow(file),
+            Self::SlowAnimation => says::animation_slow(file),
             Self::Stopped => says::picture_stopped(),
         }
         .into()

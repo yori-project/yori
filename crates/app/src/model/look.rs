@@ -60,11 +60,21 @@ pub(crate) enum Paint<C = Colour> {
 
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Picture {
+    /// Byte offset of the image in the layout, shared by inherited copies.
+    pub position: usize,
+    pub plays: Plays,
     pub source: Source,
     pub fit: Fit,
     pub anchor: [f32; 2],
     pub scale: f32,
     pub opacity: f32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum Plays {
+    Always,
+    Focused,
+    Never,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]

@@ -15,6 +15,7 @@ pub(super) fn side(count: usize, limit: u32) -> u32 {
 }
 
 pub(super) struct Mipmaps {
+    pub delay: Option<std::time::Duration>,
     pub original: [f32; 2],
     pub stamp: Stamp,
     pub side: u32,
@@ -23,12 +24,12 @@ pub(super) struct Mipmaps {
 
 impl Mipmaps {
     pub fn from_pixels(stamp: Stamp, source: decode::Pixels, side: u32, blur: f32) -> Self {
-        let decode::Pixels { original, pixels } = source;
+        let decode::Pixels { delay, original, pixels } = source;
         let mut levels = vec![super::soften::soften(pixels, blur)];
         while let Some(last) = levels.last().filter(|image| image.dimensions() != (1, 1)) {
             levels.push(image::imageops::thumbnail(last, (last.width() / 2).max(1), (last.height() / 2).max(1)));
         }
-        Self { original, stamp, side, levels }
+        Self { delay, original, stamp, side, levels }
     }
 
     pub fn bytes(&self) -> u64 {

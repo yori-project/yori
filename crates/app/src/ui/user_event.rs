@@ -12,6 +12,8 @@ use crate::model::layout::PaneId;
 pub enum UserEvent {
     /// A picture read on the asset thread.
     Picture,
+    /// A late animation frame or the desktop motion preference arrived.
+    Animation,
     /// The client thread has notices waiting (`Bridge::notices`).
     Wake,
     /// A private reply for the originating window.
@@ -119,6 +121,7 @@ impl UserEvent {
     fn asset_reason(&self) -> Option<&'static str> {
         Some(match self {
             UserEvent::Fonts => "the installed fonts read",
+            UserEvent::Animation => "a moving picture",
             UserEvent::Picture => "a layout picture read",
             UserEvent::Mono(_) => "the terminal font found",
             UserEvent::LanguageFont(..) => "the language's font",

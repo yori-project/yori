@@ -7,11 +7,12 @@
 //! ask for a frame, at most one per display refresh while output keeps
 //! coming (and presented through wgpu's vsync'd FIFO queue); output within
 //! 2 ms of a keypress in its pane is drawn in the next frame, never held
-//! back. With nothing changing the app wakes for nothing. The only timers
+//! back. With nothing changing the app wakes for nothing. Timers
 //! run only while needed: `window-state.json`'s write (at most once a second,
 //! while one is due), the cursor's blink (while the window has focus and
 //! for 30 s after the last output or input), and the 1 s limit on a
-//! program holding the frame (synchronized output).
+//! program holding the frame (synchronized output). Moving backgrounds
+//! share a deadline per window while playing.
 
 mod about_to_wait;
 mod agent_picker;
@@ -105,6 +106,7 @@ mod quick_actions_keys;
 mod quick_actions_settings;
 mod quick_start;
 mod readable;
+mod reduced_motion;
 pub mod reopen;
 mod row_look;
 mod run_command;

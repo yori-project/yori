@@ -155,6 +155,7 @@ impl App {
         #[cfg(feature = "harness")]
         {
             s["window"]["pictures"] = json!(self.ui().picture_frames);
+            s["window"]["pictures"]["playing"] = json!(self.ui().dressing.playback.playing);
             s["window"]["viewer_preedit"] =
                 json!(self.workspace.shown_viewer().is_some_and(|(_, v)| v.marked().is_some()));
             s["window"]["clear_alpha"] = json!(self.ui().scene.clear.a);

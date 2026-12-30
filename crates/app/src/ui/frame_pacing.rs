@@ -168,3 +168,88 @@ impl App {
         }
     }
 }
+
+#[test]
+fn hidden_unfocused_reduced_and_still_windows_schedule_no_animation_wakes() {
+    use crate::model::look::Plays::*;
+    for plays in [Always, Focused, Never] {
+        for visible in [false, true] {
+            for focused in [false, true] {
+                for reduced in [false, true] {
+                    let state = Motion { visible, focused, reduced };
+                    let expected = visible && !reduced && (plays == Always || (focused && plays == Focused));
+                    assert_eq!(state.plays(plays), expected);
+                }
+            }
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+pub(super) struct Motion {
+    visible: bool,
+    focused: bool,
+    pub(super) reduced: bool,
+}
+
+impl Motion {
+    pub(super) fn plays(self, plays: crate::model::look::Plays) -> bool {
+        use crate::model::look::Plays;
+        self.visible
+            && !self.reduced
+            && match plays {
+                Plays::Always => true,
+                Plays::Focused => self.focused,
+                Plays::Never => false,
+            }
+    }
+}
+
+impl App {
+    /// One outstanding request per window. On Wayland a compositor can hold
+    /// that request indefinitely, so no timer runs until it is answered.
+    pub(super) fn animations_due(&mut self, now: Instant) -> Option<Instant> {
+        let mut slots = super::look_assets::animation::LIMIT;
+        let mut earliest = None;
+        let mut changed = false;
+        for (window, state) in self.workspace.windows() {
+            let Some(ui) = self.wins.get_mut(&window) else { continue };
+            if ui.dressing.playback.players.is_empty() {
+                continue;
+            }
+            let Some(surface) = &ui.surface else { continue };
+            let motion = Motion {
+                visible: state.window_shown && !ui.occluded,
+                focused: ui.focused,
+                reduced: self.assets.motion.reduced(&self.proxy),
+            };
+            let dressing = &mut ui.dressing;
+            changed |= dressing.allocate_playback(&mut slots, motion);
+            let before = dressing.problem_count();
+            let at = dressing.animation_due(now, motion, &mut self.assets, &self.proxy);
+            changed |= before != dressing.problem_count();
+            let Some(at) = at else {
+                dressing.playback.requested = false;
+                continue;
+            };
+            if dressing.playback.requested {
+                continue;
+            }
+            if at > now {
+                earliest = Some(earliest.map_or(at, |other: Instant| other.min(at)));
+                continue;
+            }
+            dressing.playback.requested = true;
+            #[cfg(feature = "harness")]
+            {
+                ui.picture_frames.animation_wakes += 1;
+            }
+            surface.window.request_redraw();
+        }
+        if changed {
+            self.list_problems();
+            self.redraw_all();
+        }
+        earliest
+    }
+}

@@ -24,7 +24,7 @@
     },
     "children":[
       {"type":"tabs","look":{"shadow":{"y":4,"blur":8,"color":"#11112255"},"blur-behind":8}},
-      {"type":"panes","look":{"theme":"light","background":{"image":"sky.png","blur":0.05,"fit":"tile","scale":0.5,"at":"top","opacity":0.5}}}
+      {"type":"panes","look":{"theme":"light","background":{"image":"sky.png","plays":"focused","blur":0.05,"fit":"tile","scale":0.5,"at":"top","opacity":0.5}}}
     ]
   }
 }

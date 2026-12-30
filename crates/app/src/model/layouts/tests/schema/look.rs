@@ -102,6 +102,7 @@ fn layer() -> Value {
     let image = object(
         json!({
             "image":picture_path(),"blur":fraction(),
+            "plays":{"enum":["always","focused","never"],"default":"always"},
             "fit":{"enum":["cover","contain","stretch","center","tile"]},
             "at":{"enum":PLACES},
             "scale":{"type":"number","minimum":0.01,"maximum":100},

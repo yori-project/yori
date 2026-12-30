@@ -531,3 +531,87 @@ fn layout_pickers() {
     app.until("back to Yori", |s| shows_layout(s, "yori") && s["jump"].is_null());
     assert_eq!(app.settings_file(), before);
 }
+
+fn waves(name: &'static str, plays: &str, reduce: &str, layers: usize) -> Smoke {
+    let app = Smoke::with_settings(
+        name,
+        Some("cursor_blink = false\n"),
+        (800., 600.),
+        &[("YORI_TEST_REDUCE_MOTION", reduce)],
+    );
+    let before = app.until_ready();
+    assert_eq!(before["window"]["pictures"]["animation_wakes"], 0);
+    let folder = app.config.join("layouts/waves");
+    std::fs::create_dir_all(&folder).unwrap();
+    {
+        let mut gif = image::codecs::gif::GifEncoder::new(std::fs::File::create(folder.join("waves.gif")).unwrap());
+        gif.set_repeat(image::codecs::gif::Repeat::Infinite).unwrap();
+        for color in [[255, 0, 0, 255], [0, 0, 255, 255]] {
+            gif.encode_frame(image::Frame::from_parts(
+                image::RgbaImage::from_pixel(8, 8, image::Rgba(color)),
+                0,
+                0,
+                image::Delay::from_numer_denom_ms(80, 1),
+            ))
+            .unwrap();
+        }
+    }
+    let pictures = vec![json!({"image":"waves.gif","plays":plays}); layers];
+    let layout = json!({"format":1,"root":{"type":"panes","padding":20,"look":{
+        "background":pictures,"each-pane":{"blur-behind":2}
+    }}});
+    std::fs::write(folder.join("layout.json"), layout.to_string()).unwrap();
+    app.until("waves listed", |s| s["window"]["layout"]["names"].to_string().contains("waves"));
+    app.run_with("layout.switch", &["waves"]);
+    app.until("first frame visible", |s| s["window"]["pictures"]["visible"].as_u64() > Some(0));
+    app
+}
+
+#[test]
+#[ignore = "needs a display server: just app-smoke"]
+fn moving_pictures_stay_still_when_disabled() {
+    for (name, plays, reduce) in [("reduced", "always", "1"), ("still", "never", "0")] {
+        let app = waves(name, plays, reduce, 1);
+        assert_eq!(pixel(&pixels(&app.shot("still").unwrap()), 1., 1., 1.), [255, 0, 0]);
+        let s = app.state();
+        let counts = &s["window"]["pictures"];
+        assert_eq!(counts["playing"], false, "{counts}");
+        assert_eq!(counts["animation_wakes"], 0, "{counts}");
+    }
+}
+
+#[test]
+#[ignore = "needs a display server: just app-smoke"]
+fn moving_pictures() {
+    let app = waves("motion", "focused", "0", 1);
+    app.input(json!([{"type":"focus","focused":true}]));
+    let moving = app.until("three consecutive steps with no scene build", |s| {
+        s["window"]["pictures"]["consecutive_replays"].as_u64() >= Some(3)
+    });
+    let counts = &moving["window"]["pictures"];
+    assert_eq!(counts["animation_builds"], 0, "{counts}");
+    assert!(counts["scene_builds"].as_u64() > Some(0), "{counts}");
+    assert!(counts["animation_steps"].as_u64().unwrap() >= 3, "{counts}");
+    assert_eq!(pixel(&pixels(&app.shot("first").unwrap()), 1., 1., 1.), [255, 0, 0]);
+    app.input(json!([{"type":"window","action":"occlude"}]));
+    let hidden = app.until("hidden playback paused", |s| s["window"]["pictures"]["playing"] == false);
+    // A quiet interval is itself the check, spanning three GIF frame deadlines.
+    std::thread::sleep(Duration::from_millis(240));
+    assert_eq!(hidden["window"]["pictures"]["animation_wakes"], app.state()["window"]["pictures"]["animation_wakes"]);
+    app.input(json!([{"type":"window","action":"reveal"}]));
+    app.until("resumed", |s| {
+        s["window"]["pictures"]["animation_steps"].as_u64() > hidden["window"]["pictures"]["animation_steps"].as_u64()
+    });
+    app.input(json!([{"type":"focus","focused":false}]));
+    app.until("focused playback paused", |s| s["window"]["pictures"]["playing"] == false);
+    app.run("layout.reset");
+    app.until("reset stops playback", |s| shows_layout(s, "yori") && s["window"]["pictures"]["playing"] == false);
+}
+
+#[test]
+#[ignore = "needs a display server: just app-smoke"]
+fn moving_pictures_report_the_fifth_layer() {
+    let app = waves("limit", "always", "0", 5);
+    let state = app.until("playing", |s| s["window"]["pictures"]["animation_steps"].as_u64() > Some(0));
+    assert!(state["problems"].to_string().contains("first four"), "{}", state["problems"]);
+}
