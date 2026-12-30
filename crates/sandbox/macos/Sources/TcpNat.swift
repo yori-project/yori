@@ -12,6 +12,7 @@ final class TcpNat: @unchecked Sendable {
     private static let maxReadChunk = TcpWire.defaultMss * 32
     private static let timerIntervalMs = 50
     private static let rtoSeconds: TimeInterval = 0.20
+    private static let persistProbeSeconds: TimeInterval = 1.0
     private static let maxFlows = 256
 
     private let queue: DispatchQueue
@@ -122,6 +123,14 @@ final class TcpNat: @unchecked Sendable {
             }
             if flow.sendOffset > 0 && now.timeIntervalSince(flow.lastSendAt) >= Self.rtoSeconds {
                 retransmitHead(flow: flow, now: now)
+            } else if flow.guestWindow == 0 && !flow.unacked.isEmpty && flow.sendOffset == 0
+                && now.timeIntervalSince(flow.lastSendAt) >= Self.persistProbeSeconds
+            {
+                // Zero-window persist probe: elicits a fresh window-update ACK
+                // from the guest without advancing `sendOffset` or `rcv_nxt`.
+                if sendTcp(flow: flow, seq: flow.unackedSeq &- 1, flags: TcpWire.flagAck, payload: []) {
+                    flow.lastSendAt = now
+                }
             } else if flow.hostEof && flow.unacked.isEmpty {
                 if !flow.hostFin {
                     maybeSendHostFin(flow: flow)

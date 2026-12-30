@@ -5,8 +5,8 @@ use crate::config::{MountSpec, NetworkMode, SandboxConfig, SandboxPaths, atomic_
 use crate::download::download_signed_image_with_progress;
 use crate::identity::{derive_key_fingerprint, load_persisted_identity};
 use crate::image::{
-    ImageStatus, boot_config_hash, create_private_dir, ensure_instance_disk, inspect_base_image,
-    inspect_base_image_quick, stage_seed_dir,
+    ImageStatus, allow_unsigned_dev_images, base_image_is_current, boot_config_hash, create_private_dir,
+    ensure_instance_disk, inspect_base_image, inspect_base_image_quick, stage_seed_dir,
 };
 use crate::macos_helper::{
     acquire_instance_lock, is_terminated, is_vm_lock_held, package_host_project, spawn_detached_helper,
@@ -311,8 +311,10 @@ fn resolve_base_image(
     on_progress: &mut dyn FnMut(SandboxProgress),
 ) -> Result<crate::image::BaseImageLayout, SandboxError> {
     match inspect_base_image(image_dir) {
-        ImageStatus::Ready(layout) => Ok(layout),
-        ImageStatus::Missing(_) => download_signed_image_with_progress(image_dir, on_progress),
+        ImageStatus::Ready(layout) if base_image_is_current(&layout.version) || allow_unsigned_dev_images() => {
+            Ok(layout)
+        }
+        ImageStatus::Ready(_) | ImageStatus::Missing(_) => download_signed_image_with_progress(image_dir, on_progress),
         ImageStatus::Corrupt(why) => Err(SandboxError::ImageCorrupt(why)),
     }
 }

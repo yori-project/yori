@@ -18,6 +18,8 @@ pub const IMAGE_MANIFEST_SIG_FILE: &str = "manifest.json.minisig";
 pub const MANIFEST_COMMENT_PREFIX: &str = "yori-sandbox-manifest:";
 /// Explicit dev opt-in to accept unsigned locally built base images.
 pub const ALLOW_UNSIGNED_ENV: &str = "YORI_SANDBOX_ALLOW_UNSIGNED";
+/// Minimum base image version carrying user-local `yori` migration and vsock clock sync.
+pub const MIN_BASE_IMAGE_VERSION: &str = "0.2.0-debian12";
 
 /// Digests and filenames of a verified Linux ARM64 base image.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -107,10 +109,25 @@ fn verify_manifest_signature(image_dir: &Path, raw_manifest: &[u8]) -> Result<()
     Ok(())
 }
 
-fn allow_unsigned_dev_images() -> bool {
+pub(crate) fn allow_unsigned_dev_images() -> bool {
     std::env::var(ALLOW_UNSIGNED_ENV)
         .ok()
         .is_some_and(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "1" | "true" | "yes"))
+}
+
+/// Returns true when a base image manifest version meets [`MIN_BASE_IMAGE_VERSION`]
+/// (comparing the leading `major.minor.patch` prefix before any `-suffix`).
+pub fn base_image_is_current(version: &str) -> bool {
+    parse_semver_prefix(version) >= parse_semver_prefix(MIN_BASE_IMAGE_VERSION)
+}
+
+fn parse_semver_prefix(version: &str) -> Option<(u64, u64, u64)> {
+    let core = version.trim().trim_start_matches('v').split('-').next()?;
+    let mut parts = core.split('.');
+    let major = parts.next()?.parse().ok()?;
+    let minor = parts.next()?.parse().ok()?;
+    let patch = parts.next()?.parse().ok()?;
+    Some((major, minor, patch))
 }
 
 fn validate_manifest_files(image_dir: &Path, manifest: &ImageManifest, hash_files: bool) -> ImageStatus {
@@ -365,5 +382,15 @@ mod tests {
         assert_eq!(fs::metadata(&disk).unwrap().len(), 2 * 1024 * 1024 * 1024);
         assert!(matches!(ensure_instance_disk(&base, &disk, 1), Err(SandboxError::Config(_))));
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn detects_outdated_base_image_versions() {
+        assert!(!base_image_is_current("0.1.0-debian12"));
+        assert!(!base_image_is_current("0.1.9"));
+        assert!(base_image_is_current("0.2.0-debian12"));
+        assert!(base_image_is_current("0.2.1-debian12"));
+        assert!(base_image_is_current("1.0.0-debian13"));
+        assert!(!base_image_is_current("invalid"));
     }
 }

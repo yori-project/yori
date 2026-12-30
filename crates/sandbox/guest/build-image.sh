@@ -58,10 +58,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
   && useradd -m -s /bin/bash -G sudo yori \
   && echo "yori ALL=(ALL) NOPASSWD:ALL" > /etc/sudoers.d/yori \
   && chmod 0440 /etc/sudoers.d/yori \
-  && printf 'virtio_blk\nvirtio_net\nvirtio_pci\nvirtio_console\nvirtiofs\nvsock\nvmw_vsock_virtio_transport\next4\n' >> /etc/initramfs-tools/modules \
-  && printf '#!/bin/sh\n[ "$1" = prereqs ] && exit 0\n[ -e "${rootmnt}/dev/console" ] || mount -t devtmpfs devtmpfs "${rootmnt}/dev"\n' > /etc/initramfs-tools/scripts/init-bottom/yori-dev \
-  && chmod 0755 /etc/initramfs-tools/scripts/init-bottom/yori-dev \
-  && update-initramfs -u -k all
+  && printf 'virtio_blk\nvirtio_net\nvirtio_pci\nvirtio_console\nvirtiofs\nvsock\nvmw_vsock_virtio_transport\next4\n' >> /etc/initramfs-tools/modules
 
 COPY yori-sandbox-init /usr/local/sbin/yori-sandbox-init
 COPY yori_sandbox_vsock.py /usr/local/sbin/yori_sandbox_vsock.py
@@ -72,7 +69,12 @@ RUN chmod 0755 /usr/local/sbin/yori-sandbox-init /home/yori/.local/bin/yori \
   && ln -sf /home/yori/.local/bin/yori /usr/local/bin/yori \
   && printf 'export PATH="$HOME/.local/bin:$HOME/.yori/bin:$PATH"\n' > /etc/profile.d/yori-path.sh \
   && printf '\nexport PATH="$HOME/.local/bin:$HOME/.yori/bin:$PATH"\n' >> /home/yori/.bashrc \
-  && chown yori:yori /home/yori/.bashrc
+  && chown yori:yori /home/yori/.bashrc \
+  && printf '#!/bin/sh\n[ "${1:-}" = prereqs ] && exit 0\nmkdir -p "${DESTDIR}/usr/local/sbin"\ncp -p /usr/local/sbin/yori-sandbox-init "${DESTDIR}/usr/local/sbin/yori-sandbox-init"\ncp -p /usr/local/sbin/yori_sandbox_vsock.py "${DESTDIR}/usr/local/sbin/yori_sandbox_vsock.py"\n' > /etc/initramfs-tools/hooks/yori-init \
+  && chmod 0755 /etc/initramfs-tools/hooks/yori-init \
+  && printf '#!/bin/sh\n[ "$1" = prereqs ] && exit 0\n[ -e "${rootmnt}/dev/console" ] || mount -t devtmpfs devtmpfs "${rootmnt}/dev"\nif [ -d "${rootmnt}/usr/local/sbin" ] && [ -f /usr/local/sbin/yori-sandbox-init ]; then\n  cp -p /usr/local/sbin/yori-sandbox-init "${rootmnt}/usr/local/sbin/yori-sandbox-init.tmp" && mv -f "${rootmnt}/usr/local/sbin/yori-sandbox-init.tmp" "${rootmnt}/usr/local/sbin/yori-sandbox-init" || true\n  if [ -f /usr/local/sbin/yori_sandbox_vsock.py ]; then\n    cp -p /usr/local/sbin/yori_sandbox_vsock.py "${rootmnt}/usr/local/sbin/yori_sandbox_vsock.py.tmp" && mv -f "${rootmnt}/usr/local/sbin/yori_sandbox_vsock.py.tmp" "${rootmnt}/usr/local/sbin/yori_sandbox_vsock.py" || true\n  fi\nfi\n' > /etc/initramfs-tools/scripts/init-bottom/yori-dev \
+  && chmod 0755 /etc/initramfs-tools/scripts/init-bottom/yori-dev \
+  && update-initramfs -u -k all
 
 FROM --platform=linux/arm64 debian:bookworm-slim AS pack
 RUN apt-get update && apt-get install -y --no-install-recommends e2fsprogs file gzip && rm -rf /var/lib/apt/lists/*

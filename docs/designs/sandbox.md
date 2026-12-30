@@ -190,18 +190,21 @@ signed with `crates/sandbox/macos/yori-vm.entitlements`
   - Uncompressed ARM64 Linux kernel (`vmlinux`) + `initrd.img`
   - Debian minimal ARM64 userland + `git`, `curl`, `ca-certificates`,
     `openssh-client`, `sudo`, `build-essential`, `python3`, `ripgrep`, `jq`
-  - Tiny static guest supervisor (`yori-sandbox-init`, compiled in Rust for
-    `aarch64-unknown-linux-musl` or Python/C helper in image):
+  - Tiny guest supervisor (`yori-sandbox-init` + `yori_sandbox_vsock.py`,
+    also carried in `initrd.img` so existing sandbox disks upgrade cleanly on
+    next boot without losing user data):
     1. Mounts `yori-seed` (RO) and `yori-mounts` (RW at `/workspace`).
     2. Registers Rosetta `binfmt_misc` if `rosetta` share is present.
-    3. Stages `yori` binary to `/usr/local/bin/yori` if newer.
+    3. Installs or migrates `yori` into `/home/yori/.local/bin/yori` owned by
+       `yori` (with `/usr/local/bin/yori` symlinked to it) so in-guest
+       `yori update` passes install-folder checks and persists across reboots.
     4. Creates user `yori` (passwordless sudo inside VM), writes
        `/home/yori/.yori/config.toml` (`listen = ["127.0.0.1"]`,
        `announce = false`, `relay = "off"`), runs `yori key` to ensure
        `device.key` exists, seeds `trust.json` with `host.pub` as Owner.
     5. Starts `yori daemon` as user `yori`.
     6. Runs the VirtioVsock ↔ `127.0.0.1:4710` UDP bridge (port `4710`) and
-       readiness/clone control responder (port `4711`).
+       readiness / host clock-sync / clone control responder (port `4711`).
 
 ### 4. `yori-app` Integration
 

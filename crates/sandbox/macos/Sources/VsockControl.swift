@@ -62,11 +62,11 @@ final class VsockControlChannel: @unchecked Sendable {
     }
 
     /// Push the Mac host's current Unix epoch time to the guest over port 4711.
-    /// Skips quietly if a clone archive is currently streaming on the socket.
+    /// Skips quietly while a clone archive is streaming or awaiting guest extraction.
     func sendClockSync() {
         guard writeLock.try() else { return }
         defer { writeLock.unlock() }
-        let fd = currentFd()
+        let fd = currentFdForClockSync()
         guard fd >= 0 else { return }
         setSendTimeout(fd: fd, seconds: 1)
         let msg = Self.encodeClockSyncCommand(epochSec: Date().timeIntervalSince1970)
@@ -109,12 +109,22 @@ final class VsockControlChannel: @unchecked Sendable {
             fileSize: fileSize
         )
         if !streamed {
+            // Invalidate the control stream after a partial archive write so
+            // the guest exits `stream_to_disk` on EOF and reconnects cleanly.
             lock.lock()
             pendingCloneSem = nil
+            if conn === activeConn {
+                conn?.close()
+                conn = nil
+            }
             lock.unlock()
             return GuestCloneReply(ok: false, guest_path: nil, method: nil, error: "failed to stream archive to guest")
         }
-        return awaitCloneReply(sem: sem)
+        let reply = awaitCloneReply(sem: sem)
+        DispatchQueue.global(qos: .utility).async { [weak self] in
+            self?.sendClockSync()
+        }
+        return reply
     }
 
     private func streamCloneArchive(
@@ -188,6 +198,13 @@ final class VsockControlChannel: @unchecked Sendable {
         lock.lock()
         defer { lock.unlock() }
         guard running, let activeConn = conn else { return -1 }
+        return activeConn.fileDescriptor
+    }
+
+    private func currentFdForClockSync() -> Int32 {
+        lock.lock()
+        defer { lock.unlock() }
+        guard running, pendingCloneSem == nil, let activeConn = conn else { return -1 }
         return activeConn.fileDescriptor
     }
 
