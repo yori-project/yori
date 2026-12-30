@@ -40,7 +40,7 @@ async fn build_row(alice: &Person) -> Result<()> {
     add_after(alice, "Block: window", "Add agents").await?;
     add_after(alice, "Block: agents", "Add terminal").await?;
     configure_agents(alice).await?;
-    remove_original_window(alice).await
+    finish_in_sheet(alice).await
 }
 
 async fn add_after(alice: &Person, selection: &str, block: &str) -> Result<()> {
@@ -61,24 +61,22 @@ async fn configure_agents(alice: &Person) -> Result<()> {
     edit(alice, "All agents").await
 }
 
-async fn remove_original_window(alice: &Person) -> Result<()> {
-    press(alice, "Block: window").await?;
-    press(alice, "Remove block").await?;
-    remaining_blocks(alice).await?;
+async fn finish_in_sheet(alice: &Person) -> Result<()> {
+    remove_original_window(alice).await?;
     alice.sees_button("Undo").await?;
     alice.clicks("Undo").await?;
     alice.sees_button("Block: window").await?;
     alice.sees_no_button_like("Done").await?;
-    press(alice, "Block: window").await?;
-    press(alice, "Remove block").await?;
-    remaining_blocks(alice).await?;
+    remove_original_window(alice).await?;
     alice.sees_button("Done").await?;
     alice.clicks("Done").await?;
     alice.sees_no_button_like("Done").await?;
     alice.sees_no_button_like("Undo").await
 }
 
-async fn remaining_blocks(alice: &Person) -> Result<()> {
+async fn remove_original_window(alice: &Person) -> Result<()> {
+    press(alice, "Block: window").await?;
+    press(alice, "Remove block").await?;
     alice
         .sees_that("only agents and the picked terminal remain", |s| {
             let blocks = &s["blocks"];
