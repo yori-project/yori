@@ -66,16 +66,25 @@ impl<'a> Stream<'a> {
             return Ok(None);
         }
         decode::check_decoder(&decoder)?;
+        // image exposes the animation flag but not acTL's frame count.
+        let mut header = png::Decoder::new(Cursor::new(bytes));
+        header.set_ignore_text_chunk(true);
+        header.set_ignore_iccp_chunk(true);
+        let reader = header.read_info().map_err(|_| Failure::Invalid)?;
+        if reader.info().animation_control().is_none_or(|c| c.num_frames < 2) {
+            return Ok(None);
+        }
         let turn = decoder.orientation().map_err(invalid)?;
         Ok(Some(Self::new(bytes, decoder.apng().map_err(invalid)?, turn)))
     }
 
     fn webp(bytes: &'a [u8]) -> Result<Option<Self>, Failure> {
         let turn = webp::validate(bytes).ok_or(Failure::Invalid)?;
-        let decoder = WebPDecoder::new(Cursor::new(bytes)).map_err(invalid)?;
-        if !decoder.has_animation() {
+        let header = image_webp::WebPDecoder::new(Cursor::new(bytes)).map_err(|_| Failure::Invalid)?;
+        if !header.is_animated() || header.num_frames() < 2 {
             return Ok(None);
         }
+        let decoder = WebPDecoder::new(Cursor::new(bytes)).map_err(invalid)?;
         decode::check_decoder(&decoder)?;
         Ok(Some(Self::new(bytes, decoder, turn)))
     }
@@ -120,8 +129,10 @@ impl<'a> Stream<'a> {
 struct SlowFrames(u8);
 
 impl SlowFrames {
+    const LIMIT: Duration = Duration::from_secs(1);
+
     fn record(&mut self, took: Duration) -> Result<(), Failure> {
-        self.0 = if took > Duration::from_secs(1) { self.0 + 1 } else { 0 };
+        self.0 = if took > Self::LIMIT { self.0 + 1 } else { 0 };
         if self.0 >= 3 { Err(Failure::SlowAnimation) } else { Ok(()) }
     }
 }

@@ -9,7 +9,7 @@ pub(in crate::ui) const PER_FRAME: u32 = 4 << 20;
 #[derive(Debug, PartialEq)]
 pub(in crate::ui) struct Texture {
     pub view: wgpu::TextureView,
-    pub sample: image::RgbaImage,
+    pub sample: std::sync::Arc<image::RgbaImage>,
     pub(in crate::ui) delay: Option<std::time::Duration>,
     pub original: [f32; 2],
     pub(super) stamp: Stamp,
@@ -45,10 +45,16 @@ impl Upload {
 
     pub fn advance(&mut self, gpu: &Gpu, pixels: &Mipmaps) -> Result<Option<Texture>, Failure> {
         let mut budget = PER_FRAME;
-        self.band(gpu, pixels, &mut budget)
+        self.band(gpu, pixels, &mut budget, None)
     }
 
-    pub fn band(&mut self, gpu: &Gpu, pixels: &Mipmaps, budget: &mut u32) -> Result<Option<Texture>, Failure> {
+    pub fn band(
+        &mut self,
+        gpu: &Gpu,
+        pixels: &Mipmaps,
+        budget: &mut u32,
+        first: Option<&Texture>,
+    ) -> Result<Option<Texture>, Failure> {
         checked(&gpu.device, || {
             while let Some(bytes) = self.write_rows(&gpu.queue, pixels, *budget) {
                 *budget -= bytes;
@@ -56,15 +62,17 @@ impl Upload {
             gpu.queue.submit([]);
             (self.level == pixels.levels.len()).then(|| Texture {
                 view: self.texture.create_view(&Default::default()),
-                sample: image::imageops::thumbnail(
-                    pixels
-                        .levels
-                        .iter()
-                        .rev()
-                        .find(|level| level.width().max(level.height()) >= SIDE)
-                        .unwrap_or(&pixels.levels[0]),
-                    SIDE,
-                    SIDE,
+                sample: first.map_or_else(
+                    || {
+                        let level = pixels
+                            .levels
+                            .iter()
+                            .rev()
+                            .find(|level| level.width().max(level.height()) >= SIDE)
+                            .unwrap_or(&pixels.levels[0]);
+                        std::sync::Arc::new(image::imageops::thumbnail(level, SIDE, SIDE))
+                    },
+                    |t| t.sample.clone(),
                 ),
                 delay: pixels.delay,
                 stamp: pixels.stamp.clone(),

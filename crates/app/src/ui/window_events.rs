@@ -251,6 +251,7 @@ impl App {
             WindowEvent::Resized(size) => self.resized(size),
             WindowEvent::Moved(position) => self.window_moved(position),
             WindowEvent::DesktopStateChanged => {
+                self.note_shown();
                 if let Some(surface) = self.ui_mut().surface.as_mut() {
                     surface.confirm_placement();
                 }

@@ -167,3 +167,43 @@ fn variants_share_the_pixel_allowance_across_windows() {
         assert!(side * side * count as u64 <= 24 * 1024 * 1024);
     }
 }
+
+#[test]
+fn exiting_workers_delay_new_players_without_stopping_decoding() {
+    let mut assets = Assets::default();
+    let mut workers: Vec<_> =
+        (0..animation::LIMIT + usize::from(MAX_STUCK)).map(|_| assets.decoder_guard().unwrap().unwrap()).collect();
+    assert_eq!(assets.decoder_guard(), Ok(None));
+    workers.pop();
+    assert!(assets.decoder_guard().unwrap().is_some());
+    assets.stuck = MAX_STUCK;
+    assert_eq!(assets.decoder_guard(), Err(Failure::Stopped));
+}
+
+#[test]
+#[ignore = "requires a graphics adapter"]
+fn animation_upload_waits_for_a_row_and_reuses_the_first_sample() {
+    let gpu = Gpu::new(wgpu::Instance::default(), None).unwrap();
+    let mut assets = Assets::default();
+    let key = picture("upload-budget");
+    assets.plan(std::iter::once(&key), 32);
+    let first = upload(&mut assets, &gpu, &key);
+    remove(&key);
+    let batch = mipmaps::Mipmaps::from_pixels(
+        first.stamp.clone(),
+        decode::Pixels { original: [32.; 2], pixels: image::RgbaImage::new(32, 32), delay: None },
+        32,
+        0.,
+    );
+    let row = 32 * 4;
+    assert!(assets.begin_animation_upload(&gpu, &batch, row - 1).unwrap().is_none());
+    assert_eq!(assets.live.len(), 1);
+    let partial = assets.begin_animation_upload(&gpu, &batch, row).unwrap().unwrap();
+    assert!(assets.begin_animation_upload(&gpu, &batch, row).unwrap().is_none());
+    drop(partial);
+    let mut upload = assets.begin_animation_upload(&gpu, &batch, row).unwrap().unwrap();
+    let mut budget = PER_FRAME;
+    let next = upload.band(&gpu, &batch, &mut budget, Some(&first)).unwrap().unwrap();
+    assert!(Arc::ptr_eq(&first.sample, &next.sample));
+    assert_eq!(u64::from(PER_FRAME - budget), batch.bytes());
+}

@@ -206,10 +206,12 @@ a theme change. Colour names and light or dark in them follow the pane's block.
   try `{"image":"waves.gif","plays":"focused"}`.
   Playback pauses when Yori knows the window is hidden or minimised.
   With Reduce Motion turned on, only the first frame shows. Shots always
-  use that frame. The first four moving pictures in file order play at up
-  to 30 frames per second, with at most 1,920 pixels on either side.
-  Others stay on their first frame. Yori stops a picture if three frames
-  in a row each take over a second to decode.
+  use that frame. Up to four pictures play across all windows, in window
+  order and then file order. Only layers drawn and eligible to play count.
+  The rest show their first frame. Playback is limited to 30 frames per
+  second and 1,920 pixels on either side. Yori stops a picture if three
+  frames in a row each take over a second to decode, including time spent
+  on skipped frames.
 - A theme, a colour assignment, a layer, a whole background or
   `program-background` can vary by scheme as shown for `ui.pane`.
   Either side can be left out. The inherited scheme selects the theme,

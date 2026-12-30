@@ -43,6 +43,7 @@ pub(super) struct Assets {
     stuck: u8,
     cache: HashMap<Location, Weak<Texture>>,
     live: Vec<Weak<u64>>,
+    animation_upload: Weak<u64>,
     decoders: Vec<Weak<()>>,
     pub motion: super::reduced_motion::Preference,
 }
@@ -216,14 +217,44 @@ impl Assets {
         Ok(upload)
     }
 
-    fn decoder_guard(&mut self) -> Result<Arc<()>, Failure> {
-        self.decoders.retain(|worker| worker.strong_count() > 0);
-        if self.stuck >= MAX_STUCK || self.decoders.len() >= animation::LIMIT + usize::from(MAX_STUCK) {
+    // Only one replacement at a time in addition to first frames and
+    // the four current frames. Dropping a partial upload releases its turn.
+    fn begin_animation_upload(
+        &mut self,
+        gpu: &Gpu,
+        batch: &mipmaps::Mipmaps,
+        budget: u32,
+    ) -> Result<Option<Upload>, Failure> {
+        if budget < batch.levels[0].width() * 4 || self.animation_upload.strong_count() != 0 {
+            return Ok(None);
+        }
+        let upload = self.begin_upload(gpu, batch)?;
+        self.animation_upload = Arc::downgrade(&upload.bytes);
+        Ok(Some(upload))
+    }
+
+    fn decoder_guard(&mut self) -> Result<Option<Arc<()>>, Failure> {
+        if self.stuck >= MAX_STUCK {
             return Err(Failure::Stopped);
+        }
+        self.decoders.retain(|worker| worker.strong_count() > 0);
+        if self.decoders.len() >= animation::LIMIT + usize::from(MAX_STUCK) {
+            // Cancelled readers own their bytes until their threads exit.
+            return Ok(None);
         }
         let guard = Arc::new(());
         self.decoders.push(Arc::downgrade(&guard));
-        Ok(guard)
+        Ok(Some(guard))
+    }
+}
+
+impl From<crate::config::layout_files::Failure> for Failure {
+    fn from(error: crate::config::layout_files::Failure) -> Self {
+        use crate::config::layout_files::Failure as Read;
+        match error {
+            Read::Missing => Self::Missing,
+            Read::Large => Self::Large,
+        }
     }
 }
 

@@ -10,10 +10,17 @@ pub(in crate::ui) struct Frame {
     pub(super) instances: Vec<Instance>,
     pub(super) draws: Vec<(u32, paint::Draw)>,
     pub(super) atlas: u64,
+    pub(super) blur: Option<u64>,
     pub(super) uniforms: Option<wgpu::Buffer>,
 }
 
 impl Gpu {
+    pub(in crate::ui) fn recycle_frame(&mut self, frame: Frame) {
+        if let Some(buffer) = frame.uniforms {
+            self.paint.recycle(frame.view.format, buffer);
+        }
+    }
+
     pub(in crate::ui) fn moving_frame(
         &mut self,
         scene: &Scene,
@@ -45,11 +52,16 @@ impl Gpu {
     }
 
     pub(in crate::ui) fn replay(&mut self, frame: &Frame, target: &wgpu::TextureView) -> bool {
-        if self.atlas.packer.cleared != frame.atlas || frame.view.format != target.texture().format() {
+        let texture = target.texture();
+        if self.atlas.packer.cleared != frame.atlas
+            || frame.view.format != texture.format()
+            || frame.view.viewport[..2] != [texture.width() as f32, texture.height() as f32]
+        {
             return false;
         }
-        if frame.draws.iter().any(|(_, d)| matches!(d, paint::Draw::Snapshot(_)))
-            && self.paint.prepare_blur(&self.device, &frame.view).is_err()
+        // A fresh blur target cannot satisfy a bind group referencing the old output.
+        if let Some(generation) = frame.blur
+            && !self.paint.select_blur(&frame.view, generation)
         {
             return false;
         }

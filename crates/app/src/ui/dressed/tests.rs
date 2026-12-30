@@ -68,7 +68,7 @@ fn a_picture_never_delays_the_new_bar_or_visits_the_root_twice() {
 }
 
 #[test]
-fn first_four_moving_layers_in_file_order_even_when_the_picture_is_shared() {
+fn moving_layers_in_file_order_even_when_the_picture_is_shared() {
     let layout = crate::model::layouts::read(
         r#"{"format":1,"root":{"type":"row","look":{"background":[
         {"image":"z.gif"},{"image":"a.gif","plays":"never"},{"image":"z.gif","plays":"focused"}]},
@@ -77,10 +77,92 @@ fn first_four_moving_layers_in_file_order_even_when_the_picture_is_shared() {
     .unwrap();
     let mut d = dressed(Theme::dark());
     d.nodes = layout.resolve_looks(&d.theme, |_| unreachable!());
-    let (picked, notice) = d.moving_layers(|_| true);
-    assert_eq!(picked.iter().map(|p| p.source.path.as_str()).collect::<Vec<_>>(), ["z.gif", "z.gif", "b.gif", "c.gif"]);
-    assert!(notice.unwrap().in_english().contains("four"));
+    let picked: Vec<_> = d.moving_layers(|_| true).collect();
+    assert_eq!(
+        picked.iter().map(|p| p.source.path.as_str()).collect::<Vec<_>>(),
+        ["z.gif", "z.gif", "b.gif", "c.gif", "a.gif"]
+    );
     assert_eq!(picked[0].plays, crate::model::look::Plays::Always);
     assert_eq!(picked[1].plays, crate::model::look::Plays::Focused);
-    assert!(d.moving_layers(|_| false).0.is_empty());
+    assert!(d.moving_layers(|_| false).next().is_none());
+}
+
+fn animated_pane_layers() -> (Dressing, Vec<crate::model::look::Picture>) {
+    use crate::ui::{
+        gpu::Gpu,
+        look_assets::tests::{picture, remove},
+    };
+    let key = picture("eligible");
+    let path = &key.source.path;
+    {
+        let file = std::fs::File::create(std::env::temp_dir().join(path)).unwrap();
+        let mut gif = image::codecs::gif::GifEncoder::new(file);
+        for _ in 0..2 {
+            gif.encode_frame(image::Frame::new(image::RgbaImage::new(1, 1))).unwrap();
+        }
+    }
+    let layout = crate::model::layouts::read(
+        &serde_json::json!({
+            "format":1, "root":{"type":"panes", "look":{"each-pane":{
+                "background":{"image":path,"plays":"focused"},
+                "focused":{"background":{"image":path}}
+            }}}
+        })
+        .to_string(),
+    )
+    .unwrap();
+    let mut look = dressed(Theme::dark());
+    look.nodes = layout.resolve_looks(&look.theme, |_| unreachable!());
+    let layers: Vec<_> = look.moving_layers(|_| true).cloned().collect();
+    assert_eq!(layers.len(), 2);
+    let mut state =
+        Dressing { sources: vec![key.clone()], waiting: vec![key.clone()], shown: Some(look), ..Default::default() };
+    state.load_pictures(&Gpu::new(wgpu::Instance::default(), None).unwrap());
+    remove(&key);
+    (state, layers)
+}
+
+#[test]
+#[ignore = "requires a graphics adapter"]
+fn playback_only_grants_drawn_eligible_layers_and_remembers_failures() {
+    use crate::model::{layout::Rect, look::Paint};
+    use crate::ui::{
+        frame_pacing::Motion,
+        look_assets::Failure,
+        scene::{Ink, Item, Painted, Scene},
+    };
+    let (mut state, layers) = animated_pane_layers();
+    let mut scene = Scene::default();
+    let motion = Motion { visible: true, focused: true, reduced: false };
+    let mut slots = 1;
+    state.playback.presented(&scene);
+    state.allocate_playback(&mut slots, motion);
+    assert_eq!(slots, 1);
+    for layer in &layers {
+        scene.items.push(Item::Paint(Arc::new(Painted {
+            rect: Rect::new(0., 0., 1., 1.),
+            corners: [0.; 4],
+            ink: Ink::Layer(Arc::new(Paint::Image(layer.clone()))),
+            texture: None,
+        })));
+        state.playback.presented(&scene);
+        state.allocate_playback(&mut slots, Motion { visible: false, ..motion });
+        assert_eq!(slots, 1);
+        state.allocate_playback(&mut slots, Motion { focused: false, ..motion });
+    }
+    assert_eq!(slots, 0);
+    assert_eq!(state.playback.players[0].position, layers[1].position);
+    assert!(state.playback.notice.is_none());
+    slots = 1;
+    assert!(state.allocate_playback(&mut slots, motion));
+    assert_eq!(state.playback.players[0].position, layers[0].position);
+    assert!(state.playback.notice.is_some());
+    state.stop_player(0, Failure::SlowAnimation);
+    slots = 1;
+    state.allocate_playback(&mut slots, motion);
+    assert_eq!(state.playback.players[0].position, layers[1].position);
+    state.stop_player(0, Failure::SlowAnimation);
+    assert_eq!(state.problem_count(), 1);
+    state.plan_playback();
+    assert!(state.playback.players.is_empty());
 }

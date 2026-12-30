@@ -53,12 +53,7 @@ impl Job {
             return self.variant(source);
         }
         *last = None;
-        let read = layout_files::read(&self.key.folder, &self.key.source.path, self.previous.as_ref()).map_err(
-            |e| match e {
-                layout_files::Failure::Missing => Failure::Missing,
-                layout_files::Failure::Large => Failure::Large,
-            },
-        )?;
+        let read = layout_files::read(&self.key.folder, &self.key.source.path, self.previous.as_ref())?;
         match read {
             ReadPicture::Unchanged => Ok(None),
             ReadPicture::Bytes(stamp, bytes) => {

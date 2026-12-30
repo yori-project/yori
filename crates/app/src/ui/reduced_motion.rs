@@ -67,7 +67,7 @@ impl Preference {
 
 #[cfg(target_os = "linux")]
 fn portal() -> bool {
-    std::process::Command::new("/usr/bin/gdbus")
+    std::process::Command::new("gdbus")
         .args([
             "call",
             "--session",

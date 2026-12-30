@@ -291,7 +291,8 @@ impl Gpu {
     fn compile(&mut self, scene: &Scene, fonts: &mut Fonts, view: paint::View) -> Frame {
         let (instances, draws) =
             build_frame(self, |g| &mut g.atlas.packer, Instant::now(), |g| g.instances(scene, fonts, &view));
-        Frame { view, instances, draws, clear: scene.clear, uniforms: None, atlas: self.atlas.packer.cleared }
+        let blur = self.paint.backdrop(view.format, &draws).map(blur::Blur::generation);
+        Frame { view, instances, draws, blur, clear: scene.clear, uniforms: None, atlas: self.atlas.packer.cleared }
     }
 
     fn submit(&mut self, frame: &Frame, target: &wgpu::TextureView) {

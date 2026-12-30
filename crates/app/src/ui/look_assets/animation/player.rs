@@ -14,6 +14,7 @@ pub(in crate::ui) struct Player {
     pub position: usize,
     pub plays: Plays,
     key: Key,
+    first: Arc<Texture>,
     current: Arc<Texture>,
     state: State,
 }
@@ -39,6 +40,7 @@ impl Player {
             plays: picture.plays,
             tile: picture.fit == crate::model::look::Fit::Tile,
             key,
+            first: first.clone(),
             current: first,
             state: State::First,
         }
@@ -50,11 +52,19 @@ impl Player {
 
     pub fn stop(&mut self, failure: Failure) -> crate::language::Said {
         self.state = State::Finished;
+        self.current = self.first.clone();
         failure.said(&self.key.source.path)
     }
 
-    pub fn pause(&mut self, now: Instant) {
+    pub fn pause(&mut self, now: Instant, spare: &mut usize) {
         if let State::Running(active) = &mut self.state {
+            if *spare == 0 {
+                self.current = self.first.clone();
+                self.state = State::First;
+                return;
+            }
+            *spare -= 1;
+            active.upload = None;
             active.clock.pause(now);
             active.reader.pause();
         }
@@ -67,23 +77,18 @@ impl Player {
         proxy: &GpuProxy,
     ) -> Result<Option<Instant>, Failure> {
         if matches!(self.state, State::First) {
-            self.state = State::Running(Box::new(self.start(now, assets, proxy)?));
+            let Some(guard) = assets.decoder_guard()? else { return Ok(None) };
+            self.state = State::Running(Box::new(self.start(now, guard, proxy)?));
         }
         let State::Running(active) = &mut self.state else { return Ok(None) };
-        active.clock.resume(now);
-        if active.next.is_none() {
-            let due = active.clock.due().ok_or(Failure::Invalid)?;
-            let Some(reply) = active.reader.poll(now, due) else { return active.wait(now, assets) };
-            let Some(next) = reply? else {
-                self.state = State::Finished;
-                return Ok(None);
-            };
-            active.next = Some(next);
+        let due = active.schedule(now, assets)?;
+        if due.is_none() {
+            self.state = State::Finished;
         }
-        Ok(active.clock.due())
+        Ok(due)
     }
 
-    fn start(&self, now: Instant, assets: &mut Assets, proxy: &GpuProxy) -> Result<Running, Failure> {
+    fn start(&self, now: Instant, guard: Arc<()>, proxy: &GpuProxy) -> Result<Running, Failure> {
         let mut cadence = Cadence::default();
         let delay = self.current.delay.and_then(|d| cadence.after(d)).ok_or(Failure::Invalid)?;
         let request =
@@ -92,7 +97,7 @@ impl Player {
         let wake = move || {
             crate::ui::event_loop::send(&proxy, crate::ui::UserEvent::Animation);
         };
-        let reader = Reader::start(request, wake, assets.decoder_guard()?)?;
+        let reader = Reader::start(request, wake, guard)?;
         let mut clock = Clock::default();
         clock.shown(now, delay);
         Ok(Running { reader, clock, deadline: now + WAIT, next: None, upload: None })
@@ -100,15 +105,19 @@ impl Player {
 
     pub fn step(&mut self, now: Instant, assets: &mut Assets, gpu: &Gpu, budget: &mut u32) -> Result<bool, Failure> {
         let State::Running(active) = &mut self.state else { return Ok(false) };
-        if active.clock.due().is_none_or(|due| due > now) || *budget == 0 {
+        if active.clock.due().is_none_or(|due| due > now) {
             return Ok(false);
         }
         let Some(next) = &active.next else { return Ok(false) };
         let upload = match &mut active.upload {
             Some(upload) => upload,
-            None => active.upload.insert(assets.begin_upload(gpu, &next.batch)?),
+            None => {
+                let Some(upload) = assets.begin_animation_upload(gpu, &next.batch, *budget)? else { return Ok(false) };
+                active.upload.insert(upload)
+            }
         };
-        let Some(texture) = upload.band(gpu, &next.batch, budget)? else { return Ok(false) };
+        let Some(texture) = upload.band(gpu, &next.batch, budget, Some(&self.first))? else { return Ok(false) };
+        assets.animation_upload = Default::default();
         self.current = Arc::new(texture);
         active.clock.shown(now, next.delay);
         active.upload = None;
@@ -120,6 +129,16 @@ impl Player {
 }
 
 impl Running {
+    fn schedule(&mut self, now: Instant, assets: &mut Assets) -> Result<Option<Instant>, Failure> {
+        self.clock.resume(now);
+        let due = self.clock.due().ok_or(Failure::Invalid)?;
+        if self.next.is_none() {
+            let Some(reply) = self.reader.poll(now, due) else { return self.wait(now, assets) };
+            self.next = reply?;
+        }
+        Ok(self.next.as_ref().map(|_| due))
+    }
+
     fn wait(&mut self, now: Instant, assets: &mut Assets) -> Result<Option<Instant>, Failure> {
         if now >= self.deadline {
             assets.stuck = assets.stuck.saturating_add(1);

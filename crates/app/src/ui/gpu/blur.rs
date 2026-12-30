@@ -14,6 +14,7 @@ pub(super) struct Blur {
 }
 
 struct Targets {
+    generation: u64,
     window: Option<WindowId>,
     size: [u32; 2],
     frame: Target,
@@ -27,7 +28,7 @@ struct Target {
 }
 
 impl Blur {
-    pub fn new(device: &Device, view: &View) -> Self {
+    pub fn new(device: &Device, view: &View, generation: u64) -> Self {
         let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("backdrop"),
             source: wgpu::ShaderSource::Wgsl(include_str!("blur.wgsl").into()),
@@ -58,22 +59,32 @@ impl Blur {
             mag_filter: wgpu::FilterMode::Linear,
             ..Default::default()
         });
-        let targets = Targets::new(device, view, &pipeline, &sampler);
+        let targets = Targets::new(device, view, &pipeline, &sampler, generation);
         Self { pipeline, sampler, targets: vec![targets] }
     }
 
-    pub fn resize(&mut self, device: &Device, view: &View) -> Result<(), ()> {
+    pub fn resize(&mut self, device: &Device, view: &View, generation: u64) -> Result<(), ()> {
         // The first set belongs to the current pass. One set per live window
         // keeps alternating redraws independent without caching resize history.
         if let Some(i) = self.targets.iter().position(|t| t.window == view.window && t.size == dimensions(view)) {
             self.targets.swap(0, i);
             return Ok(());
         }
-        let targets = super::checked(device, || Targets::new(device, view, &self.pipeline, &self.sampler))?;
+        let targets = super::checked(device, || Targets::new(device, view, &self.pipeline, &self.sampler, generation))?;
         self.forget(view.window);
         self.targets.insert(0, targets);
         self.targets.truncate(MAX_WINDOWS);
         Ok(())
+    }
+
+    pub fn generation(&self) -> u64 {
+        self.targets[0].generation
+    }
+
+    pub fn select(&mut self, generation: u64) -> bool {
+        let Some(i) = self.targets.iter().position(|t| t.generation == generation) else { return false };
+        self.targets.swap(0, i);
+        true
     }
 
     pub fn forget(&mut self, window: Option<WindowId>) -> bool {
@@ -127,11 +138,18 @@ fn dimensions(view: &View) -> [u32; 2] {
 }
 
 impl Targets {
-    fn new(device: &Device, view: &View, pipeline: &wgpu::RenderPipeline, sampler: &wgpu::Sampler) -> Self {
+    fn new(
+        device: &Device,
+        view: &View,
+        pipeline: &wgpu::RenderPipeline,
+        sampler: &wgpu::Sampler,
+        generation: u64,
+    ) -> Self {
         let size = dimensions(view);
         let layout = pipeline.get_bind_group_layout(0);
         let at = |level: u32| Target::new(device, view.format, size.map(|x| x.div_ceil(1 << level)), &layout, sampler);
         Self {
+            generation,
             window: view.window,
             size,
             frame: at(0),

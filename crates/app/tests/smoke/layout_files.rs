@@ -539,6 +539,10 @@ fn waves(name: &'static str, plays: &str, reduce: &str, layers: usize) -> Smoke 
         (800., 600.),
         &[("YORI_TEST_REDUCE_MOTION", reduce)],
     );
+    install_waves(app, plays, layers)
+}
+
+fn install_waves(app: Smoke, plays: &str, layers: usize) -> Smoke {
     let before = app.until_ready();
     assert_eq!(before["window"]["pictures"]["animation_wakes"], 0);
     let folder = app.config.join("layouts/waves");
@@ -614,4 +618,32 @@ fn moving_pictures_report_the_fifth_layer() {
     let app = waves("limit", "always", "0", 5);
     let state = app.until("playing", |s| s["window"]["pictures"]["animation_steps"].as_u64() > Some(0));
     assert!(state["problems"].to_string().contains("first four"), "{}", state["problems"]);
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+#[ignore = "needs a display server: just app-smoke"]
+fn moving_pictures_follow_x11_hidden_without_focus_or_geometry_changes() {
+    use x11rb::protocol::xproto::{AtomEnum, ConnectionExt, PropMode};
+    use x11rb::wrapper::ConnectionExt as _;
+    if std::env::var_os("YORI_SMOKE_WAYLAND").is_some() {
+        return;
+    }
+    let mut app = Smoke::build("minimized", None, (800., 600.), &[("YORI_TEST_REDUCE_MOTION", "0")], true, false);
+    app.launch();
+    let app = install_waves(app, "always", 1);
+    app.until("playing", |s| s["window"]["pictures"]["animation_steps"].as_u64() > Some(0));
+    let (_, display) = app.own_x.as_ref().unwrap();
+    let (conn, _) = x11rb::connect(Some(display)).unwrap();
+    let window =
+        app.on_x("xdotool", &["search", "--sync", "--onlyvisible", "--class", "yori"]).trim().parse::<u32>().unwrap();
+    let atom = |name| conn.intern_atom(false, name).unwrap().reply().unwrap().atom;
+    let state = atom(b"_NET_WM_STATE");
+    let hidden = atom(b"_NET_WM_STATE_HIDDEN");
+    conn.change_property32(PropMode::REPLACE, window, state, AtomEnum::ATOM, &[hidden]).unwrap().check().unwrap();
+    let paused = app.until("minimized", |s| s["window"]["pictures"]["playing"] == false);
+    conn.delete_property(window, state).unwrap().check().unwrap();
+    app.until("restored", |s| {
+        s["window"]["pictures"]["animation_steps"].as_u64() > paused["window"]["pictures"]["animation_steps"].as_u64()
+    });
 }

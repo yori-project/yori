@@ -187,8 +187,8 @@ fn hidden_unfocused_reduced_and_still_windows_schedule_no_animation_wakes() {
 
 #[derive(Clone, Copy)]
 pub(super) struct Motion {
-    visible: bool,
-    focused: bool,
+    pub(super) visible: bool,
+    pub(super) focused: bool,
     pub(super) reduced: bool,
 }
 
@@ -217,39 +217,52 @@ impl App {
             if ui.dressing.playback.players.is_empty() {
                 continue;
             }
-            let Some(surface) = &ui.surface else { continue };
             let motion = Motion {
-                visible: state.window_shown && !ui.occluded,
+                visible: ui.surface.is_some() && state.window_shown && !ui.occluded,
                 focused: ui.focused,
                 reduced: self.assets.motion.reduced(&self.proxy),
             };
             let dressing = &mut ui.dressing;
             changed |= dressing.allocate_playback(&mut slots, motion);
             let before = dressing.problem_count();
-            let at = dressing.animation_due(now, motion, &mut self.assets, &self.proxy);
+            let at = dressing.animation_due(now, &mut self.assets, &self.proxy);
             changed |= before != dressing.problem_count();
-            let Some(at) = at else {
-                dressing.playback.requested = false;
-                continue;
-            };
-            if dressing.playback.requested {
-                continue;
-            }
-            if at > now {
+            if let Some(at) = ui.request_animation(now, at) {
                 earliest = Some(earliest.map_or(at, |other: Instant| other.min(at)));
-                continue;
             }
-            dressing.playback.requested = true;
-            #[cfg(feature = "harness")]
-            {
-                ui.picture_frames.animation_wakes += 1;
-            }
-            surface.window.request_redraw();
+        }
+        // Paused readers can retain their place only while nobody needs the slot.
+        for ui in self.wins.values_mut() {
+            ui.dressing.playback.pause_ungranted(now, &mut slots);
         }
         if changed {
             self.list_problems();
             self.redraw_all();
         }
         earliest
+    }
+}
+
+impl super::windows::WinUi {
+    fn request_animation(&mut self, now: Instant, due: Option<Instant>) -> Option<Instant> {
+        let playback = &mut self.dressing.playback;
+        let Some(at) = due else {
+            playback.requested = false;
+            return None;
+        };
+        if playback.requested {
+            return None;
+        }
+        if at > now {
+            return Some(at);
+        }
+        let surface = self.surface.as_ref()?;
+        playback.requested = true;
+        #[cfg(feature = "harness")]
+        {
+            self.picture_frames.animation_wakes += 1;
+        }
+        surface.window.request_redraw();
+        None
     }
 }

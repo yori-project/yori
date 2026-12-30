@@ -17,7 +17,10 @@ follows, which are [testing.md](testing.md)'s.
 
 ## Layout windows
 
-Run `just app-smoke x11 1 moving_pictures idle` for moving backgrounds.
+Run `just app-smoke both 1 moving_pictures idle` for moving backgrounds on
+Linux. On X11 a private display also changes `_NET_WM_STATE_HIDDEN` alone
+to check that minimising pauses an always-playing picture and restoring
+the window resumes it, without relying on a change of focus or size.
 The harness alone takes `YORI_TEST_REDUCE_MOTION` (`1` to keep the first
 frame, `0` to play). Its `occlude` and `reveal` window actions use the same
 path as a change in window visibility. The picture counters in `state`

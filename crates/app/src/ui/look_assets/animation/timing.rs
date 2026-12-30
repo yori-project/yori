@@ -2,7 +2,7 @@
 //! presentation, so a late decoder never incurs a backlog.
 use std::time::{Duration, Instant};
 
-const INTERVAL: Duration = Duration::from_nanos(1_000_000_000u64.div_ceil(30));
+pub(super) const INTERVAL: Duration = Duration::from_nanos(1_000_000_000u64.div_ceil(30));
 
 #[derive(Default)]
 pub(super) struct Cadence {

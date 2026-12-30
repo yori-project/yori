@@ -36,11 +36,14 @@ impl Reader {
         let slot = Arc::new(Mutex::new(Slot::default()));
         let destination = Arc::downgrade(&slot);
         let run = move || {
-            let _guard = guard;
             let result = worker::isolated(|| request.read(&rx, &destination, &wake));
             if let Err(failure) = result {
                 publish(&destination, &wake, Err(failure));
             }
+            // A replacement may be waiting for capacity, even if this
+            // reader no longer has a window to receive its reply.
+            drop(guard);
+            wake();
         };
         std::thread::Builder::new().name("layout animation".into()).spawn(run).map_err(|error| {
             tracing::warn!(%error,"could not start animation decoder");
@@ -81,17 +84,18 @@ impl Request {
         destination: &Weak<Mutex<Slot>>,
         wake: &impl Fn(),
     ) -> Result<(), Failure> {
-        let bytes = self.bytes()?;
+        let Some(bytes) = self.bytes()? else {
+            publish(destination, wake, Ok(None));
+            return Ok(());
+        };
         let (mut stream, mut slow) = Self::after_first_frame(&bytes)?;
         while destination.strong_count() != 0 {
             let start = Instant::now();
-            let Some(frame) = stream.next_frame()? else {
+            let next =
+                stream.presentable(&mut self.cadence, || (destination.strong_count() != 0).then(|| start.elapsed()))?;
+            let Some((frame, delay)) = next else {
                 publish(destination, wake, Ok(None));
                 return Ok(());
-            };
-            let Some(delay) = self.cadence.after(frame.delay().into()) else {
-                slow.record(start.elapsed())?;
-                continue;
             };
             let pixels = stream.scale(frame, self.side);
             let batch = Mipmaps::from_pixels(self.stamp.clone(), pixels, self.side, self.key.source.blur());
@@ -114,11 +118,31 @@ impl Request {
         Ok((stream, slow))
     }
 
-    fn bytes(&self) -> Result<Vec<u8>, Failure> {
-        let file = layout_files::read(&self.key.folder, &self.key.source.path, None).map_err(|_| Failure::Missing)?;
+    fn bytes(&self) -> Result<Option<Vec<u8>>, Failure> {
+        let file = layout_files::read(&self.key.folder, &self.key.source.path, None)?;
         match file {
-            ReadPicture::Bytes(stamp, bytes) if stamp == self.stamp => Ok(bytes),
-            _ => Err(Failure::Missing),
+            ReadPicture::Bytes(stamp, bytes) if stamp == self.stamp => Ok(Some(bytes)),
+            // The watcher will load a fresh first frame for this revision.
+            _ => Ok(None),
         }
+    }
+}
+
+impl Stream<'_> {
+    pub(super) fn presentable(
+        &mut self,
+        cadence: &mut Cadence,
+        mut elapsed: impl FnMut() -> Option<Duration>,
+    ) -> Result<Option<(image::Frame, Duration)>, Failure> {
+        while let Some(frame) = self.next_frame()? {
+            if let Some(delay) = cadence.after(frame.delay().into()) {
+                return Ok(Some((frame, delay)));
+            }
+            let Some(took) = elapsed() else { break };
+            if took > SlowFrames::LIMIT {
+                return Ok(Some((frame, super::timing::INTERVAL)));
+            }
+        }
+        Ok(None)
     }
 }

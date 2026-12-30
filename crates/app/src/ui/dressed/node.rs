@@ -87,9 +87,8 @@ impl Dressed {
     pub(super) fn moving_layers(
         &self,
         animated: impl Fn(&crate::model::look::Source) -> bool,
-    ) -> (Vec<&crate::model::look::Picture>, Option<crate::language::Said>) {
+    ) -> impl Iterator<Item = &crate::model::look::Picture> {
         use crate::model::look::{Paint, Plays};
-        use crate::ui::look_assets::animation::LIMIT;
         let mut pictures = std::collections::BTreeMap::new();
         for layer in self.boxes().flat_map(Backgrounds::layers) {
             if let Paint::Image(p) = layer
@@ -99,7 +98,6 @@ impl Dressed {
                 pictures.insert(p.position, p);
             }
         }
-        let notice = (pictures.len() > LIMIT).then(|| crate::language::messages::layouts::animation_limit().into());
-        (pictures.into_values().take(LIMIT).collect(), notice)
+        pictures.into_values()
     }
 }

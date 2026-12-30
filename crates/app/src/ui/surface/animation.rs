@@ -76,9 +76,8 @@ impl App {
         let Some(surface) = &mut ui.surface else { return false };
         let Some(texture) = surface.acquire(gpu) else { return true };
         let view = texture.texture.create_view(&Default::default());
-        if !gpu.replay(frame, &view) {
-            ui.dressing.playback.frame =
-                Some(gpu.moving_frame(&ui.scene, &mut self.fonts, &view, &ui.dressing.playback.players));
+        if gpu.paint_failed() || !gpu.replay(frame, &view) {
+            return false;
         }
         surface.window.pre_present_notify();
         gpu.queue.present(texture);

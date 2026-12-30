@@ -3,6 +3,12 @@ use super::{Draw, Pipelines, Uniforms};
 use crate::ui::gpu::Frame;
 
 impl Pipelines {
+    pub(in crate::ui::gpu) fn recycle(&mut self, format: wgpu::TextureFormat, buffer: wgpu::Buffer) {
+        if let Some(pipeline) = self.formats.get_mut(&format) {
+            pipeline.uniforms.recycle(buffer);
+        }
+    }
+
     pub(in crate::ui::gpu) fn detach(&mut self, format: wgpu::TextureFormat) -> Option<wgpu::Buffer> {
         self.formats.get_mut(&format)?.uniforms.detach()
     }

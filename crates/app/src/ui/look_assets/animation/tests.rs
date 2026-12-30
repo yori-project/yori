@@ -21,11 +21,15 @@ fn gif(count: u32, repeat: Option<Repeat>) -> Vec<u8> {
 }
 
 fn apng(frames: u32, plays: u32) -> Vec<u8> {
+    timed_apng(frames, plays, 20)
+}
+
+fn timed_apng(frames: u32, plays: u32, denominator: u16) -> Vec<u8> {
     let mut bytes = Vec::new();
     let mut encoder = png::Encoder::new(&mut bytes, 1, 1);
     encoder.set_color(png::ColorType::Rgba);
     encoder.set_animated(frames, plays).unwrap();
-    encoder.set_frame_delay(1, 20).unwrap();
+    encoder.set_frame_delay(1, denominator).unwrap();
     let mut writer = encoder.write_header().unwrap();
     for i in 0..frames as u8 {
         writer.write_image_data(&[i, 0, 0, 255]).unwrap();
@@ -34,9 +38,9 @@ fn apng(frames: u32, plays: u32) -> Vec<u8> {
     bytes
 }
 
-fn webp() -> Vec<u8> {
+fn webp(count: u8) -> Vec<u8> {
     let mut bytes = b"RIFF\0\0\0\0WEBPVP8X\x0a\0\0\0\x12\0\0\0\0\0\0\0\0\0ANIM\x06\0\0\0\0\0\0\0\x02\0".to_vec();
-    for i in 0..2 {
+    for i in 0..count {
         let mut still = Cursor::new(Vec::new());
         RgbaImage::from_pixel(1, 1, Rgba([i, 0, 0, 255])).write_to(&mut still, image::ImageFormat::WebP).unwrap();
         let chunk = &still.get_ref()[12..];
@@ -53,7 +57,7 @@ fn webp() -> Vec<u8> {
 
 #[test]
 fn gif_webp_and_apng_keep_their_delays_and_finite_plays() {
-    for bytes in [gif(2, Some(Repeat::Finite(1))), webp(), apng(2, 2)] {
+    for bytes in [gif(2, Some(Repeat::Finite(1))), webp(2), apng(2, 2)] {
         let mut stream = Stream::open(&bytes).unwrap().unwrap();
         for i in [0, 1, 0, 1] {
             let frame = stream.next_frame().unwrap().unwrap();
@@ -71,11 +75,11 @@ fn gif_webp_and_apng_keep_their_delays_and_finite_plays() {
 }
 
 #[test]
-fn a_one_frame_apng_with_infinite_repeats_has_no_next_frame() {
-    let bytes = apng(1, 0);
-    let mut stream = Stream::open(&bytes).unwrap().unwrap();
-    assert!(stream.next_frame().unwrap().is_some());
-    assert!(stream.next_frame().unwrap().is_none());
+fn one_frame_animations_are_stills_even_with_repeats() {
+    for bytes in [apng(1, 0), webp(1)] {
+        assert!(Stream::open(&bytes).unwrap().is_none());
+        assert!(decode::decode(&bytes, 32).unwrap().delay.is_none());
+    }
 }
 
 #[test]
@@ -178,6 +182,7 @@ fn a_worker_waits_for_consumption_and_exits_when_its_window_closes() {
         shown = next;
     }
     drop(reader);
+    ready.recv_timeout(Duration::from_secs(10)).unwrap();
     assert_eq!(ready.recv_timeout(Duration::from_secs(10)), Err(mpsc::RecvTimeoutError::Disconnected));
 }
 
@@ -194,4 +199,49 @@ fn animation_textures_are_bounded_even_on_a_large_device() {
     assert_eq!(pixels.pixels.width(), 1920);
     bytes[6..8].copy_from_slice(&u16::MAX.to_le_bytes());
     assert!(Stream::open(&bytes).is_err());
+}
+
+#[test]
+fn skipped_frames_share_one_decode_deadline_per_presentation() {
+    let bytes = timed_apng(2, 0, u16::MAX);
+    let mut stream = Stream::open(&bytes).unwrap().unwrap();
+    let mut cadence = Cadence::default();
+    let mut slow = SlowFrames::default();
+    cadence.after(Duration::from_micros(15));
+    for attempt in 1..=3 {
+        let mut elapsed = Duration::ZERO;
+        let next = stream
+            .presentable(&mut cadence, || {
+                elapsed += Duration::from_millis(400);
+                Some(elapsed)
+            })
+            .unwrap()
+            .unwrap();
+        assert!(next.1 >= Duration::from_millis(33));
+        assert_eq!(elapsed, Duration::from_millis(1200));
+        assert_eq!(slow.record(elapsed), if attempt == 3 { Err(Failure::SlowAnimation) } else { Ok(()) });
+    }
+}
+
+#[test]
+fn a_changed_file_ends_playback_quietly_but_an_oversized_file_reports_its_size() {
+    use super::super::tests::{picture, remove};
+    use crate::config::layout_files::{self, ReadPicture};
+    use std::sync::{Arc, mpsc};
+    let key = picture("changed-animation");
+    let ReadPicture::Bytes(stamp, _) = layout_files::read(&key.folder, &key.source.path, None).unwrap() else {
+        unreachable!()
+    };
+    for (len, expected) in [(1, None), (layout_files::MAX_BYTES + 1, Some(Failure::Large))] {
+        std::fs::File::create(std::env::temp_dir().join(&key.source.path)).unwrap().set_len(len).unwrap();
+        let request = reader::Request { key: key.clone(), stamp: stamp.clone(), side: 2, cadence: Cadence::default() };
+        let (send, ready) = mpsc::channel();
+        let reader = reader::Reader::start(request, move || send.send(()).unwrap(), Arc::new(())).unwrap();
+        ready.recv_timeout(Duration::from_secs(10)).unwrap();
+        let now = Instant::now();
+        let reply = reader.poll(now, now).unwrap();
+        assert!(!matches!(reply, Ok(Some(_))));
+        assert_eq!(reply.err(), expected);
+    }
+    remove(&key);
 }

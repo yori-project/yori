@@ -93,6 +93,12 @@ impl Uniforms {
         Ok((group.clone(), offset as u32))
     }
 
+    pub fn recycle(&mut self, buffer: wgpu::Buffer) {
+        if self.buffer.as_ref().is_none_or(|current| current.size() < buffer.size()) {
+            self.buffer = Some(buffer);
+        }
+    }
+
     pub fn detach(&mut self) -> Option<wgpu::Buffer> {
         self.buffer.take()
     }

@@ -259,7 +259,7 @@ fn animation_replays_with_only_the_chosen_texture_changed_and_shots_keep_frame_o
             texture: Some(Arc::downgrade(&first)),
         })));
     }
-    let target = replay_target(&gpu);
+    let target = replay_target(&gpu, 16);
     let view = target.create_view(&Default::default());
     let mut fonts = Fonts::bundled();
     let mut frame = gpu.moving_frame(&scene, &mut fonts, &view, &[]);
@@ -272,10 +272,10 @@ fn animation_replays_with_only_the_chosen_texture_changed_and_shots_keep_frame_o
     assert_eq!(&row[48..52], &[0, 0, 255, 255]);
 }
 
-fn replay_target(gpu: &Gpu) -> wgpu::Texture {
+fn replay_target(gpu: &Gpu, width: u32) -> wgpu::Texture {
     gpu.device.create_texture(&wgpu::TextureDescriptor {
         label: Some("replay"),
-        size: wgpu::Extent3d { width: 16, height: 8, depth_or_array_layers: 1 },
+        size: wgpu::Extent3d { width, height: 8, depth_or_array_layers: 1 },
         mip_level_count: 1,
         sample_count: 1,
         dimension: wgpu::TextureDimension::D2,
@@ -283,4 +283,36 @@ fn replay_target(gpu: &Gpu) -> wgpu::Texture {
         usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
         view_formats: &[],
     })
+}
+
+#[test]
+#[ignore = "requires a graphics adapter"]
+fn replay_rejects_a_resized_view_or_replaced_frost_targets() {
+    use crate::ui::scene::{Ink, Item, Painted};
+    let mut gpu = Gpu::new(wgpu::Instance::default(), None).unwrap();
+    let mut fonts = Fonts::bundled();
+    let mut scene = Scene { size: (16., 8.), device_scale: 1., painted: 128., ..Default::default() };
+    scene.items.push(Item::Snapshot([4., 0.]));
+    scene.items.push(Item::Paint(std::sync::Arc::new(Painted {
+        rect: Rect::new(0., 0., 16., 8.),
+        corners: [0.; 4],
+        ink: Ink::Frost(0),
+        texture: None,
+    })));
+    let view = replay_target(&gpu, 16).create_view(&Default::default());
+    let wider = replay_target(&gpu, 32).create_view(&Default::default());
+    let frame = gpu.moving_frame(&scene, &mut fonts, &view, &[]);
+    assert!(gpu.replay(&frame, &view));
+    assert!(!gpu.replay(&frame, &wider));
+    gpu.moving_frame(&scene, &mut fonts, &wider, &[]);
+    gpu.moving_frame(&scene, &mut fonts, &view, &[]);
+    assert!(!gpu.replay(&frame, &view));
+    let frame = gpu.moving_frame(&scene, &mut fonts, &view, &[]);
+    let buffer = frame.uniforms.clone().unwrap();
+    gpu.recycle_frame(frame);
+    let frame = gpu.moving_frame(&scene, &mut fonts, &view, &[]);
+    assert_eq!(frame.uniforms.as_ref(), Some(&buffer));
+    gpu.forget_window(None);
+    gpu.moving_frame(&scene, &mut fonts, &view, &[]);
+    assert!(!gpu.replay(&frame, &view));
 }

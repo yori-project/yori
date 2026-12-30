@@ -58,7 +58,8 @@ upstreamable fixes: 1 to 4 required by Gate M10e (B3/B4/B6), 5 by Gate M5w (Q12)
    The caller can check whether an effect was installed.
 7. **X11 desktop state** (`x11/event_processor.rs`, `x11/window.rs`).
    Publish the mapped state before the visibility callback so the application
-   can request activation. Track maximisation and external fullscreen changes
+   can request activation. Track minimisation (`_NET_WM_STATE_HIDDEN`),
+   maximisation and external fullscreen changes
    on `_NET_WM_STATE` notifications and before delivering changes in
    geometry. Restoring fullscreen in a background
    window must leave focus with the current window.

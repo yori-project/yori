@@ -50,6 +50,7 @@ pub struct SharedState {
     pub dpi_adjusted: Option<(u32, u32)>,
     pub(crate) fullscreen: Option<Fullscreen>,
     maximized: bool,
+    hidden: bool,
     // Set when application calls `set_fullscreen` when window is not visible
     pub(crate) desired_fullscreen: Option<Option<Fullscreen>>,
     // Used to restore position after exiting fullscreen
@@ -94,6 +95,7 @@ impl SharedState {
             dpi_adjusted: None,
             fullscreen: None,
             maximized: false,
+            hidden: false,
             desired_fullscreen: None,
             restore_position: None,
             desktop_video_mode: None,
@@ -986,8 +988,12 @@ impl UnownedWindow {
         let maximized = values.contains(&atoms[_NET_WM_STATE_MAXIMIZED_HORZ])
             && values.contains(&atoms[_NET_WM_STATE_MAXIMIZED_VERT]);
         let fullscreen = values.contains(&atoms[_NET_WM_STATE_FULLSCREEN]);
+        let hidden = values.contains(&atoms[_NET_WM_STATE_HIDDEN]);
         let mut state = self.shared_state_lock();
-        let changed = state.maximized != maximized || state.fullscreen.is_some() != fullscreen;
+        let changed = state.maximized != maximized
+            || state.fullscreen.is_some() != fullscreen
+            || state.hidden != hidden;
+        state.hidden = hidden;
         state.maximized = maximized;
         if state.fullscreen.is_some() != fullscreen {
             state.fullscreen = fullscreen.then_some(Fullscreen::Borderless(None));

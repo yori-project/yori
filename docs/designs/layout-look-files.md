@@ -160,19 +160,23 @@ copies Yori's Scene with its fonts and their licence.
 
 ## Animated images
 
-GIF, WebP and PNG can move, and the decoders Yori has read all three as frames
-(`AnimationDecoder` in `image` 0.25.10; the viewer shows only the first today).
+GIF, WebP and PNG can move. A file with fewer than two frames is a still.
 
 - **Frames are decoded as they are needed,** by a thread for that picture, which
   keeps two: the one shown and the next. A long animation takes no more memory
   than a short one. The end starts it again, as many times as the file says.
 - **[P10] At most 30 a second, and four at once.** A file that asks for more is
   shown at 30, at its own speed, leaving frames out. The first four nodes in the
-  file play; others show their first frame, and a notice says so. An animation
-  is kept at 1,920 a side at most.
+  file eligible to play take the slots, in window order across windows.
+  Hidden windows, unfocused layers that require focus and layers absent
+  from the drawn scene take no slots. Surplus layers show their first
+  frame with a notice. An animation is kept at 1,920 a side at most.
 - **A late frame** is shown late, and the next is counted from it: a heavy file
-  slows down and never piles up. One that takes over a second to decode three
-  times running stops, with a notice.
+  slows down and never piles up. Skipped frames count towards the time to
+  produce the next picture. After a second the decoder stops skipping.
+  Three slow pictures running stop that layer with one notice until reload.
+  A decoder waiting for a cancelled worker to exit resumes when it leaves.
+  Only timed-out workers count towards the two that stop all reading.
 - **[P11] It stops while Yori knows that the window can't be seen,** and with
   `"plays": "focused"` while it hasn't the focus. macOS says when a window is
   covered. X11 does only without a compositor, which is rare. On Windows and X11

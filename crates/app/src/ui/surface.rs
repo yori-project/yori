@@ -261,11 +261,15 @@ impl App {
         }
         let Some(texture) = s.acquire(gpu) else { return };
         let playback = &mut ui.dressing.playback;
-        if playback.players.is_empty() || playback.reduced {
+        if let Some(frame) = playback.frame.take() {
+            gpu.recycle_frame(frame);
+        }
+        if playback.granted == 0 {
             s.draw(gpu, &scene, &mut self.fonts, texture);
         } else {
             let view = texture.texture.create_view(&Default::default());
-            playback.frame = Some(gpu.moving_frame(&scene, &mut self.fonts, &view, &playback.players));
+            playback.frame =
+                Some(gpu.moving_frame(&scene, &mut self.fonts, &view, &playback.players[..playback.granted]));
             s.window.pre_present_notify();
             gpu.queue.present(texture);
         }
@@ -285,6 +289,7 @@ impl App {
         ui.drawn = version;
         ui.presented_layout = layout;
         ui.dressing.unpresented = false;
+        ui.dressing.playback.presented(&scene);
         #[cfg(feature = "harness")]
         ui.picture_frames.presented(&scene, &ui.dressing);
         let scale = ui.scale;

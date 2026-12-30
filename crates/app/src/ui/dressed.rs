@@ -26,6 +26,7 @@ pub(super) struct Dressing {
     waiting: Vec<Key>,
     shots: Vec<crate::automation::Request>,
     problems: Vec<Said>,
+    failed_players: std::collections::HashSet<usize>,
     pub over_budget: bool,
     pub paint_failed: bool,
 }
@@ -106,6 +107,7 @@ impl Dressing {
         self.selected = Some((layout.clone(), revision));
         self.checked_contrast = Default::default();
         self.problems.clear();
+        self.failed_players.clear();
         self.over_budget = false;
         self.paint_failed = false;
         self.sources.clear();
@@ -140,10 +142,7 @@ impl Dressing {
                 if let Some(d) = target {
                     d.pictures.remove(&key.source);
                 }
-                let failure = reason.said(&key.source.path);
-                if !self.problems.contains(&failure) {
-                    self.problems.push(failure);
-                }
+                self.note_problem(reason.said(&key.source.path));
             }
         }
         if self.waiting.is_empty() {

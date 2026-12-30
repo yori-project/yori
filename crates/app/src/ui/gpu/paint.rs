@@ -36,6 +36,7 @@ pub(super) struct Pipelines {
     formats: HashMap<wgpu::TextureFormat, Pipeline>,
     pub(super) failed: bool,
     warned: bool,
+    blur_generation: u64,
     blur: HashMap<wgpu::TextureFormat, Blur>,
 }
 struct Pipeline {
@@ -55,12 +56,19 @@ impl Pipelines {
         self.blur.get(&format)
     }
 
-    pub(super) fn prepare_blur(&mut self, device: &wgpu::Device, view: &View) -> Result<(), ()> {
+    pub(super) fn select_blur(&mut self, view: &View, generation: u64) -> bool {
+        self.blur.get_mut(&view.format).is_some_and(|blur| blur.select(generation))
+    }
+
+    fn prepare_blur(&mut self, device: &wgpu::Device, view: &View) -> Result<(), ()> {
         use std::collections::hash_map::Entry;
+        // Keep the counter alive even when the last window releases its blur.
+        self.blur_generation += 1;
+        let generation = self.blur_generation;
         match self.blur.entry(view.format) {
-            Entry::Occupied(mut entry) => entry.get_mut().resize(device, view),
+            Entry::Occupied(mut entry) => entry.get_mut().resize(device, view, generation),
             Entry::Vacant(entry) => {
-                entry.insert(super::checked(device, || Blur::new(device, view))?);
+                entry.insert(super::checked(device, || Blur::new(device, view, generation))?);
                 Ok(())
             }
         }
