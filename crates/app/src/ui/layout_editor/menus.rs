@@ -39,7 +39,7 @@ pub(super) fn draw(c: &mut Canvas, w: &Workspace, window: Rect, node: &Node) -> 
     if let Menu::Add(side) | Menu::Move(side) = menu {
         let choices = [Side::Left, Side::Right, Side::Top, Side::Bottom].map(|edge| {
             let action = if matches!(menu, Menu::Add(_)) { Menu::Add(edge) } else { Menu::Move(edge) };
-            let mut button = controls::Button::new(c.look.show(side_name(edge)), Press::Menu(action));
+            let mut button = controls::Button::new(c.look.show(side_name(edge)), Press::ChooseSide(action));
             button.selected = edge == side;
             button
         });
@@ -104,7 +104,7 @@ fn actions(c: &Canvas, w: &Workspace, node: &Node) -> Vec<Row> {
     if super::movable(w, &node.id) {
         rows.push(row(words::move_beside(title(node)), Press::Menu(Menu::Move(super::add_side(w, node)))));
     }
-    if w.editable_layout() {
+    if w.editable_layout() && !w.window_changes().is_empty() {
         rows.push(row(words::save(), Press::Save));
     }
     rows.push(row(words::reset(), Press::Command(Command::ResetLayout)));
@@ -134,7 +134,7 @@ fn paint(c: &mut Canvas, w: &Workspace, r: Rect, row: &Row) {
     let ui = c.ui();
     let hit = target(w, row.press.clone());
     let selected = matches!(&row.press, Press::Select(id) if *id == super::selected(w).id);
-    if selected || c.look.hover.as_ref() == Some(&hit) {
+    if selected || (row.press != Press::Dismiss && c.look.hover.as_ref() == Some(&hit)) {
         c.s.rect(r, ui.selected, 9.);
     }
     let x = (r.x + 12. + row.depth as f32 * 16.).min(r.right() - 80.);

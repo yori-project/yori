@@ -216,7 +216,7 @@ impl App {
     /// Tell the pane that has the keyboard, and the one that just lost
     /// it, when its program asked (mode 1004), while it drives.
     pub(super) fn report_focus(&mut self) {
-        let now = if self.ui().focused { self.workspace.keyboard_pane() } else { None };
+        let now = if self.ui().focused && !self.layout_captures() { self.workspace.keyboard_pane() } else { None };
         if now == self.focus_reported {
             return;
         }

@@ -148,7 +148,7 @@ pub(super) fn switch_label(row: Rect) -> Rect {
 
 pub(super) fn card(c: &mut Canvas, w: &Workspace, r: Rect) {
     let ui = c.ui();
-    c.s.rect(Rect { y: r.y + 5., ..r }, ui.text_on_accent.with_alpha(0.16), 18.);
+    c.s.rect(Rect { y: r.y + 5., ..r }, Rgba::rgb(0, 0, 0).with_alpha(0.16), 18.);
     c.s.boxed(r, ui.dialog, ui.dialog_border, 1., 18.);
     c.s.unnamed_area(r, target(w, Press::Dismiss));
 }

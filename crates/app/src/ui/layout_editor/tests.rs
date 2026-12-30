@@ -1,3 +1,5 @@
+mod appearance;
+
 use super::*;
 use crate::model::blocks::{LookNumbers, Side};
 use crate::model::layouts::{self, editor::prepare};

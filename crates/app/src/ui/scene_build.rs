@@ -129,6 +129,7 @@ impl App {
             let editor = &mut self.workspace.layouts.copies.editor;
             editor.live = true;
             editor.scroll = overlay.body.offset;
+            editor.menu_scroll = overlay.menu.map_or(0., |menu| menu.offset);
         }
         self.settle_settings(scene);
         if let Some(drawn) = &scene.quick_actions {

@@ -11,7 +11,7 @@ const STEP: f32 = 10.;
 const INITIAL: f32 = 300.;
 const ROW: f32 = 60.;
 
-pub(in crate::ui::layout_editor) fn edges(w: &Workspace, node: &Node) -> Vec<Side> {
+pub(in crate::ui::layout_editor) fn edges(w: &Workspace, node: &Node, neighbour: impl Fn(&Node) -> bool) -> Vec<Side> {
     let Some(parent) = parent(w, node) else { return vec![] };
     let (before, after) = match parent.holds {
         Holds::Row(_) => (Side::Left, Side::Right),
@@ -21,10 +21,10 @@ pub(in crate::ui::layout_editor) fn edges(w: &Workspace, node: &Node) -> Vec<Sid
     let siblings = parent.nodes();
     let Some(index) = siblings.iter().position(|n| n.id == node.id) else { return vec![] };
     let mut sides = vec![];
-    if index > 0 {
+    if siblings[..index].iter().any(&neighbour) {
         sides.push(before);
     }
-    if index + 1 < siblings.len() {
+    if siblings[index + 1..].iter().any(neighbour) {
         sides.push(after);
     }
     sides
@@ -37,7 +37,7 @@ pub(super) fn draw(c: &mut Canvas, w: &Workspace, area: Rect, node: &Node) -> f3
     {
         let axis = if matches!(parent.holds, Holds::Row(_)) { words::width() } else { words::height() };
         row.y = size(c, w, row, node, axis);
-        let sides = edges(w, node);
+        let sides = edges(w, node, |_| true);
         if !sides.is_empty() {
             let mut options = vec![(words::none(), Property::Edge(None))];
             for side in sides {
@@ -55,12 +55,20 @@ pub(super) fn draw(c: &mut Canvas, w: &Workspace, area: Rect, node: &Node) -> f3
 }
 
 fn field(c: &mut Canvas, r: Rect, label: Message, desired: f32) -> Rect {
+    divider(c, r);
+    labelled(c, r, label, desired)
+}
+
+fn divider(c: &mut Canvas, r: Rect) {
+    c.s.rect(Rect { y: r.bottom() + 12., h: 1., ..r }, c.ui().border, 0.);
+}
+
+fn labelled(c: &mut Canvas, r: Rect, label: Message, desired: f32) -> Rect {
     let ui = c.ui();
     let text = c.look.show(label);
     let font = style(c, ui.secondary);
     let width = (r.w - desired).max(c.measure(font, text.text()) + 8.).min(r.w * 0.42);
     c.fitted_shown(Rect { w: width - 4., ..r }, font, text);
-    c.s.rect(Rect { y: r.bottom() + 12., h: 1., ..r }, ui.border, 0.);
     r.inset(0., 0., 0., width)
 }
 
@@ -70,27 +78,30 @@ fn size(c: &mut Canvas, w: &Workspace, row: Rect, node: &Node, axis: Message) ->
         Length::Fixed(px) => px,
         _ => INITIAL,
     };
-    let r = field(c, row, axis, 260.);
+    let r = labelled(c, row, axis, 260.);
     let can_cap = node.block().is_some_and(Block::has_content_height)
         && parent(w, node).is_some_and(|p| matches!(p.holds, Holds::Column(_)));
-    let right = r.w.min(126.);
-    let track = r.inset(0., right + 8., 0., 0.);
+    let right = row.w.min(126.);
+    let min_track = (c.look.ui_size * 8.).max(110.);
+    let wrap = r.w < right + 8. + min_track;
+    let track = if wrap { r } else { r.inset(0., right + 8., 0., 0.) };
     choices(c, w, track, node, vec![(words::rest(), Property::Rest), (words::fixed(), Property::Fixed(px))]);
-    let stepper = Rect { x: r.right() - right, w: right, ..row };
-    let mut bottom = row.y + ROW;
+    let mut stepper = Rect { x: r.right() - right, w: right, ..row };
+    if wrap {
+        stepper.y += ROW;
+    }
+    let mut last = row;
     if let Length::Fixed(px) = size {
         steps(c, w, stepper, node, px);
+        last.y = stepper.y;
+        stepper.y += ROW;
     }
     if can_cap {
-        let at = if matches!(size, Length::Fixed(_)) {
-            bottom += ROW;
-            Rect { y: stepper.y + ROW, ..stepper }
-        } else {
-            stepper
-        };
-        content(c, w, at, size);
+        content(c, w, stepper, size);
+        last.y = stepper.y;
     }
-    bottom
+    divider(c, last);
+    last.y + ROW
 }
 
 fn content(c: &mut Canvas, w: &Workspace, r: Rect, size: Length) {

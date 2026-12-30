@@ -184,3 +184,32 @@ fn watcher_echo_with_equivalent_spelling_keeps_the_loaded_revision() {
         assert_eq!(list_length(&w), dragged);
     }
 }
+
+fn live_settings() -> T {
+    let mut w = window();
+    w.run(Command::Settings, &[]).unwrap();
+    w.show_section(crate::model::workspace::Section::Layouts);
+    let editor = &mut w.layouts.copies.editor;
+    editor.live = true;
+    editor.selected = Some("sidebar".into());
+    editor.open_menu(Menu::Tree, Default::default());
+    w
+}
+
+#[test]
+fn leaving_layouts_releases_input_and_closes_the_menu() {
+    use crate::model::workspace::Section;
+    let mut w = live_settings();
+    w.show_section(Section::General);
+    w.show_section(Section::Layouts);
+    assert!(!w.layout_overlay());
+    assert!(w.layouts.copies.editor.menu.is_none());
+}
+
+#[test]
+fn moving_settings_leaves_the_editor_with_its_original_window() {
+    let mut w = live_settings();
+    w.tab_to_new_window(None).unwrap();
+    let editor = &w.layouts.copies.editor;
+    assert!(!editor.live && editor.menu.is_none() && editor.selected.is_none());
+}

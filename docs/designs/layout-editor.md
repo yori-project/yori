@@ -33,17 +33,25 @@ overlay. A switch there clears history
 and selection but keeps the overlay. Losing visible Panes while Layouts is
 open also enters this mode. Back to Settings leaves it. Without visible
 Panes the same button becomes Done and closes Settings. Escape first
-cancels a drag or menu, then follows the button. Keep the recovery chord.
+cancels a drag, then dismisses a layout message, then closes a menu,
+then follows the button. Keep the recovery chord.
 Discard the underlying hit list and intercept motion, releases, wheel,
 keys and composed text. Naming, confirmation and dropdowns take priority.
+While picking or naming, keep app shortcuts inside the editor. Jump anywhere
+accepts paste and composed text. Suppress file drops and leave terminals
+unfocused. Leaving Layouts ends live editing. Moving Settings to another
+window starts with a fresh editor.
 Clamp the inspector below the toolbar and dock it at the bottom on narrow
 windows. Clip and scroll its body and menus independently.
 
-Pressing a surface or tree row starts a potential move. Show a legal edge
+Pressing a surface or tree row starts a potential move. Keep All blocks
+open through a drop between rows. The miniature only selects. Show a legal edge
 and destination until release. The toolbar menu also offers Move beside
 with a side and a tree of legal targets. The edge plus carries an explicit side
 into the existing insertion rule. Select the new node after acceptance.
-Preview a resize from the solved length. Commit whole pixels only on
+Offer resize handles only against visible neighbours. After the drag
+threshold, preview from the solved length. A window resize cancels the
+gesture. Commit whole pixels only on
 release, as a separate snapshot even after a nudge. Cancel stale gestures.
 Show window overrides separately from file status and keep unrelated ones.
 
@@ -84,7 +92,9 @@ write and completion path. In-place edits leave assets where they are.
   hidden, lists, shows, folders and card where applicable. Offer each
   kind's piece vocabulary in current order, including column heads and
   pane bars. Toggle membership, step with arrows or drag a piece across
-  the sample to move it in one edit, preserving repeated spacers.
+  the sample to move it in one edit, preserving repeated spacers. Offer
+  a single remaining piece directly and hide Add piece when none remain.
+  The sample counts extra pieces when their labels would no longer fit.
   Removing pieces also removes their drop priorities. An empty bar is [].
   Default order removes the field and any bar drop order. A selected
   choice writes only if it clears a window change. Show content sizing

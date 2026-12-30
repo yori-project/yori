@@ -300,15 +300,9 @@ impl Editor {
         self.selected = Some(id);
         self.pieces = false;
         self.scroll = 0.;
-        self.menu = None;
     }
 
     pub(crate) fn open_menu(&mut self, kind: Menu, anchor: Rect) {
-        // Changing the insertion side keeps the chooser beside the original button.
-        let anchor = match (self.menu, kind) {
-            (Some((Menu::Add(_), at)), Menu::Add(_)) | (Some((Menu::Move(_), at)), Menu::Move(_)) => at,
-            _ => anchor,
-        };
         if self.menu.take() != Some((kind, anchor)) {
             self.menu = Some((kind, anchor));
             self.menu_scroll = 0.;

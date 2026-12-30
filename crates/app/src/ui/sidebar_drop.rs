@@ -111,6 +111,10 @@ impl App {
     /// Files from the OS are over the window, or moved in it: the folder they
     /// would be added to, if they can, is marked.
     pub(super) fn os_files_over(&mut self) {
+        if self.layout_captures() {
+            self.os_files_left();
+            return;
+        }
         let (x, y) = self.ui().pointer;
         let onto = self.sidebar_drop_at(x, y).filter(|d| self.workspace.refuses_file_ops(&d.machine).is_none());
         self.ui_mut().os_over = true;
@@ -132,6 +136,9 @@ impl App {
     /// between events ([`App::take_os_drops`]).
     pub(super) fn os_file_dropped(&mut self, path: PathBuf) {
         self.os_files_left();
+        if self.layout_captures() {
+            return;
+        }
         if let Some(drop) = &mut self.ui_mut().os_dropped {
             drop.paths.push(path);
             return;
@@ -175,6 +182,9 @@ impl App {
         }
         for (window, drop) in dropped {
             self.enter_window(window);
+            if self.layout_captures() {
+                continue;
+            }
             self.take_os_drop(drop);
             self.redraw();
         }

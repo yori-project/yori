@@ -172,6 +172,9 @@ impl Workspace {
             self.win_mut().zoomed = None;
         }
         self.prepare_tab_choice(to);
+        if self.strip.settings == Some(tab) {
+            self.layouts.copies.editor = Default::default();
+        }
         self.layout.move_to_window(tab, to);
         self.settle_terminal_windows();
         self.enter(to);

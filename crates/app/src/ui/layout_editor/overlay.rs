@@ -6,6 +6,7 @@ use crate::ui::scene::Scene;
 #[derive(Clone, Copy, Debug, Default)]
 pub(in crate::ui) struct Overlay {
     pub dock: Rect,
+    pub free: Rect,
     pub between: Rect,
     pub body: Scroll,
     pub menu: Option<Scroll>,
@@ -60,12 +61,12 @@ pub(super) fn paint(c: &mut Canvas, w: &Workspace) {
     let free = window.inset(toolbar.bar.bottom() + 12., 14., 14., 14.);
     let dock = dock(w, free, window.w);
     let between = Rect::new(0., free.y, width, (dock.y - free.y).max(0.));
-    c.s.layout_overlay = Some(Overlay { dock, between, ..Overlay::default() });
+    c.s.layout_overlay = Some(Overlay { dock, free, between, ..Overlay::default() });
     surface::draw(c, w, window, node);
     toolbar::draw(c, w, toolbar);
     let body = inspector::draw(c, w, dock, node);
     let menu = menus::draw(c, w, window, node);
-    c.s.layout_overlay = Some(Overlay { dock, between, body, menu });
+    c.s.layout_overlay = Some(Overlay { dock, free, between, body, menu });
 }
 
 pub(super) fn narrow(width: f32) -> bool {
@@ -82,9 +83,19 @@ fn dock(w: &Workspace, free: Rect, window_width: f32) -> Rect {
     let default = if narrow { (free.x + (free.w - width) / 2., max_y) } else { (max_x - 28., max_y - 35.) };
     let editor = &w.layouts.copies.editor;
     if narrow && (editor.aiming || editor.resize.is_some()) {
-        return Rect::new(default.0, free.bottom() - 60., width, 60.);
+        let height = free.h.min(60.);
+        return Rect::new(default.0, free.bottom() - height, width, height);
     }
     let (x, y) = editor.moving_dock.or(editor.dock).unwrap_or(default);
 
-    Rect::new(x.max(free.x).min(max_x), y.max(free.y).min(max_y), width, height)
+    let wanted = Rect::new(x, y, width, height);
+    within(wanted, free)
+}
+
+pub(super) fn within(r: Rect, bounds: Rect) -> Rect {
+    let w = r.w.min(bounds.w);
+    let h = r.h.min(bounds.h);
+    let x = r.x.min(bounds.right() - w).max(bounds.x);
+    let y = r.y.min(bounds.bottom() - h).max(bounds.y);
+    Rect::new(x, y, w, h)
 }

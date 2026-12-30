@@ -2392,7 +2392,7 @@ less = "−"
 plus = "+"
 heading = "{title:message} · {detail:message}"
 remove_panes = "Removes Panes — you can keep editing here"
-descendants = "Also removes {number} nested blocks"
+descendants = { one = "Also removes {count} nested block", other = "Also removes {count} nested blocks" }
 hint = "Drag a grip to move a block."
 pins = "Turning off Folders also hides pins."
 move_left = "Move {source:message} to the left of {target:message}"

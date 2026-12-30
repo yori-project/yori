@@ -52,6 +52,7 @@ enum Press {
     Resize(NodeId, Side),
     Dock,
     Menu(Menu),
+    ChooseSide(Menu),
     Move(NodeId, NodeId, Side),
     BlockTab,
     PiecesTab,
@@ -60,6 +61,26 @@ enum Press {
     Change(NodeId, Property),
     Reorder(NodeId, usize),
     Piece(NodeId, pieces::Change),
+}
+
+impl Hit {
+    pub(super) fn cursor(&self) -> winit::window::CursorIcon {
+        use winit::window::CursorIcon;
+        match self.action {
+            Press::Dismiss => CursorIcon::Default,
+            Press::Resize(_, side) => resize_cursor(side),
+            _ if self.draggable => CursorIcon::Grab,
+            _ => CursorIcon::Pointer,
+        }
+    }
+}
+
+pub(super) fn resize_cursor(side: Side) -> winit::window::CursorIcon {
+    use winit::window::CursorIcon;
+    match side {
+        Side::Left | Side::Right => CursorIcon::ColResize,
+        Side::Top | Side::Bottom => CursorIcon::RowResize,
+    }
 }
 
 fn target(w: &Workspace, action: Press) -> Target {

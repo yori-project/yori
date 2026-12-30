@@ -13,6 +13,11 @@ impl App {
     /// arrows over an edge, the I-beam over a field, the pointing hand over
     /// what's clicked.
     pub(super) fn cursor_now(&self) -> CursorIcon {
+        if let Some(Drag::Layout(held)) = &self.ui().drag
+            && let Some(side) = held.resize_side()
+        {
+            return super::layout_editor::resize_cursor(side);
+        }
         if self.drags_something() {
             return CursorIcon::Grabbing;
         }
@@ -49,7 +54,8 @@ impl App {
                         | Drag::PinGroup(.., true)
                         | Drag::Entry { moved: true, .. }
                         | Drag::Machine(_, _, true)
-                        | Drag::Group(_),
+                        | Drag::Group(_)
+                        | Drag::Layout(_),
                 )
             )
     }
@@ -73,6 +79,7 @@ impl App {
 fn hover_cursor(hover: Option<&Target>) -> CursorIcon {
     match hover {
         Some(Target::QuickActionsSettings(hit)) => hit.cursor(),
+        Some(Target::SettingsAction(super::form::Action::Layout(hit))) => hit.cursor(),
         _ => cursor_over(hover),
     }
 }

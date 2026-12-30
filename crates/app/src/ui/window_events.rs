@@ -347,6 +347,9 @@ impl App {
     /// The current window is now `size`: its surface, the model's window
     /// and the frame follow.
     pub(super) fn resized(&mut self, size: winit::dpi::PhysicalSize<u32>) {
+        if matches!(&self.ui().drag, Some(super::Drag::Layout(held)) if held.resize_side().is_some()) {
+            self.cancel_drag();
+        }
         let cur = self.ui_current;
         if let (Some(s), Some(gpu)) = (self.wins.get_mut(&cur).and_then(|u| u.surface.as_mut()), &self.gpu) {
             s.resize(gpu, size);

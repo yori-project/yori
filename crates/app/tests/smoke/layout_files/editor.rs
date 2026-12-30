@@ -1,4 +1,6 @@
 //! Exercise the live editor through visible controls and actual window coordinates.
+mod interaction;
+
 use super::*;
 use yori_automation::state::button;
 

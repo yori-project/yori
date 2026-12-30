@@ -41,11 +41,13 @@ impl Tool {
                 b.draw(c, w, r);
             }
             Self::More => {
-                c.s.rect(r, c.ui().selected, 17.);
+                let hit = target(w, Press::Menu(Menu::More));
+                let hovered = c.look.hover.as_ref() == Some(&hit);
+                c.s.rect(r, if hovered { c.ui().dialog_border } else { c.ui().selected }, 17.);
                 for dx in [-6., 0., 6.] {
                     c.s.dot(r.x + r.w / 2. + dx, r.y + 17., 3., c.ui().secondary);
                 }
-                c.s.hit_area(r, target(w, Press::Menu(Menu::More)), c.look.show(words::more()));
+                c.s.hit_area(r, hit, c.look.show(words::more()));
             }
         }
     }

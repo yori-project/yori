@@ -178,8 +178,11 @@ impl App {
     /// otherwise keep that pane's keys from the program), and the input
     /// method is reset, so it forgets it too.
     pub(super) fn sync_ime(&mut self) {
-        let focused = self.workspace.keyboard_pane();
-        let field = self.editing_field();
+        let (focused, field) = if self.layout_captures() {
+            (None, self.workspace.win().jump.is_some())
+        } else {
+            (self.workspace.keyboard_pane(), self.editing_field())
+        };
         let drives =
             focused.and_then(|p| self.workspace.panes.get(&p)).is_some_and(|p| p.is_driving() && p.status.takes_keys());
         let edits_file = self.focused_edits_file(focused);
@@ -187,6 +190,10 @@ impl App {
         let mut stale =
             self.clear_stale_viewer_marked(focused, edits_file && !field) | self.clear_stale_snippet_marked();
         stale |= self.clear_stale_marked(focused.filter(|_| drives && !field));
+        self.allow_ime(wanted, stale);
+    }
+
+    fn allow_ime(&mut self, wanted: bool, stale: bool) {
         let Some(s) = &self.ui().surface else { return };
         if stale || self.ui().ime_allowed != Some(wanted) {
             if stale && self.ui().ime_allowed == Some(true) {

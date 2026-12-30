@@ -6,6 +6,9 @@ use super::{
 use crate::model::blocks::{Block, Length};
 use crate::model::workspace::LayoutMenu as Menu;
 
+const RADIUS: f32 = 13.;
+const INSET: f32 = 4.;
+
 pub(super) fn draw(c: &mut Canvas, w: &Workspace, window: Rect, node: &Node) {
     let places = c.s.places.clone();
     let hovered = c.look.hover.as_ref().and_then(gestures::block);
@@ -65,13 +68,33 @@ fn selection(c: &mut Canvas, w: &Workspace, node: &Node, r: Rect) {
     if !w.editable_layout() {
         return;
     }
-    let sides = inspector::edges(w, node);
-    let edge = node.draws.edge.filter(|s| sides.contains(s)).or_else(|| sides.last().copied());
-    if let Some(side) = edge {
-        handle(c, w, node, side, r);
+    let edge = resize_edge(c, w, node);
+    let side = edge.unwrap_or_else(|| insertion_edge(c, w, node, r));
+    let length = if across(side) { controls_area(c, r).h } else { r.w };
+    let along = (0.5 + (0.16 * length).max(32.) / length).min(0.95);
+    let plus = badge(c, r, side, along);
+    if let Some(edge) = edge {
+        let resize = handle(c, w, node, edge, r);
+        let distance = (resize.x - plus.x).hypot(resize.y - plus.y);
+        if distance < 2. * RADIUS + INSET || w.layouts.copies.editor.resize.is_some() {
+            return;
+        }
     }
-    let side = edge.unwrap_or_else(|| super::add_side(w, node));
-    insert_button(c, w, node, r, side);
+    insert_button(c, w, node, plus, side);
+}
+
+fn resize_edge(c: &Canvas, w: &Workspace, node: &Node) -> Option<Side> {
+    let sides =
+        inspector::edges(w, node, |other| c.s.places.spot(&other.id).is_some_and(|s| s.slot.w > 0. && s.slot.h > 0.));
+    node.draws.edge.filter(|s| sides.contains(s)).or_else(|| sides.first().copied())
+}
+
+fn insertion_edge(c: &Canvas, w: &Workspace, node: &Node, r: Rect) -> Side {
+    match super::add_side(w, node) {
+        Side::Right if r.x > c.s.size.0 - r.right() => Side::Left,
+        Side::Bottom if r.y > c.s.size.1 - r.bottom() => Side::Top,
+        side => side,
+    }
 }
 
 fn outline(c: &mut Canvas, r: Rect) {
@@ -95,13 +118,10 @@ fn outline(c: &mut Canvas, r: Rect) {
     }
 }
 
-fn insert_button(c: &mut Canvas, w: &Workspace, node: &Node, r: Rect, side: Side) {
+fn insert_button(c: &mut Canvas, w: &Workspace, node: &Node, plus: Rect, side: Side) {
     let ui = c.ui();
-    let length = if across(side) { r.h } else { r.w };
-    let along = if length < 170. { 0.85 } else { 0.66 };
-    let plus = badge(c, r, side, along);
-    c.s.boxed(plus, ui.dialog, ui.focus, 1.5, 13.);
-    crate::ui::sidebar::plus(c.s, plus.x + 13., plus.y + 13., 18., ui.focus);
+    c.s.boxed(plus, ui.dialog, ui.focus, 1.5, RADIUS);
+    crate::ui::sidebar::plus(c.s, plus.x + RADIUS, plus.y + RADIUS, 18., ui.focus);
     let label = words::insert(Theirs::name(node.id.as_str()));
     c.s.hit_area(plus, target(w, Press::Menu(Menu::Add(side))), c.look.show(label));
 }
@@ -158,11 +178,15 @@ fn badge(c: &Canvas, r: Rect, side: Side, along: f32) -> Rect {
         Side::Top => (r.x + r.w * along, r.y),
         Side::Bottom => (r.x + r.w * along, r.bottom()),
     };
-    let (width, height) = c.s.size;
-    Rect::new((x - 13.).min(width - 27.).max(1.), (y - 13.).min(height - 27.).max(1.), 26., 26.)
+    inside(c, Rect::new(x - RADIUS, y - RADIUS, 2. * RADIUS, 2. * RADIUS))
 }
 
-fn handle(c: &mut Canvas, w: &Workspace, node: &Node, side: Side, r: Rect) {
+fn inside(c: &Canvas, r: Rect) -> Rect {
+    let window = Rect::new(0., 0., c.s.size.0, c.s.size.1);
+    super::overlay::within(r, window.inset(INSET, INSET, INSET, INSET))
+}
+
+fn handle(c: &mut Canvas, w: &Workspace, node: &Node, side: Side, r: Rect) -> Rect {
     let ui = c.ui();
     let mut at = badge(c, r, side, 0.5);
     if let Some((id, _, px)) = &w.layouts.copies.editor.resize
@@ -176,14 +200,15 @@ fn handle(c: &mut Canvas, w: &Workspace, node: &Node, side: Side, r: Rect) {
         };
         indicator(c, preview, side);
         at = badge(c, preview, side, 0.5);
-        let label = Rect::new(at.x - 30., at.y - 36., 86., 30.);
+        let y = if at.y >= 36. + INSET { at.y - 36. } else { at.bottom() + 6. };
+        let label = inside(c, Rect::new(at.x - 30., y, 86., 30.));
         c.s.rect(label, ui.dialog, 10.);
         centered(c, label, style(c, ui.text), c.look.show(words::pixels(Theirs::number(px))));
     }
-    c.s.rect(at, ui.accent, 13.);
+    c.s.rect(at, ui.accent, RADIUS);
     let point = |a: f32, b: f32| {
         let (x, y) = if across(side) { (a, b) } else { (b, a) };
-        (at.x + 13. + x, at.y + 13. + y)
+        (at.x + RADIUS + x, at.y + RADIUS + y)
     };
     let ink = ui.text_on_accent;
     c.s.line(point(-5., 0.), point(5., 0.), 1.5, ink);
@@ -195,6 +220,7 @@ fn handle(c: &mut Canvas, w: &Workspace, node: &Node, side: Side, r: Rect) {
     }
     let tip = words::resize(Theirs::name(node.id.as_str()));
     c.s.hit_area(at, target(w, Press::Resize(node.id.clone(), side)), c.look.show(tip));
+    at
 }
 
 pub(super) fn indicator(c: &mut Canvas, r: Rect, side: Side) {
@@ -220,9 +246,9 @@ fn destination(c: &mut Canvas, w: &Workspace, id: &NodeId, side: Side, r: Rect) 
     };
     let label = c.look.show(text);
     let font = style(c, c.ui().text_on_accent);
-    let width = (c.measure(font, label.text()) + 26.).min(c.s.size.0);
-    let x = (r.x + (r.w - width) * 0.5).clamp(0., c.s.size.0 - width);
-    let at = Rect::new(x, r.y + r.h / 2. - 17., width, 34.);
+    let width = c.measure(font, label.text()) + 26.;
+    let x = r.x + (r.w - width) * 0.5;
+    let at = inside(c, Rect::new(x, r.y + r.h / 2. - 17., width, 34.));
     c.s.rect(at, c.ui().accent, 14.);
     centered(c, at, font, label);
 }

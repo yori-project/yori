@@ -154,6 +154,9 @@ impl App {
         let now = Instant::now();
         #[cfg(feature = "harness")]
         {
+            s["window"]["ime_allowed"] = json!(self.ui().ime_allowed);
+            s["window"]["focus_reported"] = json!(self.focus_reported.is_some());
+            s["window"]["files_over"] = json!(self.ui().os_over);
             s["window"]["pictures"] = json!(self.ui().picture_frames);
             s["window"]["pictures"]["playing"] = json!(self.ui().dressing.playback.playing);
             s["window"]["viewer_preedit"] =

@@ -161,7 +161,7 @@ impl App {
         }
     }
 
-    fn dismiss_layout_message(&mut self) -> bool {
+    pub(super) fn dismiss_layout_message(&mut self) -> bool {
         let view = self.workspace.win_mut();
         view.layout_card.take().is_some() || view.layout_notice.take().is_some()
     }

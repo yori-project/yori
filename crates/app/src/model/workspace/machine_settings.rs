@@ -258,6 +258,12 @@ impl Workspace {
     /// being written there is asked about first.
     pub fn show_section(&mut self, section: Section) {
         if self.settings_section != section && !self.draft_holds(super::AfterDraft::Section(section)) {
+            if self.settings_section == Section::Layouts {
+                let editor = &mut self.layouts.copies.editor;
+                editor.live = false;
+                editor.menu = None;
+                editor.cancel_drag();
+            }
             self.snippets.said = None;
             self.settings_section = section;
             if section == Section::Machines {

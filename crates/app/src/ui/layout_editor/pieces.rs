@@ -30,6 +30,12 @@ struct List {
     available: Vec<Piece>,
 }
 
+impl List {
+    fn remaining(&self) -> impl Iterator<Item = Piece> {
+        self.available.iter().copied().filter(|p| *p == Piece::Spacer || !self.order.contains(p))
+    }
+}
+
 fn list(node: &Node) -> Option<List> {
     if matches!(node.holds, Holds::Column(_)) {
         return Some(List { order: node.draws.head.clone(), available: pieces::HEAD.to_vec() });
@@ -64,8 +70,8 @@ pub(super) fn supported(node: &Node) -> bool {
 }
 
 pub(super) fn available(node: &Node) -> Vec<Piece> {
-    let Some(List { order, available }) = list(node) else { return vec![] };
-    available.into_iter().filter(|p| *p == Piece::Spacer || !order.contains(p)).collect()
+    let Some(list) = list(node) else { return vec![] };
+    list.remaining().collect()
 }
 
 pub(super) fn name(piece: Piece) -> Theirs {
@@ -74,39 +80,90 @@ pub(super) fn name(piece: Piece) -> Theirs {
 }
 
 pub(super) fn draw(c: &mut Canvas, w: &Workspace, mut area: Rect, node: &Node) -> f32 {
-    let Some(List { order, .. }) = list(node) else { return area.y };
+    let Some(list) = list(node) else { return area.y };
     let sample = Rect { y: area.y + 6., h: 48., ..area };
-    strip(c, w, node, sample, &order);
+    strip(c, w, node, sample, &list.order);
     let mut line = Line::new(Rect { y: sample.bottom() + 10., ..area });
     let press = |change| Press::Piece(node.id.clone(), change);
-    line.button(c, w, words::add_piece(), Press::Menu(Menu::Pieces));
+    let mut remaining = list.remaining();
+    if let Some(piece) = remaining.next() {
+        if remaining.next().is_none() {
+            line.button(c, w, words::add(name(piece)), press(Change::Include(piece)));
+        } else {
+            line.button(c, w, words::add_piece(), Press::Menu(Menu::Pieces));
+        }
+    }
     line.button(c, w, words::clear(), press(Change::Clear));
     line.button(c, w, words::defaults(), press(Change::Defaults));
     area.y = line.bottom();
-    ordered_rows(c, w, area, node, &order)
+    ordered_rows(c, w, area, node, &list.order)
 }
 
 fn strip(c: &mut Canvas, w: &Workspace, node: &Node, r: Rect, order: &[Piece]) {
     let ui = c.ui();
     c.s.boxed(r, ui.field, ui.border, 1., 10.);
     let inner = r.inset(8., 8., 8., 8.);
-    let vertical = order.iter().any(is_list_piece);
-    let spacers = order.iter().filter(|p| **p == Piece::Spacer).count();
-    let step = (inner.w / order.len().max(1) as f32).min(52.);
-    let gap = (inner.w - step * (order.len() - spacers) as f32) / spacers.max(1) as f32;
-    let mut x = inner.x;
-    for (index, &piece) in order.iter().enumerate() {
-        let slot = if vertical {
-            let h = inner.h / order.len() as f32;
-            Rect::new(inner.x, inner.y + index as f32 * h, inner.w, h)
-        } else {
-            let width = if piece == Piece::Spacer { gap } else { step };
-            x += width;
-            Rect::new(x - width, inner.y, width, inner.h)
-        };
+    let slots = if order.iter().any(is_list_piece) {
+        let h = inner.h / order.len() as f32;
+        (0..order.len()).map(|i| Rect::new(inner.x, inner.y + i as f32 * h, inner.w, h)).collect()
+    } else {
+        bar_slots(c, inner, order)
+    };
+    for (index, (slot, &piece)) in slots.into_iter().zip(order).enumerate() {
         let hit = super::target(w, Press::Reorder(node.id.clone(), index));
         sample_piece(c, slot, piece, c.look.hover.as_ref() == Some(&hit));
         c.s.hit_area(slot, hit, c.look.show(name(piece)));
+    }
+}
+
+fn sample_font(c: &Canvas, ink: crate::model::theme::Rgba) -> crate::ui::canvas::Type {
+    let mut font = controls::style(c, ink);
+    font.size = (font.size * 0.82).clamp(11., 15.);
+    font
+}
+
+fn bar_slots(c: &mut Canvas, inner: Rect, order: &[Piece]) -> Vec<Rect> {
+    let font = sample_font(c, c.ui().text);
+    let mut slots = Vec::new();
+    let mut x = inner.x;
+    for &piece in order {
+        let label = c.look.show(name(piece));
+        let width = if piece == Piece::Spacer { 24. } else { (c.measure(font, label.text()).ceil() + 16.).max(48.) };
+        if x + width > inner.right() {
+            break;
+        }
+        slots.push(Rect { x, w: width, ..inner });
+        x += width;
+    }
+    let end = if slots.len() < order.len() { overflow(c, inner, &mut slots, order.len()) } else { inner.right() };
+    let visible = &order[..slots.len()];
+    let spacers = visible.iter().filter(|p| **p == Piece::Spacer).count();
+    let extra = (end - slots.last().map_or(inner.x, Rect::right)) / spacers.max(1) as f32;
+    let mut offset = 0.;
+    for (r, piece) in slots.iter_mut().zip(visible) {
+        r.x += offset;
+        if *piece == Piece::Spacer {
+            r.w += extra;
+            offset += extra;
+        }
+    }
+    slots
+}
+
+fn overflow(c: &mut Canvas, inner: Rect, slots: &mut Vec<Rect>, count: usize) -> f32 {
+    let font = sample_font(c, c.ui().text);
+    loop {
+        let label = c.look.show(Theirs::number(format!("+{}", count - slots.len())));
+        let width = (c.measure(font, label.text()).ceil() + 18.).min(inner.w);
+        let x = inner.right() - width;
+        if slots.last().is_some_and(|last| last.right() > x) {
+            slots.pop();
+            continue;
+        }
+        let at = Rect { x, w: width, ..inner }.inset(1., 1., 1., 1.);
+        c.s.rect(at, c.ui().dialog_border, 6.);
+        controls::centered(c, at, font, label);
+        return x;
     }
 }
 
@@ -117,7 +174,7 @@ fn is_list_piece(piece: &Piece) -> bool {
 fn sample_piece(c: &mut Canvas, slot: Rect, piece: Piece, highlight: bool) {
     let ui = c.ui();
     let at = slot.inset(1., 1., 1., 1.);
-    let colour = if highlight { ui.focus } else { ui.selected };
+    let colour = if highlight { ui.accent } else { ui.selected };
     if is_list_piece(&piece) {
         let ink = if highlight { ui.focus } else { ui.dialog_border };
         sample_list_row(c, at, piece, ink);
@@ -128,15 +185,8 @@ fn sample_piece(c: &mut Canvas, slot: Rect, piece: Piece, highlight: bool) {
         return;
     }
     c.s.rect(at, colour, 5.);
-    let mut font = controls::style(c, if highlight { ui.text_on_accent } else { ui.text });
-    font.size *= 0.82;
-    let text = c.look.show(name(piece));
-    if c.measure(font, text.text()) <= at.w {
-        controls::centered(c, at, font, text);
-    } else if at.w >= 8. {
-        let initial = text.text().chars().next().unwrap().to_uppercase().to_string();
-        controls::centered(c, at, font, c.look.show(Theirs::code(initial)));
-    }
+    let font = sample_font(c, if highlight { ui.text_on_accent } else { ui.text });
+    controls::centered(c, at, font, c.look.show(name(piece)));
 }
 
 fn sample_list_row(c: &mut Canvas, at: Rect, piece: Piece, ink: crate::model::theme::Rgba) {

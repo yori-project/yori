@@ -10,23 +10,15 @@ pub(super) use properties::edges;
 
 const PAD: f32 = 18.;
 const FOOT: f32 = 86.;
+const BODY_GAP: f32 = 10.;
 
 pub(super) fn draw(c: &mut Canvas, w: &Workspace, dock: Rect, node: &Node) -> Scroll {
     controls::card(c, w, dock);
     let inner = dock.inset(0., PAD, 0., PAD);
-    let header = Rect { h: if dock.h < 420. { 46. } else { 60. }, ..inner };
-    canvas::grip(c, header.x + 5., header.y + header.h * 0.5, c.ui().label);
-    let name = header.inset(0., 0., 0., 22.);
-    controls::heading(c, Rect { w: name.w * 0.53, ..name }, title(node));
-    let detail = name.inset(0., 0., 0., name.w * 0.54);
-    c.fitted_shown(detail, style(c, c.ui().label), c.look.show(Theirs::code(node.kind())));
-    c.s.hit_area(header, target(w, Press::Dock), c.look.show(words::move_dock()));
-    if dock.h <= 60. {
+    let mut top = header(c, w, inner, node);
+    if dock.h < 156. {
         return Scroll::default();
     }
-    let picture = Rect { y: header.bottom(), h: if dock.h < 420. { 62. } else { 72. }, ..inner };
-    overview(c, w, picture, node);
-    let mut top = picture.bottom() + 14.;
     let writable = w.editable_layout();
     let supported = pieces::supported(node) && writable;
     let show_pieces = supported && w.layouts.copies.editor.pieces;
@@ -39,16 +31,34 @@ pub(super) fn draw(c: &mut Canvas, w: &Workspace, dock: Rect, node: &Node) -> Sc
         controls::segment(c, w, tabs, vec![block, pieces]);
         top = tabs.bottom() + 8.;
     }
-    let foot = Rect { y: dock.bottom() - FOOT, h: FOOT, ..inner };
-    footer(c, w, foot, node);
-    let view = Rect { y: top, h: (foot.y - top).max(0.), ..inner };
+    let h = if dock.h < 220. { 52. } else { FOOT };
+    let foot = Rect { y: dock.bottom() - h, h, ..inner };
+    let view = Rect { y: top, h: (foot.y - BODY_GAP - top).max(0.), ..inner };
     let draw = if show_pieces { pieces::draw } else { properties::draw };
     let from = c.s.hits.len();
     let scroll = Scroll::draw(c, view, w.layouts.copies.editor.scroll, |c, r| draw(c, w, r, node));
     if !writable {
         c.s.hits.truncate(from);
     }
+    footer(c, w, foot, node);
     scroll
+}
+
+fn header(c: &mut Canvas, w: &Workspace, inner: Rect, node: &Node) -> f32 {
+    let compact = inner.h < 420.;
+    let header = Rect { h: if compact { inner.h.min(46.) } else { 60. }, ..inner };
+    canvas::grip(c, header.x + 5., header.y + header.h * 0.5, c.ui().label);
+    let name = header.inset(0., 0., 0., 22.);
+    controls::heading(c, Rect { w: name.w * 0.53, ..name }, title(node));
+    let detail = name.inset(0., 0., 0., name.w * 0.54);
+    c.fitted_shown(detail, style(c, c.ui().label), c.look.show(Theirs::code(node.kind())));
+    c.s.hit_area(header, target(w, Press::Dock), c.look.show(words::move_dock()));
+    if inner.h < 300. {
+        return header.bottom();
+    }
+    let picture = Rect { y: header.bottom(), h: if compact { 62. } else { 72. }, ..inner };
+    overview(c, w, picture, node);
+    picture.bottom() + 14.
 }
 
 fn overview(c: &mut Canvas, w: &Workspace, r: Rect, node: &Node) {
@@ -74,6 +84,7 @@ fn overview(c: &mut Canvas, w: &Workspace, r: Rect, node: &Node) {
 fn footer(c: &mut Canvas, w: &Workspace, area: Rect, node: &Node) {
     let ui = c.ui();
     let row = Rect { h: 42., ..area };
+    c.s.rect(area, crate::model::theme::Rgba { a: 255, ..ui.dialog }, 0.);
     c.s.rect(Rect { h: 1., ..area }, ui.border, 0.);
     if !w.editable_layout() {
         controls::lock(c, Rect { y: row.y + 14., h: 34., ..row });
@@ -99,6 +110,9 @@ fn footer(c: &mut Canvas, w: &Workspace, area: Rect, node: &Node) {
     let shown = c.look.show(message);
     c.fitted_shown(status.inset(0., 0., 0., 22.), style(c, ui.secondary), shown.clone());
     c.s.hit_area(status, target(w, Press::Dismiss), shown);
+    if area.h < FOOT {
+        return;
+    }
     let hint = Rect { y: row.bottom(), h: 30., ..area };
     c.s.rect(hint, ui.selected, 9.);
     let text = c.look.show(hint_for(w, node));
@@ -113,5 +127,5 @@ fn hint_for(w: &Workspace, node: &Node) -> crate::language::Message {
         return words::remove_panes();
     }
     let count = node.walk().count() - 1;
-    if count > 0 { words::descendants(Theirs::number(count)) } else { words::hint() }
+    if count > 0 { words::descendants(count as u64) } else { words::hint() }
 }

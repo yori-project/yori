@@ -10,6 +10,15 @@ pub(in crate::ui) struct Held {
     gesture: Gesture,
 }
 
+impl Held {
+    pub(in crate::ui) fn resize_side(&self) -> Option<Side> {
+        match self.gesture {
+            Gesture::Resize(_, side, _) => Some(side),
+            _ => None,
+        }
+    }
+}
+
 #[derive(Clone)]
 pub(super) enum Gesture {
     Move(NodeId),
@@ -31,14 +40,18 @@ impl Motion {
     fn distance(&self) -> f32 {
         self.delta.0.hypot(self.delta.1)
     }
+
+    fn dock(&self, start: Rect, scene: &Scene) -> Option<(f32, f32)> {
+        let moved = Rect { x: start.x + self.delta.0, y: start.y + self.delta.1, ..start };
+        let dock = super::overlay::within(moved, scene.layout_overlay?.free);
+        Some((dock.x, dock.y))
+    }
 }
 
 pub(super) fn block(target: &Target) -> Option<&NodeId> {
     let Target::SettingsAction(Action::Layout(hit)) = target else { return None };
     match &hit.action {
-        Press::Move(_, id, _) | Press::Select(id) | Press::Surface(id) | Press::Grip(id) | Press::Preview(id) => {
-            Some(id)
-        }
+        Press::Move(_, id, _) | Press::Select(id) | Press::Surface(id) | Press::Grip(id) => Some(id),
         _ => None,
     }
 }
@@ -61,10 +74,10 @@ impl App {
         let editor = &mut self.workspace.layouts.copies.editor;
         match &held.gesture {
             Gesture::Reorder(..) => {}
-            Gesture::Dock(r) => editor.moving_dock = Some((r.x + delta.0, r.y + delta.1)),
+            Gesture::Dock(r) => self.workspace.layouts.copies.editor.moving_dock = motion.dock(*r, &self.ui().scene),
             Gesture::Resize(id, side, r) => {
-                let px = length(*r, *side, delta);
-                editor.resize = Some((id.clone(), *side, px));
+                editor.resize =
+                    (motion.distance() > DRAG_THRESHOLD).then(|| (id.clone(), *side, length(*r, *side, delta)));
             }
             Gesture::Move(id) => {
                 editor.aiming = motion.distance() > DRAG_THRESHOLD;
@@ -88,7 +101,7 @@ impl App {
         match held.gesture {
             Gesture::Move(from) => {
                 let place = landing(&self.workspace, &self.ui().scene, &from, &motion);
-                self.workspace.layouts.copies.editor.select(from.clone());
+                self.workspace.layouts.copies.editor.menu = None;
                 if let Some((to, side)) = place {
                     self.workspace.edit_layout(Edit::Move { from, to, side });
                 }
@@ -98,7 +111,7 @@ impl App {
                 self.apply_layout(Press::Change(id, Property::Dragged(px)));
             }
             Gesture::Reorder(id, index) => self.finish_reorder(id, index, at),
-            Gesture::Dock(r) => self.workspace.layouts.copies.editor.dock = Some((r.x + delta.0, r.y + delta.1)),
+            Gesture::Dock(r) => self.workspace.layouts.copies.editor.dock = motion.dock(r, &self.ui().scene),
             _ => {}
         }
         self.redraw();

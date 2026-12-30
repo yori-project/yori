@@ -16,13 +16,28 @@ impl App {
         }
         let anchor = self.ui().scene.hit(start.0, start.1).map(|h| h.rect).unwrap_or_default();
         let editor = &mut self.workspace.layouts.copies.editor;
-        if let Press::Menu(kind) = hit.action {
-            editor.open_menu(kind, anchor);
-            self.redraw();
-            return;
-        }
-        editor.menu = None;
         match hit.action {
+            Press::Menu(kind) => editor.open_menu(kind, anchor),
+            Press::ChooseSide(kind) => {
+                if let Some((menu, _)) = &mut editor.menu {
+                    *menu = kind;
+                }
+            }
+            Press::Select(id) if matches!(editor.menu, Some((super::Menu::Tree, _))) => {
+                editor.select(id.clone());
+                self.hold_layout(Gesture::Move(id), start);
+            }
+            action => {
+                editor.menu = None;
+                self.press_layout_action(action, start);
+            }
+        }
+        self.redraw();
+    }
+
+    fn press_layout_action(&mut self, action: Press, start: (f32, f32)) {
+        let editor = &mut self.workspace.layouts.copies.editor;
+        match action {
             Press::Start => editor.live = true,
             Press::Done => self.leave_overlay(),
             Press::Dismiss => {}
@@ -30,12 +45,11 @@ impl App {
                 let _ = self.run_command(command, &[]);
             }
             Press::BlockTab | Press::PiecesTab => {
-                editor.pieces = hit.action == Press::PiecesTab;
+                editor.pieces = action == Press::PiecesTab;
                 editor.scroll = 0.;
             }
             action => self.press_layout_control(action, start),
         }
-        self.redraw();
     }
 
     fn press_layout_control(&mut self, action: Press, start: (f32, f32)) {
@@ -78,7 +92,7 @@ impl App {
         }
         self.app_keys.insert(press.code);
         if press.chord_key() == Some("escape") && press.action == KeyAction::Press {
-            if self.workspace.layouts.copies.editor.menu.take().is_none() {
+            if !self.dismiss_layout_message() && self.workspace.layouts.copies.editor.menu.take().is_none() {
                 self.leave_overlay();
             }
         } else if let Some(delta) = scroll_key(press) {
