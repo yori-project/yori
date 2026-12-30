@@ -82,12 +82,7 @@ impl Request {
         wake: &impl Fn(),
     ) -> Result<(), Failure> {
         let bytes = self.bytes()?;
-        let start = Instant::now();
-        let mut stream = Stream::open(&bytes)?.ok_or(Failure::Invalid)?;
-        // The asset reader has already put the first frame on the GPU.
-        stream.next_frame()?.ok_or(Failure::Invalid)?;
-        let mut slow = SlowFrames::default();
-        slow.record(start.elapsed())?;
+        let (mut stream, mut slow) = Self::after_first_frame(&bytes)?;
         while destination.strong_count() != 0 {
             let start = Instant::now();
             let Some(frame) = stream.next_frame()? else {
@@ -107,6 +102,16 @@ impl Request {
             }
         }
         Ok(())
+    }
+
+    fn after_first_frame(bytes: &[u8]) -> Result<(Stream<'_>, SlowFrames), Failure> {
+        let start = Instant::now();
+        let mut stream = Stream::open(bytes)?.ok_or(Failure::Invalid)?;
+        // The asset reader has already put the first frame on the GPU.
+        stream.next_frame()?.ok_or(Failure::Invalid)?;
+        let mut slow = SlowFrames::default();
+        slow.record(start.elapsed())?;
+        Ok((stream, slow))
     }
 
     fn bytes(&self) -> Result<Vec<u8>, Failure> {

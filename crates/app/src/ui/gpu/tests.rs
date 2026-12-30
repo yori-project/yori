@@ -259,16 +259,7 @@ fn animation_replays_with_only_the_chosen_texture_changed_and_shots_keep_frame_o
             texture: Some(Arc::downgrade(&first)),
         })));
     }
-    let target = gpu.device.create_texture(&wgpu::TextureDescriptor {
-        label: Some("replay"),
-        size: wgpu::Extent3d { width: 16, height: 8, depth_or_array_layers: 1 },
-        mip_level_count: 1,
-        sample_count: 1,
-        dimension: wgpu::TextureDimension::D2,
-        format: wgpu::TextureFormat::Rgba8Unorm,
-        usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
-        view_formats: &[],
-    });
+    let target = replay_target(&gpu);
     let view = target.create_view(&Default::default());
     let mut fonts = Fonts::bundled();
     let mut frame = gpu.moving_frame(&scene, &mut fonts, &view, &[]);
@@ -279,4 +270,17 @@ fn animation_replays_with_only_the_chosen_texture_changed_and_shots_keep_frame_o
     let row = gpu.read_pixels(&target, wgpu::Origin3d::ZERO, 16, 1).pixels().unwrap();
     assert_eq!(&row[16..20], &[255, 0, 0, 255]);
     assert_eq!(&row[48..52], &[0, 0, 255, 255]);
+}
+
+fn replay_target(gpu: &Gpu) -> wgpu::Texture {
+    gpu.device.create_texture(&wgpu::TextureDescriptor {
+        label: Some("replay"),
+        size: wgpu::Extent3d { width: 16, height: 8, depth_or_array_layers: 1 },
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D2,
+        format: wgpu::TextureFormat::Rgba8Unorm,
+        usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
+        view_formats: &[],
+    })
 }
