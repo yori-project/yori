@@ -111,7 +111,7 @@ impl App {
             }
             return true;
         }
-        if self.panel_click(target, button) {
+        if !self.layout_captures() && self.panel_click(target, button) {
             return true;
         }
         if let Some(card) = Open::of(&self.workspace).card_over_menus() {

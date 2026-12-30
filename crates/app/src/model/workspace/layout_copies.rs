@@ -2,6 +2,7 @@
 //! into a file of the person's own that the window shows from then on.
 
 mod editor;
+pub(crate) use editor::Menu;
 
 use super::super::jump::Jump;
 use super::super::layout::WindowId;
@@ -17,6 +18,8 @@ use crate::language::{Said, Theirs};
 pub struct Copy {
     file: NewFile,
     window: WindowId,
+    settings: Option<crate::model::layout::PaneId>,
+    enter_editor: bool,
     revision: u64,
 }
 
@@ -87,7 +90,14 @@ impl Workspace {
             changes: changes.into(),
             over: Over::Inspect,
         };
-        self.write_copy(Copy { file, window: self.layout.current(), revision: view.layout.revision });
+        let enter_editor = copying == Copying::AsWritten && !self.editable_layout() && self.layouts_active();
+        self.write_copy(Copy {
+            file,
+            window: self.layout.current(),
+            revision: view.layout.revision,
+            settings: self.settings_tab,
+            enter_editor,
+        });
         Ok(())
     }
 
@@ -120,6 +130,9 @@ impl Workspace {
             }
             Ok(CopyResult::Written(saved)) if current => {
                 self.reset_layout_editor(window);
+                if copy.enter_editor && copy.settings == self.settings_tab && self.has_settings(window) {
+                    self.layouts.copies.editor.live = true;
+                }
                 self.show_copy(window, &copy.file, saved);
                 self.say_in(window, says::copied(name));
             }
@@ -148,6 +161,9 @@ impl Workspace {
         use crate::model::blocks::Block;
         if self.placement_of(window).is_none_or(|p| !p.shows_block(Block::Account)) {
             self.change_view(window, |view| view.layout_notice = Some(why.clone()));
+        }
+        if self.has_settings(window) {
+            self.layouts.copies.editor.outcome = Some(Err(why.clone()));
         }
         self.say_in(window, why);
     }

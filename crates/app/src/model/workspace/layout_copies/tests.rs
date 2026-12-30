@@ -403,6 +403,8 @@ mod editor {
     fn a_different_window_never_resets_the_open_editor() {
         let mut w = dragged();
         w.open_settings();
+        w.settings_section = crate::model::workspace::Section::Layouts;
+        w.layouts.copies.editor.live = true;
         let owner = w.layout.current();
         let edit = w.change_layout_field(&w.tree().nodes()[1], Property::Hidden(true));
         commit(&mut w, edit);
@@ -410,6 +412,7 @@ mod editor {
         let other = w.new_window().unwrap();
         for action in ["switch", "reset", "duplicate"] {
             w.enter(other);
+            assert!(!w.layout_overlay());
             match action {
                 "switch" => w.switch_layout("focus").unwrap(),
                 "reset" => w.reset_layout(),
@@ -420,6 +423,7 @@ mod editor {
                 }
             }
             w.enter(owner);
+            assert!(w.layout_overlay());
             assert_eq!(w.layouts.copies.editor.selected, Some("list".into()), "{action}");
             assert_eq!(&**w.previous_layout().unwrap(), WORK);
         }
@@ -438,7 +442,7 @@ mod editor {
     #[test]
     fn repeated_nudges_leave_the_previous_structural_edit_reachable() {
         let mut w = dragged();
-        commit(&mut w, Edit::Add("list".into(), crate::model::blocks::Block::Files));
+        commit(&mut w, Edit::Add("list".into(), crate::model::blocks::Block::Files, crate::model::blocks::Side::Right));
         let before = w.win().layout.shown().unwrap().text.clone();
         for i in 1..=20 {
             let edit = w.change_layout_field(&w.tree().nodes()[1], Property::Fixed(350. + i as f32 * 10.));

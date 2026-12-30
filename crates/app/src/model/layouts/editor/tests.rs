@@ -22,6 +22,26 @@ fn moved(from: &str, to: &str, side: Side) -> Edit {
     Edit::Move { from: from.into(), to: to.into(), side }
 }
 
+#[test]
+fn content_caps_are_checked_against_the_axis_kind_and_range() {
+    for (axis, kind, share, valid) in [
+        ("column", "files", 0.35, true),
+        ("column", "account", 1., true),
+        ("row", "files", 0.35, false),
+        ("column", "terminal", 0.35, false),
+        ("column", "agents", 0., false),
+        ("column", "agents", 1.2, false),
+    ] {
+        let text = format!(r#"{{"format":1,"root":{{"type":"{axis}","children":[{{"type":"{kind}"}}]}}}}"#);
+        let result = prepared(&text, set(kind, Property::Content(share)));
+        assert_eq!(result.is_ok(), valid, "{axis} {kind} {share}");
+        if let Ok(saved) = result {
+            let cap = root(&saved.layout.text)["children"][0]["size"]["content"].as_f64().unwrap();
+            assert_eq!(cap as f32, share);
+        }
+    }
+}
+
 fn set(id: &str, field: Property) -> Edit {
     Edit::Change { id: id.into(), field, below: None }
 }
@@ -38,7 +58,7 @@ fn only_the_requested_value_changes_even_with_unknown_siblings_and_look() {
     ]}}"#;
     let after = apply(before, set("panes", Property::Fixed(320.)));
     assert_eq!(after, before.replace("100", "320"));
-    let more = apply(&after, Edit::Add("panes".into(), Block::Agents));
+    let more = apply(&after, Edit::Add("panes".into(), Block::Agents, crate::model::blocks::Side::Right));
     assert!(more.contains(r#"{"type":"future","children":{"kept":0.50}}"#));
     assert!(more.contains(r#""look":{"theme":"system"},"x-new":[true,1.00]"#));
 }
@@ -96,7 +116,7 @@ fn invalid_placements_and_unverified_undo_never_reach_the_writer() {
     let empty = apply(YORIS_FILE, Edit::Remove("window".into()));
     assert_eq!(root(&empty)["type"], "empty");
     for block in BLOCKS {
-        let added = apply(&empty, Edit::Add("empty".into(), block));
+        let added = apply(&empty, Edit::Add("empty".into(), block, crate::model::blocks::Side::Right));
         assert_eq!(root(&added)["children"][1]["type"], block.as_str());
     }
 }
@@ -145,7 +165,7 @@ fn an_empty_root_keeps_its_look_and_unrecognized_values() {
 #[test]
 fn wrapping_cannot_steal_an_existing_implicit_name() {
     let text = r#"{"format":1,"root":{"type":"row","children":[{"type":"panes"}]}}"#;
-    let more = apply(text, Edit::Add("row".into(), Block::Tabs));
+    let more = apply(text, Edit::Add("row".into(), Block::Tabs, crate::model::blocks::Side::Right));
     let tree = read(&more).unwrap().tree(&LookNumbers::default());
     assert_eq!(tree.nodes()[0].id.as_str(), "row");
     assert!(!addable(&tree, Block::Tabs));
@@ -200,7 +220,7 @@ fn additions_reserve_ids_even_in_opaque_subtrees() {
         {"type":"future","id":"agents","more":[{"id":"agents-2"}]},
         {"type":"future","id":"picked"},{"type":"panes"}]}}"#;
     for (kind, expected) in [(Block::Agents, "agents-3"), (Block::Terminal, "picked-2")] {
-        let after = apply(before, Edit::Add("panes".into(), kind));
+        let after = apply(before, Edit::Add("panes".into(), kind, crate::model::blocks::Side::Right));
         assert_eq!(root(&after)["children"][3]["id"], expected);
     }
 }

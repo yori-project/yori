@@ -1,6 +1,7 @@
 //! One Settings tab. A history entry is valid only at its own revision.
 use super::{Copy, CopyResult, NewFile, Over, Said, Theirs, WindowId, Workspace, new_name, says};
-use crate::model::blocks::{LayoutPiece, Length, Node, NodeId};
+use crate::model::blocks::{LayoutPiece, Length, Node, NodeId, Side};
+use crate::model::layout::Rect;
 use crate::model::layouts::{
     Changed, Prepared, Says,
     editor::{Agents, Edit, Property, Terminal},
@@ -10,11 +11,31 @@ use std::sync::Arc;
 
 const LIMIT: usize = 16;
 
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) enum Menu {
+    Tree,
+    Add(Side),
+    Move(Side),
+    More,
+    Pieces,
+    Changes,
+    Content,
+}
+
 #[derive(Default)]
 pub(crate) struct Editor {
     pub selected: Option<NodeId>,
-    pub adding: bool,
-    pub drop: Option<(NodeId, crate::model::blocks::Side)>,
+    pub live: bool,
+    pub pieces: bool,
+    pub dock: Option<(f32, f32)>,
+    pub moving_dock: Option<(f32, f32)>,
+    pub scroll: f32,
+    pub menu: Option<(Menu, Rect)>,
+    pub menu_scroll: f32,
+    pub aiming: bool,
+    pub resize: Option<(NodeId, Side, f32)>,
+    pub unsupported: Vec<Changed>,
+    pub drop: Option<(NodeId, Side)>,
     pub outcome: Option<Result<(), Said>>,
     history: Vec<Snapshot>,
     current: Option<(WindowId, u64)>,
@@ -29,8 +50,41 @@ impl Workspace {
     pub(in crate::model::workspace) fn reset_layout_editor(&mut self, window: WindowId) {
         let owner = self.layouts.copies.editor.current.map(|(id, _)| id);
         if self.has_settings(window) || owner == Some(window) {
-            self.layouts.copies.editor = Editor::default();
+            let live = self.has_settings(window) && self.layouts.copies.editor.live;
+            self.layouts.copies.editor = Editor { live, ..Editor::default() };
         }
+    }
+
+    pub(crate) fn layouts_active(&self) -> bool {
+        self.settings_section == super::super::Section::Layouts
+            && self.has_settings(self.layout.current())
+            && (self.layouts.copies.editor.live || self.layout.stored_focus() == self.settings_tab)
+    }
+
+    pub(crate) fn layout_overlay(&self) -> bool {
+        self.layouts_active() && (self.layouts.copies.editor.live || !self.layout_has_panes())
+    }
+
+    pub(crate) fn layout_has_panes(&self) -> bool {
+        self.placement().views().groups().any(|group| group.shows(group.area()))
+    }
+
+    pub(crate) fn window_changes(&self) -> Vec<Changed> {
+        let tree = self.tree();
+        self.win()
+            .changed()
+            .into_iter()
+            .filter(|change| {
+                let Some(node) = tree.walk().find(|n| n.id == change.node) else { return false };
+                let rule = node.narrow.iter().find(|n| Some(n.below) == change.below);
+                match change.says {
+                    Says::Size(px) => rule.and_then(|r| r.size).unwrap_or(node.size) != Length::Fixed(px),
+                    Says::Hidden(is) => rule.and_then(|r| r.hidden).unwrap_or(node.hidden) != is,
+                    Says::Folded(is) => rule.and_then(|r| r.folded).unwrap_or(node.starts_folded) != is,
+                    Says::First(_) => true,
+                }
+            })
+            .collect()
     }
 
     pub(crate) fn editor_revision(&self) -> u64 {
@@ -56,7 +110,9 @@ impl Workspace {
 
     pub(crate) fn change_layout_field(&self, node: &Node, field: Property) -> Edit {
         let below = match field {
-            Property::Hidden(_) | Property::Rest | Property::Fixed(_) => node.narrowed_below(self.win().window.0),
+            Property::Hidden(_) | Property::Rest | Property::Content(_) | Property::Fixed(_) | Property::Dragged(_) => {
+                node.narrowed_below(self.win().window.0)
+            }
             _ => None,
         };
         Edit::Change { id: node.id.clone(), field, below }
@@ -81,8 +137,9 @@ impl Workspace {
     pub(crate) fn layout_choice_selected(&self, node: &Node, field: &Property) -> bool {
         let draws = &node.draws;
         match field {
-            Property::Fixed(px) => self.inspected_size(node) == Length::Fixed(px.round()),
-            Property::Rest => matches!(self.inspected_size(node), Length::Rest(_)),
+            Property::Fixed(_) | Property::Dragged(_) | Property::Content(_) | Property::Rest => {
+                selected_size(self.inspected_size(node), field)
+            }
             Property::Edge(edge) => draws.edge == *edge,
             Property::Lists(scope) => draws.every_agent == (*scope == Agents::All),
             Property::Shows(choice) => draws.shows_chosen == (*choice == Terminal::Chosen),
@@ -110,7 +167,7 @@ impl Workspace {
             return;
         }
         let changes = match &edit {
-            Edit::Save => view.changed(),
+            Edit::Save => self.window_changes(),
             Edit::Change { .. } => view.changed().into_iter().filter(|c| replaces(&edit, c)).collect(),
             _ => vec![],
         };
@@ -127,10 +184,16 @@ impl Workspace {
             edit: Some(edit),
             over: Over::Asked(shown.text.clone()),
         };
-        let copy = Copy { file, window: self.layout.current(), revision: view.layout.revision };
+        let copy = Copy {
+            file,
+            enter_editor: false,
+            settings: self.settings_tab,
+            window: self.layout.current(),
+            revision: view.layout.revision,
+        };
         let copies = &mut self.layouts.copies;
         copies.next_id = id;
-        copies.editor.adding = false;
+        copies.editor.menu = None;
         copies.editor.outcome = None;
         self.write_copy(copy);
     }
@@ -143,13 +206,16 @@ impl Workspace {
 
     pub(super) fn finish_edit(&mut self, copy: Copy, result: Result<CopyResult, Said>) {
         let name = Theirs::name(copy.file.name.as_str());
+        let same_tab = self.settings_tab == copy.settings;
         let outcome = match result {
             Ok(CopyResult::Written(saved)) => self.apply_edit(copy, saved),
             Ok(CopyResult::Unlisted) => Err(says::saved_only(name).into()),
             Ok(CopyResult::Confirm(_)) => unreachable!("in-place edits always supply an expected snapshot"),
             Err(why) => Err(why),
         };
-        self.layouts.copies.editor.outcome = Some(outcome);
+        if same_tab {
+            self.layouts.copies.editor.outcome = Some(outcome);
+        }
         self.version += 1;
     }
 
@@ -162,6 +228,9 @@ impl Workspace {
             return Err(says::saved_only(Theirs::name(copy.file.name.as_str())).into());
         }
         let installed = saved.layout.text.clone();
+        if self.settings_tab == copy.settings && matches!(copy.file.edit, Some(Edit::Save)) {
+            self.layouts.copies.editor.unsupported = saved.unsupported.clone();
+        }
         if echo {
             if !copy.file.changes.is_empty() {
                 self.change_view(window, |view| {
@@ -174,10 +243,42 @@ impl Workspace {
         } else {
             self.apply_file(window, &picked, &saved.layout);
         }
-        let Some(view) = self.view_of(window) else { return Ok(()) };
-        let revision = view.layout.revision;
-        self.layouts.copies.editor.accept(copy, revision, &installed);
+        self.remember_edit(copy, &installed);
         Ok(())
+    }
+
+    fn remember_edit(&mut self, copy: Copy, installed: &str) {
+        let Some(view) = self.view_of(copy.window) else { return };
+        if self.settings_tab != copy.settings {
+            return;
+        }
+        let revision = view.layout.revision;
+        let added = added_neighbor(view.tree.as_deref(), copy.file.edit.as_ref());
+        let editor = &mut self.layouts.copies.editor;
+        if let Some(id) = added {
+            editor.select(id);
+        }
+        editor.accept(copy, revision, installed);
+    }
+}
+
+// The verified sibling has the final id, including any suffix reserved
+// for a future block the reader cannot yet display.
+fn added_neighbor(root: Option<&Node>, edit: Option<&Edit>) -> Option<NodeId> {
+    let Edit::Add(target, _, side) = edit? else { return None };
+    let path = root?.path_to(&|n| n.id == *target);
+    let [.., parent, _] = path.as_slice() else { return None };
+    let index = parent.nodes().iter().position(|n| n.id == *target)?;
+    let offset = if matches!(side, Side::Left | Side::Top) { -1 } else { 1 };
+    Some(parent.nodes().get(index.checked_add_signed(offset)?)?.id.clone())
+}
+
+fn selected_size(size: Length, field: &Property) -> bool {
+    match field {
+        Property::Fixed(px) | Property::Dragged(px) => size == Length::Fixed(px.round()),
+        Property::Content(share) => size == Length::Content { share: *share },
+        Property::Rest => matches!(size, Length::Rest(_)),
+        _ => false,
     }
 }
 
@@ -189,6 +290,32 @@ fn piece_order(node: &Node) -> Option<&[LayoutPiece]> {
 }
 
 impl Editor {
+    pub(crate) fn select(&mut self, id: NodeId) {
+        self.selected = Some(id);
+        self.pieces = false;
+        self.scroll = 0.;
+        self.menu = None;
+    }
+
+    pub(crate) fn open_menu(&mut self, kind: Menu, anchor: Rect) {
+        // Changing the insertion side keeps the chooser beside the original button.
+        let anchor = match (self.menu, kind) {
+            (Some((Menu::Add(_), at)), Menu::Add(_)) | (Some((Menu::Move(_), at)), Menu::Move(_)) => at,
+            _ => anchor,
+        };
+        if self.menu.take() != Some((kind, anchor)) {
+            self.menu = Some((kind, anchor));
+            self.menu_scroll = 0.;
+        }
+    }
+
+    pub(crate) fn cancel_drag(&mut self) {
+        self.aiming = false;
+        self.moving_dock = None;
+        self.resize = None;
+        self.drop = None;
+    }
+
     fn accept(&mut self, copy: Copy, revision: u64, installed: &str) {
         if self.current != Some((copy.window, copy.revision)) {
             self.history.clear();
@@ -226,6 +353,7 @@ fn replaces(edit: &Edit, change: &Changed) -> bool {
         && *below == change.below
         && matches!(
             (field, &change.says),
-            (Property::Hidden(_), Says::Hidden(_)) | (Property::Rest | Property::Fixed(_), Says::Size(_))
+            (Property::Hidden(_), Says::Hidden(_))
+                | (Property::Rest | Property::Content(_) | Property::Fixed(_) | Property::Dragged(_), Says::Size(_))
         )
 }

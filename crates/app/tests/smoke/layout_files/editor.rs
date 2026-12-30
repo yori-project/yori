@@ -1,31 +1,46 @@
-//! Drive Settings using only the controls and rectangles a person can see.
+//! Exercise the live editor through visible controls and actual window coordinates.
 use super::*;
 use yori_automation::state::button;
 
 #[test]
 #[ignore = "needs a display server: just app-smoke"]
 fn layout_editor() {
-    let app = Smoke::with_settings("layout-editor", Some("cursor_blink = false\n"), (1280., 900.), &[]);
+    let app =
+        Smoke::with_settings("layout-editor", Some("theme = \"dark\"\ncursor_blink = false\n"), (1280., 900.), &[]);
     app.until_ready();
+    open(&app);
+    app.keep_shot("landing");
+    pick(&app, "Yori", "Focus");
+    pick(&app, "Focus", "Yori");
+    assert!(button(&app.state(), "Save to layout").is_none());
+    duplicate(&app);
+    assert_eq!(text(&app), yori_app::model::layouts::YORIS_FILE);
+    app.click("Back to Settings");
+    app.click("Edit in window");
+    move_account(&app);
+    resize(&app);
+    save_drag(&app);
+    pieces(&app);
+    move_dock(&app);
+    narrow(&app);
+}
+
+fn open(app: &Smoke) {
     app.run("settings.open");
     app.click("Settings: Layouts");
-    app.click("Layout: Yori");
-    app.click("Layout option: Focus");
-    app.until("Focus selected", |s| shows_layout(s, "focus") && button(s, "Duplicate to edit").is_some());
-    app.click("Layout: Focus");
-    app.click("Layout option: Yori");
-    let s = app.until("Yori selected", |s| shows_layout(s, "yori") && button(s, "Duplicate to edit").is_some());
-    assert!(button(&s, "Save to layout").is_none());
+}
+
+fn pick(app: &Smoke, from: &str, to: &str) {
+    app.click(&format!("Layout: {from}"));
+    app.click(&format!("Layout option: {to}"));
+    app.until(to, |s| shows_layout(s, &to.to_lowercase()) && button(s, "Duplicate to edit").is_some());
+}
+
+fn duplicate(app: &Smoke) {
     app.click("Duplicate to edit");
     app.type_text("desk");
     app.key("enter");
-    app.until("the duplicate applied", |s| shows_layout(s, "desk") && button(s, "Save to layout").is_some());
-    assert_eq!(text(&app), yori_app::model::layouts::YORIS_FILE);
-    app.keep_shot("wide");
-    drag_in_preview(&app);
-    save_drag(&app);
-    pieces(&app);
-    narrow(&app);
+    app.until("editing personal copy", |s| shows_layout(s, "desk") && button(s, "Remove block").is_some());
 }
 
 fn text(app: &Smoke) -> String {
@@ -36,43 +51,22 @@ fn root(app: &Smoke) -> Value {
     serde_json::from_str::<Value>(&text(app)).unwrap()["root"].take()
 }
 
-fn press(app: &Smoke, label: &str) {
-    app.key("home");
-    for _ in 0..35 {
-        let s = app.until(label, |s| button(s, label).is_some());
-        let rect = &button(&s, label).unwrap_or_else(|| panic!("missing {label}"))["rect"];
-        if rect["height"].as_f64().unwrap() >= 20. {
-            app.click_rect(rect);
-            return;
-        }
-        app.input(json!([{"type":"scroll","x":600,"y":500,"rows":3}]));
-    }
-    panic!("{label} out of view")
+fn select(app: &Smoke, id: &str) {
+    app.click("All blocks");
+    app.click(&format!("Block: {id}"));
 }
 
 fn edit(app: &Smoke, label: &str) {
     let before = text(app);
-    press(app, label);
+    app.click(label);
     app.until(label, |s| button(s, "Undo").is_some() && text(app) != before);
 }
 
-fn drag_in_preview(app: &Smoke) {
-    let s = app.state();
-    let tile = |label| rect(&button(&s, label).unwrap()["rect"]);
-    let (x, y, w, h) = tile("Preview: account");
-    let (a, b, width, _) = tile("Preview: machines");
-    drag(app, (x + w / 2., y + h / 2.), (a + width / 2., b + 2.));
-    app.until("the file has account first", |s| {
-        button(s, "Undo").is_some() && root(app)["children"][0]["children"][0]["type"] == "account"
-    });
-    let changed = text(app);
-    app.click("Undo");
-    app.until("the account is back at the bottom", |s| {
-        button(s, "Undo").is_none()
-            && button(s, "Preview: account").is_some_and(|b| rect(&b["rect"]).1 == y)
-            && text(app) != changed
-    });
-    assert_eq!(text(app), yori_app::model::layouts::YORIS_FILE);
+fn point(app: &Smoke, label: &str) -> (f64, f64) {
+    let state = app.state();
+    let (x, y, w, h) = rect(&button(&state, label).unwrap_or_else(|| panic!("missing {label}"))["rect"]);
+    assert!(w > 0. && h > 0., "{label} clipped");
+    (x + w / 2., y + h / 2.)
 }
 
 fn drag(app: &Smoke, (x, y): (f64, f64), (a, b): (f64, f64)) {
@@ -83,56 +77,142 @@ fn drag(app: &Smoke, (x, y): (f64, f64), (a, b): (f64, f64)) {
     ]));
 }
 
-fn save_drag(app: &Smoke) {
-    press(app, "Block: sidebar");
+fn move_account(app: &Smoke) {
+    let from = point(app, "Window block: account");
+    let (x, y, w, _) = rect(&block(&app.state(), "machines").unwrap()["slot"]);
+    drag(app, from, (x + w / 2., y + 2.));
+    app.until("account first", |s| {
+        button(s, "Undo").is_some() && root(app)["children"][0]["children"][0]["type"] == "account"
+    });
+    app.click("Undo");
+    app.until("original order", |s| {
+        button(s, "Undo").is_none()
+            && button(s, "Edits saved").is_some()
+            && text(app) == yori_app::model::layouts::YORIS_FILE
+    });
+    app.click("Window block: machines");
+    app.until("live surface selected", |s| button(s, "Folders: on").is_some());
+    app.click("Add beside machines");
+    assert!(button(&app.state(), "Add tabs").is_none());
+    edit(app, "Add files");
+    assert!(root(app).to_string().contains("files"));
+    app.click("Undo");
+    app.until("addition reverted", |s| {
+        button(s, "Undo").is_none()
+            && button(s, "Edits saved").is_some()
+            && text(app) == yori_app::model::layouts::YORIS_FILE
+    });
+}
+
+fn resize(app: &Smoke) {
+    select(app, "sidebar");
     app.until("sidebar selected", |s| button(s, "Card: on").is_some());
     edit(app, "Increase size");
-    assert_eq!(root(app)["children"][0]["size"], 270);
-    let s = app.until("size applied", |s| width_of(s, "sidebar") == Some(270.));
-    let (x, y, w, h) = rect(&block(&s, "sidebar").unwrap()["slot"]);
+    let before = text(app);
+    let (x, y) = point(app, "Resize sidebar");
+    let aim = x + 34.75;
+    app.input(json!([
+        {"type":"pointer","action":"down","x":x,"y":y},
+        {"type":"pointer","action":"move","x":aim,"y":y}
+    ]));
+    app.until("whole-pixel preview", |s| {
+        button(s, "Resize sidebar").is_some_and(|b| {
+            let (left, _, width, _) = rect(&b["rect"]);
+            left + width / 2. == 305.
+        })
+    });
+    assert_eq!(text(app), before);
+    app.input(json!([{"type":"pointer","action":"up","x":aim,"y":y}]));
+    app.until("one committed resize", |s| width_of(s, "sidebar") == Some(305.) && button(s, "Undo").is_some());
+    assert_eq!(root(app)["children"][0]["size"], 305);
+    edit(app, "Undo");
+    assert_eq!(text(app), before);
+    app.keep_shot("wide");
+}
+
+fn save_drag(app: &Smoke) {
+    app.click("Back to Settings");
+    let (x, y, w, h) = rect(&block(&app.state(), "sidebar").unwrap()["slot"]);
     drag(app, (x + w, y + h / 2.), (x + w + 35., y + h / 2.));
-    app.until("drag in the window only", |s| width_of(s, "sidebar") == Some(305.));
+    app.until("window change", |s| width_of(s, "sidebar") == Some(305.) && button(s, "Save to layout").is_some());
     assert_eq!(root(app)["children"][0]["size"], 270);
+    app.click("Edit in window");
+    app.keep_shot("pending");
     edit(app, "Save to layout");
     assert_eq!(root(app)["children"][0]["size"], 305);
     edit(app, "Hidden: off");
     app.until("sidebar hidden", |s| width_of(s, "sidebar").is_none());
-    edit(app, "Undo");
-    app.until("sidebar back", |s| width_of(s, "sidebar") == Some(305.));
+    select(app, "chat");
+    app.until("out-of-view block selected", |s| button(s, "Hidden: off").is_some());
+    select(app, "sidebar");
+    edit(app, "Hidden: on");
+    app.until("restored by name", |s| width_of(s, "sidebar") == Some(305.));
+}
+
+fn pane_bar(app: &Smoke) -> Value {
+    root(app)["children"][1]["children"][1]["children"][0]["bar"].clone()
 }
 
 fn pieces(app: &Smoke) {
-    press(app, "Block: panes");
+    select(app, "panes");
+    app.click("Pieces");
+    let before = text(app);
+    drag(app, point(app, "icon"), point(app, "title"));
+    app.until("sample reordered", |s| button(s, "Undo").is_some() && pane_bar(app)[2] == "icon");
+    edit(app, "Undo");
+    assert_eq!(text(app), before);
     edit(app, "icon: on");
     edit(app, "Move title earlier");
-    let bar = root(app)["children"][1]["children"][1]["children"][0]["bar"].clone();
+    let bar = pane_bar(app);
     assert_eq!(bar[0], "title");
     assert_eq!(bar[1], "state");
     assert!(!bar.as_array().unwrap().contains(&json!("icon")));
     edit(app, "Hide all");
-    assert_eq!(root(app)["children"][1]["children"][1]["children"][0]["bar"], json!([]));
+    assert_eq!(pane_bar(app), json!([]));
     edit(app, "Undo");
-    assert_eq!(root(app)["children"][1]["children"][1]["children"][0]["bar"], bar);
+    assert_eq!(pane_bar(app), bar);
+    for _ in 0..2 {
+        app.click("Add piece");
+        edit(app, "Add spacer");
+    }
+    assert_eq!(pane_bar(app).as_array().unwrap().iter().filter(|p| **p == "spacer").count(), 2);
+    app.keep_shot("pieces");
     edit(app, "Default order");
-    assert!(root(app)["children"][1]["children"][1]["children"][0].get("bar").is_none());
-    edit(app, "spacer: off");
-    edit(app, "spacer: off");
     let pane = &root(app)["children"][1]["children"][1]["children"][0];
-    assert_eq!(pane["bar"].as_array().unwrap().iter().filter(|p| **p == "spacer").count(), 2);
+    assert!(pane.get("bar").is_none() && pane.get("drop-order").is_none());
+}
+
+fn move_dock(app: &Smoke) {
+    let (x, y) = point(app, "Move inspector");
+    drag(app, (x, y), (x - 315., y - 80.));
+    assert_eq!(point(app, "Move inspector"), (x - 315., y - 80.));
 }
 
 fn narrow(app: &Smoke) {
-    app.key("home");
-    app.input(json!([{"type":"window","action":"resize","width":760,"height":760}]));
-    app.until("section menu", |s| s["settings"]["menu"]["narrow"] == true);
-    app.click("Settings section: Layouts");
-    app.click("Settings: Layouts");
-    app.keep_shot("narrow");
+    app.click("Layout actions");
     app.click("Save as…");
     app.type_text("other");
     app.key("enter");
-    app.until("saved as another layout", |s| shows_layout(s, "other") && button(s, "Reset").is_some());
+    app.until("saved as another layout", |s| shows_layout(s, "other") && button(s, "Back to Settings").is_some());
+    app.input(json!([{"type":"window","action":"resize","width":700,"height":760}]));
+    app.until("narrow window", |s| s["window"]["width"] == 700.0);
+    select(app, "sidebar");
+    let top = point(app, "Back to Settings").1;
+    let dock = point(app, "Move inspector").1;
+    for label in ["Resize sidebar", "Add beside sidebar"] {
+        let y = point(app, label).1;
+        assert!(y > top + 36. && y < dock - 36., "{label} must be clear of both cards");
+    }
+    app.keep_shot("narrow");
+    app.key("end");
+    let (_, y) = point(app, "Hidden: off");
+    assert!(y < point(app, "Remove block").1);
+    app.key("home");
+    app.edit_settings("theme = \"light\"\ncursor_blink = false\n");
+    app.until("Yori Light", |s| s["theme"]["name"] == "Yori Light");
+    app.keep_shot("light");
     let before = text(app);
+    app.click("Layout actions");
     app.click("Reset");
     app.until("back in Yori", |s| shows_layout(s, "yori") && button(s, "Duplicate to edit").is_some());
     assert_eq!(text(app), before);
@@ -141,50 +221,83 @@ fn narrow(app: &Smoke) {
 
 #[test]
 #[ignore = "needs a display server: just app-smoke"]
-fn layout_editor_sheet() {
-    let app = Smoke::with_settings("layout-sheet", Some("cursor_blink = false\n"), (1100., 680.), &[]);
+fn layout_editor_without_panes() {
+    let app = Smoke::with_settings("layout-continuation", Some("cursor_blink = false\n"), (1280., 800.), &[]);
     app.until_ready();
-    app.run("settings.open");
-    app.click("Settings: Layouts");
-    app.click("Layout: Yori");
-    app.click("Layout option: Agents");
-    let sheet = app.until("editor over Agents", |s| shows_layout(s, "agents") && button(s, "Done").is_some());
-    assert!(button(&sheet, "Select an agent").is_none());
-    app.keep_shot("agents");
-    app.click("Layout: Agents");
-    app.click("Layout option: Yori");
-    app.until("back in the tab", |s| {
-        shows_layout(s, "yori") && button(s, "Layout: Yori").is_some() && button(s, "Done").is_none()
-    });
-    app.click("Layout: Yori");
-    app.click("Layout option: Agents");
-    app.until("sheet again", |s| button(s, "Done").is_some());
+    open(&app);
+    pick(&app, "Yori", "Agents");
+    let state = app.until("over Agents", |s| button(s, "Done").is_some());
+    assert!(button(&state, "Select an agent").is_none());
+    pick(&app, "Agents", "Yori");
+    app.until("can return to Settings", |s| button(s, "Back to Settings").is_some());
+    pick(&app, "Yori", "Agents");
+    app.click("Layout actions");
     app.click("Save as…");
     app.key("escape");
-    app.click("Duplicate to edit");
-    app.type_text("desk");
-    app.key("enter");
-    let s = app.until("editing Agents", |s| {
-        shows_layout(s, "desk") && button(s, "Done").is_some() && button(s, "Block: picked").is_some()
-    });
-    let (x, y, w, h) = rect(&button(&s, "Block: agents").unwrap()["rect"]);
-    let (a, b, width, height) = rect(&button(&s, "Block: picked").unwrap()["rect"]);
-    drag(&app, (x + w / 2., y + h / 2.), (a + width - 2., b + height / 2.));
-    app.until("reordered", |s| button(s, "Undo").is_some() && root(&app)["children"][0]["type"] == "terminal");
-    app.click("Undo");
-    app.until("restored", |s| {
-        button(s, "Undo").is_none()
-            && button(s, "Block: agents").is_some_and(|b| rect(&b["rect"]).0 == x)
-            && root(&app)["children"][0]["type"] == "agents"
-    });
-    press(&app, "Block: agents");
+    duplicate(&app);
+    app.click("Window block: agents");
+    app.keep_shot("agents");
+    app.click("All blocks");
+    app.keep_shot("tree");
+    app.click("Block: agents");
+    let before = text(&app);
+    let (x, y) = point(&app, "Resize agents");
+    app.input(
+        json!([{"type":"pointer","action":"down","x":x,"y":y},{"type":"pointer","action":"move","x":x+61.,"y":y}]),
+    );
+    app.key("escape");
+    app.input(json!([{"type":"pointer","action":"up","x":x+61.,"y":y}]));
+    assert_eq!(text(&app), before);
+    app.click("All blocks");
+    app.key("escape");
+    app.click("Pieces");
     edit(&app, "Hide all");
     assert_eq!(root(&app)["children"][0]["pieces"], json!([]));
     app.key("escape");
-    app.until("closed", |s| {
+    app.until("editor closed", |s| {
         button(s, "Done").is_none()
             && button(s, "Select an agent").is_some()
-            && !s["tabs"].as_array().unwrap().iter().any(|tab| tab["kind"] == "settings")
+            && !s["tabs"].as_array().unwrap().iter().any(|t| t["kind"] == "settings")
             && shows_layout(s, "desk")
     });
+}
+
+#[test]
+#[ignore = "needs a display server: just app-smoke"]
+fn layout_editor_input_isolation() {
+    let app = Smoke::with_settings("layout-input", None, (1280., 800.), &[]);
+    app.until_ready();
+    let folder = app.config.join("layouts/desk");
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(
+        folder.join("layout.json"),
+        r#"{"format":1,"root":{"type":"row","children":[
+        {"type":"terminal","id":"pin","shows":"chosen","size":350},{"type":"panes"}]}}"#,
+    )
+    .unwrap();
+    app.until("desk listed", |s| s["window"]["layout"]["names"].to_string().contains("desk"));
+    assert_eq!(app.try_run("layout.switch", &["desk"])["ok"], true);
+    let state = app.until("desk selected", |s| shows_layout(s, "desk") && width_of(s, "pin").is_some());
+    app.click_rect(&block(&state, "pin").unwrap()["content"]);
+    app.key("enter");
+    app.until("live terminal in block", |s| focused(s).is_some_and(|p| p["tab"].is_null()));
+    let seen = app.bytes_read_then("\\033[?1000h\\033[?1006h", "\\033[?1000l\\033[?1006l", 1, || {
+        open(&app);
+        app.click("Edit in window");
+        let (x, y) = point(&app, "Window block: pin");
+        app.input(json!([
+            {"type":"pointer","action":"click","x":x,"y":y},
+            {"type":"scroll","x":x,"y":y,"rows":3},
+            {"type":"ime","preedit":"に"},{"type":"ime","commit":"日本"}
+        ]));
+        app.type_text("private keys");
+        app.key("enter");
+        app.key("escape");
+        app.until("back on Layouts", |s| button(s, "Edit in window").is_some());
+        // Shift lets Yori focus the pane without reporting this click to the program.
+        app.input(json!([{"type":"pointer","action":"click","mods":["shift"],"x":x,"y":y}]));
+        app.until("terminal focused", |s| focused(s).is_some_and(|p| p["state"] == "running"));
+        app.type_text("x");
+    });
+    assert_eq!(seen, b"x", "only the deliberate post-edit key reaches the terminal");
 }

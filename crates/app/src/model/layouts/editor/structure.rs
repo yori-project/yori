@@ -113,10 +113,9 @@ impl Branch {
                 let branch = self.take(from).ok_or(Verification)?;
                 self.insert(to, branch, *side)
             }
-            Edit::Add(id, block) => {
+            Edit::Add(id, block, side) => {
                 let branch = added(*block, sites, source)?;
-                let side = self.parent_axis(id).unwrap_or(Side::Right);
-                self.insert(id, branch, side)
+                self.insert(id, branch, *side)
             }
             _ => Err(Verification),
         }
@@ -158,13 +157,6 @@ impl Branch {
 
     fn kind(&self) -> Option<String> {
         self.object().ok()?.field("type")?.word()
-    }
-
-    fn parent_axis(&self, id: &NodeId) -> Option<Side> {
-        if self.children.iter().any(|node| node.id() == Some(id)) {
-            return Some(if self.kind()?.as_str() == "column" { Side::Bottom } else { Side::Right });
-        }
-        self.children.iter().chain(&self.floats).find_map(|node| node.parent_axis(id))
     }
 
     fn take(&mut self, id: &NodeId) -> Option<Self> {

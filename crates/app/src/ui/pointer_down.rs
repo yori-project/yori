@@ -73,6 +73,10 @@ impl App {
             self.forget_panel_input();
             return;
         };
+        if self.layout_captures() {
+            self.press_over_layout(target, button, (x, y));
+            return;
+        }
         // Only uncovered movement areas reach here. The outer frame stays
         // usable over a modal card without clicking through or dismissing it.
         if matches!(target, Target::MoveWindow | Target::ResizeWindow(_)) {
@@ -91,9 +95,7 @@ impl App {
             return;
         }
         self.put_fields_away(&target);
-        if !self.ui().scene.layout_sheet {
-            self.workspace.focus_panes_at((x, y));
-        }
+        self.workspace.focus_panes_at((x, y));
         if let Target::Pane(id) | Target::PaneBar(id) = target {
             self.press_pane(&target, id, Press { at: (x, y), button, shift });
             return;
@@ -103,6 +105,25 @@ impl App {
             return;
         }
         self.press_control(target, (x, y));
+    }
+
+    fn press_over_layout(&mut self, target: Target, button: yori_vt::MouseButton, at: (f32, f32)) {
+        if self.ui().scene.layout_overlay.is_none() || self.open_card_takes(&target, button) {
+            return;
+        }
+        if button != yori_vt::MouseButton::Left || self.ui().drag.is_some() {
+            return;
+        }
+        match target {
+            Target::DropdownButton(_) => {
+                self.workspace.layouts.copies.editor.menu = None;
+                self.press_control(target, at);
+            }
+            Target::SettingsAction(_) | Target::PromptYes | Target::PromptNo | Target::LayoutCard(_) => {
+                self.press_control(target, at);
+            }
+            _ => {}
+        }
     }
 
     fn press_control(&mut self, target: Target, (x, y): (f32, f32)) {

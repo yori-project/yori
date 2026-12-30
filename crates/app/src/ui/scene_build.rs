@@ -125,6 +125,11 @@ impl App {
         // and so the selected tab is in view.
         self.workspace.win_mut().strip_scroll = scene.strip_scroll;
         self.workspace.win_mut().sidebar_fields = scene.sidebar_fields;
+        if let Some(overlay) = scene.layout_overlay {
+            let editor = &mut self.workspace.layouts.copies.editor;
+            editor.live = true;
+            editor.scroll = overlay.body.offset;
+        }
         self.settle_settings(scene);
         if let Some(drawn) = &scene.quick_actions {
             self.workspace.quick_actions.panel_scroll = drawn.panel_scroll.0;

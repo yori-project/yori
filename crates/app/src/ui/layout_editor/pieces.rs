@@ -1,6 +1,6 @@
 //! The written order first, then the remaining choices from the reader.
 use super::controls::{self, Button, Line, Switch};
-use super::{Canvas, Node, Press, Property, Rect, Workspace, form, words};
+use super::{Canvas, Menu, Node, Press, Property, Rect, Workspace, form, words};
 use crate::language::Theirs;
 use crate::model::blocks::{Holds, LayoutPiece as Piece, pieces};
 
@@ -10,13 +10,14 @@ pub(super) enum Change {
     Remove(usize),
     Earlier(usize),
     Later(usize),
+    Move(usize, usize),
     Clear,
     Defaults,
 }
 
 struct PieceRow {
     piece: Piece,
-    position: Option<Position>,
+    position: Position,
 }
 
 struct Position {
@@ -48,31 +49,97 @@ pub(super) fn apply(node: &Node, change: Change) -> Option<Property> {
         }
         Change::Earlier(i) => order.swap(i, i - 1),
         Change::Later(i) => order.swap(i, i + 1),
+        Change::Move(from, to) => {
+            let piece = order.remove(from);
+            order.insert(to, piece);
+        }
         Change::Clear => order.clear(),
         Change::Defaults => return Some(Property::DefaultPieces),
     }
     Some(Property::Pieces(order))
 }
 
+pub(super) fn supported(node: &Node) -> bool {
+    matches!(node.holds, Holds::Column(_)) || node.block().and_then(pieces::available).is_some()
+}
+
+pub(super) fn available(node: &Node) -> Vec<Piece> {
+    let Some(List { order, available }) = list(node) else { return vec![] };
+    available.into_iter().filter(|p| *p == Piece::Spacer || !order.contains(p)).collect()
+}
+
+pub(super) fn name(piece: Piece) -> Theirs {
+    let name = serde_json::to_string(&piece).expect("piece names are strings");
+    Theirs::code(name.trim_matches('"'))
+}
+
 pub(super) fn draw(c: &mut Canvas, w: &Workspace, mut area: Rect, node: &Node) -> f32 {
-    let Some(List { order, available, .. }) = list(node) else { return area.y };
-    let name = match node.block() {
-        None => words::head(),
-        Some(b) if b.shows_terminals() => words::bar(),
-        _ => words::pieces(),
-    };
-    let mut line = Line::new(area);
-    line.label(c, name);
+    let Some(List { order, .. }) = list(node) else { return area.y };
+    let sample = Rect { y: area.y + 6., h: 48., ..area };
+    strip(c, w, node, sample, &order);
+    let mut line = Line::new(Rect { y: sample.bottom() + 10., ..area });
     let press = |change| Press::Piece(node.id.clone(), change);
+    line.button(c, w, words::add_piece(), Press::Menu(Menu::Pieces));
     line.button(c, w, words::clear(), press(Change::Clear));
     line.button(c, w, words::defaults(), press(Change::Defaults));
     area.y = line.bottom();
-    area.y = ordered_rows(c, w, area, node, &order);
-    for piece in available.iter().filter(|p| **p == Piece::Spacer || !order.contains(p)) {
-        row(c, w, area, node, PieceRow { piece: *piece, position: None });
-        area.y += form::CONTROL + 4.;
+    ordered_rows(c, w, area, node, &order)
+}
+
+fn strip(c: &mut Canvas, w: &Workspace, node: &Node, r: Rect, order: &[Piece]) {
+    let ui = c.ui();
+    c.s.boxed(r, ui.field, ui.border, 1., 10.);
+    let inner = r.inset(8., 8., 8., 8.);
+    let vertical = order.iter().any(|p| pieces::MACHINES.contains(p) || pieces::AGENTS.contains(p));
+    let spacers = order.iter().filter(|p| **p == Piece::Spacer).count();
+    let step = (inner.w / order.len().max(1) as f32).min(52.);
+    let gap = (inner.w - step * (order.len() - spacers) as f32) / spacers.max(1) as f32;
+    let mut x = inner.x;
+    for (index, &piece) in order.iter().enumerate() {
+        let slot = if vertical {
+            let h = inner.h / order.len() as f32;
+            Rect::new(inner.x, inner.y + index as f32 * h, inner.w, h)
+        } else {
+            let width = if piece == Piece::Spacer { gap } else { step };
+            x += width;
+            Rect::new(x - width, inner.y, width, inner.h)
+        };
+        let hit = super::target(w, Press::Reorder(node.id.clone(), index));
+        sample_piece(c, slot, piece, c.look.hover.as_ref() == Some(&hit));
+        c.s.hit_area(slot, hit, c.look.show(name(piece)));
     }
-    area.y
+}
+
+fn sample_piece(c: &mut Canvas, slot: Rect, piece: Piece, highlight: bool) {
+    let ui = c.ui();
+    let at = slot.inset(1., 1., 1., 1.);
+    let colour = if highlight { ui.focus } else { ui.selected };
+    if pieces::MACHINES.contains(&piece) || pieces::AGENTS.contains(&piece) {
+        c.s.rect(Rect { w: 12., ..at }, ui.focus, 2.);
+        let rows = at.inset(0., 0., 0., 16.);
+        let width = rows.w
+            * match piece {
+                Piece::Heading | Piece::Folders => 0.5,
+                Piece::NeedsYou | Piece::Pins | Piece::Working => 0.75,
+                _ => 1.,
+            };
+        c.s.rect(Rect { w: width, ..rows }, if highlight { ui.focus } else { ui.dialog_border }, 2.);
+        return;
+    }
+    if piece == Piece::Spacer {
+        c.s.rect(Rect { y: at.y + at.h / 2., h: 1., ..at }, if highlight { ui.focus } else { ui.label }, 1.);
+        return;
+    }
+    c.s.rect(at, colour, 5.);
+    let mut font = controls::style(c, if highlight { ui.text_on_accent } else { ui.text });
+    font.size *= 0.82;
+    let text = c.look.show(name(piece));
+    if c.measure(font, text.text()) <= at.w {
+        controls::centered(c, at, font, text);
+    } else if at.w >= 8. {
+        let initial = text.text().chars().next().unwrap().to_uppercase().to_string();
+        controls::centered(c, at, font, c.look.show(Theirs::code(initial)));
+    }
 }
 
 /// Spacers can repeat without limit. Measure the full list but draw at most
@@ -88,7 +155,7 @@ fn ordered_rows(c: &mut Canvas, w: &Workspace, mut area: Rect, node: &Node, orde
             break;
         }
         let position = Position { index: i, count: order.len() };
-        row(c, w, area, node, PieceRow { piece: *piece, position: Some(position) });
+        row(c, w, area, node, PieceRow { piece: *piece, position });
         area.y += step;
     }
     end
@@ -96,12 +163,12 @@ fn ordered_rows(c: &mut Canvas, w: &Workspace, mut area: Rect, node: &Node, orde
 
 fn row(c: &mut Canvas, w: &Workspace, area: Rect, node: &Node, entry: PieceRow) {
     let PieceRow { piece, position } = entry;
-    let name = serde_json::to_string(&piece).expect("piece names are strings");
-    let name = Theirs::code(name.trim_matches('"'));
+    let name = name(piece);
     let press = |change| Press::Piece(node.id.clone(), change);
-    let toggle = position.as_ref().map_or(Change::Include(piece), |p| Change::Remove(p.index));
+    let toggle = Change::Remove(position.index);
     let mut row = area;
-    if let Some(Position { index, count }) = position {
+    {
+        let Position { index, count } = position;
         let mut up = Button::new(c.look.show(words::up()), press(Change::Earlier(index)));
         let mut down = Button::new(c.look.show(words::down()), press(Change::Later(index)));
         let width = up.width(c) + controls::GAP + down.width(c);
@@ -116,5 +183,9 @@ fn row(c: &mut Canvas, w: &Workspace, area: Rect, node: &Node, entry: PieceRow) 
             line.choice(c, w, down);
         }
     }
-    controls::switch(c, w, row, name, Switch { on: position.is_some(), action: press(toggle) });
+    let grip = Rect { w: 20., h: form::CONTROL, ..row };
+    super::canvas::grip(c, grip.x + 7., grip.y + grip.h / 2., c.ui().label);
+    let hit = super::target(w, Press::Reorder(node.id.clone(), position.index));
+    c.s.hit_area(Rect { w: row.w - form::switch_extent().w, ..grip }, hit, c.look.show(name.clone()));
+    controls::switch(c, w, row.inset(0., 0., 0., grip.w), name, Switch { on: true, action: press(toggle) });
 }

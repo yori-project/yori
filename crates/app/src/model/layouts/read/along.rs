@@ -48,8 +48,7 @@ impl<'t> Reader<'t> {
 
     /// A `size`: its content's only where that has a length.
     fn size(&self, node: &mut NodeFields<'t>, field: &'static str, within: Within) -> Read<Option<Length>> {
-        let has_rows = matches!(within, Within::Column(_))
-            && matches!(node.kind(), Some(Block::Machines | Block::Files | Block::Agents | Block::Account));
+        let has_rows = matches!(within, Within::Column(_)) && node.kind().is_some_and(Block::has_content_height);
         let allowed = |size: &Length| has_rows || !matches!(size, Length::Content { .. });
         node.read(field, says::takes_size, |value| fields::size(value).filter(allowed))
     }

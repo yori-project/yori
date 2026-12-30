@@ -23,6 +23,14 @@ impl App {
             self.redraw();
             return true;
         }
+        if self.layout_captures() {
+            if self.scroll_dropdown(rows) {
+                self.redraw();
+            } else if self.workspace.win().prompt.is_none() {
+                self.scroll_layout(Some((x, y)), rows as f32 * 24.);
+            }
+            return true;
+        }
         self.scroll_over_layout(x, y, rows)
             || self.scroll_browser_or_sidebar(x, y, rows)
             || self.scrolled_settings_at((x, y), rows)
@@ -41,9 +49,7 @@ impl App {
             self.redraw();
             return true;
         }
-        if self.ui().scene.layout_sheet && self.workspace.win().prompt.is_none() {
-            self.scrolled_settings_at((x, y), rows);
-        }
+
         self.overlay_open()
     }
 

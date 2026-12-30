@@ -130,7 +130,17 @@ impl App {
     fn motion_intercepted(&mut self, x: f32, y: f32) -> bool {
         self.ui_mut().cancel_distant_click((x, y));
         self.ui_mut().pointer = (x, y);
-        self.layout_in_transition() || self.os_files_moved()
+        if self.layout_in_transition() {
+            return true;
+        }
+        if self.layout_captures() {
+            if matches!(self.ui().drag, Some(Drag::Layout(_))) {
+                self.aim_layout((x, y));
+            }
+            self.update_hover(x, y);
+            return true;
+        }
+        self.os_files_moved()
     }
 
     /// The side dragged follows the pointer.

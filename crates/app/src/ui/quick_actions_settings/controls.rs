@@ -283,41 +283,7 @@ pub(super) fn plus(c: &mut Canvas, x: f32, y: f32, size: f32, colour: Rgba) {
     c.s.line((x, y - half), (x, y + half), STROKE, colour);
 }
 
-/// A tick centred at `(x, y)`.
-pub(super) fn tick(c: &mut Canvas, x: f32, y: f32, colour: Rgba) {
-    c.s.line((x - 4.0, y), (x - 1.2, y + 3.0), STROKE, colour);
-    c.s.line((x - 1.2, y + 3.0), (x + 4.2, y - 3.2), STROKE, colour);
-}
-
-/// The dots a row is dragged by, centred at `(x, y)`.
-pub(super) fn grip(c: &mut Canvas, x: f32, y: f32, colour: Rgba) {
-    for dx in [-2.0, 2.0] {
-        for dy in [-5.0, 0.0, 5.0] {
-            c.s.dot(x + dx, y + dy, 2.3, colour);
-        }
-    }
-}
-
-/// The edge of `at` in dashes of `colour`.
-pub(super) fn dashed(c: &mut Canvas, at: Rect, colour: Rgba) {
-    const DASH: f32 = 5.0;
-    const CORNER: f32 = 12.0;
-    let along = |from: f32, to: f32| {
-        let n = ((to - from) / (2.0 * DASH)).floor().max(1.0);
-        let step = (to - from) / n;
-        (0..n as usize).map(move |i| from + step * i as f32 + DASH / 2.0)
-    };
-    for x in along(at.x + CORNER, at.right() - CORNER) {
-        for y in [at.y, at.bottom()] {
-            c.s.line((x, y), (x + DASH, y), 1.5, colour);
-        }
-    }
-    for y in along(at.y + CORNER, at.bottom() - CORNER) {
-        for x in [at.x, at.right()] {
-            c.s.line((x, y), (x, y + DASH), 1.5, colour);
-        }
-    }
-}
+pub(super) use crate::ui::canvas::{clipped, dashed, grip, tick};
 
 /// Whatever `draw` draws, at `alpha` of its opacity.
 pub(super) fn faded<T>(c: &mut Canvas, alpha: f32, draw: impl FnOnce(&mut Canvas) -> T) -> T {
@@ -335,28 +301,6 @@ pub(super) fn faded<T>(c: &mut Canvas, alpha: f32, draw: impl FnOnce(&mut Canvas
             Item::Svg { alpha: own, .. } => *own *= alpha,
             Item::Snapshot(_) | Item::Paint(_) | Item::Clip(_) | Item::Surface { .. } => {}
         }
-    }
-    done
-}
-
-/// Where in `area` is nearest to `rect`, which is out of it: nothing to
-/// click, on the side it went out at.
-fn edge_nearest(rect: Rect, area: Rect) -> Rect {
-    let (x, y) = (rect.x.clamp(area.x, area.right()), rect.y.clamp(area.y, area.bottom()));
-    Rect::new(x, y, 0.0, 0.0)
-}
-
-/// Whatever `draw` draws, only inside `at`; what it makes clickable too.
-pub(super) fn clipped<T>(c: &mut Canvas, at: Rect, draw: impl FnOnce(&mut Canvas) -> T) -> T {
-    let outer = c.s.clip_now();
-    let nothing = Rect::new(at.x, at.y, 0.0, 0.0);
-    let inner = outer.map_or(at, |o| crate::ui::scene::clip(at, o).unwrap_or(nothing));
-    c.s.items.push(Item::Clip(Some(inner)));
-    let from = c.s.hits.len();
-    let done = draw(c);
-    c.s.items.push(Item::Clip(outer));
-    for hit in &mut c.s.hits[from..] {
-        hit.rect = crate::ui::scene::clip(hit.rect, inner).unwrap_or_else(|| edge_nearest(hit.rect, inner));
     }
     done
 }

@@ -42,6 +42,12 @@ fn share(value: Value) -> Option<f32> {
     bounded(value, SMALLEST, 1.)
 }
 
+impl crate::model::blocks::Block {
+    pub(crate) fn has_content_height(self) -> bool {
+        matches!(self, Self::Machines | Self::Files | Self::Agents | Self::Account)
+    }
+}
+
 pub(super) fn size(value: Value) -> Option<Length> {
     if let Some(px) = pixels(value) {
         return Some(Length::Fixed(px));

@@ -4274,15 +4274,15 @@ the tabs, and the lists on the right:
   The searchable list marks the current layout and keeps every match. All three lists offer
   Yori, Focus, Agents, Scene and your layouts by folder name. The window remembers its own
   pick, sizes and folds across launches. Editing a size in the file overrides a drag.
-- **Edit in [Settings → Layouts](designs/layout-editor.md).** Choose **Duplicate to edit**
-  for a built-in layout. Select blocks in the picture or by name below it, drag to an
-  edge, add or remove neighbors, set sizes and visibility and arrange pieces with the
-  switches and arrows. Each edit writes your copy immediately. **Undo** restores the
-  previous file. **Save to layout** writes the window's own changes to that file.
-  **Save as…** makes a named copy of this view. **Reset** returns the window to Yori.
-  If the layout stops showing Settings, the open Layouts editor stays
-  above the live window. You can duplicate, edit or undo there. **Done**
-  or Escape closes Settings. Opening it again needs visible `panes`.
+- **[Edit in window](designs/layout-editor.md)** in Settings → Layouts opens your
+  layout over the live window. For a built-in layout use **Duplicate to edit**.
+  Select a block directly, in the miniature or through **All blocks**. Drag a block
+  to an edge, resize with the double arrow or click **+** to add a neighbor. Drag
+  the inspector aside by its heading. **Pieces** previews the order as you edit.
+  Edits save immediately. **Undo** restores the previous file. **Save to layout**
+  includes window changes. **Back to Settings** leaves the editor. Without visible
+  `panes`, keep editing or undo here. **Done** closes Settings. Escape cancels a
+  drag or menu first, then follows the exit button.
 - **Saved, it applies at once.** A file with a mistake changes nothing: a card
   says what is wrong and where, and copies it for an agent.
 - **"Save as layout…"** in Jump anywhere makes what the window shows, sizes

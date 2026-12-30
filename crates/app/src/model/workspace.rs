@@ -45,6 +45,7 @@ mod keep;
 mod language_file;
 mod language_font;
 mod layout_copies;
+pub(crate) use layout_copies::Menu as LayoutMenu;
 mod layouts;
 mod looking;
 mod machine_settings;

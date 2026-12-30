@@ -34,7 +34,7 @@ impl App {
         // from the window; an empty composition may be the system's own.
         let typed = !matches!(&event, ImeEvent::Preedit(text) if text.is_empty());
         self.redraw();
-        if !self.panel_ime(source, &event) {
+        if self.layout_captures() || !self.panel_ime(source, &event) {
             self.ime_outside_panel(event, at);
         }
         if typed {
@@ -76,7 +76,7 @@ impl App {
             return;
         }
         // Nothing typed reaches an overlay that takes none, or anything under it.
-        if self.workspace.typing_held_off() {
+        if self.layout_captures() || self.workspace.typing_held_off() {
             return;
         }
         if self.workspace.win().ssh_card.is_some() {

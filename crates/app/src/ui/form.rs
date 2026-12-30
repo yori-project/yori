@@ -129,6 +129,9 @@ pub struct AppScroll {
 /// The settings page, in the settings tab's pane at `rect`.
 pub fn draw(s: &mut Scene, w: &Workspace, form: &Form, look: &Look, fonts: &mut Fonts, rect: Rect, focused: bool) {
     s.pane_card(look, rect, focused);
+    if w.layout_overlay() {
+        return super::layout_editor::placeholder(&mut super::canvas::Canvas { s, look, fonts }, rect);
+    }
     s.unnamed_area(rect, Target::SettingsPage);
     let page = sections::Page { w, form, look, width: SettingsWidth::of(rect.w) };
     match page.width {
@@ -333,16 +336,11 @@ fn quick_page<'a>(page: sections::Page<'a>, view: Rect) -> super::quick_actions_
     super::quick_actions_settings::Page { w: page.w, drag: page.form.quick_drag, view }
 }
 
-pub(super) fn layout_rows(c: &mut super::canvas::Canvas, w: &Workspace, form: &Form, view: Rect) {
-    let page = sections::Page { w, form, look: c.look, width: SettingsWidth::of(view.w) };
-    rows(c.s, c.fonts, page, view, view);
-}
-
 /// The chosen section's rows, scrolled in `view`: their height measured
 /// first (drawn where nothing shows), the offset held within what there
 /// is, only what's in view clickable. `column` is where they go.
 fn rows(s: &mut Scene, fonts: &mut Fonts, page: sections::Page, view: Rect, column: Rect) {
-    let mut measured = Scene { layout_sheet: s.layout_sheet, ..Scene::default() };
+    let mut measured = Scene::default();
     let total = match page.w.settings_section {
         Section::Extensions => {
             let mut canvas = super::canvas::Canvas { s: &mut measured, look: page.look, fonts };

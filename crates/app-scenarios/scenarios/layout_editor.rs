@@ -30,27 +30,33 @@ async fn duplicate_yori(alice: &Person) -> Result<()> {
     alice.types_in_jump(NAME).await?;
     alice.presses("enter").await?;
     alice.sees_window_layout(NAME).await?;
+    alice.sees_button("Back to Settings").await?;
     ensure!(alice.layout_text(NAME)? == layouts::YORIS_FILE);
     Ok(())
 }
 
 async fn build_row(alice: &Person) -> Result<()> {
-    press(alice, "Block: sidebar").await?;
+    select(alice, "Block: sidebar").await?;
     edit(alice, "Remove block").await?;
-    add_after(alice, "Block: window", "Add agents").await?;
-    add_after(alice, "Block: agents", "Add terminal").await?;
+    select(alice, "Block: window").await?;
+    add_after(alice, "Add agents").await?;
+    add_after(alice, "Add terminal").await?;
     configure_agents(alice).await?;
-    finish_in_sheet(alice).await
+    finish_over_window(alice).await
 }
 
-async fn add_after(alice: &Person, selection: &str, block: &str) -> Result<()> {
-    press(alice, selection).await?;
+async fn select(alice: &Person, selection: &str) -> Result<()> {
+    press(alice, "All blocks").await?;
+    press(alice, selection).await
+}
+
+async fn add_after(alice: &Person, block: &str) -> Result<()> {
     press(alice, "Add block").await?;
     edit(alice, block).await
 }
 
 async fn configure_agents(alice: &Person) -> Result<()> {
-    press(alice, "Block: agents").await?;
+    select(alice, "Block: agents").await?;
     edit(alice, "Increase size").await?;
     edit(alice, "Increase size").await?;
     edit(alice, "Right").await?;
@@ -61,11 +67,13 @@ async fn configure_agents(alice: &Person) -> Result<()> {
     edit(alice, "All agents").await
 }
 
-async fn finish_in_sheet(alice: &Person) -> Result<()> {
+async fn finish_over_window(alice: &Person) -> Result<()> {
     remove_original_window(alice).await?;
+    alice.sees_button("Done").await?;
+    alice.sees_drawn_line("No panes in this layout").await?;
     alice.sees_button("Undo").await?;
     alice.clicks("Undo").await?;
-    alice.sees_button("Block: window").await?;
+    alice.sees_button("Back to Settings").await?;
     alice.sees_no_button_like("Done").await?;
     remove_original_window(alice).await?;
     alice.sees_button("Done").await?;
@@ -75,7 +83,7 @@ async fn finish_in_sheet(alice: &Person) -> Result<()> {
 }
 
 async fn remove_original_window(alice: &Person) -> Result<()> {
-    press(alice, "Block: window").await?;
+    select(alice, "Block: window").await?;
     press(alice, "Remove block").await?;
     alice
         .sees_that("only agents and the picked terminal remain", |s| {

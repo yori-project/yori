@@ -12,17 +12,22 @@ pub(super) fn editor(root: &str) -> T {
     view.layout.name = "desk".into();
     view.tree = Some(layout.tree(&LookNumbers::default()).into());
     view.layout.shown = Some(layout.into());
+    w.layouts.copies.editor.menu = Some((Menu::Tree, Rect::default()));
     w
 }
 
 pub(super) fn render(w: &Workspace, width: f32, size: f32) -> Scene {
     with_look(None, |look, fonts| {
         let look = crate::ui::scene::Look { ui_size: size, ..look.clone() };
-        let mut scene = Scene::default();
+        let mut scene = Scene { size: (width, 900.), places: w.places().into(), ..Scene::default() };
         let area = Rect::new(20., 10., width, 2400.);
         scene.items.push(Item::Clip(Some(area)));
         let mut canvas = Canvas { s: &mut scene, look: &look, fonts };
-        draw(&mut canvas, w, area);
+        if width < 400. {
+            draw(&mut canvas, w, area);
+        } else {
+            overlay::paint(&mut canvas, w);
+        }
         scene
     })
 }
@@ -88,7 +93,7 @@ fn narrow_dropdown_stays_inside_the_column() {
     let w = editor(r#"{"type":"tabs"}"#);
     let s = render(&w, 120., 13.);
     let rect = s.dropdown_buttons[0].1;
-    assert_eq!((rect.x, rect.w), (20., 120.));
+    assert!(rect.x >= 20. && rect.right() <= 140.);
 }
 
 #[test]
@@ -134,12 +139,14 @@ fn a_content_sized_only_child_has_size_choices_but_no_drag_edge() {
 #[test]
 fn repeated_spacers_remain_available() {
     let w = editor(r#"{"type":"tabs","pieces":["spacer","spacer"]}"#);
-    button(&render(&w, 700., 13.), "spacer: off");
+    assert!(pieces::available(tree(&w)).contains(&crate::model::blocks::LayoutPiece::Spacer));
 }
 
 #[test]
 fn both_arrows_fit_on_a_single_row_at_large_text_sizes() {
     let w = editor(r#"{"type":"tabs","pieces":["tabs","jump","mic"]}"#);
-    let s = render(&w, 700., 34.);
+    let mut w = w;
+    w.layouts.copies.editor.pieces = true;
+    let s = render(&w, 1280., 34.);
     assert_eq!(button(&s, "Move jump earlier").rect.y, button(&s, "Move jump later").rect.y);
 }

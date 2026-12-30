@@ -39,7 +39,7 @@ pub(crate) const MAX_SIZE: f32 = super::fields::MOST_PIXELS as f32;
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) enum Edit {
     Change { id: NodeId, field: Property, below: Option<f32> },
-    Add(NodeId, Block),
+    Add(NodeId, Block, Side),
     Remove(NodeId),
     Move { from: NodeId, to: NodeId, side: Side },
     Save,
@@ -49,6 +49,8 @@ pub(crate) enum Edit {
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) enum Property {
     Fixed(f32),
+    Dragged(f32),
+    Content(f32),
     Rest,
     Edge(Option<Side>),
     Hidden(bool),
@@ -107,8 +109,7 @@ fn revised(text: &str, edit: &Edit) -> Result<String, WriteError> {
 fn change(at: Value, node: &Written, field: &Property) -> Result<String, WriteError> {
     use Property::*;
     let (key, value) = match field {
-        Rest => ("size", r#""rest""#.into()),
-        Fixed(px) => ("size", px.round().to_string()),
+        Rest | Content(_) | Fixed(_) | Dragged(_) => ("size", size_value(field)),
         Edge(None) => return patch::without(at.written(), &["drag-edge"]),
         Edge(Some(edge)) => ("drag-edge", format!("\"{}\"", edge.name())),
         Hidden(hidden) => ("hidden", hidden.to_string()),
@@ -120,6 +121,15 @@ fn change(at: Value, node: &Written, field: &Property) -> Result<String, WriteEr
         Pieces(pieces) => return change_pieces(at, node, pieces),
     };
     patch::set(at.written(), key, &value)
+}
+
+fn size_value(field: &Property) -> String {
+    match field {
+        Property::Rest => r#""rest""#.into(),
+        Property::Content(share) => super::kept::length(Length::Content { share: *share }),
+        Property::Fixed(px) | Property::Dragged(px) => px.round().to_string(),
+        _ => unreachable!("only sizing controls write size"),
+    }
 }
 
 fn piece_fields(node: &Written) -> &'static [&'static str] {

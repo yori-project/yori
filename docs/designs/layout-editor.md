@@ -17,6 +17,36 @@ Gate [M5x](../gates/M5x.md) Q8, Q11, Q14–17 · Status **Reviewed** (2026-12-30
    exercises Undo and compares the result with the shipped Agents tree
    after lowering. The result must also pass the numbered schema.
 
+## Edit in the window
+
+The owner chose the live overlay on 2026-12-30. Layouts opens with a
+picker, a solved miniature and copy actions. Edit in window and a successful
+Duplicate to edit enter the overlay. Keep the Settings pane quiet while
+editing. Draw the live blocks once, then a theme scrim, block targets,
+a toolbar, a movable inspector and its menus. Use the same solved slots
+for the miniature and the direct targets. All blocks includes groups and
+unplaced nodes. Hovering a group highlights its subtree. Pieces has its own
+sample, ordered switches, arrows and chooser.
+
+Only the window with the active Layouts tab or its continuation owns the
+overlay. A switch there clears history
+and selection but keeps the overlay. Losing visible Panes while Layouts is
+open also enters this mode. Back to Settings leaves it. Without visible
+Panes the same button becomes Done and closes Settings. Escape first
+cancels a drag or menu, then follows the button. Keep the recovery chord.
+Discard the underlying hit list and intercept motion, releases, wheel,
+keys and composed text. Naming, confirmation and dropdowns take priority.
+Clamp the inspector below the toolbar and dock it at the bottom on narrow
+windows. Clip and scroll its body and menus independently.
+
+Pressing a surface or tree row starts a potential move. Show a legal edge
+and destination until release. The toolbar menu also offers Move beside
+with a side and a tree of legal targets. The edge plus carries an explicit side
+into the existing insertion rule. Select the new node after acceptance.
+Preview a resize from the solved length. Commit whole pixels only on
+release, as a separate snapshot even after a nudge. Cancel stale gestures.
+Show window overrides separately from file status and keep unrelated ones.
+
 ## State and messages
 
 One Settings tab owns selection by node id, the add choices and bounded
@@ -40,9 +70,7 @@ write and completion path. In-place edits leave assets where they are.
   replacement confirmation. Q17 still governs opening Settings.
 - When the Layouts tab in this window loses its visible panes, draw its
   editor once above the live layout. Keep Done and Undo in reach while
-  scrolling. The sheet takes input before the layout, and menus, naming
-  and confirmation take it before the sheet. Done or Escape closes the
-  Settings tab. Restoring the panes returns the editor to its tab.
+  scrolling. Restoring Panes makes **Back to Settings** available again.
 - Scale the window placement into the picture, including groups, stacks,
   floats and folded slots. Label the nodes and distinguish the selection.
   Hidden, inactive and closed blocks remain selectable in the list.
@@ -55,11 +83,14 @@ write and completion path. In-place edits leave assets where they are.
 - Offer fixed pixels or rest and legal adjacent edges in rows and columns,
   hidden, lists, shows, folders and card where applicable. Offer each
   kind's piece vocabulary in current order, including column heads and
-  pane bars. Toggle or move one position, preserving repeated spacers.
+  pane bars. Toggle membership, step with arrows or drag a piece across
+  the sample to move it in one edit, preserving repeated spacers.
   Removing pieces also removes their drop priorities. An empty bar is [].
   Default order removes the field and any bar drop order. A selected
   choice writes only if it clears a window change. Show content sizing
   and use the dragged length for pixel steps, rounded to whole pixels.
+  In a column, Machines, Files, Agents and Account can also choose a
+  Content cap in ten percent steps. Preserve an existing share until chosen.
   Size and visibility follow the same narrow rule as a window drag at
   this width. Editing either clears only its matching window override.
   Leave out choices the reader would skip, such as a second tabs block
@@ -84,6 +115,10 @@ and forgets in-memory history. A daemon handover or disconnect changes no
 local file operation. Layouts carry no commands or authority.
 
 ## Review
+
+The independent overlay review on 2026-12-30 confirmed the gate scope.
+Keep background tabs out of edit mode. Capture input across transitions.
+Late writes cannot reopen Settings. Explain changes kept in the window.
 
 Independent agent review, 2026-12-30. Pin implicit names where a structural
 edit could redirect a selection or override. Preserve unknown siblings.

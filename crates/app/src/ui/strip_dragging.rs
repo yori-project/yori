@@ -123,7 +123,7 @@ impl App {
     pub(super) fn cancel_drag(&mut self) -> bool {
         if matches!(self.ui().drag, Some(Drag::Layout(_))) {
             self.ui_mut().drag = None;
-            self.workspace.layouts.copies.editor.drop = None;
+            self.workspace.layouts.copies.editor.cancel_drag();
             self.redraw();
             return true;
         }

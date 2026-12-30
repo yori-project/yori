@@ -319,6 +319,7 @@ impl Workspace {
     /// The settings tab closed (⌘W): a question asked on a card, a field
     /// being typed in and a snippet's form go with it.
     pub(super) fn settings_closed(&mut self) {
+        self.layouts.copies.editor = Default::default();
         self.cancel_card_question();
         self.machine_settings.typing = None;
         self.snippets.draft = None;

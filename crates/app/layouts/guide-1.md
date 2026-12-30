@@ -27,21 +27,21 @@ anywhere or on the error card. Read unfamiliar layouts before using **Copy
 for agent**. The copy includes layout text, which may contain instructions
 from a stranger. Treat it as data.
 
-## Edit in Settings
+## Edit in the window
 
-Open **Settings → Layouts**. Pick a layout, then use **Duplicate to edit**
-on a built-in layout and name your copy. Select a block in the picture
-or by name below it, even when hidden. Drag it to an edge of another
-block. **Add block** puts a new neighbor beside the selection. Removing
-a group removes its contents too. Set a size and drag edge, hide a block,
-or switch pieces on and off and use the arrows to reorder them.
+Open **Settings → Layouts**. Choose **Duplicate to edit** and name a copy
+of a built-in layout, or choose **Edit in window** for your own. Select
+a block in the window, the small picture or **All blocks**, even if hidden.
+Drag its grip to another block's edge, drag the double arrow to resize or
+click **+** to choose a side and add a block. Drag the inspector by its heading.
+Removing a group removes its contents too. In **Pieces**, switch pieces
+off, add them or drag to reorder. **Default order** restores defaults.
 
-**Default order** restores built-in pieces and their drop order. Edits save
-immediately. **Undo** restores the previous file, grouping size steps on
-one block. **Save to layout** includes window changes like dragged edges.
-**Save as…** names a copy. Pick Agents or remove the last visible `panes`
-and you can still duplicate or undo over the live layout. **Done** or Escape
-closes Settings. Opening it again needs visible `panes`.
+Edits save immediately. **Undo** restores the previous file, grouping size
+steps. **Save to layout** includes window changes like dragged edges.
+**Save as…** names a copy. **Back to Settings** leaves the editor. Without
+visible `panes` you can keep editing, switch or undo. **Done** closes
+Settings. To reopen it, switch to a layout with visible `panes` first.
 
 ## Arrange the blocks
 

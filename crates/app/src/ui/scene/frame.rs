@@ -104,7 +104,7 @@ pub(in crate::ui) fn build_at_scale(
     }
     dialogs(&mut s, w, look, fonts);
     super::super::tooltip::draw(&mut s, w, look, fonts);
-    if drawing.resize {
+    if drawing.resize && s.layout_overlay.is_none() {
         super::super::window_edges::add(&mut s, look.platform, drawing.kind.bar);
     }
     s
@@ -248,7 +248,7 @@ fn pane(s: &mut Scene, fonts: &mut Fonts, f: &Frame, id: PaneId, place: Place) {
 fn over_panes(s: &mut Scene, fonts: &mut Fonts, f: &Frame, rects: &[(PaneId, Rect)]) {
     let (w, look) = (f.w, f.look);
     asks(s, fonts, f);
-    super::super::layout_editor::draw_sheet(&mut Canvas { s, look, fonts }, w);
+    super::super::layout_editor::draw_overlay(&mut Canvas { s, look: &look.person_look(), fonts }, w);
     if let Some(prompt) = &w.win().prompt {
         prompt_card(s, look, fonts, prompt_place(w, prompt.pane), prompt);
     }
@@ -295,7 +295,7 @@ fn over_panes(s: &mut Scene, fonts: &mut Fonts, f: &Frame, rects: &[(PaneId, Rec
 /// Whether a modal dialog covers the window (suppressing the floating quick start).
 fn modal_dialog_open(s: &Scene, w: &Workspace) -> bool {
     let win = w.win();
-    s.layout_sheet
+    s.layout_overlay.is_some()
         || win.panel.visible
         || w.connect_here()
         || win.share.is_some()

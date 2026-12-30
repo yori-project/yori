@@ -65,7 +65,7 @@ impl Written {
     }
 }
 
-fn length(length: Length) -> String {
+pub(super) fn length(length: Length) -> String {
     match length {
         Length::Fixed(px) => px.to_string(),
         Length::Rest(weight) => format!("{{\"rest\": {weight}}}"),

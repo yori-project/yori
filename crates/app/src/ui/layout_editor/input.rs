@@ -1,150 +1,144 @@
-//! A press selects. A release over another block moves it to that side.
-use super::{Action, Hit, NodeId, Press, Rect, Target, pieces, tree};
-use crate::model::blocks::Side;
+//! Capture the window until the person leaves editing. Naming and confirmation
+//! use the same dialogs as copies made outside Settings.
+use super::{Hit, NodeId, Press, Workspace, gestures::Gesture, pieces, tree};
 use crate::model::layouts::editor::Edit;
-use crate::ui::{App, drag::Drag, pointer_down::DRAG_THRESHOLD};
-
-pub(in crate::ui) struct Held {
-    id: NodeId,
-    revision: u64,
-    start: (f32, f32),
-}
-
-fn block(target: &Target) -> Option<&NodeId> {
-    let Target::SettingsAction(Action::Layout(hit)) = target else { return None };
-    match &hit.action {
-        Press::Preview(id) | Press::Select(id) => Some(id),
-        _ => None,
-    }
-}
+use crate::ui::{App, input::KeyPress};
+use yori_vt::KeyAction;
 
 impl App {
+    pub(in crate::ui) fn layout_captures(&self) -> bool {
+        self.ui().scene.layout_overlay.is_some() || self.workspace.layout_overlay()
+    }
+
     pub(in crate::ui) fn press_layout(&mut self, hit: Hit, start: (f32, f32)) {
-        if hit.action == Press::Done {
-            self.finish_layout_sheet();
-            return;
-        }
         if hit.revision != self.workspace.editor_revision() || self.workspace.editing_layout() {
             return;
         }
+        let anchor = self.ui().scene.hit(start.0, start.1).map(|h| h.rect).unwrap_or_default();
+        let editor = &mut self.workspace.layouts.copies.editor;
+        if let Press::Menu(kind) = hit.action {
+            editor.open_menu(kind, anchor);
+            self.redraw();
+            return;
+        }
+        editor.menu = None;
         match hit.action {
+            Press::Start => editor.live = true,
+            Press::Done => self.leave_overlay(),
+            Press::Dismiss => {}
             Press::Command(command) => {
                 let _ = self.run_command(command, &[]);
             }
-            Press::Select(id) | Press::Preview(id) => {
-                if hit.draggable {
-                    self.ui_mut().drag = Some(Drag::Layout(Held { id, revision: hit.revision, start }));
-                } else {
-                    let editor = &mut self.workspace.layouts.copies.editor;
-                    editor.selected = Some(id);
-                    editor.adding = false;
-                }
+            Press::BlockTab | Press::PiecesTab => {
+                editor.pieces = hit.action == Press::PiecesTab;
+                editor.scroll = 0.;
             }
-            Press::AddMenu => {
-                let editor = &mut self.workspace.layouts.copies.editor;
-                editor.adding = !editor.adding;
-            }
-            action => {
-                if let Some(edit) = self.layout_edit(action) {
-                    self.workspace.edit_layout(edit);
-                }
-            }
+            action => self.press_layout_control(action, start),
         }
         self.redraw();
     }
 
-    fn layout_edit(&self, action: Press) -> Option<Edit> {
-        let w = &self.workspace;
-        let node = |id: NodeId| tree(w).walk().find(|n| n.id == id);
-        Some(match action {
-            Press::Change(id, field) => w.change_layout_field(node(id)?, field),
-            Press::Save => Edit::Save,
-            Press::Undo => return w.previous_layout().cloned().map(Edit::Undo),
-            Press::Add(id, block) => Edit::Add(id, block),
-            Press::Remove(id) => Edit::Remove(id),
-            Press::Piece(id, change) => {
-                let node = node(id)?;
-                w.change_layout_field(node, pieces::apply(node, change)?)
+    fn press_layout_control(&mut self, action: Press, start: (f32, f32)) {
+        match action {
+            Press::Preview(id) => self.workspace.layouts.copies.editor.select(id),
+            Press::Select(id) | Press::Surface(id) | Press::Grip(id) => {
+                self.workspace.layouts.copies.editor.select(id.clone());
+                if super::movable(&self.workspace, &id) {
+                    self.hold_layout(Gesture::Move(id), start);
+                }
             }
-            _ => unreachable!("only edits reach the writer"),
-        })
+            Press::Resize(id, side) => {
+                if let Some(spot) = self.ui().scene.places.spot(&id) {
+                    self.hold_layout(Gesture::Resize(id, side, spot.slot), start);
+                }
+            }
+            Press::Reorder(id, index) => self.hold_layout(Gesture::Reorder(id, index), start),
+            Press::Dock => {
+                if let Some(overlay) = self.ui().scene.layout_overlay {
+                    self.hold_layout(Gesture::Dock(overlay.dock), start);
+                }
+            }
+            action => self.apply_layout(action),
+        }
     }
 
-    pub(in crate::ui) fn aim_layout(&mut self, at: (f32, f32)) {
-        let Some(Drag::Layout(held)) = &self.ui().drag else { return };
-        let landing = layout_landing(&self.workspace, &self.ui().scene, held, at);
-        self.workspace.layouts.copies.editor.drop = landing;
-        self.redraw();
+    pub(in crate::ui::layout_editor) fn apply_layout(&mut self, action: Press) {
+        if let Some(edit) = layout_edit(&self.workspace, action) {
+            self.workspace.edit_layout(edit);
+        }
     }
 
-    pub(in crate::ui) fn release_layout(&mut self) {
-        let Some(Drag::Layout(held)) = self.ui_mut().drag.take() else { return };
-        let pointer = self.ui().pointer;
-        self.workspace.layouts.copies.editor.drop = None;
-        if held.revision == self.workspace.editor_revision() {
-            if let Some((to, side)) = layout_landing(&self.workspace, &self.ui().scene, &held, pointer) {
-                self.workspace.edit_layout(Edit::Move { from: held.id.clone(), to, side });
+    pub(in crate::ui) fn layout_overlay_key(&mut self, press: &KeyPress) -> bool {
+        if !self.layout_captures() {
+            return false;
+        }
+        if press.action == KeyAction::Release {
+            self.app_keys.remove(&press.code);
+            return true;
+        }
+        self.app_keys.insert(press.code);
+        if press.chord_key() == Some("escape") && press.action == KeyAction::Press {
+            if self.workspace.layouts.copies.editor.menu.take().is_none() {
+                self.leave_overlay();
             }
-            let editor = &mut self.workspace.layouts.copies.editor;
-            editor.selected = Some(held.id);
-            editor.adding = false;
+        } else if let Some(delta) = scroll_key(press) {
+            self.scroll_layout(None, delta);
         }
         self.redraw();
+        true
     }
-}
 
-fn side(r: Rect, x: f32, y: f32) -> Side {
-    let across = (x - r.x) / r.w - 0.5;
-    let down = (y - r.y) / r.h - 0.5;
-    if across.abs() >= down.abs() {
-        if across < 0. { Side::Left } else { Side::Right }
-    } else if down < 0. {
-        Side::Top
-    } else {
-        Side::Bottom
-    }
-}
-
-fn layout_landing(
-    w: &super::Workspace,
-    scene: &crate::ui::scene::Scene,
-    held: &Held,
-    at: (f32, f32),
-) -> Option<(NodeId, Side)> {
-    let (x, y) = at;
-    if (x - held.start.0).hypot(y - held.start.1) <= DRAG_THRESHOLD
-        || !super::movable(w, &held.id)
-        || w.editor_revision() != held.revision
-    {
-        return None;
-    }
-    let hit = scene.hit(x, y)?;
-    let id = block(&hit.target)?;
-    let source = tree(w).walk().find(|n| n.id == held.id)?;
-    if source.walk().any(|node| node.id == *id) {
-        return None;
-    }
-    Some((id.clone(), side(hit.rect, x, y)))
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::ui::layout_editor::tests::{editor, render};
-
-    #[test]
-    fn neither_the_root_nor_a_parent_can_land_on_a_descendant() {
-        let w =
-            editor(r#"{"type":"row","children":[{"type":"column","children":[{"type":"files"}]},{"type":"panes"}]}"#);
-        let scene = render(&w, 720., 13.);
-        let hit = scene.hits.iter().find(|h| h.label.text() == "Block: files").unwrap();
-        let at = (hit.rect.x + 2., hit.rect.y + 10.);
-        let drop = |id: &str| {
-            let held = Held { id: id.into(), revision: w.editor_revision(), start: (0., 0.) };
-            layout_landing(&w, &scene, &held, at)
+    pub(in crate::ui) fn scroll_layout(&mut self, at: Option<(f32, f32)>, delta: f32) {
+        let Some(overlay) = self.ui().scene.layout_overlay else { return };
+        let editor = &mut self.workspace.layouts.copies.editor;
+        let (scroll, wanted) = match overlay.menu {
+            Some(menu) => (menu, &mut editor.menu_scroll),
+            None => (overlay.body, &mut editor.scroll),
         };
-        assert_eq!(drop("panes"), Some(("files".into(), Side::Left)));
-        assert_eq!(drop("column"), None);
-        assert_eq!(drop("row"), None);
+        if at.is_none_or(|(x, y)| scroll.view.contains(x, y)) {
+            *wanted = (scroll.offset + delta).clamp(0., scroll.most);
+            self.redraw();
+        }
     }
+
+    fn leave_overlay(&mut self) {
+        if self.workspace.layout_has_panes() {
+            self.workspace.layouts.copies.editor.live = false;
+            if let Some(pane) = self.workspace.settings_tab {
+                self.workspace.focus(pane);
+            }
+        } else if let Err(why) = self.workspace.close_settings_page() {
+            self.workspace.say(why);
+        }
+        self.redraw();
+    }
+}
+
+fn scroll_key(press: &KeyPress) -> Option<f32> {
+    Some(match press.chord_key()? {
+        "home" => f32::NEG_INFINITY,
+        "end" => f32::INFINITY,
+        "down" => 38.,
+        "up" => -38.,
+        "pageup" => -160.,
+        "pagedown" => 160.,
+        _ => return None,
+    })
+}
+
+fn layout_edit(w: &Workspace, action: Press) -> Option<Edit> {
+    let node = |id: NodeId| tree(w).walk().find(|n| n.id == id);
+    Some(match action {
+        Press::Change(id, field) => w.change_layout_field(node(id)?, field),
+        Press::Save => Edit::Save,
+        Press::Undo => return w.previous_layout().cloned().map(Edit::Undo),
+        Press::Add(id, block, side) => Edit::Add(id, block, side),
+        Press::Move(from, to, side) => Edit::Move { from, to, side },
+        Press::Remove(id) => Edit::Remove(id),
+        Press::Piece(id, change) => {
+            let node = node(id)?;
+            w.change_layout_field(node, pieces::apply(node, change)?)
+        }
+        _ => unreachable!("only edits reach the writer"),
+    })
 }
