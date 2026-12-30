@@ -123,6 +123,31 @@ struct YoriVmMain {
         check(IpFilter.dnsServfailReply(forQuery: sampleQuery)[3] & 0x0F == 2, "SERVFAIL rcode must be 2")
         let failedFilter = IpFilter(hostSubnets: nil)
         check(failedFilter.isBlocked(0x0101_0101), "failed host subnet discovery must fail closed")
+
+        // Verify TCP SYN option parsing (MSS + Window Scale) and SYN-ACK encoding.
+        var syn = [UInt8](repeating: 0, count: 28)
+        syn[12] = 0x70
+        syn[20] = 2; syn[21] = 4; writeU16(&syn, 22, 1460)
+        syn[24] = 1; syn[25] = 3; syn[26] = 3; syn[27] = 7
+        let parsedOpts = TcpWire.parseSynOptions(syn, dataOffset: 28)
+        check(parsedOpts.mss == 1440, "MSS must clamp to 1440")
+        check(parsedOpts.windowScale == 7, "window scale option must parse")
+        let synAck = TcpWire.buildSynAckSegment(
+            endpoints: TcpSegmentEndpoints(srcIp: 0x0101_0101, dstIp: 0x0ACC_0002, srcPort: 443, dstPort: 50000),
+            seq: 100, ack: 200, mss: 1440, windowScale: 2
+        )
+        check(synAck.count == 28 && synAck[12] == 0x70 && synAck[25] == 3 && synAck[27] == 2, "SYN-ACK must encode WScale")
+
+        // Verify Data slicing stays safe after removeFirst shifts startIndex.
+        var buf = Data([10, 20, 30, 40, 50, 60])
+        buf.removeFirst(2)
+        check(TcpWire.sliceData(buf, offset: 1, length: 2) == [40, 50], "sliceData must handle non-zero startIndex")
+
+        // Verify host clock sync JSON encoding.
+        let syncBytes = VsockControlChannel.encodeClockSyncCommand(epochSec: 1_798_665_304.5)
+        let syncJson = String(bytes: syncBytes, encoding: .utf8) ?? ""
+        check(syncJson.hasPrefix("{\"cmd\":\"sync_clock\",\"epoch_sec\":") && syncJson.hasSuffix("\n"), "clock sync frame must be newline-delimited JSON")
+
         print("yori-vm self-test: ok")
     }
 }

@@ -3,23 +3,21 @@ import Foundation
 import Virtualization
 
 /// Bridges VirtioVsock ports 4710 (QUIC UDP tunnel to guest `yori-daemon`) and
-/// 4711 (guest readiness reporting and live project clone-in).
+/// 4711 (control channel delegated to `VsockControlChannel`).
 ///
-/// Security invariants:
+/// Security invariant:
 /// - Guest UDP replies are ONLY forwarded back to host loopback ports that
 ///   recently sent a packet into this bridge (`activeClients`), preventing a
 ///   compromised guest from probing unrelated host loopback UDP services.
-/// - Guest control lines are strictly capped at `maxControlLine` bytes so a
-///   hostile guest cannot exhaust host memory.
 final class VsockBridge: NSObject, VZVirtioSocketListenerDelegate, @unchecked Sendable {
     static let quicPort: UInt32 = 4710
     static let controlPort: UInt32 = 4711
     private static let maxDatagram = 65_507
-    private static let maxControlLine = 65_536
     private static let clientPortTtl: TimeInterval = 120
     private static let maxTrackedClients = 512
 
     private let state: VmState
+    private let control: VsockControlChannel
     private let udpFd: Int32
     let udpPort: UInt16
 
@@ -30,17 +28,12 @@ final class VsockBridge: NSObject, VZVirtioSocketListenerDelegate, @unchecked Se
     private let clientsLock = NSLock()
     private var activeClients: [UInt16: Date] = [:]
 
-    private let ctrlLock = NSLock()
-    private var ctrlConn: VZVirtioSocketConnection?
-    private var pendingCloneSem: DispatchSemaphore?
-    private var pendingCloneReply: GuestCloneReply?
-
     private let udpReadQueue = DispatchQueue(label: "yori.vm.vsock.udp")
-    private let ctrlQueue = DispatchQueue(label: "yori.vm.vsock.ctrl")
     private var running = true
 
     init(state: VmState) throws {
         self.state = state
+        self.control = VsockControlChannel(state: state)
         let fd = Darwin.socket(AF_INET, SOCK_DGRAM, 0)
         guard fd >= 0 else {
             throw NSError(domain: "VsockBridge", code: Int(errno), userInfo: [NSLocalizedDescriptionKey: "UDP socket failed"])
@@ -91,11 +84,15 @@ final class VsockBridge: NSObject, VZVirtioSocketListenerDelegate, @unchecked Se
         quicConn = nil
         quicWriteFd = -1
         quicLock.unlock()
+        control.shutdown()
+    }
 
-        ctrlLock.lock()
-        ctrlConn?.close()
-        ctrlConn = nil
-        ctrlLock.unlock()
+    func requestGuestShutdown() {
+        control.requestGuestShutdown()
+    }
+
+    func cloneProject(projectName: String, bundlePath: String, isGit: Bool) -> GuestCloneReply {
+        control.cloneProject(projectName: projectName, bundlePath: bundlePath, isGit: isGit)
     }
 
     func listener(
@@ -108,7 +105,7 @@ final class VsockBridge: NSObject, VZVirtioSocketListenerDelegate, @unchecked Se
             return true
         }
         if connection.destinationPort == Self.controlPort {
-            acceptControlConnection(connection)
+            control.acceptConnection(connection)
             return true
         }
         return false
@@ -220,157 +217,15 @@ final class VsockBridge: NSObject, VZVirtioSocketListenerDelegate, @unchecked Se
         }
         quicLock.unlock()
     }
-
-    private func acceptControlConnection(_ connection: VZVirtioSocketConnection) {
-        ctrlLock.lock()
-        ctrlConn?.close()
-        ctrlConn = connection
-        ctrlLock.unlock()
-
-        let fd = connection.fileDescriptor
-        ctrlQueue.async { [weak self] in
-            self?.pumpControlReads(fd: fd, conn: connection)
-        }
-    }
-
-    private func pumpControlReads(fd: Int32, conn: VZVirtioSocketConnection) {
-        var lineBuf = Data()
-        var chunk = [UInt8](repeating: 0, count: 4096)
-        while running {
-            let n = Darwin.read(fd, &chunk, chunk.count)
-            if n <= 0 { break }
-            if lineBuf.count + n > Self.maxControlLine {
-                // Hostile or broken guest exceeded control frame limit; disconnect.
-                break
-            }
-            lineBuf.append(contentsOf: chunk[0..<n])
-            while let nl = lineBuf.firstIndex(of: 0x0A) {
-                let line = lineBuf.subdata(in: 0..<nl)
-                lineBuf.removeSubrange(0...nl)
-                handleGuestControlLine(line)
-            }
-        }
-        conn.close()
-        ctrlLock.lock()
-        if ctrlConn === conn {
-            ctrlConn = nil
-            pendingCloneReply = GuestCloneReply(ok: false, guest_path: nil, method: nil, error: "guest control closed")
-            pendingCloneSem?.signal()
-            pendingCloneSem = nil
-        }
-        ctrlLock.unlock()
-    }
-
-    private func handleGuestControlLine(_ data: Data) {
-        if let evt = try? JSONDecoder().decode(GuestReadyEvent.self, from: data) {
-            if evt.event == "ready",
-               let key = evt.pubkey, !key.isEmpty,
-               let fp = evt.fingerprint, !fp.isEmpty {
-                state.markReady(pubkey: key, fingerprint: fp)
-                return
-            }
-            if evt.event == "error" {
-                state.markError(evt.error ?? "guest bootstrap failed")
-                return
-            }
-        }
-        if let cloneReply = try? JSONDecoder().decode(GuestCloneReply.self, from: data) {
-            ctrlLock.lock()
-            pendingCloneReply = cloneReply
-            let sem = pendingCloneSem
-            pendingCloneSem = nil
-            ctrlLock.unlock()
-            sem?.signal()
-        }
-    }
-
-    /// Notify the guest PID-1 init over vsock port 4711 to stop `yori-daemon`,
-    /// sync ext4, and power off cleanly (bounded by a 1 s send timeout).
-    func requestGuestShutdown() {
-        ctrlLock.lock()
-        let fd = ctrlConn?.fileDescriptor ?? -1
-        ctrlLock.unlock()
-        guard fd >= 0 else { return }
-        var tv = timeval(tv_sec: 1, tv_usec: 0)
-        _ = setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &tv, socklen_t(MemoryLayout<timeval>.size))
-        let msg = Array("{\"cmd\":\"shutdown\"}\n".utf8)
-        _ = writeAll(fd: fd, bytes: msg)
-    }
-
-    /// Stream a staged git bundle or tar.gz archive in bounded 64 KiB chunks
-    /// over vsock port 4711 into the guest (no full-file buffering in RAM).
-    func cloneProject(projectName: String, bundlePath: String, isGit: Bool) -> GuestCloneReply {
-        let maxArchiveBytes: UInt64 = 2 * 1024 * 1024 * 1024
-        guard let attrs = try? FileManager.default.attributesOfItem(atPath: bundlePath),
-              let fileSize = attrs[.size] as? UInt64,
-              fileSize <= maxArchiveBytes,
-              let file = try? FileHandle(forReadingFrom: URL(fileURLWithPath: bundlePath)) else {
-            return GuestCloneReply(ok: false, guest_path: nil, method: nil, error: "could not open staged archive (or exceeds 2 GiB limit)")
-        }
-        defer { try? file.close() }
-
-        let sem = DispatchSemaphore(value: 0)
-        ctrlLock.lock()
-        guard let conn = ctrlConn else {
-            ctrlLock.unlock()
-            return GuestCloneReply(ok: false, guest_path: nil, method: nil, error: "guest control channel not connected")
-        }
-        let fd = conn.fileDescriptor
-        pendingCloneReply = nil
-        pendingCloneSem = sem
-        ctrlLock.unlock()
-
-        let headerObj: [String: Any] = [
-            "cmd": "clone_project",
-            "project_name": projectName,
-            "is_git": isGit,
-            "size": fileSize
-        ]
-        guard var headerData = try? JSONSerialization.data(withJSONObject: headerObj) else {
-            return GuestCloneReply(ok: false, guest_path: nil, method: nil, error: "failed to encode clone header")
-        }
-        headerData.append(0x0A)
-        var ok = headerData.withUnsafeBytes { raw in
-            writeAllPtr(fd: fd, base: raw.baseAddress!, count: headerData.count)
-        }
-        var remaining = fileSize
-        while ok && remaining > 0 {
-            let chunk = (try? file.read(upToCount: 65_536)) ?? Data()
-            if chunk.isEmpty { ok = false; break }
-            ok = chunk.withUnsafeBytes { raw in
-                writeAllPtr(fd: fd, base: raw.baseAddress!, count: chunk.count)
-            }
-            remaining -= UInt64(chunk.count)
-        }
-        if !ok {
-            ctrlLock.lock()
-            pendingCloneSem = nil
-            ctrlLock.unlock()
-            return GuestCloneReply(ok: false, guest_path: nil, method: nil, error: "failed to stream archive to guest")
-        }
-
-        if sem.wait(timeout: .now() + 90) == .timedOut {
-            ctrlLock.lock()
-            pendingCloneSem = nil
-            ctrlConn?.close()
-            ctrlConn = nil
-            ctrlLock.unlock()
-            return GuestCloneReply(ok: false, guest_path: nil, method: nil, error: "guest clone timed out")
-        }
-        ctrlLock.lock()
-        let reply = pendingCloneReply
-        ctrlLock.unlock()
-        return reply ?? GuestCloneReply(ok: false, guest_path: nil, method: nil, error: "empty guest clone reply")
-    }
 }
 
-private func writeAll(fd: Int32, bytes: [UInt8]) -> Bool {
+func writeAll(fd: Int32, bytes: [UInt8]) -> Bool {
     bytes.withUnsafeBytes { raw in
         writeAllPtr(fd: fd, base: raw.baseAddress!, count: bytes.count)
     }
 }
 
-private func writeAllPtr(fd: Int32, base: UnsafeRawPointer, count: Int) -> Bool {
+func writeAllPtr(fd: Int32, base: UnsafeRawPointer, count: Int) -> Bool {
     var offset = 0
     while offset < count {
         let written = Darwin.write(fd, base.advanced(by: offset), count - offset)
@@ -383,7 +238,7 @@ private func writeAllPtr(fd: Int32, base: UnsafeRawPointer, count: Int) -> Bool 
     return true
 }
 
-private func readExact(fd: Int32, into buf: inout [UInt8], count: Int) -> Bool {
+func readExact(fd: Int32, into buf: inout [UInt8], count: Int) -> Bool {
     var offset = 0
     while offset < count {
         let n = buf.withUnsafeMutableBytes { raw in

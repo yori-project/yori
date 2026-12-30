@@ -26,8 +26,10 @@ trap 'rm -rf "$work"' EXIT
 
 mkdir -p "$work/ctx"
 cp "$here/yori-sandbox-init" "$work/ctx/yori-sandbox-init"
+cp "$here/yori_sandbox_vsock.py" "$work/ctx/yori_sandbox_vsock.py"
 cp "$yori_linux_bin" "$work/ctx/yori-linux-aarch64"
 chmod 0755 "$work/ctx/yori-sandbox-init" "$work/ctx/yori-linux-aarch64"
+chmod 0644 "$work/ctx/yori_sandbox_vsock.py"
 
 cat > "$work/ctx/Dockerfile" <<'EOF'
 FROM --platform=linux/arm64 debian:bookworm-slim AS rootfs
@@ -62,8 +64,15 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
   && update-initramfs -u -k all
 
 COPY yori-sandbox-init /usr/local/sbin/yori-sandbox-init
-COPY yori-linux-aarch64 /usr/local/bin/yori
-RUN chmod 0755 /usr/local/sbin/yori-sandbox-init /usr/local/bin/yori
+COPY yori_sandbox_vsock.py /usr/local/sbin/yori_sandbox_vsock.py
+RUN install -d -o yori -g yori -m 0755 /home/yori/.local /home/yori/.local/bin
+COPY --chown=yori:yori yori-linux-aarch64 /home/yori/.local/bin/yori
+RUN chmod 0755 /usr/local/sbin/yori-sandbox-init /home/yori/.local/bin/yori \
+  && chmod 0644 /usr/local/sbin/yori_sandbox_vsock.py \
+  && ln -sf /home/yori/.local/bin/yori /usr/local/bin/yori \
+  && printf 'export PATH="$HOME/.local/bin:$HOME/.yori/bin:$PATH"\n' > /etc/profile.d/yori-path.sh \
+  && printf '\nexport PATH="$HOME/.local/bin:$HOME/.yori/bin:$PATH"\n' >> /home/yori/.bashrc \
+  && chown yori:yori /home/yori/.bashrc
 
 FROM --platform=linux/arm64 debian:bookworm-slim AS pack
 RUN apt-get update && apt-get install -y --no-install-recommends e2fsprogs file gzip && rm -rf /var/lib/apt/lists/*
@@ -95,7 +104,7 @@ r_sha="$(sha "$out_dir/rootfs.img")"
 
 cat > "$out_dir/manifest.json" <<EOF
 {
-  "version": "0.1.0-debian12",
+  "version": "0.2.0-debian12",
   "arch": "aarch64",
   "kernel": "vmlinux",
   "kernel_sha256": "$k_sha",
