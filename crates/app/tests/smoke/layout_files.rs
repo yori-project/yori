@@ -486,6 +486,8 @@ fn wayland_window() {
     assert_eq!(focused(&reset).unwrap()["terminal"], terminal);
 }
 
+#[path = "layout_files/editor.rs"]
+mod editor;
 #[cfg(target_os = "linux")]
 #[path = "layout_files/native.rs"]
 mod native;

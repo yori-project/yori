@@ -75,6 +75,15 @@ impl SaveOutcome {
     }
 }
 
+/// Navigation and editing within Settings.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Action {
+    /// Show this section.
+    Show(Section),
+    /// A control of the layout editor.
+    Layout(super::layout_editor::Hit),
+}
+
 /// A setting's new value, from a click.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Choice {
@@ -257,7 +266,7 @@ fn nav(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fonts, column: Rec
     let size = look.ui_size;
     for (i, section) in Section::ALL.iter().copied().enumerate() {
         let r = Rect::new(column.x, column.y + i as f32 * (NAV_ROW + 2.0), column.w, NAV_ROW);
-        let target = Target::SettingsSection(section);
+        let target = Target::SettingsAction(Action::Show(section));
         let on = w.settings_section == section;
         if on {
             s.rect(r, ui.accent, super::row_look::RADIUS);
@@ -302,6 +311,10 @@ fn about(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fonts, at: Rect)
 
 /// The chosen section's rows in `column`, from its top: where they end.
 fn section_rows(s: &mut Scene, fonts: &mut Fonts, page: sections::Page, column: Rect) -> f32 {
+    if page.w.settings_section == Section::Layouts {
+        let mut canvas = super::canvas::Canvas { s, look: page.look, fonts };
+        return super::layout_editor::draw(&mut canvas, page.w, column);
+    }
     if page.w.settings_section == Section::Snippets {
         let mut canvas = super::canvas::Canvas { s, look: page.look, fonts };
         return super::snippets::draw(&mut canvas, page.w, column);

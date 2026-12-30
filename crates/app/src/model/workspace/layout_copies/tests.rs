@@ -302,3 +302,95 @@ fn saving_and_duplicating_preserve_the_exact_root_look() {
         assert!(w.win().layout.shown().is_none());
     }
 }
+
+mod editor {
+    use super::*;
+    use crate::model::layouts::editor::{Edit, Property, prepare};
+
+    fn send(w: &mut Workspace, edit: Edit) -> NewFile {
+        w.edit_layout(edit);
+        assert!(w.editing_layout());
+        w.layouts.copies.take_asked().pop().unwrap()
+    }
+
+    #[test]
+    fn a_watcher_echo_before_or_after_the_reply_records_exactly_one_snapshot() {
+        for early in [true, false] {
+            let mut w = dragged();
+            let before = list_length(&w);
+            let request = send(&mut w, Edit::Change { id: "list".into(), field: Property::Hidden(true), below: None });
+            let saved = prepare(&request).unwrap();
+            let text = saved.layout.text.clone();
+            if early {
+                hear(&mut w, &[("work", &text)]);
+            }
+            w.on_layout_copied(request.id, Ok(CopyResult::Written(saved)));
+            hear(&mut w, &[("work", &text)]);
+            assert_eq!(w.previous_layout().unwrap().as_ref(), WORK);
+            assert!(w.places().spot("list").is_none());
+            let undo = Edit::Undo(w.previous_layout().unwrap().clone());
+            let request = send(&mut w, undo);
+            assert_eq!(request.over, Over::Asked(text));
+            w.on_layout_copied(request.id, Ok(CopyResult::Written(prepare(&request).unwrap())));
+            assert_eq!(w.win().layout.shown().unwrap().text.as_ref(), WORK);
+            assert!(w.previous_layout().is_none());
+            assert_eq!(list_length(&w), before);
+        }
+    }
+
+    #[test]
+    fn save_keeps_a_newer_drag_and_failure_keeps_undo() {
+        let mut w = dragged();
+        let request = send(&mut w, Edit::Save);
+        w.size_node(&"list".into(), 390.);
+        let after = list_length(&w);
+        w.on_layout_copied(request.id, Ok(CopyResult::Written(prepare(&request).unwrap())));
+        assert_eq!(list_length(&w), after);
+        assert!(w.win().layout.shown().unwrap().text.contains("350"));
+        let failed = send(&mut w, Edit::Save);
+        w.on_layout_copied(failed.id, Err(says::verification_failed().into()));
+        assert_eq!(w.previous_layout().unwrap().as_ref(), WORK);
+        assert_eq!(list_length(&w), after);
+    }
+
+    #[test]
+    fn the_inspector_follows_narrow_rules_and_clears_only_the_edited_override() {
+        let mut w = window();
+        let text = WORK.replace("300", r#"300, "narrow": [{"below":950,"size":250,"hidden":false}]"#);
+        super::super::super::layouts::tests::show(&mut w, &text);
+        w.win_mut().window.0 = 900.;
+        let node = w.tree().nodes()[1].clone();
+        w.win_mut().change(&node, |change| {
+            change.hidden = Some(true);
+            change.len = Some(260.);
+        });
+        assert!(w.inspected_hidden(&node));
+        let edit = w.change_layout_field(&node, Property::Hidden(false));
+        let request = send(&mut w, edit);
+        w.on_layout_copied(request.id, Ok(CopyResult::Written(prepare(&request).unwrap())));
+        assert!(!w.inspected_hidden(&node));
+        assert_eq!(w.win().change_of(&node).len, Some(260.));
+        let edit = w.change_layout_field(&node, Property::Fixed(270.));
+        let request = send(&mut w, edit);
+        w.on_layout_copied(request.id, Ok(CopyResult::Written(prepare(&request).unwrap())));
+        assert_eq!(&*w.win().layout.shown().unwrap().text, text.replace("250", "270"));
+        assert!(w.win().changed().is_empty());
+        assert_eq!(w.inspected_size(&node), crate::model::blocks::Length::Fixed(270.));
+    }
+
+    #[test]
+    fn shipped_layouts_and_late_replies_never_replace_the_current_choice() {
+        let mut w = dragged();
+        let request = send(&mut w, Edit::Save);
+        for name in ["yori", "focus", "scene", "agents"] {
+            w.switch_layout(name).unwrap();
+            w.edit_layout(Edit::Remove("window".into()));
+            assert!(w.layouts.copies.take_asked().is_empty());
+        }
+        w.on_layout_copied(request.id, Ok(CopyResult::Written(prepare(&request).unwrap())));
+        assert_eq!(w.win().layout.showing(), "agents");
+        w.edit_layout(Edit::Save);
+        assert!(w.layouts.copies.take_asked().is_empty());
+        assert!(w.previous_layout().is_none());
+    }
+}

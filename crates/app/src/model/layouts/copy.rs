@@ -14,6 +14,7 @@ pub enum Copying {
 /// A request from one window, including its immutable source.
 #[derive(Debug, Clone, PartialEq)]
 pub struct NewFile {
+    pub(crate) edit: Option<super::editor::Edit>,
     /// Unique in this app across windows and queue failures.
     pub id: u64,
     /// The open directory that supplied the accepted asset references.

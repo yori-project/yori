@@ -41,7 +41,7 @@ pub(super) const BLOCKS: [Block; 11] = [
     Block::Empty,
 ];
 /// Those a window draws once: another is for a later version.
-const ONCE: [Block; 4] = [Block::Tabs, Block::Chat, Block::Shells, Block::Extension];
+pub(super) const ONCE: [Block; 4] = [Block::Tabs, Block::Chat, Block::Shells, Block::Extension];
 
 type Read<T> = Result<T, Mistake>;
 

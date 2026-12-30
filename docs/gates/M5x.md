@@ -279,6 +279,8 @@ Yori's other config files are TOML.
 - **Owner's answer:** As proposed (2026-12-28).
 - **Proven by:** S-248: build the Agents layout from Yori's in Settings
   alone, and compare the files.
+  The [editor scenario](../designs/layout-editor.md) checks the numbered
+  schema, equality of the lowered trees and exact file restoration by Undo.
 
 ### Q17. What happens when the layout has no place for something?
 
@@ -343,6 +345,7 @@ a file, settings, a chat or a new terminal.
 | 10 | What does Scene look like? (T5x.3) | **Recommended:** a calm landscape of hills and sky drawn for Yori, by day in a light theme and by night in a dark one, with see-through terminals and IBM Plex Mono. Drawn as shapes, it is sharp on any screen. You approve the shot before it ships. A) A photograph (striking, but softer on a large screen, and its licence must allow it). B) Gradients only (light, but shows off less). | Nothing yet | T5x.3's design, 2026-12-29 | |
 | 11 | May a layout change how questions that give access look: someone asking to join or drive, an extension asking for a permission? (T5x.3) | **Recommended:** no, for those and the small mistake card; yes for menus, Jump anywhere, Settings and everything else. A stranger's layout could otherwise hide what you are agreeing to. A) Yes, everything (complete freedom, and that risk). | As recommended, in one function, waiting for your answer | T5x.3's design, 2026-12-29 | |
 | 12 | A layout hides the title bar. How do you close, minimise and maximise the window on Windows and Linux? (T5x.3, T5x.4) | **Recommended:** the three buttons are a piece the layout can place, like the logo, or leave out. Keys and Jump anywhere have all three either way. A) Always draw them in a corner (Yori forcing its own part on a layout). B) Only keys and Jump anywhere (nothing on screen, even for a layout that wants them). | Nothing yet | T5x.3's design, 2026-12-29 | |
+| 13 | When a pick or edit in Layouts removes the panes showing Settings, where can the person finish or undo it? (T5x.5) | **Recommended** Keep only the already open editor available until Done, with the new layout live behind it. Opening Settings afresh still follows Q17. A) Let Settings disappear and require a reset before continuing to edit the file. | File editing, controls and tests independent of this transition | T5x.5 design, 2026-12-30 | |
 
 ## Changes to locked answers
 

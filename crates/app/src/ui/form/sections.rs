@@ -37,7 +37,7 @@ pub(super) fn draw(s: &mut Scene, fonts: &mut Fonts, page: Page, column: Rect) -
         Section::Appearance => appearance(&mut c, &mut card),
         Section::Terminal => terminal(&mut c, &mut card),
         Section::Agents => agents(&mut c, &mut card),
-        Section::Machines | Section::Extensions | Section::Snippets | Section::QuickActions => {
+        Section::Layouts | Section::Machines | Section::Extensions | Section::Snippets | Section::QuickActions => {
             unreachable!("drawn by the section itself")
         }
     }

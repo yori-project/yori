@@ -7,6 +7,7 @@ const NEW: &str = r#"{ "format": 1, "root": { "type": "agents" } }"#;
 
 fn file(over: Over) -> NewFile {
     NewFile {
+        edit: None,
         id: 1,
         source: None,
         name: crate::model::layouts::names::new_name("work").unwrap(),
@@ -331,4 +332,20 @@ fn a_font_filename_without_an_extension_is_not_a_permitted_asset() {
     assert!(write(&dir, &request).is_err());
     assert!(!path.parent().unwrap().exists());
     std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn editor_requires_the_displayed_snapshot_and_never_installs_an_invalid_edit() {
+    use editor::{Edit, Property};
+    let (dir, path) = folder("layout-edit");
+    write(&dir, &file(Over::Inspect)).unwrap();
+    let mut request = file(Over::Asked(NEW.into()));
+    request.edit = Some(Edit::Change { id: "agents".into(), field: Property::Fixed(100.), below: None });
+    assert!(write(&dir, &request).is_err());
+    assert_eq!(there(&path), NEW);
+    request.edit = Some(Edit::Change { id: "agents".into(), field: Property::Lists(editor::Agents::All), below: None });
+    std::fs::write(&path, OLD).unwrap();
+    assert!(write(&dir, &request).is_err());
+    assert_eq!(there(&path), OLD);
+    std::fs::remove_dir_all(&dir).unwrap();
 }

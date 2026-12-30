@@ -5,6 +5,7 @@
 use crate::model::layout::{Axis, PaneId, TabId};
 
 pub(super) enum Drag {
+    Layout(super::layout_editor::Held),
     Divider(Vec<bool>, Axis),
     Edge(crate::model::blocks::NodeId),
     /// A machine's row held: a click collapses it, a drag moves it; where it

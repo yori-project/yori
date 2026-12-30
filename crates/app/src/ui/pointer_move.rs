@@ -9,6 +9,14 @@ use crate::model::layout::Axis;
 use yori_vt::MouseAction;
 
 impl App {
+    fn drag_settings(&mut self, x: f32, y: f32) {
+        match self.ui().drag {
+            Some(Drag::Layout(_)) => self.aim_layout((x, y)),
+            Some(Drag::QuickAction(_)) => self.quick_action_dragged(x, y),
+            _ => unreachable!("only Settings drags reach drag_settings"),
+        }
+    }
+
     pub(super) fn pointer_move(&mut self, x: f32, y: f32) {
         if self.motion_intercepted(x, y) {
             return;
@@ -32,7 +40,7 @@ impl App {
             Some(Drag::ViewerSelect(pane, from)) => self.drag_viewer_select(*pane, *from, (x, y)),
             Some(Drag::ImagePan { pane, last }) => self.image_dragged(*pane, *last),
             Some(Drag::SnippetSelect(field)) => self.drag_snippet_select(*field, x, y),
-            Some(Drag::QuickAction(_)) => self.quick_action_dragged(x, y),
+            Some(Drag::Layout(_) | Drag::QuickAction(_)) => self.drag_settings(x, y),
             Some(Drag::Tab { tab, from, grab, moved }) => {
                 let (tab, from, grab) = (*tab, *from, *grab);
                 if !*moved && (x - from.0).hypot(y - from.1) <= super::pointer_down::DRAG_THRESHOLD {

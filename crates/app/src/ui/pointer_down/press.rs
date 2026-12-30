@@ -209,7 +209,7 @@ impl App {
             | Target::SettingsPage
             | Target::PrivacyPolicy
             | Target::EditLanguageFile
-            | Target::SettingsSection(_)
+            | Target::SettingsAction(_)
             | Target::Snippets(_)
             | Target::QuickActionsSettings(_)
             | Target::DropdownButton(_)) => self.press_settings(t, at),

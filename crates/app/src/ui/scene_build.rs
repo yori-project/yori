@@ -42,15 +42,7 @@ impl App {
         // This window's own, borrowed apart from the fonts the scene uses.
         static NONE: std::sync::OnceLock<windows::WinUi> = std::sync::OnceLock::new();
         let ui = self.wins.get(&self.ui_current).unwrap_or_else(|| NONE.get_or_init(windows::WinUi::default));
-        let snippets_status = self.workspace.snippets.said.as_ref().map(form::SaveOutcome::of);
-        let quick_actions_status = quick_actions_outcome(self.workspace.quick_actions.wrote());
-        let (file, status, saving) = match self.workspace.settings_section {
-            Section::Snippets => (&self.snippets_file, snippets_status.as_ref(), self.workspace.snippets.is_writing()),
-            Section::QuickActions => {
-                (&self.quick_actions_file, quick_actions_status.as_ref(), self.workspace.quick_actions.is_writing())
-            }
-            _ => (&self.settings_file, self.settings_status.as_ref(), self.saving > 0),
-        };
+        let header = self.workspace.settings_tab.map(|_| self.settings_header());
         let look = Look {
             languages: &self.workspace.languages,
             theme: ui.dressing.shown.as_ref().map_or(&self.theme, |d| &d.theme),
@@ -66,11 +58,11 @@ impl App {
             terminals: &self.terminals,
             blink_on: self.blink_on(Instant::now()),
             dragging: self.strip_drag(),
-            form: self.workspace.settings_tab.map(|_| form::Form {
+            form: header.as_ref().map(|(file, status, saving)| form::Form {
                 settings: &self.settings,
                 themes: &self.workspace.themes,
-                status,
-                saving,
+                status: status.as_ref(),
+                saving: *saving,
                 editing: self.font_field.as_deref(),
                 file,
                 problems: &self.workspace.problems,
@@ -90,6 +82,30 @@ impl App {
         self.note_paint_cost(&scene);
         self.keep_what_was_drawn(&scene);
         scene
+    }
+
+    fn settings_header(&self) -> (String, Option<form::SaveOutcome>, bool) {
+        let w = &self.workspace;
+        match w.settings_section {
+            Section::Layouts => {
+                let name = w.win().layout.showing();
+                let path = if w.editable_layout() { format!("layouts/{name}/layout.json") } else { "layouts".into() };
+                let file = super::event_loop::config_file_shown(&self.paths, &path);
+                let status = w.layouts.copies.editor.outcome.as_ref().map(form::SaveOutcome::of);
+                (file, status, w.editing_layout())
+            }
+            Section::Snippets => (
+                self.snippets_file.clone(),
+                w.snippets.said.as_ref().map(form::SaveOutcome::of),
+                w.snippets.is_writing(),
+            ),
+            Section::QuickActions => (
+                self.quick_actions_file.clone(),
+                quick_actions_outcome(w.quick_actions.wrote()),
+                w.quick_actions.is_writing(),
+            ),
+            _ => (self.settings_file.clone(), self.settings_status.clone(), self.saving > 0),
+        }
     }
 
     fn note_paint_cost(&mut self, scene: &Scene) {

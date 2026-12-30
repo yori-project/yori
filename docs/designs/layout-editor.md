@@ -1,0 +1,86 @@
+# Design T5x.5 — Settings → Layouts
+
+Gate [M5x](../gates/M5x.md) Q8, Q11, Q14–17 · Status **Reviewed** (2026-12-30)
+
+## Promises
+
+1. Layouts follows Appearance. Both offer the same per-window layout list.
+   Duplicate to edit forks a shipped layout. No editor operation writes one.
+2. The picture uses the window's solved slots. A list reaches even the
+   invisible nodes. A click selects, a drop moves, and each completed
+   edit applies to the file and the window without another Save.
+3. Save to layout explicitly includes window changes. Ordinary edits leave
+   unrelated window changes alone. Undo writes back the preceding verified
+   text. Reset runs the existing window reset without changing a file.
+4. S-248 starts in Yori, duplicates, adds and removes blocks, sets the
+   agents list, size and edge and the terminal choice through Settings,
+   exercises Undo and compares the result with the shipped Agents tree
+   after lowering. The result must also pass the numbered schema.
+
+## State and messages
+
+One Settings tab owns selection by node id, the add choices and bounded
+undo history in memory. History belongs to a window, layout name and exact
+accepted text. Keep up to 16 snapshots, each within the 4 MiB reader limit.
+A switch or unrelated file change invalidates stale history. A drag carries
+its source and revision until release. Nothing new persists beyond the
+existing format 1 file and window state. No network, daemon or relay change.
+
+The existing copy queue carries a validated name, source bytes, request
+identity, and for an in-place save the exact expected bytes and operation.
+Only one editor write is outstanding. Reuse the config thread's verified
+write and completion path. In-place edits leave assets where they are.
+
+## Transitions
+
+- Pick through the existing drop-down. Duplicate uses the file as written,
+  Save as uses the window, both through the existing naming field and
+  replacement confirmation. Q17 still governs opening Settings.
+- Scale the window placement into the picture, including groups, stacks,
+  floats and folded slots. Label the nodes and distinguish the selection.
+  Hidden, inactive and closed blocks remain selectable in the list.
+- Drop beside a sibling on the matching axis, otherwise wrap the target
+  and source in a row or column. Reject cycles. Add a new block beside
+  the selection (including beside the whole root). A picked terminal gets the name
+  picked when available. Remove a subtree and newly empty wrappers.
+  Removing the entire tree leaves an empty block. Keep unrelated fields,
+  remove obsolete edge, gap or stack choices and reject illegal placements.
+- Offer fixed pixels or rest and legal adjacent edges in rows and columns,
+  hidden, lists, shows, folders and card where applicable. Offer each
+  kind's piece vocabulary in current order, including column heads and
+  pane bars. Toggle or move one position, preserving repeated spacers.
+  Removing pieces also removes their drop priorities. An empty bar is [].
+  Size and visibility follow the same narrow rule as a window drag at
+  this width. Editing either clears only its matching window override.
+  Leave out choices the reader would skip, such as a second tabs block
+  or another terminal showing the picked agent.
+- Patch the reader's source ranges, retaining notes, unknown values and
+  look. The file is strict JSON. Save to layout uses the existing Q11
+  changes and preserves those without a writable field in the window.
+  Reread the candidate before staging. Compare the approved bytes and
+  install through the existing atomic replacement path. Apply the verified
+  result to the originating window if still current, with the normal file
+  watcher for other windows. Advance history only on success. Undo uses
+  the same checks in reverse. Selection falls back to the root if gone.
+
+## How it fails
+
+The [reader and writer](layout-reading.md) own byte, depth, node and
+asset limits, links, displaced files, crash recovery and older versions.
+A failed verification, stale file, full queue or disk error reports the
+failure and keeps the last good view and Undo. A late reply cannot switch
+a window back or reverse another writer. Restart reads the installed file
+and forgets in-memory history. A daemon handover or disconnect changes no
+local file operation. Layouts carry no commands or authority.
+
+## Questions for the owner
+
+Open 13 covers the already open editor losing its panes.
+
+## Review
+
+Independent agent review, 2026-12-30. Pin implicit names where a structural
+edit could redirect a selection or override. Preserve unknown siblings.
+Recognize a watcher echo before the reply without recording it twice.
+Retire only saved changes that still match, leaving newer drags alone.
+Exercise these races and invalid moves in tests.

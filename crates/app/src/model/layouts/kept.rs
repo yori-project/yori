@@ -47,7 +47,7 @@ impl Layout {
 }
 
 impl Written {
-    fn find(&self, id: &NodeId) -> Option<&Written> {
+    pub(super) fn find(&self, id: &NodeId) -> Option<&Written> {
         if self.id == *id {
             return Some(self);
         }

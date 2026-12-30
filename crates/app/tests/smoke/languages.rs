@@ -133,7 +133,8 @@ fn test_language_settings() {
     // Every agent is offered until the machine says which it has.
     let (catalog, _) = yori_app::model::catalog::Catalog::load(None);
     planted.extend(catalog.agents().map(|agent| agent.name.as_str()));
-    for (n, section) in ["general", "appearance", "terminal", "agents"].into_iter().enumerate() {
+    for section in ["general", "appearance", "terminal", "agents"] {
+        let n = yori_app::model::workspace::Section::ALL.iter().position(|item| item.as_str() == section).unwrap();
         let s = app.state();
         let sections: Vec<&Value> =
             s["buttons"].as_array().unwrap().iter().filter(|b| b["message"] == "settings.section").collect();

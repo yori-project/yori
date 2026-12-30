@@ -168,6 +168,10 @@ impl App {
             self.ui_mut().drag = None;
             return true;
         }
+        if matches!(self.ui().drag, Some(Drag::Layout(_))) {
+            self.release_layout();
+            return true;
+        }
         self.panel_release(button) || self.browser_pointer_up(button)
     }
 }

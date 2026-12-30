@@ -11,6 +11,8 @@ pub enum Section {
     General,
     /// The theme and the interface's font.
     Appearance,
+    /// Pick a layout or edit a personal copy.
+    Layouts,
     /// How terminals look and take keys.
     Terminal,
     /// Which agent a pin starts, and how agents get attention.
@@ -30,7 +32,7 @@ impl Section {
     pub const ALL: &'static [Section] = {
         use Section::*;
         let sections: &[Section] =
-            &[General, Appearance, Terminal, Agents, Machines, Snippets, QuickActions, Extensions];
+            &[General, Appearance, Layouts, Terminal, Agents, Machines, Snippets, QuickActions, Extensions];
         if crate::panel::SUPPORTED { sections } else { sections.split_at(sections.len() - 1).0 }
     };
 
@@ -39,6 +41,7 @@ impl Section {
         match self {
             Section::General => "general",
             Section::Appearance => "appearance",
+            Section::Layouts => "layouts",
             Section::Terminal => "terminal",
             Section::Agents => "agents",
             Section::Machines => "machines",
@@ -53,6 +56,7 @@ impl Section {
         match self {
             Section::General => settings::section_general(),
             Section::Appearance => settings::section_appearance(),
+            Section::Layouts => settings::section_layouts(),
             Section::Terminal => settings::section_terminal(),
             Section::Agents => settings::section_agents(),
             Section::Machines => settings::section_machines(),
@@ -68,6 +72,7 @@ impl Section {
         match self {
             Section::General => SectionIcon::Rings,
             Section::Appearance => SectionIcon::HalfDisc,
+            Section::Layouts => SectionIcon::Layout,
             Section::Terminal => SectionIcon::Terminal,
             Section::Agents => SectionIcon::Note,
             Section::Machines => SectionIcon::Screen,
@@ -82,6 +87,7 @@ impl Section {
         match self {
             Section::General => settings::about_general(),
             Section::Appearance => settings::about_appearance(),
+            Section::Layouts => settings::about_layouts(),
             Section::Terminal => settings::about_terminal(),
             Section::Agents => settings::about_agents(),
             Section::Machines => settings::about_machines(),
@@ -99,6 +105,8 @@ pub enum SectionIcon {
     Rings,
     /// `◐`: a ring, its left half filled.
     HalfDisc,
+    /// A window split into three blocks.
+    Layout,
     /// `›_`: the terminal icon, a chevron and an underscore.
     Terminal,
     /// `♪`: a note, its head filled, its stem and flag stroked.
@@ -131,6 +139,7 @@ mod tests {
         let mut expected = vec![
             (Section::General, SectionIcon::Rings),
             (Section::Appearance, SectionIcon::HalfDisc),
+            (Section::Layouts, SectionIcon::Layout),
             (Section::Terminal, SectionIcon::Terminal),
             (Section::Agents, SectionIcon::Note),
             (Section::Machines, SectionIcon::Screen),

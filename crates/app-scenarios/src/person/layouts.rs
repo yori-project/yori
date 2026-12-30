@@ -19,6 +19,8 @@ pub struct DrivingPane {
 
 /// Steps for a person arranging their windows.
 pub trait LayoutSteps {
+    /// Read the file the editor installed.
+    fn layout_text(&self, name: &str) -> Result<String>;
     /// Rows in the first pane after its terminal has caught up.
     fn terminal_rows(&self) -> Expect<'_, u64>;
     /// The tabs in strip order, independent of which has the focus.
@@ -51,6 +53,9 @@ pub trait LayoutSteps {
 }
 
 impl LayoutSteps for Person {
+    fn layout_text(&self, name: &str) -> Result<String> {
+        self.app()?.layout_text(name)
+    }
     fn terminal_rows(&self) -> Expect<'_, u64> {
         self.app_expect("sees the terminal fill its pane".into(), |s| {
             let pane = &s["panes"][0];

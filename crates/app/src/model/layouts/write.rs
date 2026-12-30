@@ -77,12 +77,12 @@ pub fn with_changes(text: &str, changes: &[Changed]) -> Result<Prepared, WriteEr
 }
 
 #[derive(Clone, Copy)]
-enum Site {
+pub(super) enum Site {
     Along,
     Alone,
 }
 
-fn index(node: &Written, site: Site, nodes: &mut Vec<(NodeId, Site)>) {
+pub(super) fn index(node: &Written, site: Site, nodes: &mut Vec<(NodeId, Site)>) {
     let inner = match node.holds {
         WrittenHolds::Row(_) | WrittenHolds::Column(_) => Site::Along,
         _ => Site::Alone,
@@ -143,7 +143,7 @@ impl Plan<'_> {
 }
 
 /// Walk backwards, collecting slices so each byte moves just once.
-fn apply(text: &str, mut edits: Vec<Edit>) -> Result<String, WriteError> {
+pub(super) fn apply(text: &str, mut edits: Vec<Edit>) -> Result<String, WriteError> {
     edits.sort_by_key(|(range, _)| (range.start, range.end));
     let mut end = text.len();
     let mut pieces = Vec::new();
@@ -161,14 +161,14 @@ fn apply(text: &str, mut edits: Vec<Edit>) -> Result<String, WriteError> {
 }
 
 /// What `node` says of windows narrower than `below`.
-fn on_narrow(node: Value, below: f32) -> Option<Value> {
+pub(super) fn on_narrow(node: Value, below: f32) -> Option<Value> {
     let says = |entry: &Value| entry.field("below").and_then(super::fields::width) == Some(below);
     node.field("narrow")?.list()?.into_iter().find(says)
 }
 
 /// What to write where in `text` for `object` to have `value` in `field`: in
 /// place of the value there is, or after its last field and spaced as that is.
-fn edit(text: &str, object: Value, field: &str, value: &str) -> Option<(Range<usize>, String)> {
+pub(super) fn edit(text: &str, object: Value, field: &str, value: &str) -> Option<(Range<usize>, String)> {
     let fields = object.fields()?;
     if let Some((_, there)) = fields.iter().find(|(name, _)| name == field) {
         return Some((there.range_in(text), value.into()));

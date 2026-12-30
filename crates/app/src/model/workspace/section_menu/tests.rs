@@ -58,6 +58,7 @@ fn the_button_opens_its_menu_whose_keys_move_pick_and_close_it() {
         ("down", last),
         ("home", Section::General),
         ("down", Section::Appearance),
+        ("down", Section::Layouts),
         ("down", Section::Terminal),
     ];
     for (key, to) in moves {

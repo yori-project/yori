@@ -12,7 +12,7 @@ mod windows;
 use super::{FOLDER, read_text};
 use crate::language::messages::{config as config_says, layouts as says};
 use crate::language::{Said, Theirs};
-use crate::model::layouts::{CopyResult, FILE, NewFile, Over, WriteError, Wrong, with_changes};
+use crate::model::layouts::{CopyResult, FILE, NewFile, Over, WriteError, Wrong, editor};
 use std::fs::File;
 use std::io::{self, Error, ErrorKind, Write};
 use std::path::Path;
@@ -41,7 +41,7 @@ pub(in crate::config) fn write(config: &Path, file: &NewFile) -> Result<CopyResu
     {
         return Ok(CopyResult::Confirm(snapshot));
     }
-    let saved = with_changes(&file.text, &file.changes).map_err(|e| match e {
+    let saved = editor::prepare(file).map_err(|e| match e {
         WriteError::TooBig => wrong(Wrong::too_big()),
         WriteError::Verification => says::verification_failed().into(),
     })?;
@@ -60,7 +60,9 @@ fn install(
     let cant = |e: Error| Said::from(config_says::cant_write(path.clone(), Theirs::error(e)));
     let name = file.name.as_str();
     let temp = stage(&dir, layout.text.as_bytes()).map_err(cant)?;
-    pending.prepare(&dir, file.source.as_ref(), layout).map_err(cant)?;
+    if file.edit.is_none() {
+        pending.prepare(&dir, file.source.as_ref(), layout).map_err(cant)?;
+    }
     match &file.over {
         Over::Inspect => {
             pending.create(temp, name).map_err(cant)?;

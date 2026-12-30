@@ -7,6 +7,7 @@
 //! [`MAX_DEPTH`], and each field by its own range.
 
 mod copy;
+pub(crate) mod editor;
 mod fields;
 mod found;
 mod json;

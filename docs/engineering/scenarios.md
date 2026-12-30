@@ -1010,6 +1010,7 @@ milestone M4.
 | S-245 | Two windows keep separate layouts and drags until the file changes | app | M5x |
 | S-246 | A watched terminal keeps printing through ten layout switches | app | M5x |
 | S-247 | A reordered pane bar and controls in the other bars | app | M5x |
+| S-248 | Build Agents from Yori in Settings, undo an edit and check the saved file and tree | app | M5x |
 | S-249 | One agent in two places has one size | app | M5x |
 | S-250 | Windows, tabs and splits survive an older release of the app and this one, turn about, also while the older one's copy of them couldn't be written | app | M5x |
 | S-251 | A stranger's picture is refused with a notice and the window still works | app | M5x |

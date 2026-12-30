@@ -69,6 +69,7 @@ mod keep_end;
 mod keys;
 mod language_font;
 mod layout_card;
+mod layout_editor;
 pub mod link_opener;
 mod links;
 mod list_cards;

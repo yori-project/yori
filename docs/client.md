@@ -4270,10 +4270,17 @@ the tabs, and the lists on the right:
 }
 ```
 
-- **Pick a layout** in Settings → Appearance or choose **Switch layout** in Jump anywhere.
-  The searchable list marks the current layout and keeps every match. Both lists offer
+- **Pick a layout** in Settings → Layouts or Appearance, or choose **Switch layout** in Jump anywhere.
+  The searchable list marks the current layout and keeps every match. All three lists offer
   Yori, Focus, Agents, Scene and your layouts by folder name. The window remembers its own
   pick, sizes and folds across launches. Editing a size in the file overrides a drag.
+- **Edit in [Settings → Layouts](designs/layout-editor.md).** Choose **Duplicate to edit**
+  for a built-in layout. Select blocks in the picture or by name below it, drag to an
+  edge, add or remove neighbors, set sizes and visibility and arrange pieces with the
+  switches and arrows. Each edit writes your copy immediately. **Undo** restores the
+  previous file. **Save to layout** writes the window's own changes to that file.
+  **Save as…** makes a named copy of this view. **Reset** returns the window to Yori.
+  Removing the last visible `panes` leaves Settings nowhere to appear.
 - **Saved, it applies at once.** A file with a mistake changes nothing: a card
   says what is wrong and where, and copies it for an agent.
 - **"Save as layout…"** in Jump anywhere makes what the window shows, sizes

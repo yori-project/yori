@@ -243,8 +243,8 @@ pub enum Target {
     Setting(&'static str, crate::ui::form::Choice),
     /// The settings form's terminal font field.
     FontField,
-    /// A heading at the top of the settings tab: App or Machines.
-    SettingsSection(crate::model::workspace::Section),
+    /// A section or one of its controls.
+    SettingsAction(crate::ui::form::Action),
     /// The narrow settings tab's section button, or its menu.
     SettingsMenu(crate::model::workspace::SectionMenuHit),
     /// Something in the Snippets section.

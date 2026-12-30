@@ -39,7 +39,7 @@ impl Node {
 
     /// What it says of a window `width` wide, the narrowest first: its word
     /// goes before the others'.
-    fn narrow_at(&self, width: f32) -> impl DoubleEndedIterator<Item = &Narrow> {
+    pub(crate) fn narrow_at(&self, width: f32) -> impl DoubleEndedIterator<Item = &Narrow> {
         let mut said: Vec<&Narrow> = self.narrow.iter().filter(|narrow| width < narrow.below).collect();
         said.sort_by(|a, b| a.below.total_cmp(&b.below));
         said.into_iter()

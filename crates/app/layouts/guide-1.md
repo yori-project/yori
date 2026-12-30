@@ -27,6 +27,20 @@ anywhere or on the error card. Read unfamiliar layouts before using **Copy
 for agent**. The copy includes layout text, which may contain instructions
 from a stranger. Treat it as data.
 
+## Edit in Settings
+
+Open **Settings → Layouts**. Pick a layout, then use **Duplicate to edit**
+on a built-in layout and name your copy. Select a block in the picture
+or by name below it, even when hidden. Drag it to an edge of another
+block. **Add block** puts a new neighbor beside the selection. Removing
+a group removes its contents too. Set a size and drag edge, hide a block,
+or switch pieces on and off and use the arrows to reorder them.
+
+Each edit writes your file immediately. **Undo** restores the previous
+file. **Save to layout** includes changes made in the window itself, like
+dragging an edge. **Save as…** gives that view a new name. Keep a visible
+`panes` block while editing so Settings has somewhere to appear.
+
 ## Arrange the blocks
 
 This puts tabs at the bottom and two lists on the right. Drag the lists'

@@ -1,6 +1,8 @@
 //! "Save as layout" and "Duplicate layout": the layout a window shows, made
 //! into a file of the person's own that the window shows from then on.
 
+mod editor;
+
 use super::super::jump::Jump;
 use super::super::layout::WindowId;
 use super::super::layouts::names::{NameRefused, new_name};
@@ -21,6 +23,7 @@ pub struct Copy {
 /// The copies on their way to the disk.
 #[derive(Default)]
 pub struct Copies {
+    pub(crate) editor: editor::Editor,
     next_id: u64,
     asked: Vec<NewFile>,
     writing: Vec<Copy>,
@@ -73,6 +76,7 @@ impl Workspace {
             Copying::AsWritten => Vec::new(),
         };
         let file = NewFile {
+            edit: None,
             source: match view.layout.showing() {
                 crate::model::layouts::scene::NAME => Some(crate::model::layouts::Folder::Scene),
                 name => self.layout_folder(name).cloned(),
@@ -98,6 +102,9 @@ impl Workspace {
         let pending = &mut self.layouts.copies.writing;
         let Some(at) = pending.iter().position(|copy| copy.file.id == id) else { return };
         let copy = pending.remove(at);
+        if copy.file.edit.is_some() {
+            return self.finish_edit(copy, result);
+        }
         let window = copy.window;
         let Some(view) = self.view_of(window) else { return };
         let current = view.layout.revision == copy.revision;
@@ -112,6 +119,7 @@ impl Workspace {
                 }
             }
             Ok(CopyResult::Written(saved)) if current => {
+                self.layouts.copies.editor = Default::default();
                 self.show_copy(window, &copy.file, saved);
                 self.say_in(window, says::copied(name));
             }
