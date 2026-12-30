@@ -63,7 +63,7 @@ left edge to resize them. In a narrow window they fold away.
   Write a text `note` on the file or any node. Each node needs a `type`.
 - A `row` puts its `children` side by side. A `column` puts them one below
   another. Both can draw a background `card`. A column's `head` can hold
-  `"logo"` and `"collapse"` once each, in either order.
+  the shared controls described below. Leave it out for no head.
 - A `stack` shows one child at a time. Set `first` to a child's id and
   `switcher` to `"top"`, `"bottom"` or `"none"`. Every group needs a child.
   Give repeated blocks distinct ids so you can tell them apart in the
@@ -93,6 +93,46 @@ left edge to resize them. In a narrow window they fold away.
   type and numbers repeats. Jump anywhere offers **Hide block** or **Show
   block** for each id. Window changes follow ids until you edit the
   same field in the file.
+
+## Inside the blocks
+
+Leave a list out to keep Yori's arrangement. Write just the names you
+want, in order. Use `[]` to remove that bar, head or list and free its
+space. Names occur once, except that `spacer` can repeat. Spacers share
+the spare width equally. An unavailable control takes no room.
+
+- In any horizontal bar or a column's `head`, use `logo` for the mark,
+  `collapse` to fold or unfold the sidebar (the column in a head),
+  `window-buttons` for Close, Minimize and Maximize, and `spacer`.
+  Yori's `"head": ["logo", "collapse"]` includes the wordmark.
+- On `panes` or `terminal`, write for example
+  `"bar": ["branch", "title", "spacer", "close"]`. The usual left side
+  holds `icon`, `state`, `title`, `folder`, `branch`, `diff`, `ports`.
+  The right side holds `driver`, `cropped`, `bell`, `members`, `quick-actions`,
+  `shells`, `chat`, `invite`, `mic`, `browser`, `split`, `zoom`, `close`.
+  With `"bar": []` the terminal gets the space of the bar and its rule.
+- As a pane narrows, the title shortens first. Yori normally drops
+  `bell`, `cropped`, `folder`, `diff`, `quick-actions` (to a menu), `members`,
+  `ports`, `branch`, `mic`, `invite`, the menu, `browser`, `zoom`, `split`.
+  A custom bar drops these in the order you put them in the bar.
+  To choose which can drop and when, give `"drop-order": ["branch"]`
+  or another list of droppable names from that bar. Quick actions fold
+  then disappear at their turn. A live microphone stays pinned.
+- On `tabs`, `pieces` takes `tabs`, `new-tab`, `quick-actions`, `jump`, `mic`.
+  The usual strip puts the mic inside Jump anywhere. With your own list
+  it stands alone. Both quick action tracks use `actions.toml`.
+- On `account`, `pieces` takes `avatar`, `status` (messages, updates or
+  version), `add-machine` and `settings`, normally in that order.
+- In lists, `pieces` runs from top to bottom. Under each machine,
+  `machines` normally shows `folders` (the open home tree), `pins`, then
+  `sessions` (including Shared with you after the machines). Omit pins
+  to see their sessions in the main list. Setting `folders` to false
+  hides both folders and pins. `files` takes `folders` and `pins`.
+- On `agents`, the usual order is `heading`, `needs-you`, `finished`,
+  `working`, `idle`, `exited`. A heading at the top stays there as you scroll.
+
+When you pick a layout, Yori warns once if no visible pane bar has
+`driver` or if neither the strip nor a visible bar has `mic`.
 
 ## Size and place
 

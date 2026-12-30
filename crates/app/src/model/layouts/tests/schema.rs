@@ -284,6 +284,14 @@ fn s252_covers_every_look_field() {
     let (mut required, mut used) = (BTreeSet::new(), BTreeSet::new());
     // Repeated names such as border must be present in all three positions.
     let node = &layout["root"];
+    assert!(node["head"].is_array());
+    for child in node["children"].as_array().unwrap() {
+        if matches!(child["type"].as_str(), Some("panes" | "terminal")) {
+            assert!(child["bar"].is_array() && child["drop-order"].is_array(), "{child}");
+        } else {
+            assert!(child["pieces"].is_array(), "{child}");
+        }
+    }
     let fields = &defs["look"]["properties"];
     let panes = &fields["each-pane"]["properties"];
     let used_panes = &node["look"]["each-pane"];
@@ -336,5 +344,27 @@ fn window_words_are_forward_compatible_but_types_are_checked() {
                 assert!(validator.is_valid(&text), "{text}");
             }
         }
+    }
+}
+
+#[test]
+fn piece_names_and_drop_order_are_specific_to_the_block() {
+    let schema = validator();
+    for (root, valid) in [
+        (json!({"type":"panes","bar":["branch","title","close"],"drop-order":["branch"]}), true),
+        (json!({"type":"terminal","bar":[]}), true),
+        (json!({"type":"tabs","pieces":["spacer","mic","spacer"]}), true),
+        (json!({"type":"panes","bar":["title","title"]}), false),
+        (json!({"type":"panes","bar":["branch"],"drop-order":["folder"]}), false),
+        (json!({"type":"terminal","drop-order":["driver"]}), false),
+        (json!({"type":"tabs","pieces":["driver"]}), false),
+        (json!({"type":"account","pieces":["settings","settings"]}), false),
+        (json!({"type":"machines","pieces":["heading"]}), false),
+        (json!({"type":"files","pieces":["sessions"]}), false),
+        (json!({"type":"agents","pieces":["shared"]}), false),
+    ] {
+        let file = json!({"format":1,"root":root});
+        assert_eq!(reads(&file.to_string()).is_ok(), valid, "{file}");
+        assert_eq!(schema.is_valid(&file), valid, "{file}");
     }
 }

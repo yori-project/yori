@@ -51,7 +51,9 @@ pub(super) fn draw(s: &mut Scene, fonts: &mut Fonts, f: &super::scene::Frame, fi
     s.pane_card(look, rect, focused);
     s.unnamed_area(rect, Target::Pane(pane));
     let machine = w.machines.get(&v.machine).map(|m| m.name.clone()).unwrap_or_default();
-    file_bar(Canvas { s, look, fonts }, w, file, &machine);
+    if g.bar > 0. {
+        file_bar(Canvas { s, look, fonts }, w, file, &machine);
+    }
 
     // The file, under the bar, with the terminal's padding.
     let inner = g.terminal_rect(rect);

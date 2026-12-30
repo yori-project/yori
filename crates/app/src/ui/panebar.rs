@@ -11,6 +11,8 @@
 
 mod actions;
 pub(super) mod icons;
+mod measure;
+mod ordered;
 mod people;
 mod ports;
 #[cfg(test)]
@@ -26,7 +28,7 @@ use crate::model::commands::Command;
 use crate::model::keymap::with_keys;
 use crate::model::layout::{PaneId, Rect};
 use crate::model::pane::{Pane, SeenPane, Status};
-use crate::model::panebar::{self, Bar, Fit, Icon, Piece, TITLE_LEAST, Widths};
+use crate::model::panebar::{self, Bar, Icon, Piece, TITLE_LEAST, Widths};
 use crate::model::quick_actions::Surface;
 use crate::model::shells::Button as ShellsButton;
 use crate::model::theme::{Rgba, Theme, UiColours};
@@ -73,7 +75,7 @@ pub(super) fn draw(s: &mut Scene, fonts: &mut Fonts, f: &Frame, pane: &SeenPane,
     let (w, look) = (f.w, f.look);
     let ui = &look.theme.ui;
     let at = bounds(rect, look.theme);
-    if at.h <= 0. || at.w <= 0. {
+    if f.g.bar == 0. || at.h <= 0. || at.w <= 0. {
         return Vec::new();
     }
     s.unnamed_area(at, Target::PaneBar(pane.id));
@@ -84,13 +86,24 @@ pub(super) fn draw(s: &mut Scene, fonts: &mut Fonts, f: &Frame, pane: &SeenPane,
     let shells = w.shells_button(pane);
     let shells = shells.as_ref().map(|sh| (sh, actions::shells_width(fonts, look, sh)));
     let quick = w.quick_buttons(Surface::PaneBar, &PressedAt::PaneBar(pane.id));
+    let mut d = Drawing { w, look, bar: &bar, pane: pane.id, at, shown: &[], chat, shells, quick: &quick };
     let extra = chat.map_or(0.0, |(_, w)| w) + shells.map_or(0.0, |(_, w)| w);
-    let fit = fit_pieces(fonts, look, &bar, FitRoom { room: at.w, extra, quick: &quick });
+    let (widths, driver) = measure::measure_pieces(fonts, &d, extra);
+    let choices = f.pane_draws;
+    if let Some(pieces) = choices.pieces.as_deref() {
+        people::ring(s, look, &bar, rect);
+        let order = choices.drop_order.as_deref().unwrap_or(pieces);
+        return ordered::draw(s, fonts, &d, pane, ordered::Plan { pieces, order, widths, driver });
+    }
+    let fit = match choices.drop_order.as_deref() {
+        None => panebar::fit(&widths, at.w),
+        Some(order) => ordered::fit(&widths, at.w, order),
+    };
     if at.h < actions::TRACK_HEIGHT || at.w < PAD.0 + actions::fixed_width(extra) + PAD.1 {
         people::ring(s, look, &bar, rect);
         return Vec::new();
     }
-    let d = Drawing { w, look, bar: &bar, pane: pane.id, at, shown: &fit.shown, chat, shells, quick: &quick };
+    d.shown = &fit.shown;
     let right = actions::draw(s, fonts, &d) - GAP;
     let right = people::members(s, fonts, &d, right);
     let right = marks(s, fonts, &d, right);
@@ -181,51 +194,6 @@ fn branch_width(name: f32) -> f32 {
     BRANCH_ICON + BRANCH_ICON_GAP + name + CHEVRON_GAP + CHEVRON
 }
 
-/// The space and fixed track extras available to `fit_pieces`.
-struct FitRoom<'a> {
-    room: f32,
-    extra: f32,
-    quick: &'a [QuickButton],
-}
-
-/// What fits in a bar `room` wide: each piece's width, its gap included,
-/// against what never drops (buttons of width `extra` among it).
-fn fit_pieces(fonts: &mut Fonts, look: &Look, bar: &Bar, space: FitRoom<'_>) -> Fit {
-    let FitRoom { room, extra, quick } = space;
-    let size = look.ui_size * WORDS_SIZE;
-    let mono = look.ui_size * COUNTS_SIZE;
-    let title_size = look.ui_size * TITLE_SIZE;
-    let mut measure = |t: &str| fonts.measure(Face::Ui, size, t);
-    let pill = |inner: f32| inner + 2.0 * PILL_PAD + GAP;
-    let driver_w = people::driver_width(&mut measure, look, bar).map(|w| w + GAP).unwrap_or(0.0);
-    let fixed = PAD.0 + PROGRAM + GAP + DOT + DOT_GAP + GAP + driver_w + actions::fixed_width(extra) + PAD.1;
-    let title = fonts.measure(TITLE_FACE, title_size, look.languages.show(&bar.title).text());
-    let note = bar.note.as_ref().map(|n| fonts.measure(TITLE_FACE, title_size, look.languages.show(n).text()) + GAP);
-    let note = note.unwrap_or(0.0);
-    let mut measure = |t: &str| fonts.measure(Face::Ui, size, t);
-    let members = people::members_width(&mut measure, bar);
-    let diff = bar.diff_text().map(|d| pill(fonts.measure(Face::Mono, mono, &d))).unwrap_or(0.0);
-    let mut measure = |t: &str| fonts.measure(Face::Ui, size, t);
-    let pieces = vec![
-        (Piece::Bell, if bar.bell { pill(MARK_DOT + 6.0 + measure(look.show(panes::bell()).text())) } else { 0.0 }),
-        (Piece::Cropped, bar.cropped.as_ref().map(|c| pill(measure(look.languages.show(c).text()))).unwrap_or(0.0)),
-        (Piece::Folder, bar.folder.as_ref().map(|f| measure(f) + GAP).unwrap_or(0.0)),
-        (Piece::Branch, bar.branch.as_ref().map(|b| pill(branch_width(measure(b)))).unwrap_or(0.0)),
-        (Piece::Diff, diff),
-        (Piece::QuickActionsInline, actions::quick_inline_width(quick)),
-        (Piece::Members, members),
-        (Piece::Ports, ports::width(&mut measure, bar)),
-        (Piece::Mic, if bar.mic.is_some() { actions::BUTTON } else { 0.0 }),
-        (Piece::Invite, if bar.invite { actions::BUTTON } else { 0.0 }),
-        (Piece::QuickActionsMenu, actions::quick_menu_width(quick.len())),
-        (Piece::Browser, actions::BUTTON),
-        (Piece::Zoom, if bar.zoomable || bar.to_tab { actions::BUTTON } else { 0.0 }),
-        (Piece::Split, actions::BUTTON),
-    ];
-    let pin_mic = bar.mic.as_ref().is_some_and(crate::model::mic::MicState::is_hot);
-    panebar::fit(&Widths { fixed, title, note, pieces, pin_mic }, room)
-}
-
 fn text(s: &mut Scene, x: f32, baseline: f32, face: Face, size: f32, colour: Rgba, text: impl Into<Shown>) {
     s.items.push(Item::Text { x, baseline, face, size, spacing: 0.0, colour, text: text.into() });
 }
@@ -258,13 +226,21 @@ fn marks(s: &mut Scene, fonts: &mut Fonts, d: &Drawing, right: f32) -> f32 {
 /// The program's chip, the state dot, the title and what's wrong, in
 /// `room`: where they end.
 fn title(s: &mut Scene, fonts: &mut Fonts, d: &Drawing, pane: &Pane, room: f32) -> f32 {
-    let (ui, mid) = (d.ui(), d.mid());
-    let mut x = d.at.x + PAD.0;
-    s.rect(Rect::new(x, mid - PROGRAM / 2.0, PROGRAM, PROGRAM), pill_fill(ui, false), PROGRAM_RADIUS);
+    let x = d.at.x + PAD.0;
+    icon_chip(s, fonts, d, x);
+    let x = x + PROGRAM + GAP;
+    s.dot(x + DOT / 2.0, d.mid(), DOT, state_dot(d, pane));
+    title_words(s, fonts, d, x + DOT + DOT_GAP, room)
+}
+
+fn icon_chip(s: &mut Scene, fonts: &mut Fonts, d: &Drawing, x: f32) {
+    let mid = d.mid();
+    s.rect(Rect::new(x, mid - PROGRAM / 2.0, PROGRAM, PROGRAM), pill_fill(d.ui(), false), PROGRAM_RADIUS);
     program_icon(s, fonts, d.look, d.bar, x + (PROGRAM - 12.0) / 2.0, mid);
-    x += PROGRAM + GAP;
-    s.dot(x + DOT / 2.0, mid, DOT, state_dot(d, pane));
-    x += DOT + DOT_GAP;
+}
+
+fn title_words(s: &mut Scene, fonts: &mut Fonts, d: &Drawing, mut x: f32, room: f32) -> f32 {
+    let ui = d.ui();
     let size = d.title_size();
     let y = baseline(fonts, TITLE_FACE, size, d.at.y, d.at.h);
     let (title, note) = shorten(fonts, d.look, d.bar, room);

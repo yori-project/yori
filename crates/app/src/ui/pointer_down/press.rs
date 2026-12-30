@@ -90,6 +90,7 @@ macro_rules! chrome {
             | Target::GroupLabel(_)
             | Target::NewTab
             | Target::StopEcho(_)
+            | Target::WindowButton(_)
             | Target::Divider(..)
             | Target::Edge { .. }
             | Target::TurnFold(_)
@@ -139,7 +140,8 @@ impl App {
             | Target::GroupLabel(_)
             | Target::NewTab
             | Target::StopEcho(_)) => self.press_strip(t, at),
-            t @ (Target::Divider(..)
+            t @ (Target::WindowButton(_)
+            | Target::Divider(..)
             | Target::Edge { .. }
             | Target::TurnFold(_)
             | Target::BlockMenu(..)

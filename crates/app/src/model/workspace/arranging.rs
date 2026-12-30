@@ -109,11 +109,7 @@ impl Workspace {
             size: state.window,
             asks: self.asks_in(window, state, &tree),
             tree,
-            by_node: state
-                .geometry
-                .zip(state.node_sizes.as_deref())
-                .map(|(g, nodes)| nodes.keys().map(|id| (id.clone(), g.at_node(state, id).insides())).collect())
-                .unwrap_or_default(),
+            by_node: state.geometry.map(|g| g.node_insides(state)).unwrap_or_default(),
             insides: state.geometry.map_or(PaneInsides::UNMEASURED, |geometry| geometry.insides()),
             tab: tab.map(|tab| tab.root.clone()),
             zoomed: self.group_zoom(window),
@@ -220,7 +216,8 @@ impl Workspace {
             if !column.draws.card && column.draws.head.is_empty() {
                 continue;
             }
-            let ends_with_account = column.nodes().last().is_some_and(|node| node.block() == Some(Block::Account));
+            let ends_with_account =
+                column.nodes().last().is_some_and(|node| node.block() == Some(Block::Account) && !node.draws.empty());
             let padding = if column.draws.card { CARD_PADDING } else { 0.0 };
             let top = match column.draws.head.is_empty() {
                 true => column.inset.top + padding,
@@ -268,7 +265,11 @@ impl Open {
     /// What `node` asks for whatever the person changed about it.
     fn ask_of(&self, node: &Node) -> Option<Ask> {
         let closed = |open: bool| (!open).then_some(Ask::Closed);
-        match node.block()? {
+        let block = node.block()?;
+        if node.draws.empty() && !block.shows_terminals() {
+            return Some(Ask::Closed);
+        }
+        match block {
             Block::Chat => match self.chat {
                 Some(Ask::Usual) => None,
                 shown => Some(shown.unwrap_or(Ask::Closed)),

@@ -1,8 +1,8 @@
 //! The rows of a window's lists, those of each kind of list laid out once,
 //! however many lists of it there are.
 
-use super::{Placed, Under, agent_rows, machine_rows, rows_of_agents};
-use crate::model::blocks::{Block, Draws};
+use super::{Placed, Under, agents, machine_rows, rows_of_agents};
+use crate::model::blocks::{Block, Draws, LayoutPiece, pieces};
 use crate::model::workspace::Workspace;
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -17,18 +17,11 @@ pub struct Rows {
 }
 
 /// The lists that have the same rows.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Kind {
-    /// Machines with all that is under them.
-    Machines,
-    /// Machines with their sessions alone.
-    Sessions,
-    /// Machines with their folders and pins alone.
-    Folders,
-    /// The agents this window lists.
-    WindowsAgents,
-    /// Every agent.
-    EveryAgent,
+#[derive(Debug, PartialEq, Eq)]
+struct Kind {
+    block: Block,
+    pieces: Vec<LayoutPiece>,
+    every_agent: bool,
 }
 
 /// The rows of `w`'s lists for one pass over them: nothing in `w` can change
@@ -65,26 +58,37 @@ impl<'w> ListRows<'w> {
 
 impl Kind {
     fn of(block: Block, draws: &Draws) -> Option<Kind> {
-        Some(match block {
-            Block::Machines if draws.without_folders => Kind::Sessions,
-            Block::Machines => Kind::Machines,
-            Block::Files => Kind::Folders,
-            Block::Agents if draws.every_agent => Kind::EveryAgent,
-            Block::Agents => Kind::WindowsAgents,
+        let default = match block {
+            Block::Machines => pieces::MACHINES,
+            Block::Files => pieces::FILES,
+            Block::Agents => pieces::AGENTS,
             _ => return None,
-        })
+        };
+        let mut pieces = draws.pieces.as_deref().unwrap_or(default).to_vec();
+        if draws.without_folders {
+            pieces.retain(|piece| *piece == LayoutPiece::Sessions);
+        }
+        Some(Self { block, pieces, every_agent: draws.every_agent })
     }
 
-    fn rows(self, w: &Workspace) -> Rows {
+    fn rows(&self, w: &Workspace) -> Rows {
         #[cfg(test)]
         crate::model::counted::count(|costs| &mut costs.lists_built);
-        let (placed, height) = match self {
-            Kind::Machines => super::rows(w),
-            Kind::Sessions => machine_rows(w, Under { folders: false, sessions: true }),
-            Kind::Folders => machine_rows(w, Under { folders: true, sessions: false }),
-            Kind::EveryAgent => rows_of_agents(&crate::model::agent_list::unhidden(w)),
-            Kind::WindowsAgents => agent_rows(w),
+        if self.pieces.is_empty() {
+            return Rows::default();
+        }
+        let (placed, height) = if self.block == Block::Agents {
+            let listed = if self.every_agent { crate::model::agent_list::unhidden(w) } else { agents(w) };
+            rows_of_agents(&listed, &self.pieces)
+        } else {
+            machine_rows(w, Under { pieces: &self.pieces, home: self.block == Block::Files })
         };
         Rows { placed, height }
+    }
+}
+
+impl Rows {
+    pub(crate) fn sticky_heading(&self) -> bool {
+        matches!(self.placed.first().map(|p| &p.row), Some(super::Row::Section(super::Section::Agents)))
     }
 }

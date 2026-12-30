@@ -110,7 +110,7 @@ fn layout_reset_restores_the_entire_recorded_frame() {
     assert_eq!(written(&drawer.frame(&mut w, Pointed::default())), before);
 }
 
-fn select(w: &mut crate::model::workspace::Workspace, text: &str) {
+pub(super) fn select(w: &mut crate::model::workspace::Workspace, text: &str) {
     use crate::model::layouts::{Found, read};
     let mut found = Found { names: vec!["hills".into()], files: Vec::new() };
     w.layouts_read(found.clone());

@@ -12,6 +12,7 @@ mod app;
 mod cases;
 mod fixture;
 mod kept;
+mod pieces;
 mod resizes;
 mod scenes;
 mod times;

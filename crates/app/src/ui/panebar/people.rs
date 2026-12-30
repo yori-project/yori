@@ -103,6 +103,11 @@ pub(super) fn driver_width(measure: &mut impl FnMut(&str) -> f32, look: &Look, b
 /// Who drives (it never drops; shortened only when nothing else is
 /// left, its action never cut), on a pill ending at `right`.
 pub(super) fn driver(s: &mut Scene, fonts: &mut Fonts, d: &Drawing, right: f32) {
+    let least = d.at.x + super::PAD.0 + super::PROGRAM + GAP + super::DOT + super::DOT_GAP + 11.0 + GAP;
+    driver_in(s, fonts, d, right, least);
+}
+
+pub(super) fn driver_in(s: &mut Scene, fonts: &mut Fonts, d: &Drawing, right: f32, least: f32) {
     let Some(driver) = &d.bar.driver else { return };
     let (look, size) = (d.look, d.size());
     let button = driver.offer.as_ref().map(|offer| {
@@ -111,7 +116,6 @@ pub(super) fn driver(s: &mut Scene, fonts: &mut Fonts, d: &Drawing, right: f32) 
         Button { action: offer.action, label, width }
     });
     let action_w = button.as_ref().map(|b| b.width);
-    let least = d.at.x + super::PAD.0 + super::PROGRAM + GAP + super::DOT + super::DOT_GAP + 11.0 + GAP;
     let room = (right - least - pill_width(0.0, action_w)).max(0.0);
     let short = driver.beside_button_short().map(|short| look.languages.show(&short));
     let words = fit_keeping_end(fonts, (Face::Ui, size), look.languages.show(&driver.beside_button()), short, room);

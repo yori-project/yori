@@ -1,8 +1,8 @@
 //! A tree of blocks: rows, columns and stacks of them, and what floats over
 //! any of them.
 
-use super::draws::{Draws, HeadPiece};
 use super::narrow::Narrow;
+use super::{Draws, LayoutPiece};
 use crate::model::layout::Rect;
 use std::fmt;
 use std::sync::Arc;
@@ -320,7 +320,7 @@ impl Node {
     /// The node of it that `sidebar.toggle` folds: the first with the button
     /// that does, else the first that folds.
     pub fn sidebar(&self) -> Option<&Node> {
-        let has_button = |node: &&Node| node.draws.head.contains(&HeadPiece::Collapse);
+        let has_button = |node: &&Node| node.draws.head.contains(&LayoutPiece::Collapse);
         let shown = || self.walk().filter(|node| !node.hidden);
         shown().find(has_button).or_else(|| shown().find(|node| node.without_room == WithoutRoom::Fold))
     }

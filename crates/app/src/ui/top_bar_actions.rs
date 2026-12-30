@@ -21,7 +21,7 @@ const GROUP_COMPACT: f32 = 34.0;
 const ICON: f32 = 13.0;
 const CLUSTER_PAD: f32 = 4.0;
 const ITEM_GAP: f32 = 2.0;
-const GAP_TO_JUMP: f32 = 8.0;
+pub(super) const GAP_TO_JUMP: f32 = 8.0;
 const MAX_GROUP_LABEL: f32 = 96.0;
 const MIN_TABS_COMPACT: f32 = 180.0;
 const MIN_TABS_MENU: f32 = 120.0;
@@ -38,6 +38,7 @@ enum Tier {
 pub(crate) struct StripBudget {
     pub strip_w: f32,
     pub resting: f32,
+    pub other_controls: f32,
     pub jump_full: f32,
 }
 
@@ -71,9 +72,8 @@ pub(crate) fn plan(w: &Workspace, look: &Look, fonts: &mut Fonts, budget: StripB
     let compact_w = cluster_width(&compact_widths);
     let menu_w = BUTTON + 2.0 * CLUSTER_PAD;
 
-    let room_with = |cluster_w: f32, jump_w: f32| {
-        (budget.strip_w - cluster_w - GAP_TO_JUMP - jump_w - strip::GAP - strip::PLUS - strip::GAP).max(0.0)
-    };
+    let room_with =
+        |cluster_w: f32, jump_w: f32| (budget.strip_w - cluster_w - jump_w - budget.other_controls).max(0.0);
     let jump_min = strip::JUMP_ICON.min(budget.jump_full);
     let (tier, widths, width) = if budget.resting <= room_with(full_w, budget.jump_full) {
         (Tier::Full, full_widths, full_w)
@@ -97,6 +97,10 @@ pub(crate) fn draw(s: &mut Scene, look: &Look, fonts: &mut Fonts, plan: &TopBarP
         None => (place.row_y, BUTTON),
     };
     let box_rect = Rect::new(place.jump_at.x - GAP_TO_JUMP - plan.width, y, plan.width, h);
+    draw_at(s, look, fonts, plan, box_rect);
+}
+
+pub(super) fn draw_at(s: &mut Scene, look: &Look, fonts: &mut Fonts, plan: &TopBarPlan, box_rect: Rect) {
     let (fill, border, radius) = chrome::jump_style(look, box_rect);
     s.boxed(box_rect, fill, border, 1.0, radius);
     let btn_y = box_rect.y + (box_rect.h - BUTTON) / 2.0;
@@ -113,7 +117,7 @@ pub(crate) fn draw(s: &mut Scene, look: &Look, fonts: &mut Fonts, plan: &TopBarP
     }
 }
 
-fn empty_plan() -> TopBarPlan {
+pub(super) fn empty_plan() -> TopBarPlan {
     TopBarPlan { buttons: Vec::new(), widths: Vec::new(), tier: Tier::None, width: 0.0, reserved: 0.0 }
 }
 

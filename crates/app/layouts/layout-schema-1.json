@@ -2070,6 +2070,470 @@
       "required": [],
       "additionalProperties": false
     },
+    "bar": {
+      "type": "array",
+      "items": {
+        "enum": [
+          "icon",
+          "state",
+          "title",
+          "folder",
+          "branch",
+          "diff",
+          "ports",
+          "driver",
+          "cropped",
+          "bell",
+          "members",
+          "quick-actions",
+          "shells",
+          "chat",
+          "invite",
+          "mic",
+          "browser",
+          "split",
+          "zoom",
+          "close",
+          "logo",
+          "collapse",
+          "window-buttons",
+          "spacer"
+        ]
+      },
+      "if": {
+        "contains": {
+          "const": "spacer"
+        }
+      },
+      "else": {
+        "uniqueItems": true
+      }
+    },
+    "drop-order": {
+      "type": "array",
+      "items": {
+        "enum": [
+          "folder",
+          "branch",
+          "diff",
+          "ports",
+          "cropped",
+          "bell",
+          "members",
+          "quick-actions",
+          "invite",
+          "mic",
+          "browser",
+          "split",
+          "zoom"
+        ]
+      },
+      "uniqueItems": true
+    },
+    "head": {
+      "type": "array",
+      "items": {
+        "enum": [
+          "logo",
+          "collapse",
+          "window-buttons",
+          "spacer"
+        ]
+      },
+      "if": {
+        "contains": {
+          "const": "spacer"
+        }
+      },
+      "else": {
+        "uniqueItems": true
+      }
+    },
+    "tabs-pieces": {
+      "type": "array",
+      "items": {
+        "enum": [
+          "tabs",
+          "new-tab",
+          "quick-actions",
+          "jump",
+          "mic",
+          "logo",
+          "collapse",
+          "window-buttons",
+          "spacer"
+        ]
+      },
+      "if": {
+        "contains": {
+          "const": "spacer"
+        }
+      },
+      "else": {
+        "uniqueItems": true
+      }
+    },
+    "account-pieces": {
+      "type": "array",
+      "items": {
+        "enum": [
+          "avatar",
+          "status",
+          "add-machine",
+          "settings",
+          "logo",
+          "collapse",
+          "window-buttons",
+          "spacer"
+        ]
+      },
+      "if": {
+        "contains": {
+          "const": "spacer"
+        }
+      },
+      "else": {
+        "uniqueItems": true
+      }
+    },
+    "machines-pieces": {
+      "type": "array",
+      "items": {
+        "enum": [
+          "folders",
+          "pins",
+          "sessions"
+        ]
+      },
+      "uniqueItems": true
+    },
+    "files-pieces": {
+      "type": "array",
+      "items": {
+        "enum": [
+          "folders",
+          "pins"
+        ]
+      },
+      "uniqueItems": true
+    },
+    "agents-pieces": {
+      "type": "array",
+      "items": {
+        "enum": [
+          "heading",
+          "needs-you",
+          "finished",
+          "working",
+          "idle",
+          "exited"
+        ]
+      },
+      "uniqueItems": true
+    },
+    "drop-subset": {
+      "allOf": [
+        {
+          "if": {
+            "required": [
+              "drop-order"
+            ],
+            "properties": {
+              "drop-order": {
+                "contains": {
+                  "const": "folder"
+                }
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "bar": {
+                "contains": {
+                  "const": "folder"
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "drop-order"
+            ],
+            "properties": {
+              "drop-order": {
+                "contains": {
+                  "const": "branch"
+                }
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "bar": {
+                "contains": {
+                  "const": "branch"
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "drop-order"
+            ],
+            "properties": {
+              "drop-order": {
+                "contains": {
+                  "const": "diff"
+                }
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "bar": {
+                "contains": {
+                  "const": "diff"
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "drop-order"
+            ],
+            "properties": {
+              "drop-order": {
+                "contains": {
+                  "const": "ports"
+                }
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "bar": {
+                "contains": {
+                  "const": "ports"
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "drop-order"
+            ],
+            "properties": {
+              "drop-order": {
+                "contains": {
+                  "const": "cropped"
+                }
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "bar": {
+                "contains": {
+                  "const": "cropped"
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "drop-order"
+            ],
+            "properties": {
+              "drop-order": {
+                "contains": {
+                  "const": "bell"
+                }
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "bar": {
+                "contains": {
+                  "const": "bell"
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "drop-order"
+            ],
+            "properties": {
+              "drop-order": {
+                "contains": {
+                  "const": "members"
+                }
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "bar": {
+                "contains": {
+                  "const": "members"
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "drop-order"
+            ],
+            "properties": {
+              "drop-order": {
+                "contains": {
+                  "const": "quick-actions"
+                }
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "bar": {
+                "contains": {
+                  "const": "quick-actions"
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "drop-order"
+            ],
+            "properties": {
+              "drop-order": {
+                "contains": {
+                  "const": "invite"
+                }
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "bar": {
+                "contains": {
+                  "const": "invite"
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "drop-order"
+            ],
+            "properties": {
+              "drop-order": {
+                "contains": {
+                  "const": "mic"
+                }
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "bar": {
+                "contains": {
+                  "const": "mic"
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "drop-order"
+            ],
+            "properties": {
+              "drop-order": {
+                "contains": {
+                  "const": "browser"
+                }
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "bar": {
+                "contains": {
+                  "const": "browser"
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "drop-order"
+            ],
+            "properties": {
+              "drop-order": {
+                "contains": {
+                  "const": "split"
+                }
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "bar": {
+                "contains": {
+                  "const": "split"
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "drop-order"
+            ],
+            "properties": {
+              "drop-order": {
+                "contains": {
+                  "const": "zoom"
+                }
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "bar": {
+                "contains": {
+                  "const": "zoom"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
     "root": {
       "type": "object",
       "required": [
@@ -2157,15 +2621,31 @@
           "description": "The sidebar's card behind it."
         },
         "head": {
-          "type": "array",
-          "uniqueItems": true,
-          "items": {
-            "enum": [
-              "logo",
-              "collapse"
-            ]
-          },
-          "description": "What its top has: the logo, the button that folds it."
+          "description": "The controls at the top of a column, in order.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/head"
+            }
+          ]
+        },
+        "bar": {
+          "description": "Pane bar pieces, left to right. An empty list removes the bar.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/bar"
+            }
+          ]
+        },
+        "drop-order": {
+          "description": "Which pieces to drop as a pane narrows, first to last.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/drop-order"
+            }
+          ]
+        },
+        "pieces": {
+          "description": "The pieces of this block in display order."
         },
         "first": {
           "type": "string",
@@ -2208,6 +2688,53 @@
         }
       },
       "allOf": [
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "enum": [
+                  "panes",
+                  "terminal"
+                ]
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "else": {
+            "properties": {
+              "bar": false,
+              "drop-order": false
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "enum": [
+                  "tabs",
+                  "account",
+                  "machines",
+                  "files",
+                  "agents"
+                ]
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "else": {
+            "properties": {
+              "pieces": false
+            }
+          }
+        },
+        {
+          "$ref": "#/definitions/drop-subset"
+        },
         {
           "if": {
             "properties": {
@@ -2450,6 +2977,111 @@
               "lists": false
             }
           }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "enum": [
+                  "tabs"
+                ]
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "pieces": {
+                "$ref": "#/definitions/tabs-pieces"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "enum": [
+                  "account"
+                ]
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "pieces": {
+                "$ref": "#/definitions/account-pieces"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "enum": [
+                  "machines"
+                ]
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "pieces": {
+                "$ref": "#/definitions/machines-pieces"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "enum": [
+                  "files"
+                ]
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "pieces": {
+                "$ref": "#/definitions/files-pieces"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "enum": [
+                  "agents"
+                ]
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "pieces": {
+                "$ref": "#/definitions/agents-pieces"
+              }
+            }
+          }
         }
       ]
     },
@@ -2546,15 +3178,31 @@
           "description": "The sidebar's card behind it."
         },
         "head": {
-          "type": "array",
-          "uniqueItems": true,
-          "items": {
-            "enum": [
-              "logo",
-              "collapse"
-            ]
-          },
-          "description": "What its top has: the logo, the button that folds it."
+          "description": "The controls at the top of a column, in order.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/head"
+            }
+          ]
+        },
+        "bar": {
+          "description": "Pane bar pieces, left to right. An empty list removes the bar.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/bar"
+            }
+          ]
+        },
+        "drop-order": {
+          "description": "Which pieces to drop as a pane narrows, first to last.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/drop-order"
+            }
+          ]
+        },
+        "pieces": {
+          "description": "The pieces of this block in display order."
         },
         "first": {
           "type": "string",
@@ -2675,6 +3323,53 @@
             "properties": {
               "type": {
                 "enum": [
+                  "panes",
+                  "terminal"
+                ]
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "else": {
+            "properties": {
+              "bar": false,
+              "drop-order": false
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "enum": [
+                  "tabs",
+                  "account",
+                  "machines",
+                  "files",
+                  "agents"
+                ]
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "else": {
+            "properties": {
+              "pieces": false
+            }
+          }
+        },
+        {
+          "$ref": "#/definitions/drop-subset"
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "enum": [
                   "row"
                 ]
               }
@@ -2912,6 +3607,111 @@
               "lists": false
             }
           }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "enum": [
+                  "tabs"
+                ]
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "pieces": {
+                "$ref": "#/definitions/tabs-pieces"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "enum": [
+                  "account"
+                ]
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "pieces": {
+                "$ref": "#/definitions/account-pieces"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "enum": [
+                  "machines"
+                ]
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "pieces": {
+                "$ref": "#/definitions/machines-pieces"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "enum": [
+                  "files"
+                ]
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "pieces": {
+                "$ref": "#/definitions/files-pieces"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "enum": [
+                  "agents"
+                ]
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "pieces": {
+                "$ref": "#/definitions/agents-pieces"
+              }
+            }
+          }
         }
       ]
     },
@@ -3006,15 +3806,31 @@
           "description": "The sidebar's card behind it."
         },
         "head": {
-          "type": "array",
-          "uniqueItems": true,
-          "items": {
-            "enum": [
-              "logo",
-              "collapse"
-            ]
-          },
-          "description": "What its top has: the logo, the button that folds it."
+          "description": "The controls at the top of a column, in order.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/head"
+            }
+          ]
+        },
+        "bar": {
+          "description": "Pane bar pieces, left to right. An empty list removes the bar.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/bar"
+            }
+          ]
+        },
+        "drop-order": {
+          "description": "Which pieces to drop as a pane narrows, first to last.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/drop-order"
+            }
+          ]
+        },
+        "pieces": {
+          "description": "The pieces of this block in display order."
         },
         "first": {
           "type": "string",
@@ -3130,6 +3946,53 @@
             "properties": {
               "type": {
                 "enum": [
+                  "panes",
+                  "terminal"
+                ]
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "else": {
+            "properties": {
+              "bar": false,
+              "drop-order": false
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "enum": [
+                  "tabs",
+                  "account",
+                  "machines",
+                  "files",
+                  "agents"
+                ]
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "else": {
+            "properties": {
+              "pieces": false
+            }
+          }
+        },
+        {
+          "$ref": "#/definitions/drop-subset"
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "enum": [
                   "row"
                 ]
               }
@@ -3365,6 +4228,111 @@
           "else": {
             "properties": {
               "lists": false
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "enum": [
+                  "tabs"
+                ]
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "pieces": {
+                "$ref": "#/definitions/tabs-pieces"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "enum": [
+                  "account"
+                ]
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "pieces": {
+                "$ref": "#/definitions/account-pieces"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "enum": [
+                  "machines"
+                ]
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "pieces": {
+                "$ref": "#/definitions/machines-pieces"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "enum": [
+                  "files"
+                ]
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "pieces": {
+                "$ref": "#/definitions/files-pieces"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "enum": [
+                  "agents"
+                ]
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "pieces": {
+                "$ref": "#/definitions/agents-pieces"
+              }
             }
           }
         },
@@ -3506,15 +4474,31 @@
           "description": "The sidebar's card behind it."
         },
         "head": {
-          "type": "array",
-          "uniqueItems": true,
-          "items": {
-            "enum": [
-              "logo",
-              "collapse"
-            ]
-          },
-          "description": "What its top has: the logo, the button that folds it."
+          "description": "The controls at the top of a column, in order.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/head"
+            }
+          ]
+        },
+        "bar": {
+          "description": "Pane bar pieces, left to right. An empty list removes the bar.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/bar"
+            }
+          ]
+        },
+        "drop-order": {
+          "description": "Which pieces to drop as a pane narrows, first to last.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/drop-order"
+            }
+          ]
+        },
+        "pieces": {
+          "description": "The pieces of this block in display order."
         },
         "first": {
           "type": "string",
@@ -3565,6 +4549,53 @@
         }
       },
       "allOf": [
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "enum": [
+                  "panes",
+                  "terminal"
+                ]
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "else": {
+            "properties": {
+              "bar": false,
+              "drop-order": false
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "enum": [
+                  "tabs",
+                  "account",
+                  "machines",
+                  "files",
+                  "agents"
+                ]
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "else": {
+            "properties": {
+              "pieces": false
+            }
+          }
+        },
+        {
+          "$ref": "#/definitions/drop-subset"
+        },
         {
           "if": {
             "properties": {
@@ -3805,6 +4836,111 @@
           "else": {
             "properties": {
               "lists": false
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "enum": [
+                  "tabs"
+                ]
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "pieces": {
+                "$ref": "#/definitions/tabs-pieces"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "enum": [
+                  "account"
+                ]
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "pieces": {
+                "$ref": "#/definitions/account-pieces"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "enum": [
+                  "machines"
+                ]
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "pieces": {
+                "$ref": "#/definitions/machines-pieces"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "enum": [
+                  "files"
+                ]
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "pieces": {
+                "$ref": "#/definitions/files-pieces"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "enum": [
+                  "agents"
+                ]
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "pieces": {
+                "$ref": "#/definitions/agents-pieces"
+              }
             }
           }
         }
@@ -3905,15 +5041,31 @@
           "description": "The sidebar's card behind it."
         },
         "head": {
-          "type": "array",
-          "uniqueItems": true,
-          "items": {
-            "enum": [
-              "logo",
-              "collapse"
-            ]
-          },
-          "description": "What its top has: the logo, the button that folds it."
+          "description": "The controls at the top of a column, in order.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/head"
+            }
+          ]
+        },
+        "bar": {
+          "description": "Pane bar pieces, left to right. An empty list removes the bar.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/bar"
+            }
+          ]
+        },
+        "drop-order": {
+          "description": "Which pieces to drop as a pane narrows, first to last.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/drop-order"
+            }
+          ]
+        },
+        "pieces": {
+          "description": "The pieces of this block in display order."
         },
         "first": {
           "type": "string",
@@ -4002,6 +5154,53 @@
         }
       },
       "allOf": [
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "enum": [
+                  "panes",
+                  "terminal"
+                ]
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "else": {
+            "properties": {
+              "bar": false,
+              "drop-order": false
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "enum": [
+                  "tabs",
+                  "account",
+                  "machines",
+                  "files",
+                  "agents"
+                ]
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "else": {
+            "properties": {
+              "pieces": false
+            }
+          }
+        },
+        {
+          "$ref": "#/definitions/drop-subset"
+        },
         {
           "if": {
             "properties": {
@@ -4242,6 +5441,111 @@
           "else": {
             "properties": {
               "lists": false
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "enum": [
+                  "tabs"
+                ]
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "pieces": {
+                "$ref": "#/definitions/tabs-pieces"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "enum": [
+                  "account"
+                ]
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "pieces": {
+                "$ref": "#/definitions/account-pieces"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "enum": [
+                  "machines"
+                ]
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "pieces": {
+                "$ref": "#/definitions/machines-pieces"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "enum": [
+                  "files"
+                ]
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "pieces": {
+                "$ref": "#/definitions/files-pieces"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "enum": [
+                  "agents"
+                ]
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "pieces": {
+                "$ref": "#/definitions/agents-pieces"
+              }
             }
           }
         }

@@ -26,6 +26,8 @@ pub struct Geometry {
     pub border: f32,
     /// The pane bar's height, its bottom line included.
     pub bar: f32,
+    /// The unmodified height for other nodes when the active group has no bar.
+    pub theme_bar: f32,
     /// Terminal padding, top and bottom.
     pub pad_y: f32,
     /// Terminal padding, left and right.
@@ -72,18 +74,31 @@ struct Sizing {
 }
 
 impl Geometry {
+    pub(super) fn node_insides(self, state: &WindowState) -> std::collections::HashMap<NodeId, PaneInsides> {
+        let measured = state.node_sizes.iter().flat_map(|nodes| nodes.keys());
+        let plain = state
+            .tree
+            .iter()
+            .filter(|_| self.bar != self.theme_bar && state.node_sizes.is_none())
+            .flat_map(|tree| tree.walk())
+            .map(|node| &node.id);
+        let barless = state.layout.shown.iter().flat_map(|layout| &layout.barless);
+        measured.chain(plain).chain(barless).map(|id| (id.clone(), self.at_node(state, id).insides())).collect()
+    }
+
     pub(crate) fn at_node(self, state: &WindowState, node: &crate::model::blocks::NodeId) -> Self {
+        let barless = state.layout.shown.as_ref().is_some_and(|layout| layout.barless.contains(node));
         let Some(crate::model::blocks::NodeMeasure { pane, font, .. }) =
             state.node_sizes.as_ref().and_then(|s| s.get(node))
         else {
-            return self;
+            return Self { bar: if barless { 0. } else { self.theme_bar }, ..self };
         };
         let (cell_w, cell_h) = font.map_or((self.cell_w, self.cell_h), |s| s.cell);
         Self {
             cell_w,
             cell_h,
             gap: pane.gap,
-            bar: pane.bar_height + 1.,
+            bar: if barless { 0. } else { pane.bar_height + 1. },
             pad_x: pane.padding_x,
             pad_y: pane.padding_y,
             ..self

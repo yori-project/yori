@@ -60,3 +60,25 @@ fn the_viewer_uses_its_own_groups_width() {
     let inner = geometry().at_node(w.win(), &"right".into()).terminal_rect(rect);
     assert_eq!(w.viewers[&pane].cols, ((inner.w - 36.) / 8.).floor() as usize);
 }
+
+#[test]
+fn an_empty_bar_only_changes_the_view_that_requests_it() {
+    let mut w = connected(None, vec![structured("pair", &["a"], &[&["a"]])]);
+    show(
+        &mut w,
+        r#"{"format":1,"root":{"type":"row","children":[
+        {"type":"panes","bar":[]},{"type":"terminal","id":"pin","shows":"chosen","bar":["close"]}
+    ]}}"#,
+    );
+    let place = w.place_of_tab(w.layout.tabs()[0].id).unwrap().clone();
+    w.choose(&"pin".into(), (place, yori_client::TerminalId::new("a"))).unwrap();
+    let g = geometry().at_node(w.win(), &"panes".into());
+    w.set_geometry(g);
+    let shown = w.placement();
+    let views = shown.views();
+    let tab = views.tab.as_ref().unwrap();
+    let (_, pin) = &views.blocks[0];
+    assert_eq!(g.bar, 0.);
+    let cells = |v: &crate::model::placement::PanesView| v.insides.cells_of(v.area());
+    assert_eq!(cells(tab).h - cells(pin).h, geometry().bar);
+}

@@ -1,5 +1,7 @@
 //! Tests of the sidebar's rows: what is listed, in what order and how far down, and what rows say.
 
+mod sections;
+
 use super::*;
 use crate::model::blocks::{AGENTS, MACHINES, PANES};
 use crate::model::keymap::{Keymap, Platform};
@@ -185,8 +187,7 @@ fn what_a_machine_keeps_unseen_is_said_first_under_it_and_hidden_with_it() {
 
 #[test]
 fn a_machines_folders_show_its_pins_groups_and_tree_and_only_an_owners() {
-    use crate::model::files::{Listed, MAX_ROWS};
-    use yori_client::files::{Entry, EntryKind, Listing};
+    use crate::model::files::Listed;
     use yori_client::{Group, Pin, Pins};
     let mut w = workspace();
     let build = MachineId::of(&fingerprint(3));
@@ -216,23 +217,12 @@ fn a_machines_folders_show_its_pins_groups_and_tree_and_only_an_owners() {
     // Shown, home is listed at once: no "~ (all folders)" to open.
     w.run(crate::model::commands::Command::ToggleFolders, &["build".into()]).unwrap();
     assert!(w.files.trees[&build].open);
-    let mut entries: Vec<Entry> = (0..MAX_ROWS + 2)
-        .map(|i| Entry { name: format!("f{i:04}"), kind: EntryKind::File, size: 1, link: false })
-        .collect();
-    entries.push(Entry { name: "src".into(), kind: EntryKind::Folder, size: 1, link: false });
-    entries.push(Entry { name: ".git".into(), kind: EntryKind::Folder, size: 1, link: false });
-    w.on_listed(
-        &build,
-        "",
-        crate::model::files::Asker::Sidebar,
-        Ok(Listing { folder: "/home/b".into(), entries, cut: true }),
-    );
+    sections::list_home(&mut w, &build);
     let (shown, _) = rows(&w);
     let k = kinds(&shown);
-    // Its folders first, under its row, then its pins
-    // and sessions.
     let at = k.iter().position(|r| r == "machine 03").unwrap();
     assert_eq!(&k[at..at + 3], ["machine 03", "folder src", "file f0000"]);
+    sections::check_folder_order(&w);
     let pins = k.iter().position(|r| r == "pin /home/b/ci").unwrap();
     assert!(pins > at + 3);
     assert_eq!(
@@ -445,6 +435,7 @@ fn agents_are_grouped_working_idle_done_by_their_titles_spinner() {
         kinds(&rows),
         ["Agents", "Working", "agent yori-fake-agent busy · build", "Idle", "agent yori-fake-agent waiting · build"]
     );
+    sections::check_agent_order(&w);
     let working = agents(&w).into_iter().find(|a| a.state == State::Working).unwrap();
     assert!(working.held.is_some(), "timed from when the app first saw its spinner");
     assert_eq!(working.line.in_english(), "Writing tests", "its spinner isn't in its title");

@@ -49,6 +49,9 @@ impl App {
                     self.ui_mut().drag = Some(Drag::Divider(path, axis));
                 }
             }
+            Target::WindowButton(command) => {
+                let _ = self.run_command(command, &[]);
+            }
             Target::MoveWindow => self.press_move_area(double),
             Target::ResizeWindow(direction) => {
                 if let Some(s) = &self.ui().surface {

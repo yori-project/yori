@@ -18,6 +18,7 @@ mod forwards;
 mod git_actions;
 mod languages;
 mod layout_look;
+mod layout_pieces;
 mod layout_views;
 mod layouts;
 mod links;
@@ -156,6 +157,7 @@ fn layouts_and_windows() -> Vec<&'static Scenario> {
         &layouts::BREAK_MEND_AND_RESET_A_LAYOUT,
         &layouts::EACH_WINDOW_KEEPS_ITS_OWN_DRAGS,
         &layouts::SWITCH_WHILE_A_WATCHED_TERMINAL_PRINTS,
+        &layout_pieces::INSIDE_THE_BLOCKS,
         &layout_views::ONE_AGENT_IN_TWO_PLACES_HAS_ONE_SIZE,
         &saved_windows::WINDOWS_AND_TABS_SURVIVE_AN_OLDER_RELEASE_AND_THIS_ONE_TURN_ABOUT,
         &layout_look::A_STRANGERS_PICTURE_IS_REFUSED_WITH_A_NOTICE_AND_THE_WINDOW_STILL_WORKS,

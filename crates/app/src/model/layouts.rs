@@ -31,7 +31,7 @@ pub use mistake::{At, Mistake, Notice, NoticeOf, Step, Wrong, is_unseen, shown_w
 pub use read::read;
 pub use write::{Changed, Prepared, Says, WriteError, with_changes};
 
-use crate::model::blocks::{Block, Extent, HeadPiece, Length, Narrow, Near, NodeId, Side, WithoutRoom};
+use crate::model::blocks::{Block, Extent, LayoutPiece, Length, Narrow, Near, NodeId, Side, WithoutRoom};
 #[cfg(test)]
 use crate::model::blocks::{LookNumbers, Node};
 use std::sync::Arc;
@@ -88,6 +88,7 @@ pub struct Layout {
     /// The file, which a copy is made from.
     pub text: Arc<str>,
     root: Written,
+    pub(crate) barless: std::collections::HashSet<NodeId>,
     pub(crate) window: window::WindowRequest,
     pub(crate) has_look: bool,
     pub(crate) needs_fonts: bool,
@@ -190,7 +191,9 @@ struct WrittenFloat {
 #[derive(Debug, Clone, PartialEq, Default)]
 struct WrittenDraws {
     card: Option<bool>,
-    head: Vec<HeadPiece>,
+    head: Vec<LayoutPiece>,
+    pieces: Option<Arc<[LayoutPiece]>>,
+    drop_order: Option<Arc<[LayoutPiece]>>,
     without_folders: bool,
     every_agent: Option<bool>,
     shows_chosen: bool,

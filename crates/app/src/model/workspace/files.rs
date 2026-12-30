@@ -101,7 +101,12 @@ impl Workspace {
     /// A files list needs home independently of the saved machine toggle.
     pub(super) fn sync_file_lists(&mut self) {
         let visible = self.windows().any(|(id, state)| {
-            state.tree.is_some() && self.placement_of(id).is_some_and(|p| p.places().first(Block::Files).is_some())
+            state.tree.is_some()
+                && self.placement_of(id).is_some_and(|p| {
+                    p.places()
+                        .open(Block::Files)
+                        .any(|(place, _)| place.draws.includes(crate::model::blocks::LayoutPiece::Folders))
+                })
         });
         if self.files.list_visible == visible {
             return;

@@ -23,6 +23,7 @@ mod automation_input;
 mod automation_pointer;
 mod automation_rects;
 mod back_button;
+mod bar_row;
 pub mod boxdraw;
 mod browser;
 mod browser_agent_ui;

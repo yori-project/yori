@@ -5,7 +5,7 @@ mod usual;
 
 use super::{Along, Distance, Layout, Least, SwitcherAt, Written, WrittenDraws, WrittenFloat, WrittenHolds};
 use crate::model::blocks::{
-    Block, Draws, Float, Folded, HeadPiece, Holds, Length, LookNumbers, Node, RAIL_CONTENT, Side, Sides, Stack,
+    Block, Draws, Float, Folded, Holds, LayoutPiece, Length, LookNumbers, Node, RAIL_CONTENT, Side, Sides, Stack,
     Switcher, WithoutRoom,
 };
 use usual::{Axis, Usual, usual};
@@ -54,7 +54,7 @@ impl Lowering<'_> {
         let without_room = self.without_room(written, among.axis);
         let draws = self.draws(written);
         let folds = without_room == WithoutRoom::Fold
-            || draws.head.contains(&HeadPiece::Collapse)
+            || draws.head.contains(&LayoutPiece::Collapse)
             || written.along.folded.is_some()
             || written.narrow.iter().any(|narrow| narrow.folded.is_some());
         let folded = if folds { folded(among.axis, inset, &draws) } else { Folded::default() };
@@ -189,7 +189,8 @@ impl Lowering<'_> {
     }
 
     fn draws(&self, written: &Written) -> Draws {
-        let WrittenDraws { card, head, without_folders, every_agent, shows_chosen } = &written.draws;
+        let WrittenDraws { card, head, pieces, drop_order, without_folders, every_agent, shows_chosen } =
+            &written.draws;
         // Level with the panes of Yori's own layout, which are under a strip.
         let level = 2.0 * self.numbers(written).inset + self.numbers(written).strip;
         Draws {
@@ -197,6 +198,8 @@ impl Lowering<'_> {
             card: card.unwrap_or_else(|| is_a_card(written)),
             head_level: if head.is_empty() { 0.0 } else { level },
             head: head.clone(),
+            pieces: pieces.clone(),
+            drop_order: drop_order.clone(),
             edge: written.along.edge,
             without_folders: *without_folders,
             every_agent: written.block() == Some(Block::Agents) && every_agent.unwrap_or(self.every_agent),

@@ -19,6 +19,8 @@ pub struct DrivingPane {
 
 /// Steps for a person arranging their windows.
 pub trait LayoutSteps {
+    /// Rows in the first pane after its terminal has caught up.
+    fn terminal_rows(&self) -> Expect<'_, u64>;
     /// The tabs in strip order, independent of which has the focus.
     fn open_tabs(&self) -> impl Future<Output = Result<Vec<String>>> + Send;
 
@@ -49,6 +51,12 @@ pub trait LayoutSteps {
 }
 
 impl LayoutSteps for Person {
+    fn terminal_rows(&self) -> Expect<'_, u64> {
+        self.app_expect("sees the terminal fill its pane".into(), |s| {
+            let pane = &s["panes"][0];
+            pane["size"]["rows"].as_u64().filter(|rows| pane["cells"]["rows"] == *rows)
+        })
+    }
     async fn open_tabs(&self) -> Result<Vec<String>> {
         let state = self.app()?.state().await?;
         let tabs = state["tabs"].as_array().ok_or_else(|| anyhow::anyhow!("no tab list"))?;

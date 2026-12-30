@@ -49,6 +49,15 @@ struct Inherited<'a> {
 }
 
 impl Written {
+    pub(super) fn collect_barless(&self, ids: &mut std::collections::HashSet<NodeId>) {
+        if self.block().is_some_and(Block::shows_terminals) && self.draws.pieces.as_deref() == Some(&[]) {
+            ids.insert(self.id.clone());
+        }
+        for child in self.children() {
+            child.collect_barless(ids);
+        }
+    }
+
     fn children(&self) -> impl Iterator<Item = &Self> {
         self.nodes().iter().chain(self.floats.iter().map(|f| &f.node))
     }

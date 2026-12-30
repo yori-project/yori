@@ -8,6 +8,7 @@
 //!
 //! Heights and gaps, the app's look: rows 30 px, a session's terminals 26 px, sections 14 px apart.
 
+use super::blocks::{LayoutPiece, pieces};
 use super::files::{Top, Tree};
 use super::folder_rows::{Shows, Walked, walk};
 use super::machines::{KeptUnseen, MAX_SESSION_ROWS, MachineId, MachineView};
@@ -20,6 +21,7 @@ mod list_rows;
 mod row;
 mod row_words;
 
+pub(crate) use agents_panel::rail_agents;
 use agents_panel::rows_of_agents;
 pub use agents_panel::{agent_rows, agents};
 pub use list_rows::{ListRows, Rows};
@@ -103,23 +105,17 @@ pub const FOOTER_BOX: f32 = 48.0;
 /// Every row, top to bottom, and the height of them all. Sections that
 /// would be empty aren't drawn.
 pub fn rows(w: &Workspace) -> (Vec<Placed>, f32) {
-    machine_rows(w, Under::ALL)
+    machine_rows(w, Under { pieces: pieces::MACHINES, home: false })
 }
 
-/// What a list has under each machine.
 #[derive(Clone, Copy)]
-struct Under {
-    /// Its folders and pins.
-    folders: bool,
-    /// Its sessions, and those shared with the person.
-    sessions: bool,
+struct Under<'a> {
+    pieces: &'a [LayoutPiece],
+    /// A files block always opens the home tree.
+    home: bool,
 }
 
-impl Under {
-    const ALL: Under = Under { folders: true, sessions: true };
-}
-
-fn machine_rows(w: &Workspace, under: Under) -> (Vec<Placed>, f32) {
+fn machine_rows(w: &Workspace, under: Under<'_>) -> (Vec<Placed>, f32) {
     let mut out = Vec::new();
     let mut y = 0.0;
     for m in w.machines.visible_owned() {
@@ -133,33 +129,31 @@ fn machine_rows(w: &Workspace, under: Under) -> (Vec<Placed>, f32) {
             under_machine(&mut out, &mut y, w, m, under);
         }
     }
-    if under.sessions {
+    if under.pieces.contains(&LayoutPiece::Sessions) {
         shared_with_this_device(&mut out, &mut y, w);
     }
     (out, y)
 }
 
-/// A machine's folders first when shown, then its pins, always, each with the
-/// sessions in its folder, then the rest of its sessions: one flat row per
-/// terminal, under its pin, else under the machine.
-fn under_machine(out: &mut Vec<Placed>, y: &mut f32, w: &Workspace, m: &MachineView, under: Under) {
+/// A pin owns its matching sessions only where both sections are present.
+fn under_machine(out: &mut Vec<Placed>, y: &mut f32, w: &Workspace, m: &MachineView, under: Under<'_>) {
+    use LayoutPiece::*;
     machine_kept_unseen(out, y, m);
-    if under.folders && (!under.sessions || w.folders_shown(&m.id)) {
-        machine_folders(out, y, w, m);
-    }
-    let by_pin = if under.folders { w.terminal_pins(&m.id) } else { Default::default() };
-    if under.folders {
-        let sessions = under.sessions.then_some(&by_pin);
-        machine_pins(out, y, w, m, sessions);
-    }
-    if !under.sessions {
-        return;
-    }
-    let mut rest = terminals_listed(w, m);
-    rest.retain(|(_, t)| !by_pin.contains_key(&t.id));
-    // No "Sessions" label: they follow its pins.
-    if !rest.is_empty() {
-        machine_sessions(out, y, m, &rest);
+    let nested = under.pieces.contains(&Pins) && under.pieces.contains(&Sessions);
+    let by_pin = nested.then(|| w.terminal_pins(&m.id));
+    for piece in under.pieces {
+        match piece {
+            Folders if under.home || w.folders_shown(&m.id) => machine_folders(out, y, w, m),
+            Pins => machine_pins(out, y, w, m, by_pin.as_ref()),
+            Sessions => {
+                let mut rest = terminals_listed(w, m);
+                if let Some(pinned) = &by_pin {
+                    rest.retain(|(_, t)| !pinned.contains_key(&t.id));
+                }
+                machine_sessions(out, y, m, &rest);
+            }
+            _ => {}
+        }
     }
 }
 

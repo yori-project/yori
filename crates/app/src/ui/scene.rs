@@ -282,6 +282,7 @@ pub fn geometry(w: &Workspace, theme: &Theme, cell: (f32, f32)) -> Geometry {
         gap: theme.pane.gap,
         border: size::BORDER,
         bar: theme.pane.bar_height + 1.0,
+        theme_bar: theme.pane.bar_height + 1.0,
         pad_y: theme.pane.padding_y,
         pad_x: theme.pane.padding_x,
     };

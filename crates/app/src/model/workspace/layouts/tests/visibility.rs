@@ -1,15 +1,17 @@
 use super::*;
 
+const WITHOUT_MIC: &str = r#"{"format":1,"root":{"type":"panes","bar":["driver"]}}"#;
+
 #[test]
 fn picking_a_layout_that_hides_presence_says_so_once_even_across_launches() {
     let mut w = window();
-    pick(&mut w, "work", &[("work", WORK)]);
+    pick(&mut w, "work", &[("work", WITHOUT_MIC)]);
     assert!(w.win().layout_notice.as_ref().unwrap().in_english().contains("microphone"));
     w.reset_layout();
-    pick(&mut w, "work", &[("work", WORK)]);
+    pick(&mut w, "work", &[("work", WITHOUT_MIC)]);
     assert_eq!(w.win().layout_notice, None);
     let mut w = launched_again(&w);
-    pick(&mut w, "work", &[("work", WORK)]);
+    pick(&mut w, "work", &[("work", WITHOUT_MIC)]);
     assert_eq!(w.win().layout_notice, None);
     pick(&mut w, "lists", &[("lists", LISTS)]);
     assert!(w.win().layout_notice.as_ref().unwrap().in_english().contains("driving"));
@@ -98,7 +100,7 @@ fn fully_covered_tabs_do_not_show_the_microphone() {
         &mut w,
         r#"{"format":1,"root":{"type":"column","children":[
         {"type":"tabs","floats":[{"type":"agents","width":{"share":1},"height":{"share":1}}]},
-        {"type":"panes"}
+        {"type":"panes","bar":["driver"]}
     ]}}"#,
     );
     assert!(w.win().layout_notice.as_ref().unwrap().in_english().contains("microphone"));
@@ -107,12 +109,59 @@ fn fully_covered_tabs_do_not_show_the_microphone() {
 #[test]
 fn contrast_and_hidden_presence_are_both_said_on_the_first_pick() {
     let mut w = window();
-    pick(&mut w, "work", &[("work", WORK)]);
+    pick(&mut w, "work", &[("work", WITHOUT_MIC)]);
     assert!(w.warn_contrast());
     let notice = w.win().layout_notice.as_ref().unwrap().in_english();
     assert!(notice.contains("microphone") && notice.contains("hard to read"));
     let mut w = launched_again(&w);
-    pick(&mut w, "work", &[("work", WORK)]);
+    pick(&mut w, "work", &[("work", WITHOUT_MIC)]);
     assert!(!w.warn_contrast());
     assert_eq!(w.win().layout_notice, None);
+}
+
+#[test]
+fn each_hidden_indicator_is_named_only_when_missing() {
+    for (bar, strip, driver, mic) in [
+        ("[]", "[]", true, true),
+        (r#"["driver"]"#, "[]", false, true),
+        ("[]", r#"["mic"]"#, true, false),
+        (r#"["mic"]"#, "[]", true, false),
+        (r#"["driver","mic"]"#, "[]", false, false),
+    ] {
+        let mut w = window();
+        let text = r#"{"format":1,"root":{"type":"column","children":[{"type":"tabs","pieces":STRIP},{"type":"panes","bar":BAR}]}}"#.replace("BAR",bar).replace("STRIP",strip);
+        show(&mut w, &text);
+        let words = w.win().layout_notice.as_ref().map(|n| n.in_english()).unwrap_or_default();
+        assert_eq!((words.contains("driving"), words.contains("microphone")), (driver, mic), "{text}: {words}");
+    }
+}
+
+#[test]
+fn a_float_covering_only_the_bar_hides_both_indicators() {
+    let mut w = window();
+    show(
+        &mut w,
+        r#"{"format":1,"root":{"type":"panes","floats":[
+        {"type":"agents","at":"top","width":{"share":1},"height":60}
+    ]}}"#,
+    );
+    assert!(w.keyboard_pane().is_some());
+    let notice = w.win().layout_notice.as_ref().unwrap().in_english();
+    assert!(notice.contains("driving") && notice.contains("microphone"));
+}
+
+#[test]
+fn visible_groups_can_supply_different_indicators() {
+    let mut w = window();
+    let layout =
+        SIDE.replace("\"left\"", r#""left","bar":["driver"]"#).replace("\"right\"", r#""right","bar":["mic"]"#);
+    show(&mut w, &layout);
+    assert!(w.win().layout_notice.as_ref().unwrap().in_english().contains("microphone"));
+    let tab = w.layout.active().unwrap().id;
+    w.focus_group(&"right".into());
+    show_here(&mut w, tab);
+    assert_eq!(w.pane_rects().len(), 2);
+    let window = w.layout.current();
+    w.warn_on_pick(window, "other");
+    assert!(w.win().layout_notice.is_none());
 }

@@ -31,7 +31,7 @@ impl<'a> List<'a> {
         let (block, spot) = (place.block.filter(|b| b.is_list())?, place.open()?);
         let rows = rows.get(block, &place.draws);
         let view = places.list_view(place, spot);
-        let label = if block == Block::Agents { AGENTS_LABEL } else { 0.0 };
+        let label = if rows.sticky_heading() { AGENTS_LABEL } else { 0.0 };
         let view = Rect { y: view.y + label, h: (view.h - label).max(0.0), ..view };
         Some(List { place, block, rows, view, span: sidebar_card::rows_span(spot.content) })
     }
@@ -116,7 +116,7 @@ fn draw_lists(c: &mut Canvas, w: &Workspace, lists: &[List], card: Card) {
     if covers {
         sidebar_card::cover_scrolled_out(c.s, c.look, card.spot, &bands(lists, card.spot.slot));
     }
-    for list in lists.iter().filter(|list| list.block == Block::Agents) {
+    for list in lists.iter().filter(|list| list.rows.sticky_heading()) {
         if let Some(label) = list.rows.placed.first() {
             let slot = list.place.spot.map_or(list.view, |spot| spot.slot);
             c.s.drawing = Some(list.place.id.clone());
@@ -134,9 +134,11 @@ fn draw_rows(c: &mut Canvas, w: &Workspace, list: &List) {
     let listed = ListedRows { view, span, now: SystemTime::now() };
     let scroll = w.win().scroll_of(&list.place.id);
     if list.block == Block::Agents {
-        let scroll = scroll.clamp(0.0, (list.rows.height - AGENTS_LABEL - view.h).max(0.0));
-        for p in list.rows.placed.iter().skip(1) {
-            sidebar::draw_row(c, w, p, view.y + p.y - AGENTS_LABEL - scroll, &listed);
+        let sticky = list.rows.sticky_heading();
+        let label = if sticky { AGENTS_LABEL } else { 0. };
+        let scroll = scroll.clamp(0.0, (list.rows.height - label - view.h).max(0.0));
+        for p in list.rows.placed.iter().skip(usize::from(sticky)) {
+            sidebar::draw_row(c, w, p, view.y + p.y - label - scroll, &listed);
         }
     } else {
         sidebar::draw_machine_rows(c, w, (&list.rows.placed, list.rows.height), scroll, &listed);
@@ -197,5 +199,5 @@ fn draw_account(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fonts, ac
         s.read_area(footer, look.theme.ui.text, None);
     }
     super::sidebar::note::draw(s, w, &look, fonts, footer);
-    super::footer::draw(s, w, &look, fonts, footer);
+    super::footer::draw(Canvas { s, look: &look, fonts }, w, footer, account.draws.pieces.as_deref());
 }

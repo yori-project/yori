@@ -2,7 +2,7 @@
 
 use super::json::Value;
 use super::{Distance, Least, Padding, SwitcherAt};
-use crate::model::blocks::{Extent, HeadPiece, Length, Near, Side, WithoutRoom};
+use crate::model::blocks::{Extent, LayoutPiece, Length, Near, Side, WithoutRoom};
 
 /// The most of any length.
 pub(super) const MOST_PIXELS: f64 = 10_000.0;
@@ -119,20 +119,26 @@ pub(super) fn edge(value: Value) -> Option<Side> {
     }
 }
 
-pub(super) fn head(value: Value) -> Option<Vec<HeadPiece>> {
-    let mut head = Vec::new();
-    for piece in value.list()? {
-        let piece = match piece.word()?.as_str() {
-            "logo" => HeadPiece::Logo,
-            "collapse" => HeadPiece::Collapse,
-            _ => return None,
-        };
-        if head.contains(&piece) {
+pub(super) fn pieces(value: Value, allowed: &[LayoutPiece]) -> Option<Vec<LayoutPiece>> {
+    let mut pieces = Vec::new();
+    let mut seen = Vec::new();
+    for item in value.list()? {
+        if !item.is_text() {
             return None;
         }
-        head.push(piece);
+        let piece = serde_json::from_str(item.written()).ok()?;
+        if !allowed.contains(&piece) {
+            return None;
+        }
+        if piece != LayoutPiece::Spacer {
+            if seen.contains(&piece) {
+                return None;
+            }
+            seen.push(piece);
+        }
+        pieces.push(piece);
     }
-    Some(head)
+    Some(pieces)
 }
 
 pub(super) fn switcher(value: Value) -> Option<SwitcherAt> {

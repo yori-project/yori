@@ -1,8 +1,10 @@
 mod screen_replies;
+mod window_geometry;
+
+pub(super) use window_geometry::geometry;
 
 use super::super::jump;
 use super::super::keymap::Platform;
-use super::super::layout::Rect;
 use super::super::pane::Status;
 use super::super::persist::{Saved, SavedNode, SavedWindow, Saving, VERSION};
 use super::super::predict;
@@ -42,21 +44,6 @@ fn a_paste_goes_in_pieces_cut_between_characters_and_outside_its_brackets() {
         assert_eq!(pieces.concat(), bytes);
         assert!(pieces.last().unwrap().ends_with(PASTE_END), "{max}: {pieces:?}");
         assert!(pieces[0].starts_with(PASTE_START), "{max}");
-    }
-}
-
-pub(super) fn geometry() -> Geometry {
-    Geometry {
-        pane_area: Some(Rect::new(268.0, 44.0, 1164.0, 848.0)),
-        cell_w: 8.0,
-        cell_h: 20.0,
-        gap: 6.0,
-        border: 1.0,
-        bar: 25.0,
-        pad_y: 10.0,
-        pad_x: 14.0,
-        chat: None,
-        shells: None,
     }
 }
 

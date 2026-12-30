@@ -1,6 +1,6 @@
 //! Where each block went.
 
-use super::{Block, Draws, HeadPiece, Node, NodeId, Side, WithoutRoom};
+use super::{Block, Draws, LayoutPiece, Node, NodeId, Side, WithoutRoom};
 use crate::model::layout::Rect;
 use crate::model::sidebar::CARD_PADDING;
 
@@ -58,7 +58,7 @@ pub struct Places {
 impl Place {
     /// A dedicated list fixes whether folders appear under a machine.
     pub(crate) fn fixed_folders(&self) -> bool {
-        self.block == Some(Block::Files) || self.draws.without_folders
+        self.block == Some(Block::Files) || self.draws.without_folders || !self.draws.includes(LayoutPiece::Folders)
     }
 
     pub(super) fn of(node: &Node, spot: Option<Spot>) -> Place {
@@ -145,7 +145,7 @@ impl Places {
     /// The node that `sidebar.toggle` folds: the first with the button that
     /// does, else the first that folds.
     pub fn sidebar(&self) -> Option<&Place> {
-        let has_button = |place: &&Place| place.draws.head.contains(&HeadPiece::Collapse);
+        let has_button = |place: &&Place| place.draws.head.contains(&LayoutPiece::Collapse);
         self.drawn.iter().find(has_button).or_else(|| self.drawn.iter().find(|place| place.folds))
     }
 
@@ -178,8 +178,8 @@ impl Places {
     }
 
     /// The blocks in `outer`, or over it, in reading order.
-    pub fn blocks_in(&self, outer: &Place) -> Vec<Block> {
-        outer.block.into_iter().chain(self.under(outer).filter_map(|place| place.block)).collect()
+    pub(crate) fn blocks_in<'a>(&'a self, outer: &'a Place) -> Vec<(Block, &'a Draws)> {
+        std::iter::once(outer).chain(self.under(outer)).filter_map(|p| Some((p.block?, &p.draws))).collect()
     }
 
     /// The nodes `outer` holds itself, without its floats.

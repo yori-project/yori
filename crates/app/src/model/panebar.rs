@@ -18,6 +18,7 @@ use yori_client::git::Status as GitStatus;
 
 mod control;
 mod fit;
+pub(crate) use fit::fit_in_order;
 mod people;
 pub mod ports;
 

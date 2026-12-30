@@ -21,6 +21,22 @@ pub(super) struct StripEnds<'a> {
 }
 
 impl TabStrip<'_, '_> {
+    pub(super) fn draw_new_tab(&mut self, after: f32) -> Rect {
+        let look = self.look;
+        let ui = &look.theme.ui;
+        let plus = Rect::new(after, self.ty, strip::PLUS, strip::PLUS);
+        if look.hover == Some(Target::NewTab) {
+            self.s.rect(plus, ui.selected, chrome::strip_radius(look.theme));
+        }
+        let (cx, cy) = (plus.x + 13.0, plus.y + 13.0);
+        self.s.line((cx - 4.5, cy), (cx + 4.5, cy), 1.3, ui.label);
+        self.s.line((cx, cy - 4.5), (cx, cy + 4.5), 1.3, ui.label);
+        self.s.new_tab = Some(plus);
+        let keys = self.w.keymap.label(Command::NewTabMenu);
+        self.s.hit_area(plus, Target::NewTab, look.show(with_keys(Command::NewTab.title(), keys)));
+        plus
+    }
+
     /// Each end fades when there's more beyond it.
     pub(super) fn draw_fades(&mut self, laid: &Laid) {
         const STEPS: usize = 8;
@@ -49,20 +65,10 @@ impl TabStrip<'_, '_> {
     pub(super) fn draw_end(&mut self, laid: &Laid, card_under: usize, ends: StripEnds<'_>) {
         let StripEnds { jump, top_bar, mic } = ends;
         let look = self.look;
-        let ui = &look.theme.ui;
         let after =
             (self.strip.x + laid.placed.content - laid.placed.scroll + strip::GAP).min(laid.view.right() + strip::GAP);
-        let plus = Rect::new(after, self.ty, 26.0, 26.0);
-        if look.hover == Some(Target::NewTab) {
-            self.s.rect(plus, ui.selected, chrome::strip_radius(look.theme));
-        }
-        let (cx, cy) = (plus.x + 13.0, plus.y + 13.0);
-        self.s.line((cx - 4.5, cy), (cx + 4.5, cy), 1.3, ui.label);
-        self.s.line((cx, cy - 4.5), (cx, cy + 4.5), 1.3, ui.label);
-        self.s.new_tab = Some(plus);
+        let plus = self.draw_new_tab(after);
         chrome::strip_card(self.s, look, card_under, self.band, plus.right());
-        let keys = self.w.keymap.label(Command::NewTabMenu);
-        self.s.hit_area(plus, Target::NewTab, look.show(with_keys(Command::NewTab.title(), keys)));
         // The ordinary top strip includes the space right up to the
         // window edges. A frameless layout can put its strip anywhere.
         let bounds = match self.s.kind.bar {

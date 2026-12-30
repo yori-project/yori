@@ -37,16 +37,28 @@ async fn tries_layout(alice: &Person) -> Result<()> {
 #[scenario(id = "S-252", tags = ["app"])]
 async fn every_look_field_and_back(w: &mut World) -> Result<()> {
     let alice = super::layouts::in_one_window(w).await?;
-    alice.sees_panes(1).await?;
-    copy_hills_assets(&alice).await?;
     let layout = include_str!("../../app/src/model/layouts/tests/every-look.json");
-    alice.saves_layout("hills", layout).await?;
-    let before = alice.layout_frame().await?;
+    let before = original_frame(&alice, layout).await?;
     let image = frame_in(&alice, "hills").await?;
     check_window(&alice).await?;
+    check_controls(&alice).await?;
     check_edges(&image)?;
     check_picture(&alice, layout, &image).await?;
     check_reset(&alice, &before).await
+}
+
+async fn original_frame(alice: &Person, layout: &str) -> Result<Vec<u8>> {
+    alice.sees_panes(1).await?;
+    copy_hills_assets(alice).await?;
+    alice.saves_layout("hills", layout).await?;
+    alice.terminal_rows().await?;
+    alice.layout_frame().await
+}
+
+async fn check_controls(alice: &Person) -> Result<()> {
+    alice.sees_buttons_in_a_row(&["Close window", "Minimize window", "Maximize or restore window"]).await?;
+    alice.sees_buttons_in_a_row(&["Settings", "Add a machine"]).await?;
+    alice.sees_no_button_like("Split browser").await
 }
 
 async fn check_window(alice: &Person) -> Result<()> {
@@ -86,6 +98,7 @@ async fn check_picture(alice: &Person, layout: &str, image: &image::RgbImage) ->
 async fn check_reset(alice: &Person, before: &[u8]) -> Result<()> {
     alice.does("layout.reset", &[]).await?;
     alice.sees_window_layout("yori").await?;
+    alice.terminal_rows().await?;
     let reset = alice.layout_frame().await?;
     anyhow::ensure!(before == reset, "the reset frame differs");
     Ok(())

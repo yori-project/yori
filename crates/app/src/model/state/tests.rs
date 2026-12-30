@@ -13,6 +13,7 @@ fn workspace() -> Workspace {
         gap: 6.0,
         border: 1.0,
         bar: 25.0,
+        theme_bar: 25.0,
         pad_y: 10.0,
         pad_x: 14.0,
         chat: None,

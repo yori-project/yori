@@ -4,6 +4,7 @@
 
 mod ends;
 mod lifting;
+mod ordered;
 mod tab;
 
 use super::item::Item;
@@ -24,31 +25,21 @@ use crate::ui::top_bar_actions::{self, StripBudget, TopBarPlan};
 use tab::PlacedTab;
 
 pub(super) fn tab_strip(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fonts) {
-    let band = s.places.first(Block::Tabs).map(|tabs| tabs.content).unwrap_or_default();
+    let Some((place, spot)) = s.places.open(Block::Tabs).next() else { return };
+    let band = spot.content;
+    let order = place.draws.pieces.clone();
     // Floating, the strip's card goes under its tabs once they're placed.
     let card_under = s.items.len();
     let mut strip = TabStrip::new(s, fonts, w, look, band);
-    strip.s.strip_row = Some(strip.strip);
-    let (mut pieces, mut lift) = strip.natural_pieces();
-    if let Some(foreign) = strip.foreign_tab_lift() {
-        lift = Some(foreign);
+    if let Some(order) = order {
+        strip.draw_ordered(&order, card_under);
+    } else {
+        strip.s.strip_row = Some(strip.strip);
+        let (pieces, lift) = strip.natural_pieces();
+        let (jump, top_bar, mic_pill) = strip.jump_and_top_bar(&pieces);
+        let laid = strip.paint_tabs(pieces, lift, jump.room);
+        strip.draw_end(&laid, card_under, ends::StripEnds { jump: &jump, top_bar: &top_bar, mic: &mic_pill });
     }
-    if let Some(pane) = strip.pane_lift() {
-        lift = Some(pane);
-    }
-    let (jump, top_bar, mic_pill) = strip.jump_and_top_bar(&pieces);
-    if let Some(lift) = &lift {
-        strip.make_way(&mut pieces, lift, jump.room);
-    }
-    strip.make_way_for_group(&mut pieces, jump.room);
-    let mut laid = strip.lay_out(&pieces, jump.room);
-    strip.s.items.push(Item::Clip(Some(laid.view)));
-    strip.draw_group_backdrops(&pieces, &laid);
-    laid.lifted_at = strip.lift_over(&mut pieces, &laid, lift);
-    strip.draw_pieces(&pieces, &laid);
-    strip.draw_fades(&laid);
-    strip.s.items.push(Item::Clip(None));
-    strip.draw_end(&laid, card_under, ends::StripEnds { jump: &jump, top_bar: &top_bar, mic: &mic_pill });
     if look.dressed.is_some() {
         s.read_area(band, look.theme.ui.text, None);
     }
@@ -163,13 +154,38 @@ impl<'a, 'l> TabStrip<'a, 'l> {
         self.hovered_tab == Some(tab) || self.lifted_tab == Some(tab)
     }
 
-    /// Jump anywhere's box at the strip's right end (the owner,
-    /// Jump anywhere's box and top-bar quick actions at the strip's right end;
-    /// the tabs scroll in what's left of them and `+`.
-    fn jump_and_top_bar(&mut self, pieces: &Pieces) -> (JumpBox, TopBarPlan, MicPillPlan) {
+    fn paint_tabs(&mut self, mut pieces: Pieces, mut lift: Option<lifting::Lift>, room: f32) -> Laid {
+        if let Some(foreign) = self.foreign_tab_lift() {
+            lift = Some(foreign);
+        }
+        if let Some(pane) = self.pane_lift() {
+            lift = Some(pane);
+        }
+        if let Some(lift) = &lift {
+            self.make_way(&mut pieces, lift, room);
+        }
+        self.make_way_for_group(&mut pieces, room);
+        let mut laid = self.lay_out(&pieces, room);
+        self.s.items.push(Item::Clip(Some(laid.view)));
+        self.draw_group_backdrops(&pieces, &laid);
+        laid.lifted_at = self.lift_over(&mut pieces, &laid, lift);
+        self.draw_pieces(&pieces, &laid);
+        self.draw_fades(&laid);
+        self.s.items.push(Item::Clip(None));
+        laid
+    }
+
+    fn jump_label(&mut self) -> (String, f32) {
         let label = self.w.keymap.label(Command::Jump).unwrap_or_default();
         let jump_text = self.base * 12.0 / 13.0;
         let full = 8.0 + 13.0 + 6.0 + self.fonts.measure(Face::Ui, jump_text, &label) + 8.0;
+        (label, full)
+    }
+
+    /// Jump anywhere's box and top-bar quick actions at the strip's right end;
+    /// the tabs scroll in what's left of them and `+`.
+    fn jump_and_top_bar(&mut self, pieces: &Pieces) -> (JumpBox, TopBarPlan, MicPillPlan) {
+        let (label, full) = self.jump_label();
         let resting = strip::resting(&pieces.sizes);
         let mic = mic_pill::plan(self.w, self.look, self.fonts);
         let strip_after_mic = (self.strip.w - mic.reserved).max(0.0);
@@ -177,7 +193,12 @@ impl<'a, 'l> TabStrip<'a, 'l> {
             self.w,
             self.look,
             self.fonts,
-            StripBudget { strip_w: strip_after_mic, resting, jump_full: full },
+            StripBudget {
+                strip_w: strip_after_mic,
+                resting,
+                jump_full: full,
+                other_controls: top_bar_actions::GAP_TO_JUMP + strip::PLUS + 2. * strip::GAP,
+            },
         );
         let avail = (strip_after_mic - top_bar.reserved).max(0.0);
         let (width, room) = strip::ends(resting, avail, full);

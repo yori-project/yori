@@ -81,6 +81,7 @@ pub(super) fn read_placed(text: &str) -> Read<(Layout, Vec<Value<'_>>)> {
     let mut layout = Layout {
         text: text.into(),
         root,
+        barless: HashSet::new(),
         window,
         needs_fonts: reader.needs_fonts(),
         font_files: reader.font_files,
@@ -90,6 +91,7 @@ pub(super) fn read_placed(text: &str) -> Read<(Layout, Vec<Value<'_>>)> {
         more_notices: reader.more,
     };
     name_the_nameless(&mut layout.root, &mut reader.ids, &mut HashMap::new());
+    layout.root.collect_barless(&mut layout.barless);
     Ok((layout, reader.placed))
 }
 

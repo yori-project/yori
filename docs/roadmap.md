@@ -133,7 +133,7 @@ and how they look, and an extension is the only way to add a new thing (D40).
   corners, shadows and blur; **c** fonts, and Scene ships; **d** the window itself;
   **e** animated images.
 - **T5x.4 Inside the blocks**: which pieces the pane bar, the sidebar and the
-  tab strip show, and in what order.
+  tab strip show, and in what order ([design](designs/layout-pieces.md)).
 - **T5x.5 Settings → Layouts**: pick, duplicate, edit and reset a layout,
   writing the same file.
 

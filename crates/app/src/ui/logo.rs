@@ -10,7 +10,7 @@ use super::sidebar_card::rows_span;
 use super::text::{Face, Fonts};
 use crate::language::Theirs;
 use crate::language::messages::sidebar;
-use crate::model::blocks::{HeadPiece, Place};
+use crate::model::blocks::{LayoutPiece, Place};
 use crate::model::commands::Command;
 use crate::model::keymap::with_keys;
 use crate::model::layout::Rect;
@@ -29,22 +29,27 @@ pub(super) fn sidebar(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fon
     let Some(spot) = column.spot else { return };
     let (left, right) = rows_span(spot.content);
     let top = sidebar_top::rows_top(w, column) - sidebar_top::LOGO_ROW;
-    if column.draws.head.contains(&HeadPiece::Logo) {
-        logo(s, look, fonts, left, top);
-    }
-    if column.draws.head.contains(&HeadPiece::Collapse) {
-        // At the card's top, level with the window's buttons and the tab
-        // strip when the chrome floats; else level with the logo.
-        let level = super::chrome::window_buttons_place(look.theme).filter(|_| spot.slot.y <= 0.0);
-        let middle = level.map_or(top + MARK / 2.0, |(_, middle)| middle);
-        let button = Rect::new(right - BUTTON, middle - BUTTON / 2.0, BUTTON, BUTTON);
+    if column.draws.head != [LayoutPiece::Logo, LayoutPiece::Collapse] {
+        let row = Rect::new(left, top, right - left, MARK);
         let target = fold_target(s, column);
-        if look.hover.as_ref() == Some(&target) {
-            s.rect(button, look.theme.ui.selected, BUTTON / 2.0);
+        let mut c = super::canvas::Canvas { s, look, fonts };
+        for (piece, slot) in super::bar_row::slots(row, &column.draws.head, super::bar_row::width) {
+            super::bar_row::draw(&mut c, piece, slot, target.clone());
         }
-        panel_icon(s, button, look.theme.ui.label);
-        s.hit_area(button, target, look.show(with_keys(sidebar::collapse(), key(w))));
+        return;
     }
+    logo(s, look, fonts, left, top);
+    // At the card's top, level with the window's buttons and the tab
+    // strip when the chrome floats; else level with the logo.
+    let level = super::chrome::window_buttons_place(look.theme).filter(|_| spot.slot.y <= 0.0);
+    let middle = level.map_or(top + MARK / 2.0, |(_, middle)| middle);
+    let button = Rect::new(right - BUTTON, middle - BUTTON / 2.0, BUTTON, BUTTON);
+    let target = fold_target(s, column);
+    if look.hover.as_ref() == Some(&target) {
+        s.rect(button, look.theme.ui.selected, BUTTON / 2.0);
+    }
+    panel_icon(s, button, look.theme.ui.label);
+    s.hit_area(button, target, look.show(with_keys(sidebar::collapse(), key(w))));
 }
 
 /// What folds `column` and unfolds it: ⌘B's command where that is the column
@@ -87,7 +92,7 @@ pub(super) fn rail(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fonts,
 }
 
 /// The mark: a rounded square in the accent with a "y" of `size`.
-fn letter_mark(s: &mut Scene, look: &Look, fonts: &mut Fonts, mark: Rect, size: f32) {
+pub(super) fn letter_mark(s: &mut Scene, look: &Look, fonts: &mut Fonts, mark: Rect, size: f32) {
     let ui = &look.theme.ui;
     s.rect(mark, ui.accent, (mark.w * 0.28).round());
     let yw = fonts.measure(Face::UiSemibold, size, "y");

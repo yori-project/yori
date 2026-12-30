@@ -1,6 +1,4 @@
-use crate::model::layout::{Axis, PaneId, TabId};
-use crate::model::{blocks::NodeId, files::InTree};
-
+use super::{NodeId, PaneId, TabId};
 /// Something that can be clicked or dragged.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Target {
@@ -199,7 +197,7 @@ pub enum Target {
     /// The driver's card's "Not now".
     NotNow(PaneId),
     /// A divider between panes: its split's path and axis.
-    Divider(Vec<bool>, Axis),
+    Divider(Vec<bool>, crate::model::layout::Axis),
     /// The side dragged to size a node.
     Edge {
         /// The node.
@@ -217,6 +215,8 @@ pub enum Target {
     BlockMenu(NodeId, crate::model::layout::Rect),
     /// Where a press moves the window.
     MoveWindow,
+    /// One of the layout's three window controls.
+    WindowButton(crate::model::commands::Command),
     /// Resize the native window from this side or corner.
     ResizeWindow(winit::window::ResizeDirection),
     /// The question's confirming button.
@@ -347,18 +347,18 @@ pub enum Target {
     /// An entry of a tree: a folder expands, a file opens in a viewer.
     Entry {
         /// Where it is.
-        at: InTree,
+        at: crate::model::files::InTree,
         /// It is a folder.
         folder: bool,
     },
     /// A folder's Pin (or Unpin, once pinned).
-    EntryPin(InTree),
+    EntryPin(crate::model::files::InTree),
     /// A folder's New terminal tab here.
-    EntryTerminal(InTree),
+    EntryTerminal(crate::model::files::InTree),
     /// An entry's Copy path.
-    EntryCopy(InTree),
+    EntryCopy(crate::model::files::InTree),
     /// "N more" in a folder: shows every row.
-    EntryMore(InTree),
+    EntryMore(crate::model::files::InTree),
     /// Something in a changes view.
     Changes(PaneId, crate::model::changes::Hit),
     /// Something in a session history tab.

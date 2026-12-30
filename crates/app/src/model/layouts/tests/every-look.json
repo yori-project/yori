@@ -2,7 +2,7 @@
   "format": 1,
   "window": {"behind":"blur", "if-no-blur":"solid", "title-bar":"hidden"},
   "root": {
-    "type": "column", "padding": 24,
+    "type": "column", "padding": 24, "head":["logo","spacer","collapse","window-buttons"],
     "look": {
       "theme": {"dark":"dark", "light":"dark"},
       "colors": {"ui.accent":"#EB9040", "look.cursor":"ui.accent"},
@@ -23,8 +23,13 @@
         "background":{"dark":"none","light":{"color":"ui.pane","opacity":0.6}}, "program-background":0.8}
     },
     "children":[
-      {"type":"tabs","look":{"shadow":{"y":4,"blur":8,"color":"#11112255"},"blur-behind":8}},
-      {"type":"panes","look":{"theme":"light","background":{"image":"sky.png","plays":"focused","blur":0.05,"fit":"tile","scale":0.5,"at":"top","opacity":0.5}}}
+      {"type":"tabs","pieces":["new-tab","tabs","quick-actions","spacer","jump","mic"],"look":{"shadow":{"y":4,"blur":8,"color":"#11112255"},"blur-behind":8}},
+      {"type":"panes","bar":["branch","title","driver","members","spacer","mic","close"],"drop-order":["members","branch","mic"],"look":{"theme":"light","background":{"image":"sky.png","plays":"focused","blur":0.05,"fit":"tile","scale":0.5,"at":"top","opacity":0.5}}},
+      {"type":"account","pieces":["settings","avatar","status","spacer","add-machine"]},
+      {"type":"machines","pieces":["sessions","folders","pins"],"size":45},
+      {"type":"files","pieces":["pins"],"size":35},
+      {"type":"agents","pieces":["working","heading","needs-you","idle","finished","exited"]},
+      {"type":"terminal","bar":["title","split"],"drop-order":["split"],"hidden":true}
     ]
   }
 }

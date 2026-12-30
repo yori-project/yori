@@ -85,6 +85,15 @@ impl PanesView {
         self.shows_with(rect, &self.insides)
     }
 
+    /// A float may cover the whole bar while leaving the terminal visible.
+    pub(crate) fn shows_bar(&self, rect: Rect) -> bool {
+        let around = self.insides.around;
+        let height = around.top - around.bottom;
+        let bar = Rect { h: height.min(rect.h), ..rect };
+        self.shows(rect)
+            && (self.insides == PaneInsides::UNMEASURED || has_opening(bar.shared(self.within), &self.over, (1., 1.)))
+    }
+
     pub(super) fn shows_with(&self, rect: Rect, insides: &PaneInsides) -> bool {
         let cells = insides.cells_of(rect).shared(self.within);
         let least = (LEAST_CELLS.0 * insides.cell.0, LEAST_CELLS.1 * insides.cell.1);

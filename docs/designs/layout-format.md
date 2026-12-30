@@ -51,7 +51,9 @@ is read, checked and written. Paths are in `crates/app/src`.
 | `narrow` | all | a list of `below` (window width) with `size`, `folded` or `hidden`; on a float `width`, `height` or `hidden` | Yori's rule (Q12) |
 | `floats` | all | nodes over this one | None |
 | `children` | row, column, stack | at least one node | An error |
-| `head` | column | `"logo"`, `"collapse"`, in order | None |
+| `head` | column | Shared controls in [layout-pieces](layout-pieces.md) | None |
+| `bar`, `drop-order` | panes, terminal | Ordered controls and drop priority | Built-in bar and priority |
+| `pieces` | tabs, account, machines, files, agents | Ordered controls or sections | Built-in arrangement |
 | `card` | row, column | `true`: the sidebar's card behind it | `true` where it holds `machines`, `files`, `agents` or `account` itself |
 | `first`, `switcher` | stack | a child's id; `"top"`, `"bottom"`, `"none"` | The first child and `top` |
 | `folders` | `machines` | `false`: no folder trees in the rows | `true` |
@@ -287,10 +289,8 @@ A table test holds a file for each rule and says which of the two refuses it.
   `colors`, `background` and `each-pane` (`background` and `program-background`).
   Pictures are relative to the layout folder. Other nodes' looks and later
   fields get a notice ([layout-look-fields.md](layout-look-fields.md)).
-  T5x.4 adds `pieces` to `panes`, `tabs`, `machines`, `agents` and `account`, and
-  lets `logo` and `collapse` go in any bar.
-- **`head` and `card` stay.** T5x.4 makes `head` take any piece, and `card` is
-  the short form of the look it stands for.
+  [T5x.4](layout-pieces.md) gives each bar and list its own vocabulary
+  and extends `head`. The `card` field remains a short form of its look.
 - **`format` rises only when a file would mean something else** to an older
   Yori. A later number is an error saying which Yori reads it. Every version
   reads all earlier formats.

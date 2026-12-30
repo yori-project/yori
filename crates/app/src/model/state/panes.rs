@@ -23,7 +23,7 @@ struct PanePlace {
 /// Every pane of every tab, in strip order and each tab's tree order.
 pub(super) fn panes_json(w: &Workspace, ui: &UiFacts) -> Vec<Value> {
     let active = w.layout.active().map(|t| t.id);
-    let rects: HashMap<PaneId, Rect> = w.pane_rects().into_iter().rev().collect();
+    let rects: HashMap<_, _> = w.pane_copies().into_iter().rev().map(|(id, rect, node)| (id, (rect, node))).collect();
     w.layout
         .tabs()
         .iter()
@@ -36,8 +36,11 @@ pub(super) fn panes_json(w: &Workspace, ui: &UiFacts) -> Vec<Value> {
                 id,
                 shown: tab.is_none() || tab == active || tab.is_some_and(|id| w.shown_in_another_group(id)),
                 focused: w.keyboard_pane() == Some(id),
-                rect: rects.get(&id).copied(),
-                terminal_rect: rects.get(&id).zip(w.win().geometry).map(|(r, g)| g.terminal_rect(*r)),
+                rect: rects.get(&id).map(|(rect, _)| *rect),
+                terminal_rect: rects
+                    .get(&id)
+                    .zip(w.win().geometry)
+                    .map(|((rect, node), g)| g.at_node(w.win(), node).terminal_rect(*rect)),
             };
             Some(pane_json(w, ui, p, &place))
         })

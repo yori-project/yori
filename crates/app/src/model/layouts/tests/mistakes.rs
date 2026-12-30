@@ -167,9 +167,11 @@ fn a_stack_may_name_first_a_block_a_later_version_draws() {
 fn no_field_runs_or_fetches_anything() {
     let looked_at = [
         "at",
+        "bar",
         "card",
         "children",
         "drag-edge",
+        "drop-order",
         "first",
         "floats",
         "folded",
@@ -186,6 +188,7 @@ fn no_field_runs_or_fetches_anything() {
         "narrow",
         "note",
         "padding",
+        "pieces",
         "priority",
         "shows",
         "size",

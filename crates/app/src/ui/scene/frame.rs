@@ -32,6 +32,7 @@ pub(in crate::ui) struct Frame<'a> {
     pub(in crate::ui) w: &'a Workspace,
     pub(in crate::ui) look: &'a Look<'a>,
     pub(in crate::ui) g: &'a Geometry,
+    pub(in crate::ui) pane_draws: &'a crate::model::blocks::Draws,
     rows: &'a ListRows<'a>,
     rects: &'a [(PaneId, Rect)],
     views: &'a crate::model::placement::Views,
@@ -80,7 +81,8 @@ pub(in crate::ui) fn build_at_scale(
     s.window_background(look);
     crate::ui::window_edges::movement(&mut s, w);
     let rects = w.pane_rects();
-    let frame = Frame { w, look, g: &g, rows: &rows, rects: &rects, views: placement.views() };
+    let frame =
+        Frame { pane_draws: &Default::default(), w, look, g: &g, rows: &rows, rects: &rects, views: placement.views() };
     let layers = layers(&places);
     for (at, layer) in layers.iter().enumerate() {
         blocks_in_layer(&mut s, fonts, &frame, layer);
@@ -141,7 +143,7 @@ fn draw_panes(s: &mut Scene, fonts: &mut Fonts, f: &Frame, layer: &Layer) {
             own
         });
         let g = f.g.at_node(f.w.win(), &node.id);
-        let f = &Frame { g: &g, look: own.as_deref().unwrap_or(f.look), ..*f };
+        let f = &Frame { pane_draws: &node.draws, g: &g, look: own.as_deref().unwrap_or(f.look), ..*f };
         s.pane_start = s.items.len();
         match node.block {
             Some(Block::Terminal) => {

@@ -1,5 +1,7 @@
 //! What a node draws of its own.
 
+use super::LayoutPiece;
+
 /// What a node draws of its own, or says about how it is drawn.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Draws {
@@ -8,7 +10,10 @@ pub struct Draws {
     /// A decorative background can conceal a terminal beneath a float.
     pub covers: bool,
     /// Over a column's first node, in order.
-    pub head: Vec<HeadPiece>,
+    pub(crate) head: Vec<LayoutPiece>,
+    /// None preserves the built-in arrangement. Empty removes the bar or list.
+    pub(crate) pieces: Option<std::sync::Arc<[LayoutPiece]>>,
+    pub(crate) drop_order: Option<std::sync::Arc<[LayoutPiece]>>,
     /// How far down the column its head starts.
     pub head_level: f32,
     /// The side of it that can be dragged to size it.
@@ -22,13 +27,14 @@ pub struct Draws {
     pub shows_chosen: bool,
 }
 
-/// A part of a column's head.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum HeadPiece {
-    /// The logo and the name.
-    Logo,
-    /// The button that folds the column.
-    Collapse,
+impl Draws {
+    pub(crate) fn includes(&self, piece: LayoutPiece) -> bool {
+        self.pieces.as_ref().is_none_or(|items| items.contains(&piece))
+    }
+
+    pub(crate) fn empty(&self) -> bool {
+        self.pieces.as_deref() == Some(&[])
+    }
 }
 
 /// A side of a rectangle.

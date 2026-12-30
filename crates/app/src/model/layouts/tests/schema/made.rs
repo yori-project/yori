@@ -5,6 +5,7 @@ use super::super::super::fields::{
     ACROSS, DOWN, LISTS, LONGEST_ID, MOST_PIXELS, MOST_PRIORITY, MOST_WEIGHT, PLACES, SHOWS, SMALLEST, SWITCHERS,
 };
 use super::super::super::read::{BLOCKS, MOST_NARROW};
+use crate::model::blocks::{Block, LayoutPiece, pieces};
 use serde_json::{Map, Value, json};
 
 /// A node's name.
@@ -48,6 +49,7 @@ pub(super) fn schema() -> Value {
     let mut defs = lengths();
     use crate::model::layouts::window::{BAR, BEHIND, FALLBACK};
     super::look::add_to(&mut defs);
+    piece_definitions(&mut defs);
     for site in Site::ALL {
         defs.insert(site.name().into(), node(site));
     }
@@ -227,11 +229,13 @@ fn over() -> Map<String, Value> {
 
 /// The fields only some types have.
 fn by_type() -> Map<String, Value> {
-    let pieces = json!({ "type": "array", "uniqueItems": true, "items": { "enum": ["logo", "collapse"] } });
     object(json!({
         "children": { "description": "What it holds, in order." },
         "card": said("The sidebar's card behind it.", json!({ "type": "boolean" })),
-        "head": said("What its top has: the logo, the button that folds it.", pieces),
+        "head": shared("head", "The controls at the top of a column, in order."),
+        "bar": shared("bar", "Pane bar pieces, left to right. An empty list removes the bar."),
+        "drop-order": shared("drop-order", "Which pieces to drop as a pane narrows, first to last."),
+        "pieces": { "description": "The pieces of this block in display order." },
         "first": said("The `id` of the child it shows at first.", json!({ "type": "string", "pattern": id_pattern() })),
         "switcher": said("Where its row of names is.", one_of(SWITCHERS)),
         "folders": said("Whether the machines' folders are among the rows.", json!({ "type": "boolean" })),
@@ -258,7 +262,10 @@ fn rules_by_type() -> Vec<Value> {
         let none: Map<String, Value> = fields.iter().map(|field| ((*field).to_string(), json!(false))).collect();
         json!({ "if": of_type(types), "else": { "properties": none } })
     };
-    vec![
+    let mut rules = vec![
+        only(&["bar", "drop-order"], &["panes", "terminal"]),
+        only(&["pieces"], &LIST_BLOCKS.map(Block::as_str)),
+        json!({"$ref":"#/definitions/drop-subset"}),
         holds("row", Site::Row),
         holds("column", Site::Column),
         holds("stack", Site::Stack),
@@ -269,5 +276,43 @@ fn rules_by_type() -> Vec<Value> {
         only(&["folders"], &["machines"]),
         only(&["shows"], &["terminal"]),
         only(&["lists"], &["agents"]),
-    ]
+    ];
+    for kind in LIST_BLOCKS.map(Block::as_str) {
+        let schema = json!({"$ref":format!("#/definitions/{kind}-pieces")});
+        rules.push(json!({"if":of_type(&[kind]),"then":{"properties":{"pieces":schema}}}));
+    }
+    rules
+}
+
+const LIST_BLOCKS: [Block; 5] = [Block::Tabs, Block::Account, Block::Machines, Block::Files, Block::Agents];
+
+fn piece_definitions(defs: &mut Map<String, Value>) {
+    let bar = pieces::available(Block::Panes).unwrap();
+    let drops: Vec<_> = bar.iter().copied().filter(|p| p.droppable()).collect();
+    defs.insert("bar".into(), piece_list(&bar));
+    defs.insert("drop-order".into(), piece_list(&drops));
+    defs.insert("head".into(), piece_list(pieces::HEAD));
+    for block in LIST_BLOCKS {
+        defs.insert(format!("{}-pieces", block.as_str()), piece_list(&pieces::available(block).unwrap()));
+    }
+    let rules: Vec<_> = drops
+        .iter()
+        .map(|piece| {
+            let contains = json!({"contains":{"const":piece}});
+            json!({"if":{"required":["drop-order"],"properties":{"drop-order":contains}},
+               "then":{"properties":{"bar":contains}}})
+        })
+        .collect();
+    defs.insert("drop-subset".into(), json!({"allOf":rules}));
+}
+
+fn piece_list(allowed: &[LayoutPiece]) -> Value {
+    let mut list = json!({"type":"array","items":{"enum":allowed}});
+    if allowed.contains(&LayoutPiece::Spacer) {
+        list["if"] = json!({"contains":{"const":"spacer"}});
+        list["else"] = json!({"uniqueItems":true});
+    } else {
+        list["uniqueItems"] = json!(true);
+    }
+    list
 }

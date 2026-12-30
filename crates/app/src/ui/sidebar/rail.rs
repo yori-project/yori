@@ -7,7 +7,7 @@ use super::icons::{agents_icon, device, machine_icon, plus, star, state_colour};
 use super::{text, text_size};
 use crate::language::Theirs;
 use crate::language::messages::{blocks as names, sidebar, words};
-use crate::model::blocks::{self, Block, Place};
+use crate::model::blocks::{self, Block, Draws, LayoutPiece as Piece, Place};
 use crate::model::commands::Command;
 use crate::model::keymap::with_keys;
 use crate::model::layout::Rect;
@@ -32,12 +32,13 @@ const ITEM: f32 = RAIL_CHIP + 4.0;
 /// The folded `place`: down its strip where that is upright, else along it.
 pub(crate) fn strip(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fonts, place: &Place) {
     let Some(spot) = place.spot else { return };
-    let held = s.places.blocks_in(place);
+    let places = s.places.clone();
+    let held = places.blocks_in(place);
     let mut c = Canvas { s, look, fonts };
     if spot.slot.w > spot.slot.h {
         let mut chips = Chips { at: spot.content, along: true };
         unfold_chip(&mut c, &mut chips, place);
-        for block in held {
+        for (block, _) in held {
             named_chip(&mut c, &mut chips, place, block);
         }
         return;
@@ -74,26 +75,26 @@ impl Chips {
 /// starred one marked), "Shared with you" and Agents with their counts, and at
 /// the foot settings and "+ Add machine". Each has its tooltip: a machine's is
 /// its name, then its row's.
-fn rail(c: &mut Canvas, w: &Workspace, place: &Place, held: &[Block]) {
+fn rail(c: &mut Canvas, w: &Workspace, place: &Place, held: &[(Block, &Draws)]) {
     let Some(content) = place.spot.map(|spot| spot.content) else { return };
     let mut chips = Chips { at: content, along: false };
-    if place.draws.head.is_empty() {
+    if !place.draws.head.contains(&Piece::Logo) {
         unfold_chip(c, &mut chips, place);
     } else {
         logo::rail(c.s, w, c.look, c.fonts, place);
         chips.at.y = sidebar_top::rows_top(w, place);
     }
-    let machines = held.contains(&Block::Machines) || held.contains(&Block::Files);
+    let machines = held.iter().any(|(block, _)| matches!(block, Block::Machines | Block::Files));
     let own_icons = [Block::Machines, Block::Files, Block::Agents, Block::Account, Block::Empty];
-    for block in held.iter().filter(|block| !own_icons.contains(block)) {
+    for (block, _) in held.iter().filter(|(block, _)| !own_icons.contains(block)) {
         named_chip(c, &mut chips, place, *block);
     }
-    let foot = content.bottom() - RAIL_CHIP;
-    let end = if held.contains(&Block::Account) { foot - ITEM } else { content.bottom() };
-    let counts = [
-        counted(w, Section::Shared).filter(|_| held.contains(&Block::Machines)),
-        counted(w, Section::Agents).filter(|_| held.contains(&Block::Agents)),
-    ];
+    let account = foot_buttons(held);
+    let end = match account.len() {
+        0 => content.bottom(),
+        count => content.bottom() - RAIL_CHIP - ITEM * (count - 1) as f32,
+    };
+    let counts = counts(w, held);
     // Room for the machines, then "Shared with you" and Agents above the foot.
     let machines_end = end - 8.0 - counts.iter().flatten().count() as f32 * ITEM;
     if machines {
@@ -105,8 +106,8 @@ fn rail(c: &mut Canvas, w: &Workspace, place: &Place, held: &[Block]) {
         count_chip(c, Rect::new(content.x, y, RAIL_CHIP, RAIL_CHIP), &counted);
         y += ITEM;
     }
-    if held.contains(&Block::Account) {
-        account_chips(c, w, Rect::new(content.x, foot, RAIL_CHIP, RAIL_CHIP));
+    for (i, button) in account.into_iter().enumerate() {
+        account_chip(c, w, Rect::new(content.x, end + ITEM * i as f32, RAIL_CHIP, RAIL_CHIP), button);
     }
 }
 
@@ -175,16 +176,17 @@ struct Counted {
     needing: usize,
 }
 
-/// `section`'s, if it has any.
-fn counted(w: &Workspace, section: Section) -> Option<Counted> {
-    let (count, needing) = match section {
-        Section::Shared => (w.machines.shared().map(|m| m.shared_sessions().len()).sum(), 0),
-        Section::Agents => {
-            let listed = rows::agents(w);
-            (listed.len(), crate::model::agent_list::needing_you(&listed))
-        }
-    };
-    (count > 0).then_some(Counted { section, count, needing })
+fn counts(w: &Workspace, held: &[(Block, &Draws)]) -> [Option<Counted>; 2] {
+    let shared = held.iter().any(|(b, d)| *b == Block::Machines && d.includes(Piece::Sessions));
+    let count = w.machines.shared().map(|m| m.shared_sessions().len()).sum();
+    let shared = (shared && count > 0).then_some(Counted { section: Section::Shared, count, needing: 0 });
+    let agents = held.iter().find(|(b, _)| *b == Block::Agents).and_then(|(_, draws)| {
+        let listed = rows::rail_agents(w, draws);
+        let count = listed.len();
+        let needing = crate::model::agent_list::needing_you(&listed);
+        (count > 0).then_some(Counted { section: Section::Agents, count, needing })
+    });
+    [shared, agents]
 }
 
 fn count_chip(c: &mut Canvas, r: Rect, counted: &Counted) {
@@ -217,20 +219,28 @@ fn count_chip(c: &mut Canvas, r: Rect, counted: &Counted) {
     s.hit_area(r, target, look.show(label));
 }
 
-/// The foot: "+ Add machine" over settings, at `gear`.
-fn account_chips(c: &mut Canvas, w: &Workspace, gear: Rect) {
+/// Keep the account's button order when its row becomes a rail.
+fn foot_buttons(held: &[(Block, &Draws)]) -> Vec<Piece> {
+    let Some((_, draws)) = held.iter().find(|(block, _)| *block == Block::Account) else { return Vec::new() };
+    let order = draws.pieces.as_deref().unwrap_or(&[Piece::AddMachine, Piece::Settings]);
+    order.iter().copied().filter(|p| matches!(p, Piece::AddMachine | Piece::Settings)).collect()
+}
+
+fn account_chip(c: &mut Canvas, w: &Workspace, at: Rect, button: Piece) {
     let (s, look) = (&mut *c.s, c.look);
     let ui = &look.theme.ui;
-    let cx = gear.x + RAIL_CHIP / 2.0;
-    let add = Rect { y: gear.y - ITEM, ..gear };
-    rail_chip(s, look, add, look.hover == Some(Target::AddMachine));
-    plus(s, cx, add.y + RAIL_CHIP / 2.0, 15.0, ui.label);
-    s.hit_area(add, Target::AddMachine, look.show(Command::ConnectMachine.title()));
-    rail_chip(s, look, gear, look.hover == Some(Target::Settings));
-    cog(s, cx, gear.y + RAIL_CHIP / 2.0, 15.0, ui.label);
-    crate::ui::update_pill::rail_dot(s, w, look, gear);
+    let cx = at.x + RAIL_CHIP / 2.0;
+    if button == Piece::AddMachine {
+        rail_chip(s, look, at, look.hover == Some(Target::AddMachine));
+        plus(s, cx, at.y + RAIL_CHIP / 2., 15., ui.label);
+        s.hit_area(at, Target::AddMachine, look.show(Command::ConnectMachine.title()));
+        return;
+    }
+    rail_chip(s, look, at, look.hover == Some(Target::Settings));
+    cog(s, cx, at.y + RAIL_CHIP / 2.0, 15.0, ui.label);
+    crate::ui::update_pill::rail_dot(s, w, look, at);
     let settings = with_keys(Command::Settings.title(), w.keymap.label(Command::Settings));
-    s.hit_area(gear, Target::Settings, look.show(settings));
+    s.hit_area(at, Target::Settings, look.show(settings));
 }
 /// Behind a rail icon at `r`: floating, a chip of the cards' colour on the
 /// desk (the rail has no card), the hover grey while `hovered`; flush, the
