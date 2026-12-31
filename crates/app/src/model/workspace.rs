@@ -57,6 +57,7 @@ mod resume;
 mod reveal;
 mod sandbox;
 mod sandbox_actions;
+pub use sandbox_actions::SandboxCloneTarget;
 mod saved;
 mod screen_replies;
 mod section_menu;

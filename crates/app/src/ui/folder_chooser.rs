@@ -17,8 +17,9 @@ use winit::event_loop::EventLoopProxy;
 pub enum FolderPickPurpose {
     /// Mount a host project folder read-write into `/workspace/<name>`.
     SandboxMount,
-    /// Clone a host project folder into `/home/yori/projects/<name>`.
-    SandboxClone,
+    /// Clone a host project folder into `/home/yori/projects/<name>`, bound to
+    /// the sandbox generation, verified key, and watch epoch that opened the picker.
+    SandboxClone(crate::model::workspace::SandboxCloneTarget),
     /// Pick a local machine's default starting folder in Settings → Machines.
     DefaultFolder(crate::model::machines::MachineId),
 }

@@ -121,8 +121,9 @@ impl App {
                 request_folder(self.proxy.clone(), FolderPickPurpose::SandboxMount, title);
             }
             SandboxHit::PickClone => {
+                let Some(target) = self.workspace.sandbox_clone_target() else { return };
                 let title = self.workspace.languages.show(&msg::choose_clone_title().into()).text().to_string();
-                request_folder(self.proxy.clone(), FolderPickPurpose::SandboxClone, title);
+                request_folder(self.proxy.clone(), FolderPickPurpose::SandboxClone(target), title);
             }
             other => self.workspace.press_sandbox(other),
         }
@@ -139,7 +140,7 @@ impl App {
         let Some(path) = picked else { return };
         match purpose {
             FolderPickPurpose::SandboxMount => self.workspace.submit_sandbox_mount(path),
-            FolderPickPurpose::SandboxClone => self.workspace.submit_sandbox_clone(path),
+            FolderPickPurpose::SandboxClone(target) => self.workspace.submit_sandbox_clone_for(path, target),
             FolderPickPurpose::DefaultFolder(machine) => {
                 let _ = self.workspace.set_default_folder_from_path(&machine, &path);
             }

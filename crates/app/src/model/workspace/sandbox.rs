@@ -50,9 +50,9 @@ impl Workspace {
         }
         if self.sandbox.pending_rpcs == 0
             && !matches!(self.sandbox.feedback, Some(SandboxFeedback::Error(_)))
-            && let Some(guest_name) = find_mount_for_path(&self.sandbox.config.mounts, &host_path)
+            && let Some(m) = self.sandbox.config.mounts.iter().find(|m| std::path::Path::new(&m.host_path) == host_path)
         {
-            self.sandbox.feedback = Some(SandboxFeedback::Mounted { guest_name });
+            self.sandbox.feedback = Some(SandboxFeedback::Mounted { guest_name: m.guest_name.clone() });
         }
     }
 
@@ -86,18 +86,12 @@ impl Workspace {
     }
 
     fn reset_sandbox_connection_state(&mut self) {
-        self.sandbox.connection_epoch = 0;
-        self.sandbox.snapshot_received = false;
-        self.sandbox.last_state_rev = 0;
-        self.sandbox.seen_operation_id = 0;
-        self.sandbox.confirm_reset = false;
-        self.sandbox.confirm_reset_generation = None;
-        self.sandbox.pending_watch_state = None;
-        self.sandbox.pending_operation_id = None;
-        self.sandbox.stale_pending_rpcs += self.sandbox.pending_rpcs;
-        self.sandbox.pending_rpcs = 0;
-        self.sandbox.busy = false;
-        self.sandbox.progress = None;
+        let sb = &mut self.sandbox;
+        (sb.connection_epoch, sb.snapshot_received, sb.last_state_rev, sb.seen_operation_id) = (0, false, 0, 0);
+        (sb.confirm_reset, sb.confirm_reset_generation) = (false, None);
+        (sb.pending_watch_state, sb.pending_operation_id) = (None, None);
+        sb.stale_pending_rpcs += sb.pending_rpcs;
+        (sb.pending_rpcs, sb.busy, sb.progress) = (0, false, None);
     }
 
     fn apply_unavailable_feedback(&mut self, why: Option<String>, terminal: bool) {
@@ -356,25 +350,37 @@ impl Workspace {
         }
     }
 
+    fn clear_stale_phase_feedback(&mut self) {
+        let stale = match self.sandbox.feedback {
+            Some(SandboxFeedback::Running) => self.sandbox.phase != SandboxPhase::Running,
+            Some(SandboxFeedback::Stopped) => self.sandbox.phase != SandboxPhase::Off,
+            _ => false,
+        };
+        if stale {
+            self.sandbox.feedback = None;
+        }
+    }
+
     fn apply_sandbox_feedback(&mut self, outcome: Option<OperationOutcome>, problems: Vec<String>) {
         if let Some(outcome) = outcome {
             self.sandbox.apply_operation_outcome(outcome);
         }
-        let prev_problem = self.sandbox.last_problem.clone();
-        let showing_prev_problem = prev_problem
-            .as_ref()
-            .is_some_and(|p| self.sandbox.feedback.as_ref() == Some(&SandboxFeedback::Error(p.clone())));
+        self.clear_stale_phase_feedback();
+        let prev = self.sandbox.last_problem.clone();
+        let showing_prev =
+            prev.as_ref().is_some_and(|p| self.sandbox.feedback == Some(SandboxFeedback::Error(p.clone())));
         match problems.into_iter().next() {
-            Some(first_problem) => {
-                let changed = prev_problem.as_deref() != Some(first_problem.as_str());
-                if changed || showing_prev_problem || !matches!(self.sandbox.feedback, Some(SandboxFeedback::Error(_)))
+            Some(first) => {
+                if prev.as_deref() != Some(first.as_str())
+                    || showing_prev
+                    || !matches!(self.sandbox.feedback, Some(SandboxFeedback::Error(_)))
                 {
-                    self.sandbox.feedback = Some(SandboxFeedback::Error(first_problem.clone()));
-                    self.sandbox.last_problem = Some(first_problem);
+                    self.sandbox.feedback = Some(SandboxFeedback::Error(first.clone()));
+                    self.sandbox.last_problem = Some(first);
                 }
             }
             None => {
-                if showing_prev_problem {
+                if showing_prev {
                     self.sandbox.feedback = None;
                 }
                 self.sandbox.last_problem = None;
@@ -388,13 +394,9 @@ fn state_acknowledges_operation(state: &SandboxState, op_id: u64) -> bool {
         || state.last_operation.as_ref().is_some_and(|o| o.id >= op_id)
 }
 
-fn find_mount_for_path(mounts: &[super::super::sandbox::SandboxMount], requested: &std::path::Path) -> Option<String> {
-    mounts.iter().find(|m| std::path::Path::new(&m.host_path) == requested).map(|m| m.guest_name.clone())
-}
-
 #[cfg(test)]
 #[path = "sandbox_startup_tests.rs"]
 mod startup_tests;
 #[cfg(test)]
 #[path = "sandbox_tests.rs"]
-mod tests;
+pub(super) mod tests;

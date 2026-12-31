@@ -2,18 +2,30 @@
 
 use super::super::machines::MachineId;
 use super::super::sandbox::{
-    HostVisibility, ProgressStage, SandboxConfigPatch, SandboxEffect, SandboxHit, SandboxModel, SandboxOperation,
-    SandboxPhase,
+    HostVisibility, ProgressStage, SandboxConfigPatch, SandboxEffect, SandboxFeedback, SandboxHit, SandboxModel,
+    SandboxOperation, SandboxPhase,
 };
 use super::machine_settings::Section;
 use super::{Effect, Workspace};
 use std::path::PathBuf;
 
+/// Confirmed sandbox target captured when opening the clone folder picker so
+/// an intervening reset or reconnect cannot redirect the clone to another VM.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SandboxCloneTarget {
+    /// Active `WatchSandbox` connection epoch when the picker opened.
+    pub epoch: u64,
+    /// Confirmed sandbox generation when the picker opened.
+    pub generation: Option<u64>,
+    /// Confirmed guest public key when the picker opened.
+    pub verified_key: Option<String>,
+}
+
 impl Workspace {
     /// True when Settings → Machines is open and the sandbox section needs an
     /// active spinner / indeterminate bar tick.
     pub fn sandbox_spins(&self) -> bool {
-        if !self.sandbox.supported || !self.sandbox.is_working() {
+        if !self.sandbox.supported || !self.sandbox.snapshot_received || !self.sandbox.is_working() {
             return false;
         }
         self.settings_section == Section::Machines && self.settings_tab.is_some()
@@ -106,20 +118,62 @@ impl Workspace {
         self.queue_sandbox_effect(SandboxEffect::AddMount { host_path: path });
     }
 
-    /// Clone a host project folder into `/home/yori/projects/`.
+    /// Capture the currently verified running sandbox target before opening the
+    /// OS folder picker for cloning.
+    pub fn sandbox_clone_target(&self) -> Option<SandboxCloneTarget> {
+        if !self.sandbox.snapshot_received
+            || self.sandbox.busy
+            || self.sandbox.phase != SandboxPhase::Running
+            || self.sandbox.live_verified_id.is_none()
+        {
+            return None;
+        }
+        let verified_key =
+            self.sandbox.last_authoritative.as_ref().map(|s| s.verified_public_key.clone()).filter(|k| !k.is_empty());
+        Some(SandboxCloneTarget {
+            epoch: self.sandbox.connection_epoch,
+            generation: self.sandbox.generation,
+            verified_key,
+        })
+    }
+
+    /// Clone a host project folder into `/home/yori/projects/`, rejecting the
+    /// request if the sandbox identity or watch epoch changed while the folder
+    /// picker was open.
+    pub fn submit_sandbox_clone_for(&mut self, path: PathBuf, target: SandboxCloneTarget) {
+        if path.as_os_str().is_empty() || !self.sandbox.snapshot_received || self.sandbox.busy {
+            return;
+        }
+        if self.sandbox_clone_target().as_ref() != Some(&target) {
+            self.sandbox.feedback =
+                Some(SandboxFeedback::Error("Sandbox changed while selecting a folder; try cloning again.".into()));
+            return;
+        }
+        self.queue_sandbox_clone(path, target.generation, target.verified_key);
+    }
+
+    /// Clone a host project folder into `/home/yori/projects/` using the current snapshot target.
     pub fn submit_sandbox_clone(&mut self, path: PathBuf) {
         if path.as_os_str().is_empty() || !self.sandbox.snapshot_received || self.sandbox.busy {
             return;
         }
+        let verified_key =
+            self.sandbox.last_authoritative.as_ref().map(|s| s.verified_public_key.clone()).filter(|k| !k.is_empty());
+        self.queue_sandbox_clone(path, self.sandbox.generation, verified_key);
+    }
+
+    fn queue_sandbox_clone(
+        &mut self,
+        host_path: PathBuf,
+        expected_generation: Option<u64>,
+        expected_verified_key: Option<String>,
+    ) {
         self.sandbox.confirm_reset = false;
         self.sandbox.feedback = None;
         self.sandbox.progress =
             Some(SandboxModel::indeterminate(ProgressStage::Cloning, "Cloning project into sandbox…"));
-        let expected_generation = self.sandbox.generation;
-        let expected_verified_key =
-            self.sandbox.last_authoritative.as_ref().map(|s| s.verified_public_key.clone()).filter(|k| !k.is_empty());
         self.queue_sandbox_effect(SandboxEffect::CloneProject {
-            host_path: path,
+            host_path,
             expected_generation,
             expected_verified_key,
         });
@@ -232,5 +286,57 @@ impl Workspace {
                 p.set_setup(s);
             }
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::model::sandbox::{SandboxNotice, SandboxState};
+
+    #[test]
+    fn reconnect_picker_clone_target_and_stale_phase_feedback_are_safe() {
+        let mut w = super::super::sandbox::tests::test_workspace();
+        let running = |fp: &str| super::super::sandbox::tests::running_state(fp);
+        w.sandbox.visibility = HostVisibility::SandboxOnly;
+        w.on_sandbox(SandboxNotice::WatchStopped(Some("refused".into())));
+        assert_eq!(w.machines.starred_now().unwrap().id, *w.machines.local_id());
+        w.on_sandbox(SandboxNotice::Connected(0));
+        assert!(w.machines.starred_now().is_err());
+        w.on_sandbox(SandboxNotice::Unsupported("older daemon".into()));
+        assert!(!w.sandbox.supported);
+        w.on_sandbox(SandboxNotice::Connected(0));
+        assert!(w.sandbox.supported && w.machines.starred_now().is_err());
+        w.on_sandbox(SandboxNotice::Connected(2));
+        w.on_sandbox(SandboxNotice::State(Box::new(SandboxState {
+            phase: SandboxPhase::Off,
+            state_rev: 11,
+            ..running("")
+        })));
+        w.press_sandbox(SandboxHit::Start);
+        w.on_sandbox(SandboxNotice::Failed(String::new()));
+        assert!(!w.sandbox.snapshot_received && w.machines.starred_now().is_err());
+        assert!(!w.sandbox_spins());
+
+        let mut r1 = running("1111111111111111");
+        r1.state_rev = 20;
+        w.on_sandbox(SandboxNotice::Connected(3));
+        w.on_sandbox(SandboxNotice::State(Box::new(r1)));
+        let picked_target = w.sandbox_clone_target().expect("running sandbox has clone target");
+        let mut r2 = running("2222222222222222");
+        r2.generation = Some(2);
+        r2.verified_public_key = "yori-key-gen2".into();
+        r2.state_rev = 21;
+        w.on_sandbox(SandboxNotice::State(Box::new(r2)));
+        let before = w.effects.len();
+        w.submit_sandbox_clone_for("/tmp/proj".into(), picked_target);
+        assert_eq!(w.effects.len(), before);
+        w.sandbox.feedback = Some(SandboxFeedback::Running);
+        w.on_sandbox(SandboxNotice::State(Box::new(SandboxState {
+            phase: SandboxPhase::SupervisorUnreachable,
+            state_rev: 22,
+            ..running("")
+        })));
+        assert_ne!(w.sandbox.feedback, Some(SandboxFeedback::Running));
     }
 }

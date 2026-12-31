@@ -7,7 +7,7 @@ use crate::model::sandbox::{
 use crate::model::workspace::Effect;
 use yori_client::sandbox::NetworkMode;
 
-pub(super) fn test_workspace() -> Workspace {
+pub(in super::super) fn test_workspace() -> Workspace {
     let mut w = Workspace::new(
         Keymap::defaults(crate::model::keymap::Platform::Mac),
         None,
@@ -19,7 +19,7 @@ pub(super) fn test_workspace() -> Workspace {
     w
 }
 
-pub(super) fn running_state(fp: &str) -> SandboxState {
+pub(in super::super) fn running_state(fp: &str) -> SandboxState {
     SandboxState {
         recipe: SandboxRecipe::MacOsVirtualization,
         supported: true,
@@ -366,27 +366,4 @@ fn sandbox_restart_keeps_manual_launches_off_host_and_revalidates_stale_clicks()
     assert!(w.machines.starred_now().is_err());
     w.on_sandbox(SandboxNotice::Cloned(Err("sandbox not running".into())));
     assert_eq!(w.machines.starred_now().unwrap().id, *w.machines.local_id());
-}
-
-#[test]
-fn sandbox_reconnect_and_disconnected_start_keep_sandbox_only_blocked() {
-    let mut w = test_workspace();
-    w.sandbox.visibility = HostVisibility::SandboxOnly;
-    w.on_sandbox(SandboxNotice::WatchStopped(Some("refused".into())));
-    assert_eq!(w.machines.starred_now().unwrap().id, *w.machines.local_id());
-    w.on_sandbox(SandboxNotice::Connected(0));
-    assert!(w.machines.starred_now().is_err());
-    w.on_sandbox(SandboxNotice::Unsupported("older daemon".into()));
-    assert!(!w.sandbox.supported);
-    w.on_sandbox(SandboxNotice::Connected(0));
-    assert!(w.sandbox.supported && w.machines.starred_now().is_err());
-    w.on_sandbox(SandboxNotice::Connected(2));
-    w.on_sandbox(SandboxNotice::State(Box::new(SandboxState {
-        phase: SandboxPhase::Off,
-        state_rev: 11,
-        ..running_state("")
-    })));
-    w.press_sandbox(SandboxHit::Start);
-    w.on_sandbox(SandboxNotice::Failed(String::new()));
-    assert!(!w.sandbox.snapshot_received && w.machines.starred_now().is_err());
 }
