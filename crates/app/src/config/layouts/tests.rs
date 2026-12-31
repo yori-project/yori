@@ -75,9 +75,15 @@ fn a_file_is_read_up_to_its_bound_and_only_as_text() {
 fn a_folder_is_a_layout_by_its_name_and_the_first_of_two_alike_is_used() {
     let dir = scratch("layout-names");
     let long = "a".repeat(65);
-    for name in ["work", "Work", ".git", "yori", "Focus", "with\u{202e}turn", &long, "日本 語"] {
+    for name in ["Work", "work", ".git", "yori", "Focus", "with\u{202e}turn", &long, "日本 語"] {
         write(&dir, name, PANES);
     }
+    let two_alike_on_disk = std::fs::read_dir(dir.join(FOLDER))
+        .unwrap()
+        .filter_map(Result::ok)
+        .filter(|entry| entry.file_name().to_string_lossy().eq_ignore_ascii_case("work"))
+        .count()
+        == 2;
     std::fs::write(dir.join(FOLDER).join("guide-1.md"), "").unwrap();
     let mut problems = Vec::new();
     let found = load(&dir, &using(&["wOrK", "work"]), &mut problems);
@@ -86,8 +92,15 @@ fn a_folder_is_a_layout_by_its_name_and_the_first_of_two_alike_is_used() {
     assert_eq!(found.names, ["Work", "日本 語"]);
     assert!(found.file("WORK").unwrap().says.is_ok(), "by any case");
     let said: Vec<String> = problems.iter().map(Said::in_english).collect();
-    assert_eq!(said.len(), 5, "{said:?}");
-    assert!(said.iter().any(|said| said.contains("work") && said.contains("`Work`")), "{said:?}");
+    if two_alike_on_disk {
+        assert_eq!(said.len(), 5, "{said:?}");
+        assert!(said.iter().any(|said| said.contains("work") && said.contains("`Work`")), "{said:?}");
+    } else {
+        // Case-insensitive filesystems collapse `Work` and `work` into one directory.
+        assert_eq!(said.len(), 4, "{said:?}");
+        let duplicate = why_not("work", &[String::from("Work")]).unwrap_err().in_english();
+        assert!(duplicate.contains("work") && duplicate.contains("`Work`"), "{duplicate}");
+    }
     assert!(said.iter().all(|said| !said.contains('\u{202e}')), "{said:?}");
     let _ = std::fs::remove_dir_all(&dir);
 }
