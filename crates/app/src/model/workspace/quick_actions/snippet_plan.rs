@@ -61,7 +61,7 @@ impl Workspace {
         in_pane: Option<(Opens, PaneId)>,
     ) -> Result<QuickSnippetPlan, Dimmed> {
         let reroute_local =
-            spot.row.is_none() && self.machines.local_hidden() && &spot.machine == self.machines.local_id();
+            spot.row.is_none() && self.machines.local_launch_blocked() && &spot.machine == self.machines.local_id();
         let target_machine = if reroute_local {
             self.machines
                 .starred_now()
@@ -115,7 +115,7 @@ impl Workspace {
     }
 
     fn effective_spot_machine(&self, machine: &MachineId) -> Result<MachineId, Dimmed> {
-        if self.machines.local_hidden() && machine == self.machines.local_id() {
+        if self.machines.local_launch_blocked() && machine == self.machines.local_id() {
             return self
                 .machines
                 .starred_now()

@@ -354,11 +354,16 @@ impl Workspace {
 
     pub(super) fn sync_sandbox_machine_state(&mut self) {
         let hide = self.sandbox.hides_local();
+        let block_launch = super::start::sandbox_routing_pending(&self.sandbox);
         let id = self.sandbox.machine_id();
-        if self.machines.sandbox_hides_local == hide && self.machines.sandbox_id == id {
+        if self.machines.sandbox_hides_local == hide
+            && self.machines.sandbox_blocks_local_launch == block_launch
+            && self.machines.sandbox_id == id
+        {
             return;
         }
         self.machines.sandbox_hides_local = hide;
+        self.machines.sandbox_blocks_local_launch = block_launch;
         self.machines.set_sandbox_id(id);
         self.keep_machines();
         self.enforce_sandbox_clipboard_guard();

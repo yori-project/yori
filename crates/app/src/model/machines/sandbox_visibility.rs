@@ -9,6 +9,12 @@ impl Machines {
         self.remote_only || self.sandbox_hides_local
     }
 
+    /// Whether implicit terminal/agent launches must avoid `This machine`
+    /// (either hidden or awaiting a `SandboxOnly` start/restart transition).
+    pub fn local_launch_blocked(&self) -> bool {
+        self.local_hidden() || self.sandbox_blocks_local_launch
+    }
+
     /// Record which dialed machine is the local sandbox VM and refresh flags
     /// and default sidebar placement (directly under `This machine` until
     /// manually reordered).

@@ -359,7 +359,7 @@ fn draw_rosetta_row(ctx: &mut CardCtx, y: f32) -> f32 {
     let row_y = draw_row_label(ctx, y, ctx.ink.look.show(msg::rosetta()));
     let on = ctx.ink.w.sandbox.config.rosetta;
     let shown = ctx.ink.look.show(if on { msg::on() } else { msg::off() });
-    let _ = draw_pill(ctx, (ctx.value_x, row_y + 1.0), shown, on, Target::Sandbox(SandboxHit::ToggleRosetta));
+    let _ = draw_pill(ctx, (ctx.value_x, row_y + 1.0), shown, on, Target::Sandbox(SandboxHit::SetRosetta(!on)));
     row_y + ROW + 6.0
 }
 

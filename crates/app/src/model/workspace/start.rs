@@ -148,6 +148,7 @@ fn initial_machines_and_sandbox(
     let sandbox = super::super::sandbox::SandboxModel::load_initial(saved_vis, saved_id);
     let mut machines = initial_machines(machine, saved);
     machines.sandbox_hides_local = sandbox.hides_local();
+    machines.sandbox_blocks_local_launch = sandbox_routing_pending(&sandbox);
     machines.set_sandbox_id(sandbox.machine_id());
     (machines, sandbox)
 }
@@ -228,11 +229,7 @@ impl Workspace {
     }
 
     pub(super) fn should_defer_default_shell(&self) -> bool {
-        use super::super::sandbox::HostVisibility;
-        self.sandbox.supported
-            && self.sandbox.visibility == HostVisibility::SandboxOnly
-            && !self.sandbox.watch_stopped
-            && sandbox_awaiting_routing(&self.sandbox)
+        sandbox_routing_pending(&self.sandbox)
     }
 
     pub(super) fn listed_terminal(&self, machine: &MachineId, id: &TerminalId) -> Option<(SessionId, TerminalState)> {
@@ -242,8 +239,13 @@ impl Workspace {
     }
 }
 
-/// True when a `SandboxOnly` startup shell should wait for an authoritative
-/// snapshot, in-flight lifecycle/mutation transition, or live verified ID.
+/// True when `SandboxOnly` mode must keep implicit launches off the host while
+/// awaiting an initial snapshot, active start/restart transition, or live ID.
+pub(super) fn sandbox_routing_pending(sb: &super::super::sandbox::SandboxModel) -> bool {
+    use super::super::sandbox::HostVisibility;
+    sb.supported && sb.visibility == HostVisibility::SandboxOnly && !sb.watch_stopped && sandbox_awaiting_routing(sb)
+}
+
 fn sandbox_awaiting_routing(sb: &super::super::sandbox::SandboxModel) -> bool {
     !sb.snapshot_received
         || sb.pending_rpcs > 0

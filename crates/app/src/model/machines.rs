@@ -76,13 +76,12 @@ pub struct Machines {
     pub direct_paths: yori_client::DirectPaths,
     /// The forwards this machine's daemon holds, as it told this app.
     pub forwards: super::forwards::Forwards,
-    /// True when running without a local daemon (Windows / `YORI_REMOTE_ONLY=1`):
-    /// this device's identity stays in `list[0]`, hidden from the sidebar and
-    /// never a target for local terminals.
+    /// Running without a local daemon (`YORI_REMOTE_ONLY=1` / Windows).
     pub remote_only: bool,
-    /// True when the local sandbox is enabled with `HostVisibility::SandboxOnly`,
-    /// hiding `This machine` from the sidebar so the sandbox acts as default.
+    /// True when the sandbox hides `This machine` from the sidebar (`SandboxOnly`).
     pub sandbox_hides_local: bool,
+    /// True while `SandboxOnly` awaits startup/restart so implicit launches stay off host.
+    pub sandbox_blocks_local_launch: bool,
     /// Machine ID of the active local sandbox VM, if known.
     pub sandbox_id: Option<MachineId>,
 }
@@ -108,6 +107,7 @@ impl Machines {
             forwards: super::forwards::Forwards::default(),
             remote_only: crate::paths::remote_only_mode(),
             sandbox_hides_local: false,
+            sandbox_blocks_local_launch: false,
             sandbox_id: None,
         }
     }
@@ -308,6 +308,9 @@ impl Machines {
         if self.sandbox_hides_local {
             return self.sandbox_id.as_ref().and_then(|s| self.get(s)).ok_or_else(|| sandbox_msg::not_ready().into());
         }
+        if self.sandbox_blocks_local_launch {
+            return Err(sandbox_msg::not_ready().into());
+        }
         if self.remote_only && self.visible_owned().next().is_none() {
             return Err(refusals::add_server_first().into());
         }
@@ -386,9 +389,7 @@ pub(crate) mod tests_support {
         Fingerprint::parse(&format!("{n:02x}").repeat(8)).expect("16 hex digits")
     }
 
-    /// A daemon's build as a stamped version says it: `0.2.0+a1b2c3d`
-    /// released, `0.2.0+a1b2c3d.local` a local build, `0.2.0` one that
-    /// doesn't say.
+    /// A daemon's build as a stamped version says it.
     pub fn build(version: &str) -> yori_client::Build {
         let v = yori_version::Version::parse(version);
         yori_client::Build { release: v.release.into(), build: "0123456789ab".into(), made: v.made() }

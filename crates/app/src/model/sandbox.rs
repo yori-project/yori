@@ -49,8 +49,8 @@ pub enum SandboxHit {
     Visibility(HostVisibility),
     /// Switch network isolation policy (`Internet`, `Offline`, `Full`).
     Network(NetworkMode),
-    /// Toggle Rosetta 2 for x86_64 Linux binaries on Apple Silicon.
-    ToggleRosetta,
+    /// Set Rosetta 2 for x86_64 Linux binaries to the rendered toggle target.
+    SetRosetta(bool),
     /// Remove a mounted RW project folder by its guest name.
     RemoveMount(String),
     /// Open the OS folder picker to mount a host project folder read-write.

@@ -306,7 +306,7 @@ fn newer_buffered_watch_beats_older_rpc_reply_and_failure_restores_verified_id()
     assert_eq!(w.sandbox.verified_id, Some(MachineId::new("4444444444444444")));
 
     // RPC failure rollback restores verified_id from latest buffered authoritative snapshot.
-    w.press_sandbox(SandboxHit::ToggleRosetta);
+    w.press_sandbox(SandboxHit::SetRosetta(true));
     let mut reset_watch = running_state("");
     reset_watch.phase = SandboxPhase::Off;
     reset_watch.generation = None;
@@ -315,4 +315,39 @@ fn newer_buffered_watch_beats_older_rpc_reply_and_failure_restores_verified_id()
     w.on_sandbox(SandboxNotice::Failed("rejected".into()));
     assert_eq!(w.sandbox.verified_id, None);
     assert_eq!(w.machines.sandbox_id, None);
+}
+
+#[test]
+fn sandbox_restart_keeps_manual_launches_off_host_and_revalidates_stale_clicks() {
+    use yori_client::sandbox::ActiveOperation;
+
+    let mut w = test_workspace();
+    w.sandbox.visibility = HostVisibility::SandboxOnly;
+    let mut running = running_state("3333333333333333");
+    running.restart_needed = false;
+    running.config.rosetta = true;
+    w.on_sandbox(SandboxNotice::State(Box::new(running)));
+
+    // Stale Restart (restart_needed == false) and stale SetRosetta(true) must be ignored.
+    let before = w.effects.len();
+    w.press_sandbox(SandboxHit::Restart);
+    w.press_sandbox(SandboxHit::SetRosetta(true));
+    assert_eq!(w.effects.len(), before);
+
+    // Watched Stopping(Restart) and Starting must keep starred_now / new_tab_machine off host.
+    let mut stopping = running_state("3333333333333333");
+    stopping.phase = SandboxPhase::Stopping;
+    stopping.active_operation = Some(ActiveOperation { id: 2, kind: SandboxOperation::Restart });
+    w.on_sandbox(SandboxNotice::State(Box::new(stopping)));
+    assert!(w.machines.starred_now().is_err(), "Restart Stopping must not fall back to host");
+    assert!(w.new_tab_machine().is_none(), "new-tab menu must not fall back to host during Restart");
+
+    let mut starting = running_state("3333333333333333");
+    starting.phase = SandboxPhase::Starting;
+    w.on_sandbox(SandboxNotice::State(Box::new(starting)));
+    assert!(w.machines.starred_now().is_err(), "Restart Starting must not fall back to host");
+
+    // Explicit switch to Both unlocks host immediately without waiting for Restart.
+    w.press_sandbox(SandboxHit::Visibility(HostVisibility::Both));
+    assert_eq!(w.machines.starred_now().unwrap().id, *w.machines.local_id());
 }

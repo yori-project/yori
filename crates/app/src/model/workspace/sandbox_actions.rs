@@ -75,11 +75,10 @@ impl Workspace {
                     ..Default::default()
                 }));
             }
-            SandboxHit::ToggleRosetta => {
-                let next = !self.sandbox.config.rosetta;
-                self.sandbox.config.rosetta = next;
+            SandboxHit::SetRosetta(enabled) if self.sandbox.config.rosetta != enabled => {
+                self.sandbox.config.rosetta = enabled;
                 self.queue_sandbox_effect(SandboxEffect::PatchConfig(SandboxConfigPatch {
-                    rosetta: Some(next),
+                    rosetta: Some(enabled),
                     ..Default::default()
                 }));
             }
@@ -124,6 +123,7 @@ impl Workspace {
         };
         self.sandbox.phase = SandboxPhase::Starting;
         self.sandbox.progress = Some(SandboxModel::indeterminate(ProgressStage::Booting, label));
+        self.sync_sandbox_machine_state();
         self.queue_sandbox_effect(SandboxEffect::Action(SandboxOperation::Start));
     }
 
@@ -140,12 +140,13 @@ impl Workspace {
     }
 
     fn restart_sandbox(&mut self) {
-        if self.sandbox.phase == SandboxPhase::Unknown {
+        if !self.sandbox.is_running() || !self.sandbox.restart_needed {
             return;
         }
         self.sandbox.confirm_reset = false;
         self.sandbox.phase = SandboxPhase::Starting;
         self.sandbox.progress = Some(SandboxModel::indeterminate(ProgressStage::Booting, "Restarting sandbox…"));
+        self.sync_sandbox_machine_state();
         self.queue_sandbox_effect(SandboxEffect::Action(SandboxOperation::Restart));
     }
 

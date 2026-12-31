@@ -83,8 +83,8 @@ impl Workspace {
         if let Some(named) = snippet.targeting.machine() {
             return self.machines.pinned(named).map(|m| m.id.clone());
         }
-        let hide_local = self.machines.local_hidden();
-        match self.focused_terminal().filter(|p| !(hide_local && &p.machine == self.machines.local_id())) {
+        let block_local = self.machines.local_launch_blocked();
+        match self.focused_terminal().filter(|p| !(block_local && &p.machine == self.machines.local_id())) {
             Some(pane) => Ok(pane.machine.clone()),
             None => self.machines.starred_now().map(|m| m.id.clone()),
         }
