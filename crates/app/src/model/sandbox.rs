@@ -121,7 +121,14 @@ pub enum SandboxEffect {
         expected_host_path: String,
     },
     /// Ask the local daemon to clone a host project folder into the VM disk.
-    CloneProject { host_path: PathBuf, expected_generation: Option<u64>, expected_verified_key: Option<String> },
+    CloneProject {
+        /// Host project folder path to clone into the isolated VM disk.
+        host_path: PathBuf,
+        /// Confirmed sandbox generation from the authorizing snapshot.
+        expected_generation: Option<u64>,
+        /// Confirmed guest public key from the authorizing snapshot.
+        expected_verified_key: Option<String>,
+    },
 }
 
 /// Results sent from the bridge back to the workspace.
@@ -132,14 +139,11 @@ pub enum SandboxNotice {
     Connected(u64),
     /// Live state pushed by the daemon's `WatchSandbox` stream or RPC reply.
     State(Box<SandboxState>),
-    /// A mutating RPC settled successfully on the FIFO bridge worker, carrying
-    /// the returned authoritative state when the RPC returns one.
+    /// A mutating RPC settled on the FIFO bridge worker with its returned state.
     Settled(Option<Box<SandboxState>>),
-    /// A lifecycle `SandboxAction` RPC was accepted by the daemon with `op_id`;
-    /// keep optimistic state until the watch stream acknowledges `op_id`.
+    /// A lifecycle `SandboxAction` RPC was accepted with `op_id`.
     Accepted(u64),
-    /// An `AddMount` RPC succeeded, carrying the updated state and the
-    /// requested host path so the exact mounted guest name is surfaced.
+    /// An `AddMount` RPC succeeded, carrying the updated state and host path.
     Mounted {
         /// Updated daemon sandbox state after adding the mount.
         state: Box<SandboxState>,

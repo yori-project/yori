@@ -262,26 +262,14 @@ fn stale_watch_snapshot_during_pending_config_save_does_not_overwrite_edit() {
     let mut w = test_workspace();
     let initial = running_state("2222222222222222");
     w.on_sandbox(SandboxNotice::State(Box::new(initial.clone())));
-    assert_eq!(w.sandbox.config.network, NetworkMode::Internet);
-
     w.press_sandbox(SandboxHit::Network(NetworkMode::Offline));
-    assert_eq!(w.sandbox.config.network, NetworkMode::Offline);
-    assert!(w.sandbox.busy);
-
-    // Pre-save watch snapshot arrives before SaveConfig settles: must NOT revert UI.
+    assert!(w.sandbox.config.network == NetworkMode::Offline && w.sandbox.busy);
     w.on_sandbox(SandboxNotice::State(Box::new(initial)));
-    assert_eq!(w.sandbox.config.network, NetworkMode::Offline);
-    assert!(w.sandbox.busy);
-
-    // SaveConfig settles with the post-save authoritative state.
-    let mut updated = running_state("2222222222222222");
+    assert!(w.sandbox.config.network == NetworkMode::Offline && w.sandbox.busy);
+    let mut updated = SandboxState { restart_needed: true, state_rev: 2, ..running_state("2222222222222222") };
     updated.config.network = NetworkMode::Offline;
-    updated.restart_needed = true;
-    updated.state_rev = 2;
     w.on_sandbox(SandboxNotice::Settled(Some(Box::new(updated))));
-    assert_eq!(w.sandbox.config.network, NetworkMode::Offline);
-    assert!(w.sandbox.restart_needed);
-    assert!(!w.sandbox.busy);
+    assert!(w.sandbox.config.network == NetworkMode::Offline && w.sandbox.restart_needed && !w.sandbox.busy);
 }
 
 #[test]
@@ -364,19 +352,16 @@ fn sandbox_restart_keeps_manual_launches_off_host_and_revalidates_stale_clicks()
     assert!(w.machines.starred_now().is_err(), "optimistic Stop must keep host launches blocked until settled");
     assert!(w.win().new_tab_menu.is_none(), "routing change must close stale new-tab menu");
 
-    // Settling Stop to Off then failing a clone without a watch snapshot must unlock host routing,
-    // and stale RemoveMount clicks with a mismatched host_path must be ignored.
-    let mut off = running_state("");
-    off.phase = SandboxPhase::Off;
+    // Settling Stop to Off then failing a clone without a watch snapshot unlocks host routing.
+    let mut off = SandboxState { phase: SandboxPhase::Off, state_rev: 9, ..running_state("") };
     off.config.enabled = false;
     off.config.mounts =
         vec![crate::model::sandbox::SandboxMount { host_path: "/tmp/proj-b".into(), guest_name: "proj".into() }];
-    off.state_rev = 9;
     w.on_sandbox(SandboxNotice::Settled(Some(Box::new(off))));
     w.on_sandbox(SandboxNotice::State(Box::new(w.sandbox.last_authoritative.clone().unwrap())));
     let before = w.effects.len();
     w.press_sandbox(SandboxHit::RemoveMount { guest_name: "proj".into(), host_path: "/tmp/proj-a".into() });
-    assert_eq!(w.effects.len(), before, "stale RemoveMount for replaced folder must be ignored");
+    assert_eq!(w.effects.len(), before);
     w.submit_sandbox_clone("/tmp/proj-b".into());
     assert!(w.machines.starred_now().is_err());
     w.on_sandbox(SandboxNotice::Cloned(Err("sandbox not running".into())));
@@ -395,9 +380,12 @@ fn sandbox_reconnect_and_disconnected_start_keep_sandbox_only_blocked() {
     assert!(!w.sandbox.supported);
     w.on_sandbox(SandboxNotice::Connected(0));
     assert!(w.sandbox.supported && w.machines.starred_now().is_err());
-    let off_snap = SandboxState { phase: SandboxPhase::Off, state_rev: 11, ..running_state("") };
     w.on_sandbox(SandboxNotice::Connected(2));
-    w.on_sandbox(SandboxNotice::State(Box::new(off_snap)));
+    w.on_sandbox(SandboxNotice::State(Box::new(SandboxState {
+        phase: SandboxPhase::Off,
+        state_rev: 11,
+        ..running_state("")
+    })));
     w.press_sandbox(SandboxHit::Start);
     w.on_sandbox(SandboxNotice::Failed(String::new()));
     assert!(!w.sandbox.snapshot_received && w.machines.starred_now().is_err());
