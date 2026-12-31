@@ -332,12 +332,19 @@ fn problems_surface_even_when_last_operation_was_already_seen_and_on_machines_en
     w.on_sandbox(SandboxNotice::State(Box::new(state)));
     assert_eq!(w.sandbox.feedback, None);
 
-    // Unavailable unblocks initial_loaded restore without disabling future reconnect state.
+    // Unavailable surfaces the reason, unblocks initial_loaded restore, and clears once a snapshot arrives.
     w.sandbox.initial_loaded = false;
     w.sandbox.snapshot_received = false;
     w.on_sandbox(SandboxNotice::Unavailable("daemon restarting".into()));
     assert!(w.sandbox.initial_loaded);
     assert!(w.sandbox.supported);
+    assert_eq!(w.sandbox.phase, SandboxPhase::Error);
+    assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::Error("daemon restarting".into())));
+    let mut recovered = running_state("2222222222222222");
+    recovered.state_rev = 5;
+    w.on_sandbox(SandboxNotice::State(Box::new(recovered)));
+    assert_eq!(w.sandbox.phase, SandboxPhase::Running);
+    assert_eq!(w.sandbox.feedback, None);
 
     // A daemon-classified sandbox machine arriving via on_machines enforces OSC 52 guard.
     let remote_sb = MachineId::new("3333333333333333");

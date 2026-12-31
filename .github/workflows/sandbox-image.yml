@@ -56,7 +56,17 @@ jobs:
             --dir dist-bin
           trusted="$(minisign -V -Q -p "$RUNNER_TEMP/release.pub" -m dist-bin/SHA256SUMS)"
           [[ "$trusted" == "yori ${YORI_RELEASE#v} "* ]]
-          (cd dist-bin && grep -E '  (yori-linux-aarch64|yori-sandbox-guest\.tar\.gz)$' SHA256SUMS | sha256sum -c -)
+          (
+            cd dist-bin
+            for artifact in yori-linux-aarch64 yori-sandbox-guest.tar.gz; do
+              entry="$(grep -E "^[0-9a-f]{64}  ${artifact//./\\.}$" SHA256SUMS || true)"
+              [ -n "$entry" ] && [ "$(printf '%s\n' "$entry" | wc -l)" -eq 1 ] || {
+                echo "::error::missing unique signed checksum for $artifact in SHA256SUMS"
+                exit 1
+              }
+              printf '%s\n' "$entry" | sha256sum -c -
+            done
+          )
           chmod 0755 dist-bin/yori-linux-aarch64
           tar -xzf dist-bin/yori-sandbox-guest.tar.gz -C guest-builder
 

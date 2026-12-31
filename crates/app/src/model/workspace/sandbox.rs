@@ -123,7 +123,10 @@ impl Workspace {
     fn on_sandbox_unavailable(&mut self, why: String) {
         let was_loaded = self.sandbox.initial_loaded;
         if !self.sandbox.snapshot_received && !why.is_empty() {
-            self.sandbox.detail = why;
+            self.sandbox.phase = SandboxPhase::Error;
+            self.sandbox.detail = why.clone();
+            self.sandbox.feedback = Some(SandboxFeedback::Error(why.clone()));
+            self.sandbox.last_problem = Some(why);
         }
         self.sandbox.initial_loaded = true;
         self.sync_sandbox_machine_state();
@@ -369,17 +372,11 @@ impl Workspace {
     }
 
     pub(super) fn enforce_sandbox_clipboard_guard(&mut self) {
-        let mut ids: Vec<MachineId> =
-            self.machines.list.iter().filter(|m| m.is_sandbox).map(|m| m.id.clone()).collect();
-        if let Some(sid) = &self.machines.sandbox_id
-            && !ids.contains(sid)
-        {
-            ids.push(sid.clone());
-        }
-        for sid in ids {
-            let setup = self.screen_setup_for(&sid);
+        let machines: Vec<MachineId> = self.panes.values().map(|p| p.machine.clone()).collect();
+        for machine in machines {
+            let setup = self.screen_setup_for(&machine);
             for pane in self.panes.values_mut() {
-                if pane.machine == sid {
+                if pane.machine == machine {
                     pane.set_setup(&setup);
                 }
             }

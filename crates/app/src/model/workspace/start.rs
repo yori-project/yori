@@ -215,11 +215,20 @@ impl Workspace {
         }
         self.rebuild();
         self.send_ops();
-        if !self.machines.remote_only && self.layout.tabs().iter().all(|t| self.is_own_tab(t.focus)) {
+        if !self.machines.remote_only
+            && !self.should_defer_default_shell()
+            && self.layout.tabs().iter().all(|t| self.is_own_tab(t.focus))
+        {
             let _ = self.new_session(Run::Shell);
         }
         self.settle_kept_selections();
         self.keep_machines();
+    }
+
+    fn should_defer_default_shell(&self) -> bool {
+        self.sandbox.supported
+            && self.sandbox.visibility == super::super::sandbox::HostVisibility::SandboxOnly
+            && !self.sandbox.snapshot_received
     }
 
     pub(super) fn listed_terminal(&self, machine: &MachineId, id: &TerminalId) -> Option<(SessionId, TerminalState)> {

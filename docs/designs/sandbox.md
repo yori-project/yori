@@ -1,6 +1,18 @@
 # Design M10j: Sandboxed local machine (macOS first)
 
-Gate: [M10j](../gates/M10j.md) · Status: **Reviewed** (2026-12-29)
+Gate: [M10j](../gates/M10j.md) · Status: **Implemented (daemon-owned Phase 1 + dynamic auto-sizing)** (2026-12-31)
+
+> **Architecture note (v0.2.7+):** Sandbox VM supervision, `yori-vm`, signed
+> base-image management, `config.toml` / `active.json` durability, and guest
+> `trust.json` enrollment now live in `yori-daemon` (`crates/sandbox` and
+> `m1/sandbox.proto`, capability `sandbox`). `yori-app` is a thin client over
+> `yori-client` that stores only the device-local sidebar `visibility`
+> preference (`both` | `sandbox_only`) and cached `sandbox_id` in `layout.json`
+> (with one-time migration from legacy v0.2.x `YORI_CONFIG_HOME/sandbox.toml`).
+> Release builds ship `yori-vm-macos-aarch64` (and include `yori-vm` in
+> `Yori-macos-aarch64.zip` + the DMG) and `yori-sandbox-guest.tar.gz` from
+> `yori-daemon`'s joint release; `.github/workflows/sandbox-image.yml` consumes
+> those signed release artifacts directly.
 
 ## Promises
 
@@ -8,9 +20,9 @@ Gate: [M10j](../gates/M10j.md) · Status: **Reviewed** (2026-12-29)
    Sandbox runs in a dedicated Linux ARM64 kernel inside Apple
    `Virtualization.framework`, never on the macOS host kernel.
 2. **One-way trust:** The Mac host is an Owner of the sandbox's `yori-daemon`
-   (by Ed25519 device key), never the reverse. The VM never receives the
-   host's `device.key` or `trust.json` and cannot pivot to other paired
-   machines.
+   (by Ed25519 device key, verified over live QUIC proof-of-possession by
+   `yori-daemon`), never the reverse. The VM never receives the host's
+   `device.key` or `trust.json` and cannot pivot to other paired machines.
 3. **Unmodified daemon over VirtioVsock:** The VM runs the unmodified static
    `yori-linux-aarch64` binary bound only to `127.0.0.1:4710` inside the
    guest (`announce = false`, `relay = "off"`). A VirtioVsock ↔ UDP bridge
@@ -23,40 +35,51 @@ Gate: [M10j](../gates/M10j.md) · Status: **Reviewed** (2026-12-29)
    while dropping all packets to RFC1918 (`10.0.0.0/8`, `172.16.0.0/12`,
    `192.168.0.0/16`), CGNAT (`100.64.0.0/10`), link-local (`169.254.0.0/16`,
    `fe80::/10`), host loopback (`127.0.0.0/8`, `::1`), and IPv6 ULA
-   (`fc00::/7`). `offline` attaches no NIC at all; `full` uses Apple's
+   (`fc00::/7`), with connected UDP/DNS sockets so only approved remote peers
+   can reply. `offline` attaches no NIC at all; `full` uses Apple's
    `VZNATNetworkDeviceAttachment`.
-5. **Isolated disk with explicit project intake:** The sandbox boots an
+5. **Dynamic resource auto-sizing:** Default `resource_mode = "auto"` computes
+   host-appropriate vCPU and RAM ceilings automatically and scales guest memory
+   dynamically with Apple's `VZVirtioTraditionalMemoryBalloonDevice` using
+   guest `/proc/meminfo` pressure telemetry, plus periodic `fstrim /` for sparse
+   APFS disk reclamation. Users may still choose `resource_mode = "manual"`
+   with explicit `cpus` and `memory_mib` via `yori sandbox config`.
+6. **Isolated disk with explicit project intake:** The sandbox boots an
    isolated sparse ext4 root disk on APFS (cloned via `clonefile` from the
    base image for instant creation and reset). The host filesystem is
    invisible except for project folders the user explicitly mounts
    (VirtioFS, read-write) or clones into the VM's disk.
-6. **Dynamic toggle & visibility without dropping live terminals:** Turning
+7. **Dynamic toggle & visibility without dropping live terminals:** Turning
    the sandbox on/off or switching between `both` (`This Mac` + `Mac
    Sandbox`) and `sandbox_only` takes effect immediately in `yori-app`.
-   Because `yori-vm` runs detached from `yori-app`, quitting or updating the
-   app never kills a running sandbox VM.
-7. **Host-side boundary guardrails:** Browser previews and agent browser
+   Because `yori-vm` runs detached from both `yori-daemon` and `yori-app`,
+   quitting or updating either never kills a running sandbox VM.
+8. **Host-side boundary guardrails:** Browser previews and agent browser
    sessions for the sandbox use Yori's isolated ephemeral agent profile, and
    unsolicited OSC 52 clipboard writes from sandbox panes are blocked
-   regardless of the global `clipboard_writes` setting.
-8. **Single cross-platform API, per-OS recipes:** `crates/sandbox` exposes a
-   platform-agnostic `SandboxProvider` trait and recipe registry (`macos`
-   implemented in M10j; `linux` and `windows` clean stubs ready for their
-   milestones).
+   regardless of the global `clipboard_writes` setting (guided by
+   `MachineInfo.is_sandbox` from `yori-daemon`).
+9. **Single cross-platform daemon API, per-OS recipes:** `yori-daemon`'s
+   `crates/sandbox` exposes a platform-agnostic `SandboxProvider` trait and
+   recipe registry (`macos` implemented; `linux` and `windows` clean stubs
+   ready for their milestones).
 
 ## State
 
-### Host configuration (`YORI_CONFIG_HOME/sandbox.toml`, 0600, atomic write)
+### Host configuration (`YORI_HOME/sandbox/config.toml`, 0600, atomic write)
 
-Written by `yori-app` (and editable by hand; watched alongside `settings.toml`):
+Owned by `yori-daemon` and updated atomically via `SandboxPatchConfig` /
+`SandboxAddMount` / `SandboxRemoveMount` (migrated once from legacy v0.2.x
+`YORI_CONFIG_HOME/sandbox.toml`, while sidebar `visibility` lives in
+`yori-app`'s `layout.json`):
 
 ```toml
 enabled = false
 name = "Mac Sandbox"
-visibility = "both"         # "both" | "sandbox_only"
 network = "internet"        # "internet" (LAN blocked) | "offline" | "full"
-cpus = 4                    # clamped to 1..=host_cpus
-memory_mib = 4096           # clamped to 1024..=(host_ram / 2)
+resource_mode = "auto"      # "auto" (dynamic ballooning) | "manual"
+cpus = 4                    # manual ceiling (clamped to 1..=host_cpus)
+memory_mib = 4096           # manual ceiling (clamped to 1024..=(host_ram / 2))
 disk_gib = 32               # sparse APFS image ceiling (8..=256)
 rosetta = true              # enable VZLinuxRosettaDirectoryShare on Apple Silicon
 

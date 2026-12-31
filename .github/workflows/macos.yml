@@ -160,15 +160,19 @@ jobs:
         run: |
           cargo build --release --locked -p yori-app --features distributed-panels
           cargo run --locked --release -p yori-release-prep --example check-desktop -- target/release/yori-app
-          # Outside the checkout, which the checks below read.
-          app="$RUNNER_TEMP/app" out="$RUNNER_TEMP/out"
-          mkdir "$app" "$out"
+          # Outside the checkout, which the checks below read. Keep an
+          # independent read-only copy of the pre-test binaries so the signing
+          # job's byte comparison still catches any post-test modification.
+          app="$RUNNER_TEMP/app" pretest="$RUNNER_TEMP/pretest-app" out="$RUNNER_TEMP/out"
+          mkdir "$app" "$pretest" "$out"
           cp target/release/yori-app target/release/yori-app-install "$app/"
           clang++ -x objective-c++ -std=c++17 -O2 -Wall -Wextra -Werror \
             -I"$HOME/.cache/yori/cef-headers-156.0.35" \
             -framework Cocoa \
             -o "$app/YoriBrowser" \
             tools/yori-browser/main.mm
+          cp "$app/yori-app" "$app/yori-app-install" "$app/YoriBrowser" "$pretest/"
+          chmod 555 "$pretest/yori-app" "$pretest/yori-app-install" "$pretest/YoriBrowser"
           said="$("$app/yori-app" --version)"
           echo "$said"
           if [ -n "$YORI_RELEASE" ] && [ "$said" != "yori-app ${YORI_RELEASE#v} (${YORI_COMMIT:0:7})" ]; then
@@ -236,11 +240,17 @@ jobs:
             (( SECONDS < 1800 )) || { echo "::error::no daemon-macos files came"; exit 1; }
             sleep 10
           done
+          zip_stage="$RUNNER_TEMP/zip-stage"
+          rm -rf "$zip_stage" && mkdir "$zip_stage"
+          cp pretest-app/yori-app pretest-app/yori-app-install pretest-app/YoriBrowser "$zip_stage/"
+          chmod 755 "$zip_stage/yori-app" "$zip_stage/yori-app-install" "$zip_stage/YoriBrowser"
           if [ -f daemon/yori-vm-macos-aarch64 ]; then
+            cp daemon/yori-vm-macos-aarch64 "$zip_stage/yori-vm"
+            chmod 755 "$zip_stage/yori-vm"
             cp daemon/yori-vm-macos-aarch64 app/yori-vm
             chmod 755 app/yori-vm
           fi
-          ditto -c -k app out/Yori-macos-aarch64.zip
+          ditto -c -k "$zip_stage" out/Yori-macos-aarch64.zip
           app/yori-app-install bundle app/yori-app daemon/yori-macos-aarch64 stage
           if [ -f daemon/yori-browser-tools-macos-aarch64.tar.zst ]; then
             cp daemon/yori-browser-tools-macos-aarch64.tar.zst stage/Yori.app/Contents/Resources/
