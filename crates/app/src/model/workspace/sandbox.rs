@@ -60,8 +60,7 @@ impl Workspace {
         let was_loaded = self.sandbox.initial_loaded;
         self.reset_sandbox_connection_state();
         if !terminal && self.sandbox.last_authoritative.is_some() {
-            // Roll back interrupted optimistic Start/Stop/Reset fields, while
-            // clearing live routing identity until the next connection verifies it.
+            // Roll back interrupted optimistic edits while keeping live routing cleared.
             self.restore_authoritative_sandbox_state();
             self.sandbox.busy = false;
             self.sandbox.progress = None;
@@ -177,12 +176,15 @@ impl Workspace {
         if !self.finish_pending_rpc() {
             return;
         }
+        if err.is_empty() {
+            self.on_sandbox_unavailable(None, false);
+            return;
+        }
         if self.sandbox.pending_rpcs == 0 {
             self.sandbox.pending_watch_state = None;
             self.restore_authoritative_sandbox_state();
         }
-        self.sandbox.feedback =
-            Some(if err.is_empty() { SandboxFeedback::Reconnecting } else { SandboxFeedback::Error(err) });
+        self.sandbox.feedback = Some(SandboxFeedback::Error(err));
         self.sync_sandbox_machine_state();
         self.try_open_deferred_default_shell();
     }
@@ -245,9 +247,7 @@ impl Workspace {
         self.sandbox.watch_stopped = false;
         self.sandbox.last_authoritative = Some(state.clone());
         self.sandbox.initial_loaded = true;
-        // Buffer snapshots while local mutations are still in flight, but
-        // immediately drop stale live routing if the daemon invalidated or
-        // rotated the running sandbox identity.
+        // Buffer snapshots while local mutations are in flight, dropping stale live routing.
         if self.sandbox.pending_rpcs > 0 {
             self.suspend_stale_live_routing(&state);
             self.sandbox.pending_watch_state = Some(state);

@@ -115,7 +115,14 @@ impl Workspace {
         self.sandbox.feedback = None;
         self.sandbox.progress =
             Some(SandboxModel::indeterminate(ProgressStage::Cloning, "Cloning project into sandbox…"));
-        self.queue_sandbox_effect(SandboxEffect::CloneProject { host_path: path });
+        let expected_generation = self.sandbox.generation;
+        let expected_verified_key =
+            self.sandbox.last_authoritative.as_ref().map(|s| s.verified_public_key.clone()).filter(|k| !k.is_empty());
+        self.queue_sandbox_effect(SandboxEffect::CloneProject {
+            host_path: path,
+            expected_generation,
+            expected_verified_key,
+        });
     }
 
     fn start_sandbox(&mut self) {

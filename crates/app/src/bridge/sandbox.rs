@@ -315,9 +315,9 @@ async fn execute(effect: SandboxEffect, session: &SandboxSession) -> Option<Sand
         SandboxEffect::RemoveMount { guest_name, expected_host_path } => {
             settled_state(session.remove_mount(guest_name, Some(expected_host_path)).await)
         }
-        SandboxEffect::CloneProject { host_path } => {
+        SandboxEffect::CloneProject { host_path, expected_generation, expected_verified_key } => {
             let path = host_path.to_string_lossy().into_owned();
-            Some(match session.clone_project(path, None).await {
+            Some(match session.clone_project_for_target(path, None, expected_generation, expected_verified_key).await {
                 Ok(cloned) => SandboxNotice::Cloned(Ok(cloned)),
                 Err(Error::Disconnected) => SandboxNotice::Failed(String::new()),
                 Err(err) => SandboxNotice::Cloned(Err(err.to_string())),

@@ -60,7 +60,7 @@ pub(super) fn sandbox_section_height(w: &Workspace, look: &Look, fonts: &mut Fon
     let footer_h = if w.sandbox.confirm_reset { 2.0 * LINE + ROW + 12.0 } else { BUTTON + 10.0 };
     let has_note = w.sandbox.feedback.is_some() || w.sandbox.restart_needed;
     let feedback_h = if has_note { LINE + 4.0 } else { 0.0 };
-    let progress_h = if w.sandbox.is_working() { 14.0 } else { 0.0 };
+    let progress_h = if w.sandbox.snapshot_received && w.sandbox.is_working() { 14.0 } else { 0.0 };
     if !w.sandbox.snapshot_received {
         return header_h + 10.0 + 26.0 + progress_h + 8.0 + (ROW + extra_label + 6.0) + feedback_h + 8.0;
     }
@@ -121,7 +121,9 @@ fn draw_toggle_header(ctx: &mut CardCtx, mut y: f32, inner: f32) -> f32 {
     y += 1.0 + ABOVE;
 
     let switch_on = ctx.ink.w.sandbox.is_stoppable();
-    let icon_colour = if ctx.ink.w.sandbox.is_running() {
+    let icon_colour = if !ctx.ink.w.sandbox.snapshot_received {
+        ctx.ink.look.theme.ui.label
+    } else if ctx.ink.w.sandbox.is_running() {
         ctx.ink.look.theme.ui.running
     } else if switch_on {
         ctx.ink.look.theme.ui.accent
@@ -160,7 +162,7 @@ fn draw_toggle_header(ctx: &mut CardCtx, mut y: f32, inner: f32) -> f32 {
 }
 
 fn draw_status_and_actions(ctx: &mut CardCtx, y: f32) -> f32 {
-    let working = ctx.ink.w.sandbox.is_working();
+    let working = ctx.ink.w.sandbox.snapshot_received && ctx.ink.w.sandbox.is_working();
     let now = Instant::now();
     if working {
         spinner(ctx.ink.s, ctx.left + 6.0, y + 13.0, 12.0, ctx.ink.look.theme.ui.accent, now);
@@ -284,8 +286,15 @@ fn draw_reset_confirm(ctx: &mut CardCtx, y: f32) -> f32 {
     row_y + ROW
 }
 
+fn is_awaiting_snapshot(w: &Workspace) -> bool {
+    !w.sandbox.snapshot_received && !w.sandbox.watch_stopped && w.sandbox.supported
+}
+
 fn status_dot_colour(w: &Workspace, look: &Look) -> crate::model::theme::Rgba {
     let ui = &look.theme.ui;
+    if is_awaiting_snapshot(w) {
+        return ui.muted;
+    }
     match w.sandbox.phase {
         SandboxPhase::Running => ui.running,
         SandboxPhase::Starting | SandboxPhase::Authenticating | SandboxPhase::Stopping | SandboxPhase::ImageMissing => {
@@ -300,6 +309,9 @@ fn status_dot_colour(w: &Workspace, look: &Look) -> crate::model::theme::Rgba {
 }
 
 fn status_label(w: &Workspace, look: &Look) -> Shown {
+    if is_awaiting_snapshot(w) {
+        return look.show(msg::feedback_reconnecting());
+    }
     if let Some(prog) = &w.sandbox.progress {
         return look.show(Theirs::typed(prog.label.as_str()));
     }

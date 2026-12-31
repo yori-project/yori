@@ -121,10 +121,7 @@ pub enum SandboxEffect {
         expected_host_path: String,
     },
     /// Ask the local daemon to clone a host project folder into the VM disk.
-    CloneProject {
-        /// Host project folder path to clone into the isolated VM disk.
-        host_path: PathBuf,
-    },
+    CloneProject { host_path: PathBuf, expected_generation: Option<u64>, expected_verified_key: Option<String> },
 }
 
 /// Results sent from the bridge back to the workspace.
