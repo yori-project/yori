@@ -239,6 +239,8 @@ pub struct SandboxModel {
     pub deferred_default_shell: bool,
     /// True once the sandbox watch exited terminally (`WatchStopped`).
     pub watch_stopped: bool,
+    /// True when `Unsupported` temporarily hid a previously supported host.
+    pub restore_supported: bool,
 }
 
 impl Default for SandboxModel {
@@ -280,14 +282,13 @@ impl Default for SandboxModel {
             initial_loaded: true,
             deferred_default_shell: false,
             watch_stopped: false,
+            restore_supported: false,
         }
     }
 }
 
 impl SandboxModel {
-    /// Initialize sandbox UI state from `layout.json` with one-time fallback
-    /// reads of legacy v0.2.x `sandbox.toml` and `state.json` before the first
-    /// daemon snapshot arrives.
+    /// Initialize sandbox UI state from `layout.json` with one-time legacy fallback.
     pub fn load_initial(saved_visibility: Option<&OrUnknown<HostVisibility>>, saved_id: Option<&str>) -> Self {
         Self::load_initial_from(saved_visibility, saved_id, &crate::paths::Paths::from_env())
     }
@@ -314,8 +315,7 @@ impl SandboxModel {
         self.verified_id.clone()
     }
 
-    /// True when the sandbox is running, verified on its current generation,
-    /// and configured to hide `This machine`.
+    /// True when the sandbox is running, verified, and hides `This machine`.
     pub fn hides_local(&self) -> bool {
         self.supported
             && self.config.enabled

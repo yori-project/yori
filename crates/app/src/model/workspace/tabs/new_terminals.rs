@@ -176,6 +176,20 @@ impl Workspace {
         self.new_tab_after(place, folder, Some(shown), run).map(drop)
     }
 
+    /// Open a new tab in the focused session when it already belongs to the
+    /// explicitly resolved `machine`, else open a new session on `machine`.
+    pub(in super::super) fn new_tab_in_focused_session_for(
+        &mut self,
+        machine: MachineId,
+        run: Run,
+    ) -> Result<(), Said> {
+        let Some((place, _, shown)) = self.focused_key().filter(|(p, _, _)| p.machine == machine) else {
+            return self.new_session_on(machine, run).map(drop);
+        };
+        let folder = self.focused_folder();
+        self.new_tab_after(place, folder, Some(shown), run).map(drop)
+    }
+
     /// A new tab in `place`'s session, in `folder`, at the end of its tabs
     /// (a pin's new terminal tab), running `run` (an agent from a pin's
     /// quick action): the new tab's pane.

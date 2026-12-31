@@ -380,4 +380,17 @@ fn sandbox_restart_keeps_manual_launches_off_host_and_revalidates_stale_clicks()
     assert!(w.machines.starred_now().is_err());
     w.on_sandbox(SandboxNotice::Cloned(Err("sandbox not running".into())));
     assert_eq!(w.machines.starred_now().unwrap().id, *w.machines.local_id());
+
+    // New connection after WatchStopped or Unsupported restores SandboxOnly launch blocking.
+    w.on_sandbox(SandboxNotice::WatchStopped(Some("refused".into())));
+    assert_eq!(w.machines.starred_now().unwrap().id, *w.machines.local_id());
+    w.on_sandbox(SandboxNotice::Connected(0));
+    assert!(w.machines.starred_now().is_err(), "new connection after WatchStopped must block host launches");
+
+    w.on_sandbox(SandboxNotice::Unsupported("older daemon".into()));
+    assert!(!w.sandbox.supported);
+    assert_eq!(w.machines.starred_now().unwrap().id, *w.machines.local_id());
+    w.on_sandbox(SandboxNotice::Connected(0));
+    assert!(w.sandbox.supported, "new connection after Unsupported must restore supported host probe");
+    assert!(w.machines.starred_now().is_err(), "new connection after Unsupported must block host launches");
 }

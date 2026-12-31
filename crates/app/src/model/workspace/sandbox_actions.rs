@@ -197,4 +197,33 @@ impl Workspace {
         self.sync_sandbox_machine_state();
         self.effects.push(Effect::Sandbox { epoch: self.sandbox.connection_epoch, effect });
     }
+
+    pub(super) fn sync_sandbox_machine_state(&mut self) {
+        let hide = self.sandbox.hides_local();
+        let block_launch = super::start::sandbox_routing_pending(&self.sandbox);
+        let id = self.sandbox.machine_id();
+        if (self.machines.sandbox_hides_local, self.machines.sandbox_blocks_local_launch) == (hide, block_launch)
+            && self.machines.sandbox_id == id
+        {
+            return;
+        }
+        self.machines.sandbox_hides_local = hide;
+        self.machines.sandbox_blocks_local_launch = block_launch;
+        self.machines.set_sandbox_id(id);
+        self.windows.values_mut().for_each(|w| w.new_tab_menu = None);
+        self.keep_machines();
+        self.enforce_sandbox_clipboard_guard();
+    }
+
+    pub(super) fn enforce_sandbox_clipboard_guard(&mut self) {
+        let mut setups = std::collections::BTreeMap::new();
+        for pane in self.panes.values() {
+            setups.entry(pane.machine.clone()).or_insert_with(|| self.screen_setup_for(&pane.machine));
+        }
+        self.panes.values_mut().for_each(|p| {
+            if let Some(s) = setups.get(&p.machine) {
+                p.set_setup(s);
+            }
+        });
+    }
 }

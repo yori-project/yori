@@ -78,10 +78,15 @@ struct WatchStream<'a> {
 /// management without restarting the app.
 pub(super) async fn watch(client: Arc<Client>, notify: Notify, active: ActiveConnection) {
     let mut connection = client.connection();
+    let mut last_conn: Option<Connection> = None;
     loop {
         let Some(before) = wait_until_serving(&mut connection, &notify, &active).await else {
             return;
         };
+        if last_conn.as_ref() != Some(&before) {
+            last_conn = Some(before.clone());
+            notify.send(Notice::Sandbox(SandboxNotice::Connected(0))).await;
+        }
         let res = client.watch_sandbox().await;
         if !matches!(res, Err(Error::Closed)) && connection.now() != before {
             *active.lock().unwrap() = None;

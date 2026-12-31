@@ -35,7 +35,7 @@ impl Workspace {
 
     fn start_in(&mut self, place: NewTabPlace, machine: MachineId, run: Run) -> Result<(), Said> {
         match place {
-            NewTabPlace::InFocusedSession => self.new_tab_in_session(run),
+            NewTabPlace::InFocusedSession => self.new_tab_in_focused_session_for(machine, run),
             NewTabPlace::NewSession => self.new_session_on(machine, run).map(drop),
         }
     }

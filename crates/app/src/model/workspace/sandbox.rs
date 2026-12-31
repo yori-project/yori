@@ -22,12 +22,25 @@ impl Workspace {
 
     fn on_sandbox_connection_notice(&mut self, notice: SandboxNotice) {
         match notice {
-            SandboxNotice::Connected(epoch) => self.sandbox.connection_epoch = epoch,
+            SandboxNotice::Connected(epoch) => self.on_sandbox_connected(epoch),
             SandboxNotice::Unsupported(why) => self.on_sandbox_unsupported(why),
             SandboxNotice::Disconnected => self.on_sandbox_unavailable(None, false),
             SandboxNotice::Unavailable(why) => self.on_sandbox_unavailable(Some(why), false),
             SandboxNotice::WatchStopped(why) => self.on_sandbox_unavailable(why, true),
             _ => {}
+        }
+    }
+
+    fn on_sandbox_connected(&mut self, epoch: u64) {
+        self.sandbox.connection_epoch = epoch;
+        if epoch == 0 {
+            self.sandbox.watch_stopped = false;
+            self.sandbox.snapshot_received = false;
+            if self.sandbox.restore_supported {
+                self.sandbox.supported = true;
+                self.sandbox.restore_supported = false;
+            }
+            self.sync_sandbox_machine_state();
         }
     }
 
@@ -144,7 +157,9 @@ impl Workspace {
     }
 
     fn on_sandbox_unsupported(&mut self, why: String) {
+        self.sandbox.restore_supported |= self.sandbox.supported;
         self.sandbox.supported = false;
+        self.sandbox.watch_stopped = true;
         self.sandbox.last_authoritative = None;
         self.sandbox.active_operation = None;
         self.sandbox.live_verified_id = None;
@@ -349,35 +364,6 @@ impl Workspace {
                     self.sandbox.feedback = None;
                 }
                 self.sandbox.last_problem = None;
-            }
-        }
-    }
-
-    pub(super) fn sync_sandbox_machine_state(&mut self) {
-        let hide = self.sandbox.hides_local();
-        let block_launch = super::start::sandbox_routing_pending(&self.sandbox);
-        let id = self.sandbox.machine_id();
-        if (self.machines.sandbox_hides_local, self.machines.sandbox_blocks_local_launch) == (hide, block_launch)
-            && self.machines.sandbox_id == id
-        {
-            return;
-        }
-        self.machines.sandbox_hides_local = hide;
-        self.machines.sandbox_blocks_local_launch = block_launch;
-        self.machines.set_sandbox_id(id);
-        self.windows.values_mut().for_each(|w| w.new_tab_menu = None);
-        self.keep_machines();
-        self.enforce_sandbox_clipboard_guard();
-    }
-
-    pub(super) fn enforce_sandbox_clipboard_guard(&mut self) {
-        let mut setups = std::collections::BTreeMap::new();
-        for pane in self.panes.values() {
-            setups.entry(pane.machine.clone()).or_insert_with(|| self.screen_setup_for(&pane.machine));
-        }
-        for pane in self.panes.values_mut() {
-            if let Some(setup) = setups.get(&pane.machine) {
-                pane.set_setup(setup);
             }
         }
     }
