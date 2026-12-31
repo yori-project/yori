@@ -74,6 +74,7 @@ impl Workspace {
         }
         if self.machines.get(machine).is_some_and(|m| m.reach.answers()) {
             self.attach_waiting_panes(machine);
+            self.try_open_deferred_default_shell();
         }
         if answers_again {
             self.read_again(machine, None);

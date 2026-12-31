@@ -219,18 +219,19 @@ impl Workspace {
         if !self.machines.remote_only && no_terminal_tabs {
             if self.should_defer_default_shell() {
                 self.sandbox.deferred_default_shell = true;
-            } else {
-                let _ = self.new_session(Run::Shell);
+            } else if self.new_session(Run::Shell).is_err() && self.sandbox.hides_local() {
+                self.sandbox.deferred_default_shell = true;
             }
         }
         self.settle_kept_selections();
         self.keep_machines();
     }
 
-    fn should_defer_default_shell(&self) -> bool {
+    pub(super) fn should_defer_default_shell(&self) -> bool {
         self.sandbox.supported
             && self.sandbox.visibility == super::super::sandbox::HostVisibility::SandboxOnly
             && !self.sandbox.snapshot_received
+            && !self.sandbox.watch_stopped
     }
 
     pub(super) fn listed_terminal(&self, machine: &MachineId, id: &TerminalId) -> Option<(SessionId, TerminalState)> {

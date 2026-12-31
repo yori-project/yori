@@ -2,12 +2,9 @@
 //! (Phase 1).
 
 use super::super::machines::MachineId;
-use super::super::sandbox::{
-    HostVisibility, OperationOutcome, ProgressStage, SandboxConfigPatch, SandboxEffect, SandboxFeedback, SandboxHit,
-    SandboxModel, SandboxNotice, SandboxOperation, SandboxPhase, SandboxState,
-};
+use super::super::sandbox::{OperationOutcome, SandboxFeedback, SandboxNotice, SandboxPhase, SandboxState};
+use super::Workspace;
 use super::machine_settings::Section;
-use super::{Effect, Workspace};
 use std::path::PathBuf;
 
 impl Workspace {
@@ -28,113 +25,33 @@ impl Workspace {
             || self.machines.get(machine).is_some_and(|m| m.is_sandbox)
     }
 
-    /// Handle a click on a control in the Settings → Machines sandbox card.
-    pub fn press_sandbox(&mut self, hit: SandboxHit) {
-        if !self.sandbox.supported {
-            return;
-        }
-        if hit == SandboxHit::CancelReset {
-            self.sandbox.confirm_reset = false;
-            return;
-        }
-        if let SandboxHit::Visibility(vis) = hit {
-            self.sandbox.confirm_reset = false;
-            self.set_sandbox_visibility(vis);
-            return;
-        }
-        if !self.sandbox.snapshot_received || self.sandbox.busy {
-            return;
-        }
-        self.sandbox.feedback = None;
-        self.dispatch_sandbox_action(hit);
-    }
-
-    fn dispatch_sandbox_action(&mut self, hit: SandboxHit) {
-        match hit {
-            SandboxHit::StartOrStop => self.toggle_sandbox_running(),
-            SandboxHit::Restart => self.restart_sandbox(),
-            SandboxHit::AskReset => self.sandbox.confirm_reset = true,
-            SandboxHit::ConfirmReset => self.confirm_sandbox_reset(),
-            SandboxHit::RepairImage => self.repair_sandbox_image(),
-            SandboxHit::PickMount | SandboxHit::PickClone => {}
-            other => self.apply_sandbox_option(other),
-        }
-    }
-
-    fn apply_sandbox_option(&mut self, hit: SandboxHit) {
-        self.sandbox.confirm_reset = false;
-        match hit {
-            SandboxHit::Visibility(vis) => self.set_sandbox_visibility(vis),
-            SandboxHit::Network(net) if self.sandbox.config.network != net => {
-                self.sandbox.config.network = net;
-                self.queue_sandbox_effect(SandboxEffect::PatchConfig(SandboxConfigPatch {
-                    network: Some(net),
-                    ..Default::default()
-                }));
-            }
-            SandboxHit::ToggleRosetta => {
-                let next = !self.sandbox.config.rosetta;
-                self.sandbox.config.rosetta = next;
-                self.queue_sandbox_effect(SandboxEffect::PatchConfig(SandboxConfigPatch {
-                    rosetta: Some(next),
-                    ..Default::default()
-                }));
-            }
-            SandboxHit::RemoveMount(guest_name) => {
-                self.queue_sandbox_effect(SandboxEffect::RemoveMount { guest_name });
-            }
-            _ => {}
-        }
-    }
-
-    /// Mount a host project folder read-write into `/workspace/<name>`.
-    pub fn submit_sandbox_mount(&mut self, path: PathBuf) {
-        if path.as_os_str().is_empty() || !self.sandbox.snapshot_received || self.sandbox.busy {
-            return;
-        }
-        self.sandbox.confirm_reset = false;
-        self.sandbox.feedback = None;
-        self.queue_sandbox_effect(SandboxEffect::AddMount { host_path: path });
-    }
-
-    /// Clone a host project folder into `/home/yori/projects/`.
-    pub fn submit_sandbox_clone(&mut self, path: PathBuf) {
-        if path.as_os_str().is_empty() || !self.sandbox.snapshot_received || self.sandbox.busy {
-            return;
-        }
-        self.sandbox.confirm_reset = false;
-        self.sandbox.feedback = None;
-        self.sandbox.progress =
-            Some(SandboxModel::indeterminate(ProgressStage::Cloning, "Cloning project into sandbox…"));
-        self.queue_sandbox_effect(SandboxEffect::CloneProject { host_path: path });
-    }
-
     /// Apply a notice from the bridge's daemon sandbox stream or RPC reply.
     pub fn on_sandbox(&mut self, notice: SandboxNotice) {
         match notice {
             SandboxNotice::State(state) => self.apply_daemon_sandbox_state(*state),
             SandboxNotice::Settled(state) => self.on_sandbox_settled(state),
-            SandboxNotice::Mounted(state) => self.on_sandbox_mounted(*state),
+            SandboxNotice::Mounted { state, host_path } => self.on_sandbox_mounted(*state, host_path),
             SandboxNotice::Unsupported(why) => self.on_sandbox_unsupported(why),
-            SandboxNotice::Unavailable(why) => self.on_sandbox_unavailable(why),
+            SandboxNotice::Unavailable(why) => self.on_sandbox_unavailable(why, false),
+            SandboxNotice::WatchStopped(why) => self.on_sandbox_unavailable(why, true),
             SandboxNotice::Failed(err) => self.on_sandbox_failed(err),
             SandboxNotice::Cloned(result) => self.on_sandbox_cloned(result),
         }
     }
 
-    fn on_sandbox_mounted(&mut self, state: SandboxState) {
-        let prev_names: std::collections::BTreeSet<String> =
-            self.sandbox.config.mounts.iter().map(|m| m.guest_name.clone()).collect();
-        let added =
-            state.config.mounts.iter().find(|m| !prev_names.contains(&m.guest_name)).map(|m| m.guest_name.clone());
+    fn on_sandbox_mounted(&mut self, state: SandboxState, host_path: PathBuf) {
+        let added = find_mount_for_path(&state.config.mounts, &host_path);
         self.on_sandbox_settled(Some(Box::new(state)));
         if let Some(guest_name) = added {
             self.sandbox.feedback = Some(SandboxFeedback::Mounted { guest_name });
         }
     }
 
-    fn on_sandbox_unavailable(&mut self, why: String) {
+    fn on_sandbox_unavailable(&mut self, why: String, terminal: bool) {
         let was_loaded = self.sandbox.initial_loaded;
+        if terminal {
+            self.sandbox.watch_stopped = true;
+        }
         if !self.sandbox.snapshot_received && !why.is_empty() {
             self.sandbox.phase = SandboxPhase::Error;
             self.sandbox.detail = why.clone();
@@ -145,11 +62,9 @@ impl Workspace {
         self.sync_sandbox_machine_state();
         if !was_loaded {
             self.restore_if_ready();
-        } else if self.sandbox.deferred_default_shell {
-            self.sandbox.deferred_default_shell = false;
-            if !self.machines.remote_only && self.layout.tabs().iter().all(|t| self.is_own_tab(t.focus)) {
-                let _ = self.new_session(super::super::run::Run::Shell);
-            }
+        }
+        if terminal {
+            self.try_open_deferred_default_shell();
         }
     }
 
@@ -186,6 +101,7 @@ impl Workspace {
         self.sandbox.initial_loaded = true;
         self.sync_sandbox_machine_state();
         self.restore_if_ready();
+        self.try_open_deferred_default_shell();
     }
 
     fn on_sandbox_failed(&mut self, err: String) {
@@ -247,11 +163,28 @@ impl Workspace {
         self.sync_sandbox_machine_state();
         if !was_loaded {
             self.restore_if_ready();
-        } else if self.sandbox.deferred_default_shell {
+        }
+        self.try_open_deferred_default_shell();
+    }
+
+    /// Retry opening the deferred startup shell once the sandbox snapshot or
+    /// machine reach resolves. Keeps pending while `SandboxOnly` hides the
+    /// local host and the sandbox is not yet listed or still connecting.
+    pub(super) fn try_open_deferred_default_shell(&mut self) {
+        if !self.restored || !self.sandbox.deferred_default_shell || self.machines.remote_only {
+            return;
+        }
+        if !self.layout.tabs().iter().all(|t| self.is_own_tab(t.focus)) {
             self.sandbox.deferred_default_shell = false;
-            if !self.machines.remote_only && self.layout.tabs().iter().all(|t| self.is_own_tab(t.focus)) {
-                let _ = self.new_session(super::super::run::Run::Shell);
-            }
+            return;
+        }
+        if self.should_defer_default_shell() {
+            return;
+        }
+        match self.new_session(super::super::run::Run::Shell) {
+            Ok(()) => self.sandbox.deferred_default_shell = false,
+            Err(_) if self.sandbox.hides_local() => {}
+            Err(_) => self.sandbox.deferred_default_shell = false,
         }
     }
 
@@ -304,66 +237,6 @@ impl Workspace {
         }
     }
 
-    fn toggle_sandbox_running(&mut self) {
-        self.sandbox.confirm_reset = false;
-        if self.sandbox.is_stoppable() {
-            self.sandbox.config.enabled = false;
-            self.sandbox.phase = SandboxPhase::Stopping;
-            self.sandbox.progress = Some(SandboxModel::indeterminate(ProgressStage::Stopping, "Stopping sandbox…"));
-            self.sync_sandbox_machine_state();
-            self.queue_sandbox_effect(SandboxEffect::Action(SandboxOperation::Stop));
-        } else {
-            let label = if self.sandbox.phase == SandboxPhase::ImageMissing {
-                "Preparing first-time sandbox setup…"
-            } else {
-                "Starting sandbox…"
-            };
-            self.sandbox.phase = SandboxPhase::Starting;
-            self.sandbox.progress = Some(SandboxModel::indeterminate(ProgressStage::Booting, label));
-            self.queue_sandbox_effect(SandboxEffect::Action(SandboxOperation::Start));
-        }
-    }
-
-    fn restart_sandbox(&mut self) {
-        self.sandbox.confirm_reset = false;
-        self.sandbox.phase = SandboxPhase::Starting;
-        self.sandbox.progress = Some(SandboxModel::indeterminate(ProgressStage::Booting, "Restarting sandbox…"));
-        self.queue_sandbox_effect(SandboxEffect::Action(SandboxOperation::Restart));
-    }
-
-    fn confirm_sandbox_reset(&mut self) {
-        self.sandbox.confirm_reset = false;
-        self.sandbox.config.enabled = false;
-        self.sandbox.phase = SandboxPhase::Stopping;
-        self.sandbox.progress = Some(SandboxModel::indeterminate(ProgressStage::Resetting, "Resetting sandbox disk…"));
-        self.sync_sandbox_machine_state();
-        self.queue_sandbox_effect(SandboxEffect::Action(SandboxOperation::ResetDisk));
-    }
-
-    fn repair_sandbox_image(&mut self) {
-        self.sandbox.confirm_reset = false;
-        self.sandbox.phase = SandboxPhase::Starting;
-        self.sandbox.progress =
-            Some(SandboxModel::indeterminate(ProgressStage::Checking, "Checking signed sandbox image…"));
-        self.queue_sandbox_effect(SandboxEffect::Action(SandboxOperation::RepairImage));
-    }
-
-    fn set_sandbox_visibility(&mut self, vis: HostVisibility) {
-        if self.sandbox.visibility == vis {
-            return;
-        }
-        self.sandbox.visibility = vis;
-        self.sandbox.visibility_explicit = true;
-        self.layout_changed = true;
-        self.sync_sandbox_machine_state();
-    }
-
-    fn queue_sandbox_effect(&mut self, effect: SandboxEffect) {
-        self.sandbox.pending_rpcs += 1;
-        self.sandbox.busy = true;
-        self.effects.push(Effect::Sandbox(effect));
-    }
-
     pub(super) fn sync_sandbox_machine_state(&mut self) {
         let hide = self.sandbox.hides_local();
         let id = self.sandbox.machine_id();
@@ -389,6 +262,19 @@ impl Workspace {
     }
 }
 
+fn find_mount_for_path(mounts: &[super::super::sandbox::SandboxMount], requested: &std::path::Path) -> Option<String> {
+    mounts
+        .iter()
+        .find(|m| {
+            let candidate = std::path::Path::new(&m.host_path);
+            candidate == requested || std::fs::canonicalize(candidate).ok().as_deref() == Some(requested)
+        })
+        .map(|m| m.guest_name.clone())
+}
+
+#[cfg(test)]
+#[path = "sandbox_startup_tests.rs"]
+mod startup_tests;
 #[cfg(test)]
 #[path = "sandbox_tests.rs"]
 mod tests;

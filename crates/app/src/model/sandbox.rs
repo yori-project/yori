@@ -13,6 +13,9 @@ pub use yori_client::sandbox::{
 };
 use yori_proto::keeping::OrUnknown;
 
+#[path = "sandbox_legacy.rs"]
+mod legacy;
+
 /// How `This machine` and the local sandbox appear in the sidebar.
 /// Kept as a device-local UI preference in `layout.json` (with one-time
 /// migration from legacy v0.2.x `YORI_CONFIG_HOME/sandbox.toml`).
@@ -115,15 +118,22 @@ pub enum SandboxNotice {
     /// A mutating RPC settled successfully on the FIFO bridge worker, carrying
     /// the returned authoritative state when the RPC returns one.
     Settled(Option<Box<SandboxState>>),
-    /// An `AddMount` RPC succeeded, carrying the updated state so the newly
-    /// added guest mount name can be surfaced as user feedback.
-    Mounted(Box<SandboxState>),
+    /// An `AddMount` RPC succeeded, carrying the updated state and the
+    /// requested host path so the exact mounted guest name is surfaced.
+    Mounted {
+        /// Updated daemon sandbox state after adding the mount.
+        state: Box<SandboxState>,
+        /// Canonical host path requested by this `AddMount` RPC.
+        host_path: PathBuf,
+    },
     /// Daemon does not advertise the `sandbox` capability (older daemon).
     Unsupported(String),
-    /// Initial or active sandbox watch could not attach (transient failure or
-    /// refusal); unblocks startup workspace restoration without permanently
-    /// disabling reconnect recovery.
+    /// Initial or active sandbox watch could not attach transiently; unblocks
+    /// startup restoration while reconnect recovery stays active.
     Unavailable(String),
+    /// Sandbox watch exited permanently (`Closed`, `Refused`, `NotTrusted`)
+    /// and will not reconnect on this client.
+    WatchStopped(String),
     /// A non-operation RPC (`PatchConfig`, `AddMount`, `RemoveMount`, `Action`) failed.
     Failed(String),
     /// Result of cloning a host project folder into the VM's isolated disk.
@@ -191,8 +201,11 @@ pub struct SandboxModel {
     /// `SandboxOnly` is not set at startup so restore needs no wait).
     pub initial_loaded: bool,
     /// True when initial startup deferred opening a fallback host shell while
-    /// `SandboxOnly` was awaiting an authoritative sandbox snapshot.
+    /// `SandboxOnly` was awaiting an authoritative sandbox snapshot or reach.
     pub deferred_default_shell: bool,
+    /// True once the sandbox watch exited terminally (`WatchStopped`) so
+    /// startup no longer defers the default shell waiting for a snapshot.
+    pub watch_stopped: bool,
 }
 
 impl Default for SandboxModel {
@@ -224,6 +237,7 @@ impl Default for SandboxModel {
             target_memory_mib: None,
             initial_loaded: true,
             deferred_default_shell: false,
+            watch_stopped: false,
         }
     }
 }
@@ -248,14 +262,14 @@ impl SandboxModel {
         let (visibility, explicit) = match saved_visibility {
             Some(OrUnknown::Known(vis)) => (*vis, true),
             Some(OrUnknown::Unknown(_)) => (HostVisibility::Both, false),
-            None => match read_legacy_visibility(paths) {
+            None => match legacy::read_legacy_visibility(paths) {
                 Some(HostVisibility::SandboxOnly) => (HostVisibility::SandboxOnly, true),
                 Some(HostVisibility::Both) | None => (HostVisibility::Both, false),
             },
         };
         model.visibility = visibility;
         model.visibility_explicit = explicit;
-        model.verified_id = saved_id.or_else(|| read_persisted_sandbox_id(paths));
+        model.verified_id = saved_id.or_else(|| legacy::read_persisted_sandbox_id(paths));
         model.initial_loaded =
             crate::paths::remote_only_mode() || !(model.supported && visibility == HostVisibility::SandboxOnly);
         model
@@ -357,34 +371,6 @@ fn default_config() -> SandboxConfig {
         rosetta: true,
         mounts: Vec::new(),
     }
-}
-
-/// One-time read of legacy v0.2.x `YORI_CONFIG_HOME/sandbox.toml`'s sidebar
-/// `visibility` preference so upgrading users keep `SandboxOnly`.
-fn read_legacy_visibility(paths: &crate::paths::Paths) -> Option<HostVisibility> {
-    let legacy = paths.config.join("sandbox.toml");
-    let text = std::fs::read_to_string(legacy).ok()?;
-    let table = text.parse::<toml::Table>().ok()?;
-    match table.get("visibility").and_then(toml::Value::as_str) {
-        Some("sandbox_only") => Some(HostVisibility::SandboxOnly),
-        Some("both") => Some(HostVisibility::Both),
-        _ => None,
-    }
-}
-
-/// Synchronously read a persisted legacy v0.2.x sandbox machine fingerprint
-/// from `YORI_APP_HOME/sandbox/default/state.json` when `layout.json` has not
-/// cached one yet, so OSC 52 clipboard protection is active immediately at
-/// startup. Daemon-owned state always arrives via `WatchSandbox`/`MachineList`.
-fn read_persisted_sandbox_id(paths: &crate::paths::Paths) -> Option<MachineId> {
-    read_fingerprint_file(&paths.app_home.join("sandbox/default/state.json"))
-}
-
-fn read_fingerprint_file(path: &std::path::Path) -> Option<MachineId> {
-    let text = std::fs::read_to_string(path).ok()?;
-    let val = serde_json::from_str::<serde_json::Value>(&text).ok()?;
-    let fp = val.get("fingerprint").and_then(serde_json::Value::as_str)?.trim().to_ascii_lowercase();
-    (fp.len() == 16 && fp.bytes().all(|b| b.is_ascii_hexdigit())).then(|| MachineId::new(fp))
 }
 
 #[cfg(test)]

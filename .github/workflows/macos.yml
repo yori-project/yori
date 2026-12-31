@@ -172,18 +172,25 @@ jobs:
             -o "$app/YoriBrowser" \
             tools/yori-browser/main.mm
           cp "$app/yori-app" "$app/yori-app-install" "$app/YoriBrowser" "$pretest/"
-          chmod 555 "$pretest/yori-app" "$pretest/yori-app-install" "$pretest/YoriBrowser"
-          {
-            echo 'sums<<END'
-            (cd "$pretest" && shasum -a 256 yori-app yori-app-install YoriBrowser)
-            echo 'END'
-          } >> "$GITHUB_OUTPUT"
+          chmod 755 "$pretest/yori-app" "$pretest/yori-app-install" "$pretest/YoriBrowser"
           said="$("$app/yori-app" --version)"
           echo "$said"
           if [ -n "$YORI_RELEASE" ] && [ "$said" != "yori-app ${YORI_RELEASE#v} (${YORI_COMMIT:0:7})" ]; then
             echo "::error::the app says \"$said\", not release ${YORI_RELEASE#v} of commit ${YORI_COMMIT:0:7}"
             exit 1
           fi
+      # Hand off the pre-test desktop binaries before running checks so tests
+      # never sit in front of Yori-macos-aarch64.zip; `collect` assembles the
+      # ZIP from this artifact plus the verified daemon-macos `yori-vm`.
+      - if: startsWith(github.ref, 'refs/tags/v')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: macos-pretest
+          path: ${{ runner.temp }}/pretest-app/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
+          overwrite: true
       - name: record the sources' times
         id: stamps
         if: ${{ runner.environment == 'self-hosted' || (!startsWith(github.ref, 'refs/tags/v') && github.event.inputs.verify_public != 'true' && steps.cargo.outputs.cache-hit != 'true') }}
@@ -239,36 +246,20 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/v')
         env:
           GH_TOKEN: ${{ github.token }}
-          PRETEST_SUMS: ${{ steps.app.outputs.sums }}
         run: |
           cd "$RUNNER_TEMP"
-          (cd pretest-app && shasum -a 256 -c - <<< "$PRETEST_SUMS")
           until gh run download "$GITHUB_RUN_ID" -R "$GITHUB_REPOSITORY" -n daemon-macos -D daemon; do
             (( SECONDS < 1800 )) || { echo "::error::no daemon-macos files came"; exit 1; }
             sleep 10
           done
-          zip_stage="$RUNNER_TEMP/zip-stage"
-          rm -rf "$zip_stage" && mkdir "$zip_stage"
-          cp pretest-app/yori-app pretest-app/yori-app-install pretest-app/YoriBrowser "$zip_stage/"
-          chmod 755 "$zip_stage/yori-app" "$zip_stage/yori-app-install" "$zip_stage/YoriBrowser"
           if [ -f daemon/yori-vm-macos-aarch64 ]; then
-            cp daemon/yori-vm-macos-aarch64 "$zip_stage/yori-vm"
-            chmod 755 "$zip_stage/yori-vm"
             cp daemon/yori-vm-macos-aarch64 app/yori-vm
             chmod 755 app/yori-vm
           fi
-          ditto -c -k "$zip_stage" out/Yori-macos-aarch64.zip
           app/yori-app-install bundle app/yori-app daemon/yori-macos-aarch64 stage
           if [ -f daemon/yori-browser-tools-macos-aarch64.tar.zst ]; then
             cp daemon/yori-browser-tools-macos-aarch64.tar.zst stage/Yori.app/Contents/Resources/
           fi
-      - if: startsWith(github.ref, 'refs/tags/v')
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: macos
-          path: ${{ runner.temp }}/out/
-          if-no-files-found: error
-          overwrite: true
       - if: startsWith(github.ref, 'refs/tags/v')
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

@@ -52,7 +52,7 @@ pub(super) async fn watch(client: Arc<Client>, notify: Notify) {
             }
             Err(Error::Closed | Error::Refused(_) | Error::NotTrusted(_)) => {
                 notify
-                    .send(Notice::Sandbox(SandboxNotice::Unavailable(
+                    .send(Notice::Sandbox(SandboxNotice::WatchStopped(
                         "sandbox controls unavailable on this connection".into(),
                     )))
                     .await;
@@ -85,8 +85,9 @@ async fn execute(effect: SandboxEffect, client: &Client) -> Option<SandboxNotice
         SandboxEffect::PatchConfig(patch) => settled_state(client.sandbox_patch_config(patch).await),
         SandboxEffect::Action(op) => settled_action(client.sandbox_action(op).await),
         SandboxEffect::AddMount { host_path } => {
-            Some(match client.sandbox_add_mount(host_path.to_string_lossy().into_owned()).await {
-                Ok(state) => SandboxNotice::Mounted(Box::new(state)),
+            let requested = std::fs::canonicalize(&host_path).unwrap_or(host_path);
+            Some(match client.sandbox_add_mount(requested.to_string_lossy().into_owned()).await {
+                Ok(state) => SandboxNotice::Mounted { state: Box::new(state), host_path: requested },
                 Err(err) => SandboxNotice::Failed(err.to_string()),
             })
         }

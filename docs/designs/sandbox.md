@@ -229,62 +229,54 @@ signed with `crates/sandbox/macos/yori-vm.entitlements`
     6. Runs the VirtioVsock ↔ `127.0.0.1:4710` UDP bridge (port `4710`) and
        readiness / host clock-sync / clone control responder (port `4711`).
 
-### 4. `yori-app` Integration
+### 4. `yori-app` Integration (Phase 1: Daemon-Owned Supervision)
 
-- **Model (`crates/app/src/model/sandbox.rs`, `machines.rs`, `workspace/`):**
-  - `Workspace.sandbox: SandboxModel` holds loaded `SandboxConfig`, live
-    `SandboxStatus` (Off / Starting / Running / Stopping / Error / ImageMissing),
-    sandbox `MachineId` (fingerprint once running), and mount/clone UI drafts.
-  - `Machines.hide_local: bool` (true when `remote_only` OR
-    `sandbox.enabled && sandbox.visibility == HostVisibility::SandboxOnly`),
-    reusing the exact visibility checks that `remote_only` already drives so
-    `This Mac` hides cleanly and `Mac Sandbox` becomes the default starred
-    machine — and switching back to `both` or turning sandbox `off`
-    restores `This Mac` live!
-  - `MachineView.is_sandbox: bool` marks the sandbox machine so:
-    - Sidebar shows a subtle shield/sandbox badge.
-    - Terminal OSC 52 clipboard writes are refused on sandbox panes.
-    - Browser agent/preview sessions always use the isolated ephemeral
-      `agent-profile`.
+> **Historical note:** The initial v0.2.5/v0.2.6 prototype ran `SandboxManager`,
+> `state.json`, and `client.add_machine`/`client.forget` inside `yori-app`'s
+> bridge. Phase 1 moved all VM supervision, config/generation persistence, and
+> QUIC proof-of-possession trust enrollment into `yori-daemon` (`yori-sandbox` +
+> `m1/sandbox.proto`); `yori-app` is now a thin client over `yori-client`.
+
+- **Model (`crates/app/src/model/sandbox.rs`, `machines.rs`, `workspace/sandbox.rs`):**
+  - `Workspace.sandbox: SandboxModel` mirrors the daemon's authoritative
+    `yori_client::sandbox::State` (`phase`, `config`, `effective_cpus`,
+    `effective_memory_mib`, `target_memory_mib`, `progress`, `last_operation`,
+    `problems`, `state_rev`), while keeping device-local sidebar `visibility`
+    (`Both` | `SandboxOnly`) and cached `verified_id` in `layout.json`.
+  - `Machines.hide_local` hides `This machine` only when the daemon reports
+    `Running` with a verified identity and `SandboxOnly` is active; turning
+    sandbox off or switching back to `Both` restores `This machine` live.
+  - `MachineView.is_sandbox` (from the daemon's `trust.json` classification)
+    disables OSC 52 clipboard writes on sandbox panes and forces isolated
+    ephemeral browser profiles.
 - **Bridge (`crates/app/src/bridge/sandbox.rs`):**
-  - Runs `SandboxManager` commands off the UI thread (`Start`, `Stop`,
-    `Reset`, `ApplyConfig`, `CloneFolder`), streams status notices back to
-    `Workspace`.
-  - When the sandbox reaches `Running { pubkey, udp_addr }`: verifies the
-    key against `state.json` (and refuses already-paired or host keys), then
-    calls `client.add_machine(pubkey, name, &[udp_addr])` on the host's
-    `yori-client` so the sandbox appears immediately as a trusted owned
-    machine dialed at `127.0.0.1:<port>`.
-  - When toggled Off: asks the guest to stop gracefully over vsock port
-    `4711` and powers down `yori-vm` without calling `client.forget`,
-    preserving retained session chats and history across restarts. Only
-    explicit **Reset disk** calls `client.forget` and wipes `state.json`.
-- **UI (`crates/app/src/ui/machines/sandbox.rs`):**
-  - A dedicated **Mac Sandbox** card in **Settings → Machines** (right below
-    `This machine`):
-    - **Enable / Disable** switch + status dot & Start / Stop / Reset buttons.
-    - **Visibility** segmented choice: `Show both` | `Sandbox only (hide This Mac)`.
-    - **Network** segmented choice: `Internet (LAN blocked)` | `Offline` | `Full`.
-    - **Resources** compact display/controls (CPU, Memory, Rosetta 2 toggle).
-    - **Project folders**: list of mounted RW host folders (Add / Remove) +
-      **Clone folder into VM** action (copies a local repo into
-      `/home/yori/projects/<name>` inside the isolated VM disk).
-  - All new UI strings added to both English and Japanese language packs
-    (verified by `just languages`).
+  - Subscribes to `client.watch_sandbox()` and forwards `SandboxNotice::State`
+    snapshots into `Workspace`, automatically re-subscribing on daemon
+    reconnects.
+  - Runs mutating RPCs (`sandbox_patch_config`, `sandbox_action`,
+    `sandbox_add_mount`, `sandbox_remove_mount`, `sandbox_clone_project`)
+    strictly in FIFO order on one worker task; never touches `sandbox/config.toml`,
+    `active.json`, `yori-vm`, or `trust.json` directly.
+- **UI (`crates/app/src/ui/machines/sandbox.rs`, `sandbox_folders.rs`):**
+  - Renders the **Mac Sandbox** card inside **Settings → Machines** (Start /
+    Stop / Restart / Reset / Repair image, Visibility, Network, Auto-sizing
+    resource readout, Rosetta 2 toggle, mounted RW project folders, and
+    Clone folder into VM), gating mutating controls until an authoritative
+    daemon snapshot has arrived.
+  - All UI strings are localized in `en.toml` and `ja.toml`.
 
 ## How it fails
 
-- **App killed or upgraded while VM runs:** `yori-vm` is detached; on next
-  app start, `yori-sandbox` reconnects to `vm.sock`, reads the active port
-  and pubkey, and re-attaches without interrupting a single terminal.
-- **VM killed or crashes mid-write:** `sandbox.toml` and `state.json` are
-  written atomically (`write temp -> fsync -> rename`). Stale `vm.sock`
-  without a live PID is detected via connect refusal + `kill(pid, 0)` and
-  cleaned up before next start.
-- **Corrupt or missing base image:** SHA-256 verification runs before
-  cloning `disk.img`; any mismatch refuses to boot with a clear recovery
-  message (`Reset / Re-download base image`), never booting unverified
-  bytes.
+- **App killed or upgraded while VM runs:** `yori-vm` is detached and
+  supervised by `yori-daemon`. Reconnecting clients receive the current live
+  `WatchSandbox` snapshot without interrupting any running terminal.
+- **Daemon restarts or crashes mid-operation:** `yori-daemon` persists
+  monotonic generations, `active_operation`, and durable `LifecycleIntent`
+  (`Starting`/`Resetting`) in `YORI_HOME/sandbox/instances/default/active.json`
+  and fences handover while operations are in flight.
+- **Corrupt or missing base image:** `yori-sandbox` verifies the minisign
+  signature on `manifest.json` and exact SHA-256 digests before publishing,
+  refusing to boot unverified bytes.
 - **Hostile guest / compromised AI inside VM:**
   - Cannot escape the Apple Silicon hypervisor.
   - Cannot read host files outside explicitly mounted RW project folders.
@@ -293,24 +285,20 @@ signed with `crates/sandbox/macos/yori-vm.entitlements`
   - Cannot overwrite host clipboard via OSC 52 or access personal browser
     cookies.
   - Flooding vsock port `4710`/`4711` is bounded by per-datagram size caps
-    (64 KiB) and bounded queues in `VsockBridge.swift`.
-- **Unsupported OS (Linux / Windows right now):** `SandboxProvider` returns
-  `UnsupportedPlatform`, and Settings → Machines hides the Mac-only VM card
-  until Linux/Windows recipes ship.
-- **Mount path disappears on host:** `config.rs` filters/warns about
-  missing mount directories before boot rather than crashing `yori-vm`.
-- **Switching mounts or network mode while running:** `ApplyConfig` reports
-  when a quick VM restart is needed (VirtioFS shares and NIC attachment are
-  boot-time VZ config; `yori-app` offers one-click **Restart Sandbox** or
-  restarts automatically when toggled).
+    (64 KiB) and send timeouts in `VsockBridge.swift` / `VsockControl.swift`.
+- **Unsupported OS (Linux / Windows right now):** `yori-daemon` reports
+  `supported = false`, and `yori-app` hides the Mac Sandbox controls until
+  Linux/Windows recipes ship.
+- **Mount path disappears on host:** `yori-daemon` surfaces mount diagnostics
+  in `problems` and allows removing stale mounts even when sibling mounts are
+  inaccessible.
+- **Switching mounts or network mode while running:** `yori-daemon` sets
+  `restart_needed = true` and `yori-app` offers one-click **Restart Sandbox**.
 
 ## Review
 
-Self-reviewed against `docs/gates/M10j.md` and `docs/stage-gates.md` on
-2026-12-29. Confirmed:
-- Zero `yori-daemon` changes required.
-- Every locked owner decision (Apple `Virtualization.framework`, single API
-  with per-OS recipes, single sandbox, dynamic toggle, both visibility
-  options, isolated disk + RW mounts + clone-in, configurable network with
-  LAN-protected internet default, Debian ARM64 + Rosetta 2) is directly
-  satisfied without speculative scope.
+Updated for Phase 1 daemon-owned supervision + auto-sizing (`yori-daemon`
+`m1/sandbox.proto` capability `sandbox`, `yori-sandbox` crate, and `yori-vm`
+bundled via `yori-daemon` release assets). See `yori-daemon`'s
+`docs/designs/sandbox.md` and `docs/designs/sandbox-phase1.md` for the full
+daemon-side specification.

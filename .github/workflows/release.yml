@@ -150,8 +150,12 @@ jobs:
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: macos
-          path: dist
+          name: macos-pretest
+          path: pretest-macos
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: daemon-macos
+          path: daemon-macos
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: windows-x86_64
@@ -161,6 +165,16 @@ jobs:
           pattern: packages-*
           path: packages
           merge-multiple: true
+      - name: assemble the macOS ZIP from pre-test binaries and verified yori-vm
+        env:
+          DAEMON_SUMS: ${{ needs.daemon.outputs.sums }}
+        run: |
+          grep -F '  yori-vm-macos-aarch64' <<< "$DAEMON_SUMS" | (cd daemon-macos && sha256sum -c -)
+          rm -rf zip-stage dist && mkdir -p zip-stage dist
+          cp pretest-macos/yori-app pretest-macos/yori-app-install pretest-macos/YoriBrowser zip-stage/
+          cp daemon-macos/yori-vm-macos-aarch64 zip-stage/yori-vm
+          chmod 755 zip-stage/yori-app zip-stage/yori-app-install zip-stage/YoriBrowser zip-stage/yori-vm
+          (cd zip-stage && zip -q -X ../dist/Yori-macos-aarch64.zip yori-app yori-app-install YoriBrowser yori-vm)
       - name: add all desktop files to the unsigned draft
         run: |
           shopt -s nullglob

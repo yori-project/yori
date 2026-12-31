@@ -53,6 +53,7 @@ impl Workspace {
         }
         self.rebuild();
         self.keep_machines();
+        self.try_open_deferred_default_shell();
         self.refresh_jump();
     }
 

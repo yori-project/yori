@@ -95,6 +95,7 @@ impl Workspace {
         self.rebuild();
         self.send_ops();
         self.after_listing(machine, ended);
+        self.try_open_deferred_default_shell();
         self.read_waiting_viewers(machine);
         // Its folders shown: its home is listed now it answers.
         self.sync_tree(machine);

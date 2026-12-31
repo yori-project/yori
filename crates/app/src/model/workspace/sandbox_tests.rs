@@ -1,9 +1,13 @@
 use super::*;
 use crate::model::keymap::Keymap;
-use crate::model::sandbox::{SandboxConfig, SandboxProgress, SandboxRecipe, progress_fraction};
+use crate::model::sandbox::{
+    HostVisibility, ProgressStage, SandboxConfig, SandboxEffect, SandboxHit, SandboxOperation, SandboxProgress,
+    SandboxRecipe, progress_fraction,
+};
+use crate::model::workspace::Effect;
 use yori_client::sandbox::NetworkMode;
 
-fn test_workspace() -> Workspace {
+pub(super) fn test_workspace() -> Workspace {
     let mut w = Workspace::new(
         Keymap::defaults(crate::model::keymap::Platform::Mac),
         None,
@@ -15,7 +19,7 @@ fn test_workspace() -> Workspace {
     w
 }
 
-fn running_state(fp: &str) -> SandboxState {
+pub(super) fn running_state(fp: &str) -> SandboxState {
     SandboxState {
         recipe: SandboxRecipe::MacOsVirtualization,
         supported: true,
@@ -305,61 +309,4 @@ fn newer_buffered_watch_beats_older_rpc_reply_and_failure_restores_verified_id()
     w.on_sandbox(SandboxNotice::Failed("rejected".into()));
     assert_eq!(w.sandbox.verified_id, None);
     assert_eq!(w.machines.sandbox_id, None);
-}
-
-#[test]
-fn problems_surface_even_when_last_operation_was_already_seen_and_on_machines_enforces_osc52() {
-    let mut w = test_workspace();
-    w.setup.clipboard_writes = true;
-    let mut state = running_state("2222222222222222");
-    state.last_operation = Some(OperationOutcome { id: 3, kind: SandboxOperation::Start, ok: true, error: None });
-    w.on_sandbox(SandboxNotice::State(Box::new(state.clone())));
-    assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::Running));
-
-    // Subsequent snapshot with the same seen operation ID but a new problem surfaces the problem.
-    state.problems = vec!["disk image needs recovery".into()];
-    state.state_rev = 2;
-    w.on_sandbox(SandboxNotice::State(Box::new(state.clone())));
-    assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::Error("disk image needs recovery".into())));
-
-    // Updated problem replaces the previous problem, and clearing problems clears feedback.
-    state.problems = vec!["different diagnostic".into()];
-    state.state_rev = 3;
-    w.on_sandbox(SandboxNotice::State(Box::new(state.clone())));
-    assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::Error("different diagnostic".into())));
-
-    state.problems.clear();
-    state.state_rev = 4;
-    w.on_sandbox(SandboxNotice::State(Box::new(state)));
-    assert_eq!(w.sandbox.feedback, None);
-
-    // Unavailable surfaces the reason, unblocks initial_loaded restore, and clears once a snapshot arrives.
-    w.sandbox.initial_loaded = false;
-    w.sandbox.snapshot_received = false;
-    w.on_sandbox(SandboxNotice::Unavailable("daemon restarting".into()));
-    assert!(w.sandbox.initial_loaded);
-    assert!(w.sandbox.supported);
-    assert_eq!(w.sandbox.phase, SandboxPhase::Error);
-    assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::Error("daemon restarting".into())));
-    let mut recovered = running_state("2222222222222222");
-    recovered.state_rev = 5;
-    w.on_sandbox(SandboxNotice::State(Box::new(recovered)));
-    assert_eq!(w.sandbox.phase, SandboxPhase::Running);
-    assert_eq!(w.sandbox.feedback, None);
-
-    // A daemon-classified sandbox machine arriving via on_machines enforces OSC 52 guard.
-    let remote_sb = MachineId::new("3333333333333333");
-    assert!(w.screen_setup_for(&remote_sb).clipboard_writes);
-    w.on_machines(vec![yori_client::Machine {
-        name: "Remote Sandbox".into(),
-        fingerprint: yori_client::Fingerprint::parse("3333333333333333").unwrap(),
-        addresses: vec!["10.0.0.9:4710".into()],
-        gives: yori_client::Gives::Owner,
-        ssh: None,
-        last_seen: None,
-        let_in: Vec::new(),
-        relay: None,
-        is_sandbox: true,
-    }]);
-    assert!(!w.screen_setup_for(&remote_sb).clipboard_writes);
 }

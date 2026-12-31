@@ -1,0 +1,151 @@
+//! User-triggered sandbox control actions from Settings → Machines.
+
+use super::super::sandbox::{
+    HostVisibility, ProgressStage, SandboxConfigPatch, SandboxEffect, SandboxHit, SandboxModel, SandboxOperation,
+    SandboxPhase,
+};
+use super::{Effect, Workspace};
+use std::path::PathBuf;
+
+impl Workspace {
+    /// Handle a click on a control in the Settings → Machines sandbox card.
+    pub fn press_sandbox(&mut self, hit: SandboxHit) {
+        if !self.sandbox.supported {
+            return;
+        }
+        if hit == SandboxHit::CancelReset {
+            self.sandbox.confirm_reset = false;
+            return;
+        }
+        if let SandboxHit::Visibility(vis) = hit {
+            self.sandbox.confirm_reset = false;
+            self.set_sandbox_visibility(vis);
+            return;
+        }
+        if !self.sandbox.snapshot_received || self.sandbox.busy {
+            return;
+        }
+        self.sandbox.feedback = None;
+        self.dispatch_sandbox_action(hit);
+    }
+
+    fn dispatch_sandbox_action(&mut self, hit: SandboxHit) {
+        match hit {
+            SandboxHit::StartOrStop => self.toggle_sandbox_running(),
+            SandboxHit::Restart => self.restart_sandbox(),
+            SandboxHit::AskReset => self.sandbox.confirm_reset = true,
+            SandboxHit::ConfirmReset => self.confirm_sandbox_reset(),
+            SandboxHit::RepairImage => self.repair_sandbox_image(),
+            SandboxHit::PickMount | SandboxHit::PickClone => {}
+            other => self.apply_sandbox_option(other),
+        }
+    }
+
+    fn apply_sandbox_option(&mut self, hit: SandboxHit) {
+        self.sandbox.confirm_reset = false;
+        match hit {
+            SandboxHit::Visibility(vis) => self.set_sandbox_visibility(vis),
+            SandboxHit::Network(net) if self.sandbox.config.network != net => {
+                self.sandbox.config.network = net;
+                self.queue_sandbox_effect(SandboxEffect::PatchConfig(SandboxConfigPatch {
+                    network: Some(net),
+                    ..Default::default()
+                }));
+            }
+            SandboxHit::ToggleRosetta => {
+                let next = !self.sandbox.config.rosetta;
+                self.sandbox.config.rosetta = next;
+                self.queue_sandbox_effect(SandboxEffect::PatchConfig(SandboxConfigPatch {
+                    rosetta: Some(next),
+                    ..Default::default()
+                }));
+            }
+            SandboxHit::RemoveMount(guest_name) => {
+                self.queue_sandbox_effect(SandboxEffect::RemoveMount { guest_name });
+            }
+            _ => {}
+        }
+    }
+
+    /// Mount a host project folder read-write into `/workspace/<name>`.
+    pub fn submit_sandbox_mount(&mut self, path: PathBuf) {
+        if path.as_os_str().is_empty() || !self.sandbox.snapshot_received || self.sandbox.busy {
+            return;
+        }
+        self.sandbox.confirm_reset = false;
+        self.sandbox.feedback = None;
+        self.queue_sandbox_effect(SandboxEffect::AddMount { host_path: path });
+    }
+
+    /// Clone a host project folder into `/home/yori/projects/`.
+    pub fn submit_sandbox_clone(&mut self, path: PathBuf) {
+        if path.as_os_str().is_empty() || !self.sandbox.snapshot_received || self.sandbox.busy {
+            return;
+        }
+        self.sandbox.confirm_reset = false;
+        self.sandbox.feedback = None;
+        self.sandbox.progress =
+            Some(SandboxModel::indeterminate(ProgressStage::Cloning, "Cloning project into sandbox…"));
+        self.queue_sandbox_effect(SandboxEffect::CloneProject { host_path: path });
+    }
+
+    fn toggle_sandbox_running(&mut self) {
+        self.sandbox.confirm_reset = false;
+        if self.sandbox.is_stoppable() {
+            self.sandbox.config.enabled = false;
+            self.sandbox.phase = SandboxPhase::Stopping;
+            self.sandbox.progress = Some(SandboxModel::indeterminate(ProgressStage::Stopping, "Stopping sandbox…"));
+            self.sync_sandbox_machine_state();
+            self.queue_sandbox_effect(SandboxEffect::Action(SandboxOperation::Stop));
+        } else {
+            let label = if self.sandbox.phase == SandboxPhase::ImageMissing {
+                "Preparing first-time sandbox setup…"
+            } else {
+                "Starting sandbox…"
+            };
+            self.sandbox.phase = SandboxPhase::Starting;
+            self.sandbox.progress = Some(SandboxModel::indeterminate(ProgressStage::Booting, label));
+            self.queue_sandbox_effect(SandboxEffect::Action(SandboxOperation::Start));
+        }
+    }
+
+    fn restart_sandbox(&mut self) {
+        self.sandbox.confirm_reset = false;
+        self.sandbox.phase = SandboxPhase::Starting;
+        self.sandbox.progress = Some(SandboxModel::indeterminate(ProgressStage::Booting, "Restarting sandbox…"));
+        self.queue_sandbox_effect(SandboxEffect::Action(SandboxOperation::Restart));
+    }
+
+    fn confirm_sandbox_reset(&mut self) {
+        self.sandbox.confirm_reset = false;
+        self.sandbox.config.enabled = false;
+        self.sandbox.phase = SandboxPhase::Stopping;
+        self.sandbox.progress = Some(SandboxModel::indeterminate(ProgressStage::Resetting, "Resetting sandbox disk…"));
+        self.sync_sandbox_machine_state();
+        self.queue_sandbox_effect(SandboxEffect::Action(SandboxOperation::ResetDisk));
+    }
+
+    fn repair_sandbox_image(&mut self) {
+        self.sandbox.confirm_reset = false;
+        self.sandbox.phase = SandboxPhase::Starting;
+        self.sandbox.progress =
+            Some(SandboxModel::indeterminate(ProgressStage::Checking, "Checking signed sandbox image…"));
+        self.queue_sandbox_effect(SandboxEffect::Action(SandboxOperation::RepairImage));
+    }
+
+    fn set_sandbox_visibility(&mut self, vis: HostVisibility) {
+        if self.sandbox.visibility == vis {
+            return;
+        }
+        self.sandbox.visibility = vis;
+        self.sandbox.visibility_explicit = true;
+        self.layout_changed = true;
+        self.sync_sandbox_machine_state();
+    }
+
+    fn queue_sandbox_effect(&mut self, effect: SandboxEffect) {
+        self.sandbox.pending_rpcs += 1;
+        self.sandbox.busy = true;
+        self.effects.push(Effect::Sandbox(effect));
+    }
+}
