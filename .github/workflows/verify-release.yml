@@ -141,6 +141,13 @@ jobs:
           [[ "${said%%$'\n'*}" == "yori $VERSION (${DAEMON:0:7})" ]]
           said="$("$RUNNER_TEMP/mac/yori-app" --version)"
           [[ "$said" == "yori-app $VERSION (${APP:0:7})" ]]
+          if [ -f ./yori-vm-macos-aarch64 ]; then
+            chmod +x ./yori-vm-macos-aarch64
+            cmp -s ./yori-vm-macos-aarch64 "$RUNNER_TEMP/mac/yori-vm"
+            ./yori-vm-macos-aarch64 self-test
+          elif [ -f "$RUNNER_TEMP/mac/yori-vm" ]; then
+            "$RUNNER_TEMP/mac/yori-vm" self-test
+          fi
       - name: stage the verified release for the signing rehearsal
         if: github.ref_type == 'branch'
         run: |

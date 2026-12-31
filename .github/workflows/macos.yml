@@ -252,10 +252,9 @@ jobs:
             (( SECONDS < 1800 )) || { echo "::error::no daemon-macos files came"; exit 1; }
             sleep 10
           done
-          if [ -f daemon/yori-vm-macos-aarch64 ]; then
-            cp daemon/yori-vm-macos-aarch64 app/yori-vm
-            chmod 755 app/yori-vm
-          fi
+          cp daemon/yori-vm-macos-aarch64 app/yori-vm
+          chmod 755 app/yori-vm
+          app/yori-vm self-test
           app/yori-app-install bundle app/yori-app daemon/yori-macos-aarch64 stage
           if [ -f daemon/yori-browser-tools-macos-aarch64.tar.zst ]; then
             cp daemon/yori-browser-tools-macos-aarch64.tar.zst stage/Yori.app/Contents/Resources/
