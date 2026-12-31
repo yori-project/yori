@@ -30,7 +30,8 @@ fn layout_automation() {
     assert_eq!(twice["line"], 8);
     assert_eq!(twice["column"], 33);
     assert!(twice["error"].as_str().unwrap().contains("two blocks"));
-    let unknown = check(&WORK.replace("\"format\"", "\"extra\":0,\"format\""));
+    let with_extra = WORK.replace("\"format\"", "\"extra\":0,\"format\"");
+    let unknown = check(&with_extra);
     assert_eq!(unknown["ok"], true);
     assert!(unknown["notices"][0].as_str().unwrap().contains("extra"));
     let mut full = format!("{WORK}{}", "\n".repeat(MAX_FILE as usize - WORK.len()));
@@ -47,6 +48,9 @@ fn layout_automation() {
     std::fs::write(&file, WORK).unwrap();
     let named = || app.ask(json!({"cmd":"check-layout","name":"Desk"}));
     assert_eq!(named(), valid);
+    std::fs::write(&file, with_extra).unwrap();
+    let notice = named();
+    assert!(notice["notices"][0].as_str().unwrap().contains("layout desk, line 2"), "{notice}");
     app.until("listed", |s| s["window"]["layout"]["names"].as_array().unwrap().contains(&json!("desk")));
     assert_eq!(list()["custom"], json!(["desk"]));
     app.run_with("layout.switch", &["desk"]);

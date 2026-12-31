@@ -129,6 +129,17 @@ fn a_mistake_says_what_is_there_what_would_be_right_and_its_line_and_column() {
 }
 
 #[test]
+fn json_syntax_errors_count_characters_on_the_failing_line() {
+    for token in ["!", "—"] {
+        let text = format!("{{\n  \"note\": \"—’\" {token}}}");
+        let mistake = read(&text).unwrap_err();
+        assert_eq!(mistake.wrong.kind, "not-json");
+        let at = mistake.at.unwrap();
+        assert_eq!((at.line, at.column), (2, 16), "{text}");
+    }
+}
+
+#[test]
 fn text_that_is_no_layout_says_so() {
     let kind = |text: &str| read(text).unwrap_err().wrong.kind;
     assert_eq!(kind(""), "not-json");

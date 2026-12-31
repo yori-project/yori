@@ -224,12 +224,12 @@ fn checking_a_named_layout_never_follows_a_link_under_config() {
     let config = scratch("layout-check");
     let dir = config.join(FOLDER);
     let folder = write(&config, "desk", PANES);
-    assert_eq!(text_for_check(&config, "DESK").unwrap(), PANES);
+    assert_eq!(text_for_check(&config, "DESK").unwrap(), ("desk".into(), PANES.into()));
     for name in ["", "..", ".private", "../desk", "/desk", "desk/other", "glass"] {
         assert!(text_for_check(&config, name).is_err(), "{name}");
     }
     symlink(&folder, dir.join("linked")).unwrap();
-    assert!(text_for_check(&config, "linked").is_err());
+    assert_eq!(text_for_check(&config, "linked").unwrap_err().kind, "missing-file");
     std::fs::rename(folder.join(FILE), folder.join("target")).unwrap();
     symlink("target", folder.join(FILE)).unwrap();
     assert!(text_for_check(&config, "desk").is_err());

@@ -30,7 +30,7 @@
       "each-pane": {
         "background": {
           "dark": { "color": "#0D1018", "opacity": 0.56 },
-          "light": { "color": "#FFFFFF", "opacity": 0.34 }
+          "light": { "color": "#FFFFFF", "opacity": 0.36 }
         },
         "border": {
           "width": 1,

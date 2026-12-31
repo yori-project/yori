@@ -50,17 +50,17 @@ pub(crate) const FOLDER: &str = "layouts";
 /// The most layouts listed.
 const MAX_LAYOUTS: usize = 256;
 
-/// Resolve the picker's spelling afresh. Unlike a layout picked by the person,
-/// a socket request may not read through a link even to the layout folder.
-pub(crate) fn text_for_check(config: &Path, name: &str) -> Result<String, Wrong> {
+/// Read the folder's spelling and text afresh, without following links.
+pub(crate) fn text_for_check(config: &Path, name: &str) -> Result<(String, String), Wrong> {
     if allowed(name) != Ok(true) {
         return Err(Wrong::gone());
     }
     let root = open_in(&open_folder(config)?, FOLDER)?;
-    let folders = names(&config.join(FOLDER), &mut Vec::new());
-    let folder = folders.iter().find(|folder| same(folder, name)).ok_or_else(Wrong::gone)?;
+    let folders = names(&config.join(FOLDER), &mut Vec::new(), Listing::Check);
+    let folder = folders.into_iter().find(|folder| same(folder, name)).ok_or_else(Wrong::gone)?;
     let path = format!("{folder}/{}", crate::model::layouts::FILE);
-    read_text(open_in(&root, &path)?)
+    let text = read_text(open_in(&root, &path)?)?;
+    Ok((folder, text))
 }
 
 /// The layouts of the config folder `config`: the files of those `last` had
@@ -68,7 +68,7 @@ pub(crate) fn text_for_check(config: &Path, name: &str) -> Result<String, Wrong>
 /// What can't be listed goes to `problems`. Each layout reports its own notices.
 pub(super) fn load(config: &Path, last: &Found, problems: &mut Vec<Said>) -> Found {
     let dir = config.join(FOLDER);
-    let mut found = Found { names: names(&dir, problems), files: Vec::new() };
+    let mut found = Found { names: names(&dir, problems, Listing::Picker), files: Vec::new() };
     for before in &last.files {
         let file = file(&dir, found.named(&before.name), before);
         found.files.push(file);
@@ -91,10 +91,20 @@ pub(super) fn folders(config: &Path, found: &Found) -> Vec<PathBuf> {
     found.files.iter().filter_map(folder).collect()
 }
 
+enum Listing {
+    /// A person can link a layout folder kept elsewhere.
+    Picker,
+    /// Socket requests must skip links even when resolving a name.
+    Check,
+}
+
 /// The names of the layouts in `dir`, in byte order.
-fn names(dir: &Path, problems: &mut Vec<Said>) -> Vec<String> {
+fn names(dir: &Path, problems: &mut Vec<Said>, listing: Listing) -> Vec<String> {
     let Ok(entries) = std::fs::read_dir(dir) else { return Vec::new() };
-    let folders = entries.filter_map(Result::ok).filter(|entry| entry.path().is_dir());
+    let folders = entries.filter_map(Result::ok).filter(|entry| match listing {
+        Listing::Picker => entry.path().is_dir(),
+        Listing::Check => entry.file_type().is_ok_and(|t| t.is_dir()),
+    });
     let mut all: Vec<String> =
         folders.map(|entry| entry.file_name().to_string_lossy().into_owned()).take(4 * MAX_LAYOUTS).collect();
     all.sort();

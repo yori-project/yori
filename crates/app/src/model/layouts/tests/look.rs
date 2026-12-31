@@ -5,6 +5,16 @@ fn layout(look: &str) -> Result<Layout, Mistake> {
 }
 
 #[test]
+fn glass_light_panes_stay_in_the_guides_opacity_range() {
+    let (_, text) = shipped("glass").unwrap();
+    let look = read(text).unwrap().root.look.unwrap();
+    let Some([crate::model::look::Paint::Color(color)]) = look.light.panes.as_deref() else {
+        panic!("expected a single pane colour");
+    };
+    assert!((0.35..=0.50).contains(&color.opacity), "{color:?}");
+}
+
+#[test]
 fn both_lights_of_a_windows_look_are_checked() {
     let look = r##"{"background":{"dark":{"gradient":"linear","stops":[{"color":"#808080"},{"color":"none"}]},"light":{"image":"images/day.png"}},"each-pane":{"background":{"color":"ui.pane","opacity":0.75},"program-background":0.6}}"##;
     assert_eq!(layout(look).unwrap().notices, []);

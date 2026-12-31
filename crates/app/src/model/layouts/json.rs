@@ -29,7 +29,11 @@ impl<'t> Value<'t> {
             let why = e.to_string();
             let place = format!(" at line {} column {}", e.line(), e.column());
             let why = why.strip_suffix(&place).unwrap_or(&why).to_string();
-            NotJson { why, line: e.line().max(1), column: e.column().max(1) }
+            let line = e.line().max(1);
+            let source = text.split('\n').nth(line - 1).unwrap_or_default();
+            // serde_json can point at the first byte of a multibyte character.
+            let column = source.char_indices().take_while(|&(byte, _)| byte < e.column()).count().max(1);
+            NotJson { why, line, column }
         })
     }
 

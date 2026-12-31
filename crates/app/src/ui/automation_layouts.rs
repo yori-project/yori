@@ -26,7 +26,7 @@ pub(super) fn check(config: &Path, body: &Value) -> Value {
     match (body.get("text"), body.get("name")) {
         (Some(Value::String(text)), None) => validate(layouts::FILE, text),
         (None, Some(Value::String(name))) => match config::layouts::text_for_check(config, name) {
-            Ok(text) => validate(name, &text),
+            Ok((folder, text)) => validate(&folder, &text),
             Err(why) => error(&Languages::english(&why.says.into())),
         },
         _ => error("`check-layout` needs exactly one string, `text` or `name`"),

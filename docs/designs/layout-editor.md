@@ -106,13 +106,15 @@ write and completion path. In-place edits leave assets where they are.
 2. `check-layout` takes exactly one string, `text` or a custom folder
    `name`. On the socket connection thread, validate the name before
    opening each component under the config folder without following links.
-   Even a linked layout folder accepted by the picker is refused here.
+   Skip linked folders before matching the name without regard to case,
+   even though the picker accepts them. Notices use the folder's spelling.
    Read the file afresh so a just-written layout can be checked before
    the watcher sees it. Use the layout reader for either source.
 3. Return `ok` with English `notices` and a positive `more_notices` when
    truncated. On failure return `ok: false` and English `error`, with
    `path` and one-based `line` and `column` wherever the reader gives a
-   location. No guessing positions for missing or oversized files.
+   location. Columns count Unicode characters, including for JSON syntax
+   errors. No guessing positions for missing or oversized files.
 
 The reader limits text to 4 MiB. Allow twice that plus 1 KiB on the wire
 for JSON quoting and the request envelope, retaining 1 MiB for other

@@ -46,7 +46,7 @@ pub(in crate::config) fn write(config: &Path, file: &NewFile) -> Result<CopyResu
         WriteError::Verification => says::verification_failed().into(),
     })?;
     install(dir, file, &saved.layout, pending, path)?;
-    let listed = super::names(&config.join(FOLDER), &mut Vec::new());
+    let listed = super::names(&config.join(FOLDER), &mut Vec::new(), super::Listing::Picker);
     if listed.iter().any(|entry| entry == name) { Ok(CopyResult::Written(saved)) } else { Ok(CopyResult::Unlisted) }
 }
 
