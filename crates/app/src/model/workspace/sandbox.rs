@@ -245,8 +245,11 @@ impl Workspace {
         self.sandbox.watch_stopped = false;
         self.sandbox.last_authoritative = Some(state.clone());
         self.sandbox.initial_loaded = true;
-        // Buffer snapshots while local mutations are still in flight.
+        // Buffer snapshots while local mutations are still in flight, but
+        // immediately drop stale live routing if the daemon invalidated or
+        // rotated the running sandbox identity.
         if self.sandbox.pending_rpcs > 0 {
+            self.suspend_stale_live_routing(&state);
             self.sandbox.pending_watch_state = Some(state);
             if !was_loaded {
                 self.restore_if_ready();
@@ -257,6 +260,7 @@ impl Workspace {
             if state_acknowledges_operation(&state, op_id) {
                 self.sandbox.pending_operation_id = None;
             } else {
+                self.suspend_stale_live_routing(&state);
                 return;
             }
         }
@@ -267,6 +271,15 @@ impl Workspace {
             self.restore_if_ready();
         }
         self.try_open_deferred_default_shell();
+    }
+
+    fn suspend_stale_live_routing(&mut self, incoming: &SandboxState) {
+        let same_live = incoming.phase == SandboxPhase::Running
+            && self.sandbox.live_verified_id.as_ref().is_some_and(|id| id.as_str() == incoming.verified_fingerprint);
+        if self.sandbox.live_verified_id.is_some() && !same_live {
+            self.sandbox.live_verified_id = None;
+            self.sync_sandbox_machine_state();
+        }
     }
 
     fn reconcile_reconnected_operation_baseline(&mut self, state: &SandboxState) {

@@ -313,6 +313,7 @@ fn newer_buffered_watch_beats_older_rpc_reply_and_failure_restores_verified_id()
     reset_watch.generation = None;
     reset_watch.state_rev = 6;
     w.on_sandbox(SandboxNotice::State(Box::new(reset_watch)));
+    assert_eq!(w.sandbox.live_verified_id, None, "buffered non-Running watch must drop stale live routing at once");
     w.on_sandbox(SandboxNotice::Failed("rejected".into()));
     assert_eq!(w.sandbox.verified_id, None);
     assert_eq!(w.machines.sandbox_id, None);

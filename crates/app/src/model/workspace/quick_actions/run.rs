@@ -90,27 +90,18 @@ impl Workspace {
         spot: &Spot,
     ) -> Result<(), String> {
         let (run, agent_id) = self.snippet_run_on(snippet, machine)?;
-        self.start_snippet_run(machine, opens, spot, run)?;
+        let explicit = (snippet.targeting.machine().is_some() || spot.new_tab_menu).then_some(machine);
+        if let Some(opens) = opens {
+            self.open_in_pane(explicit, opens, run)?;
+        } else if spot.row.is_some() || *machine == spot.machine {
+            self.open_quick_terminal(explicit, spot, run)?;
+        } else {
+            self.new_session_on(machine.clone(), run).map_err(|why| self.languages.show(&why).text().to_owned())?;
+        }
         if let Some(agent_id) = agent_id {
             self.started_agent(machine, &agent_id);
         }
         Ok(())
-    }
-
-    fn start_snippet_run(
-        &mut self,
-        machine: &MachineId,
-        opens: Option<Opens>,
-        spot: &Spot,
-        run: Run,
-    ) -> Result<(), String> {
-        if let Some(opens) = opens {
-            return self.open_in_pane(Some(machine), opens, run);
-        }
-        if spot.row.is_some() || *machine == spot.machine {
-            return self.open_quick_terminal(Some(machine), spot, run);
-        }
-        self.new_session_on(machine.clone(), run).map(drop).map_err(|why| self.languages.show(&why).text().to_owned())
     }
 
     fn run_quick_extension(&mut self, repository: &str, spot: &Spot) -> Result<QuickOutcome, String> {
