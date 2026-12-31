@@ -210,11 +210,19 @@ fn disconnect_discards_stale_rpc_replies_and_watch_stopped_restores_host_routing
     s2.state_rev = 4;
     w.on_sandbox(SandboxNotice::State(Box::new(s2)));
     w.on_sandbox(SandboxNotice::Unavailable("disconnected from daemon".into()));
+    assert_eq!(w.sandbox.pending_rpcs, 0, "disconnect must not block reconnect snapshots behind stale RPCs");
+    // Fresh reconnect snapshot with reset state_rev=1 arrives BEFORE stale pre-disconnect reply drains.
+    let mut reconnected = tests::running_state("3333333333333333");
+    reconnected.state_rev = 1;
+    reconnected.last_operation =
+        Some(OperationOutcome { id: 1, kind: crate::model::sandbox::SandboxOperation::Start, ok: true, error: None });
+    w.on_sandbox(SandboxNotice::State(Box::new(reconnected)));
+    assert!(w.sandbox.snapshot_received, "restarted daemon's state_rev=1 snapshot must restore readiness");
+    assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::Running));
+    // Stale pre-disconnect Cloned reply arriving after reconnect is discarded silently.
     w.on_sandbox(SandboxNotice::Cloned(Err("disconnected".into())));
-    assert!(!w.sandbox.snapshot_received, "late pre-disconnect Cloned reply must not restore readiness");
-    let effects_after_disconnect = w.effects.len();
-    w.press_sandbox(crate::model::sandbox::SandboxHit::StartOrStop);
-    assert_eq!(w.effects.len(), effects_after_disconnect, "mutations must stay disabled until new snapshot arrives");
+    assert!(w.sandbox.snapshot_received);
+    assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::Running));
 
     // Terminal WatchStopped after Running restores host routing while keeping verified_id for OSC 52.
     w.sandbox.visibility = HostVisibility::SandboxOnly;

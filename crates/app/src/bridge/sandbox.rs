@@ -48,9 +48,14 @@ impl Queue {
 pub(super) async fn watch(client: Arc<Client>, notify: Notify) {
     let mut connection = client.connection();
     loop {
+        let before = connection.now();
         match client.watch_sandbox().await {
             Ok(mut news) => {
-                if !stream_until_reconnect(&mut news, &mut connection, &notify).await {
+                if !matches!(before, Connection::Serving { .. }) || connection.now() != before {
+                    notify.send(Notice::Sandbox(SandboxNotice::Unavailable("reconnecting to daemon".into()))).await;
+                    continue;
+                }
+                if !stream_until_reconnect(&mut news, &mut connection, before, &notify).await {
                     return;
                 }
             }
@@ -63,8 +68,12 @@ pub(super) async fn watch(client: Arc<Client>, notify: Notify) {
     }
 }
 
-async fn stream_until_reconnect(news: &mut SandboxNews, connection: &mut ConnectionTold, notify: &Notify) -> bool {
-    let attached = connection.now();
+async fn stream_until_reconnect(
+    news: &mut SandboxNews,
+    connection: &mut ConnectionTold,
+    attached: Connection,
+    notify: &Notify,
+) -> bool {
     loop {
         tokio::select! {
             state = news.next() => match state {

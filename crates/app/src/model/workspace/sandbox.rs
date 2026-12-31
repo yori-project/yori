@@ -55,10 +55,12 @@ impl Workspace {
     fn on_sandbox_unavailable(&mut self, why: String, terminal: bool) {
         let was_loaded = self.sandbox.initial_loaded;
         self.sandbox.snapshot_received = false;
+        self.sandbox.last_state_rev = 0;
         self.sandbox.confirm_reset = false;
         self.sandbox.confirm_reset_generation = None;
         self.sandbox.pending_watch_state = None;
-        self.sandbox.stale_pending_rpcs = self.sandbox.pending_rpcs;
+        self.sandbox.stale_pending_rpcs += self.sandbox.pending_rpcs;
+        self.sandbox.pending_rpcs = 0;
         if terminal {
             self.sandbox.watch_stopped = true;
             self.sandbox.phase = SandboxPhase::Error;
@@ -108,7 +110,9 @@ impl Workspace {
     fn on_sandbox_unsupported(&mut self, why: String) {
         self.sandbox.supported = false;
         self.sandbox.snapshot_received = false;
-        self.sandbox.stale_pending_rpcs = self.sandbox.pending_rpcs;
+        self.sandbox.last_state_rev = 0;
+        self.sandbox.stale_pending_rpcs += self.sandbox.pending_rpcs;
+        self.sandbox.pending_rpcs = 0;
         self.sandbox.pending_watch_state = None;
         self.sandbox.phase = SandboxPhase::Unsupported;
         self.sandbox.detail = why;
@@ -158,7 +162,6 @@ impl Workspace {
             return false;
         }
         self.sandbox.stale_pending_rpcs -= 1;
-        self.sandbox.pending_rpcs = self.sandbox.pending_rpcs.saturating_sub(1);
         true
     }
 
@@ -175,8 +178,12 @@ impl Workspace {
         if state.state_rev > 0 && state.state_rev < self.sandbox.last_state_rev {
             return;
         }
+        let first_on_connection = !self.sandbox.snapshot_received;
         let was_loaded = self.sandbox.initial_loaded;
         self.sandbox.last_state_rev = self.sandbox.last_state_rev.max(state.state_rev);
+        if first_on_connection && state.last_operation.as_ref().is_none_or(|o| o.id < self.sandbox.seen_operation_id) {
+            self.sandbox.seen_operation_id = 0;
+        }
         self.sandbox.snapshot_received = true;
         self.sandbox.watch_stopped = false;
         self.sandbox.last_authoritative = Some(state.clone());
