@@ -94,7 +94,8 @@ pub(super) fn draw_feedback(ctx: &mut CardCtx, y: f32) -> f32 {
         let shown = ctx.ink.look.show(Theirs::typed(err));
         text(ctx.ink.s, ctx.ink.fonts, Face::Ui, ctx.small, ctx.left, y, LINE, ui.needs_you_text, shown);
         y + LINE + 4.0
-    } else if ctx.ink.w.sandbox.restart_needed && ctx.ink.w.sandbox.is_running() {
+    } else if ctx.ink.w.sandbox.snapshot_received && ctx.ink.w.sandbox.restart_needed && ctx.ink.w.sandbox.is_running()
+    {
         let shown = ctx.ink.look.show(msg::restart_needed());
         text(ctx.ink.s, ctx.ink.fonts, Face::Ui, ctx.small, ctx.left, y, LINE, ui.accent, shown);
         y + LINE + 4.0

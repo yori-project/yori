@@ -65,8 +65,7 @@ impl Workspace {
         let was_loaded = self.sandbox.initial_loaded;
         self.reset_sandbox_connection_state();
         if !terminal && self.sandbox.last_authoritative.is_some() {
-            // Roll back any interrupted optimistic Start/Stop/Reset fields to
-            // the last authoritative snapshot while keeping SandboxOnly intact.
+            // Roll back interrupted optimistic Start/Stop/Reset fields.
             self.restore_authoritative_sandbox_state();
             self.sandbox.busy = false;
             self.sandbox.progress = None;
@@ -161,6 +160,8 @@ impl Workspace {
 
     fn on_sandbox_unsupported(&mut self, why: String) {
         self.sandbox.supported = false;
+        self.sandbox.last_authoritative = None;
+        self.sandbox.active_operation = None;
         self.reset_sandbox_connection_state();
         self.sandbox.phase = SandboxPhase::Unsupported;
         self.sandbox.detail = why;
@@ -238,9 +239,7 @@ impl Workspace {
         self.sandbox.watch_stopped = false;
         self.sandbox.last_authoritative = Some(state.clone());
         self.sandbox.initial_loaded = true;
-        // While local mutations are still unacknowledged in the FIFO bridge
-        // worker, buffer authoritative snapshots so earlier watch traffic
-        // cannot overwrite pending optimistic edits or re-enable controls.
+        // Buffer snapshots while local mutations are still in flight.
         if self.sandbox.pending_rpcs > 0 {
             self.sandbox.pending_watch_state = Some(state);
             if !was_loaded {
@@ -305,6 +304,7 @@ impl Workspace {
             self.sandbox.confirm_reset_generation = None;
         }
         self.sandbox.generation = state.generation;
+        self.sandbox.active_operation = state.active_operation.as_ref().map(|a| a.kind);
         self.sandbox.recipe = state.recipe;
         self.sandbox.supported = state.supported;
         self.sandbox.config = state.config.clone();

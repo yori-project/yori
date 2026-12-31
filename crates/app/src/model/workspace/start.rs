@@ -228,12 +228,14 @@ impl Workspace {
     }
 
     pub(super) fn should_defer_default_shell(&self) -> bool {
-        use super::super::sandbox::{HostVisibility, SandboxPhase};
+        use super::super::sandbox::{HostVisibility, SandboxOperation, SandboxPhase};
         self.sandbox.supported
             && self.sandbox.visibility == HostVisibility::SandboxOnly
             && !self.sandbox.watch_stopped
             && (!self.sandbox.snapshot_received
-                || matches!(self.sandbox.phase, SandboxPhase::Starting | SandboxPhase::Authenticating))
+                || matches!(self.sandbox.phase, SandboxPhase::Starting | SandboxPhase::Authenticating)
+                || (self.sandbox.phase == SandboxPhase::Stopping
+                    && self.sandbox.active_operation == Some(SandboxOperation::Restart)))
     }
 
     pub(super) fn listed_terminal(&self, machine: &MachineId, id: &TerminalId) -> Option<(SessionId, TerminalState)> {

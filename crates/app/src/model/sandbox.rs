@@ -174,6 +174,8 @@ pub struct SandboxModel {
     pub phase: SandboxPhase,
     /// Active monotonic sandbox instance generation reported by the daemon.
     pub generation: Option<u64>,
+    /// Active lifecycle operation reported by the daemon, if any.
+    pub active_operation: Option<SandboxOperation>,
     /// Live diagnostic detail from the daemon.
     pub detail: String,
     /// True when config changed a boot-time option requiring VM restart.
@@ -247,6 +249,7 @@ impl Default for SandboxModel {
             visibility_explicit: false,
             phase: if supported { SandboxPhase::Off } else { SandboxPhase::Unsupported },
             generation: None,
+            active_operation: None,
             detail: String::new(),
             restart_needed: false,
             verified_id: None,

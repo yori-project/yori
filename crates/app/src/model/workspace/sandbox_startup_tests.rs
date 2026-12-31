@@ -294,4 +294,26 @@ fn watch_stopped_restores_host_routing_and_newer_problem_replaces_stale_op_error
     s5.problems = vec!["mount '/tmp/gone' missing".into()];
     w.on_sandbox(SandboxNotice::State(Box::new(s5)));
     assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::Error("mount '/tmp/gone' missing".into())));
+
+    // Unsupported invalidates obsolete snapshot so a later Disconnected never restores Running.
+    w.on_sandbox(SandboxNotice::Unsupported("older daemon".into()));
+    assert!(!w.sandbox.supported);
+    assert_eq!(w.sandbox.verified_id, Some(MachineId::new("3333333333333333")));
+    w.on_sandbox(SandboxNotice::Disconnected);
+    assert!(!w.sandbox.supported);
+    assert_eq!(w.sandbox.phase, SandboxPhase::Error);
+    assert!(!w.sandbox.hides_local());
+
+    // Stopping during a Restart keeps SandboxOnly startup shell deferred until Running.
+    let mut r = tests::test_workspace();
+    r.sandbox.visibility = HostVisibility::SandboxOnly;
+    r.sandbox.deferred_default_shell = true;
+    let mut restarting = tests::running_state("3333333333333333");
+    restarting.phase = SandboxPhase::Stopping;
+    restarting.busy = true;
+    restarting.active_operation =
+        Some(yori_client::sandbox::ActiveOperation { id: 10, kind: crate::model::sandbox::SandboxOperation::Restart });
+    r.on_sandbox(SandboxNotice::State(Box::new(restarting)));
+    assert!(r.should_defer_default_shell(), "Restart Stopping transition must keep startup shell deferred");
+    assert!(r.sandbox.deferred_default_shell);
 }
