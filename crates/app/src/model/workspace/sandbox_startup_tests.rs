@@ -377,7 +377,7 @@ fn acknowledged_active_start_while_off_or_image_missing_keeps_sandbox_only_block
         let mut w = tests::test_workspace();
         w.sandbox.visibility = HostVisibility::SandboxOnly;
         w.sandbox.deferred_default_shell = true;
-        w.on_sandbox(SandboxNotice::Connected(1));
+        w.on_sandbox(SandboxNotice::Connected(1, 1));
         let mut initial = tests::running_state("");
         initial.phase = phase;
         initial.config.enabled = false;

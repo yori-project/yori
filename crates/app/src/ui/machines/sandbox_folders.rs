@@ -127,22 +127,29 @@ pub(super) fn draw_feedback(ctx: &mut CardCtx, y: f32) -> f32 {
 
 fn feedback_shown(fb: &SandboxFeedback, look: &Look) -> (crate::model::theme::Rgba, Shown) {
     let ui = &look.theme.ui;
+    if let Some(shown) = lifecycle_feedback_shown(fb, look) {
+        return (ui.running, shown);
+    }
     match fb {
-        SandboxFeedback::Running => (ui.running, look.show(msg::feedback_running())),
-        SandboxFeedback::Stopped => (ui.running, look.show(msg::feedback_stopped())),
-        SandboxFeedback::DiskReset => (ui.running, look.show(msg::feedback_disk_reset())),
-        SandboxFeedback::ImageRepaired => (ui.running, look.show(msg::feedback_image_repaired())),
         SandboxFeedback::RestartToApply => (ui.accent, look.show(msg::feedback_restart())),
-        SandboxFeedback::Mounted { guest_name } => {
-            (ui.running, look.show(msg::feedback_mounted(Theirs::name(guest_name))))
-        }
-        SandboxFeedback::Cloned { guest_path } => {
-            (ui.running, look.show(msg::feedback_cloned(Theirs::path(guest_path))))
-        }
         SandboxFeedback::Reconnecting => (ui.accent, look.show(msg::feedback_reconnecting())),
         SandboxFeedback::WatchStopped => (ui.needs_you_text, look.show(msg::feedback_watch_stopped())),
+        SandboxFeedback::CloneTargetChanged => (ui.needs_you_text, look.show(msg::clone_target_changed())),
         SandboxFeedback::Error(err) => (ui.needs_you_text, look.show(Theirs::typed(err))),
+        _ => (ui.running, look.show(msg::feedback_running())),
     }
+}
+
+fn lifecycle_feedback_shown(fb: &SandboxFeedback, look: &Look) -> Option<Shown> {
+    Some(match fb {
+        SandboxFeedback::Running => look.show(msg::feedback_running()),
+        SandboxFeedback::Stopped => look.show(msg::feedback_stopped()),
+        SandboxFeedback::DiskReset => look.show(msg::feedback_disk_reset()),
+        SandboxFeedback::ImageRepaired => look.show(msg::feedback_image_repaired()),
+        SandboxFeedback::Mounted { guest_name } => look.show(msg::feedback_mounted(Theirs::name(guest_name))),
+        SandboxFeedback::Cloned { guest_path } => look.show(msg::feedback_cloned(Theirs::path(guest_path))),
+        _ => return None,
+    })
 }
 
 pub(super) fn running_status_label(w: &crate::model::workspace::Workspace, look: &Look) -> Shown {

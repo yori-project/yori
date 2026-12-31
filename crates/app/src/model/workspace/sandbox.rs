@@ -22,7 +22,7 @@ impl Workspace {
 
     fn on_sandbox_connection_notice(&mut self, notice: SandboxNotice) {
         match notice {
-            SandboxNotice::Connected(epoch) => self.on_sandbox_connected(epoch),
+            SandboxNotice::Connected(epoch, conn_nth) => self.on_sandbox_connected(epoch, conn_nth),
             SandboxNotice::Unsupported(why) => self.on_sandbox_unsupported(why),
             SandboxNotice::Disconnected => self.on_sandbox_unavailable(None, false),
             SandboxNotice::Unavailable(why) => self.on_sandbox_unavailable(Some(why), false),
@@ -31,16 +31,28 @@ impl Workspace {
         }
     }
 
-    fn on_sandbox_connected(&mut self, epoch: u64) {
-        self.sandbox.connection_epoch = epoch;
-        if epoch == 0 {
+    /// Reset sandbox watch readiness once for a reconnected local daemon `nth`,
+    /// regardless of whether `Serving` or `SandboxNotice::Connected` arrives first.
+    pub(super) fn on_sandbox_connection_serving(&mut self, conn_nth: u64) {
+        if conn_nth == 0 || self.sandbox.watch_conn_nth < conn_nth {
+            self.sandbox.watch_conn_nth = self.sandbox.watch_conn_nth.max(conn_nth);
             self.sandbox.watch_stopped = false;
             self.sandbox.snapshot_received = false;
+            self.sandbox.live_verified_id = None;
             if self.sandbox.restore_supported {
                 self.sandbox.supported = true;
                 self.sandbox.restore_supported = false;
             }
             self.sync_sandbox_machine_state();
+        }
+    }
+
+    fn on_sandbox_connected(&mut self, epoch: u64, conn_nth: u64) {
+        self.sandbox.connection_epoch = epoch;
+        if epoch == 0 {
+            self.on_sandbox_connection_serving(conn_nth);
+        } else {
+            self.sandbox.watch_conn_nth = self.sandbox.watch_conn_nth.max(conn_nth);
         }
     }
 
@@ -292,9 +304,7 @@ impl Workspace {
         }
     }
 
-    /// Retry opening the deferred startup shell once the sandbox snapshot or
-    /// machine reach resolves. Keeps pending while `SandboxOnly` hides the
-    /// local host and the sandbox is not yet listed or still connecting.
+    /// Retry opening the deferred startup shell once sandbox and connection readiness settle.
     pub(super) fn try_open_deferred_default_shell(&mut self) {
         if !self.restored || !self.sandbox.deferred_default_shell || self.machines.remote_only {
             return;
@@ -303,33 +313,23 @@ impl Workspace {
             self.sandbox.deferred_default_shell = false;
             return;
         }
-        if self.should_defer_default_shell() {
-            return;
-        }
-        if self.new_session(super::super::run::Run::Shell).is_ok() {
+        if !self.should_defer_default_shell() && self.new_session(super::super::run::Run::Shell).is_ok() {
             self.sandbox.deferred_default_shell = false;
         }
     }
 
     fn apply_sandbox_snapshot_fields(&mut self, state: &SandboxState) {
-        if self.sandbox.generation != state.generation || state.busy {
-            self.sandbox.confirm_reset = false;
-            self.sandbox.confirm_reset_generation = None;
+        let sb = &mut self.sandbox;
+        if sb.generation != state.generation || state.busy {
+            (sb.confirm_reset, sb.confirm_reset_generation) = (false, None);
         }
-        self.sandbox.generation = state.generation;
-        self.sandbox.active_operation = state.active_operation.as_ref().map(|a| a.kind);
-        self.sandbox.recipe = state.recipe;
-        self.sandbox.supported = state.supported;
-        self.sandbox.config = state.config.clone();
-        self.sandbox.phase = state.phase;
-        self.sandbox.detail =
-            if state.detail.is_empty() { state.unsupported_reason.clone() } else { state.detail.clone() };
-        self.sandbox.restart_needed = state.restart_needed;
-        self.sandbox.busy = state.busy;
-        self.sandbox.progress = state.progress.clone();
-        self.sandbox.effective_cpus = state.effective_cpus;
-        self.sandbox.effective_memory_mib = state.effective_memory_mib;
-        self.sandbox.target_memory_mib = state.target_memory_mib;
+        (sb.generation, sb.active_operation) = (state.generation, state.active_operation.as_ref().map(|a| a.kind));
+        (sb.recipe, sb.supported, sb.config, sb.phase) =
+            (state.recipe, state.supported, state.config.clone(), state.phase);
+        sb.detail = if state.detail.is_empty() { state.unsupported_reason.clone() } else { state.detail.clone() };
+        (sb.restart_needed, sb.busy, sb.progress) = (state.restart_needed, state.busy, state.progress.clone());
+        (sb.effective_cpus, sb.effective_memory_mib, sb.target_memory_mib) =
+            (state.effective_cpus, state.effective_memory_mib, state.target_memory_mib);
 
         let prev_id = self.sandbox.verified_id.clone();
         let prev_auth = self.sandbox.id_authoritative;

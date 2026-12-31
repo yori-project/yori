@@ -330,9 +330,10 @@ impl Workspace {
             }
             NewTabRowKind::Terminal => {
                 if self.new_tab_machine().as_ref() != Some(&machine) {
-                    let why = "the target machine changed meanwhile".to_string();
-                    self.say(crate::language::Said::AsSent(why.clone()));
-                    return Err(why);
+                    let said: crate::language::Said =
+                        crate::language::messages::sandbox::target_machine_changed().into();
+                    self.say(said.clone());
+                    return Err(self.languages.show(&said).text().to_owned());
                 }
                 self.run(Command::NewTab, &[]).map_err(|why| self.languages.show(&why).text().to_owned())
             }
@@ -342,9 +343,10 @@ impl Workspace {
             }
             NewTabRowKind::Agent(e) => {
                 if self.new_tab_machine().as_ref() != Some(&machine) {
-                    let why = "the target machine changed meanwhile".to_string();
-                    self.say(crate::language::Said::AsSent(why.clone()));
-                    return Err(why);
+                    let said: crate::language::Said =
+                        crate::language::messages::sandbox::target_machine_changed().into();
+                    self.say(said.clone());
+                    return Err(self.languages.show(&said).text().to_owned());
                 }
                 let res = self.start_agent(&e.id);
                 if let Err(why) = &res {

@@ -88,7 +88,7 @@ pub(super) async fn watch(client: Arc<Client>, notify: Notify, active: ActiveCon
         };
         if last_conn.as_ref() != Some(&before) {
             last_conn = Some(before);
-            notify.send(Notice::Sandbox(SandboxNotice::Connected(0))).await;
+            notify.send(Notice::Sandbox(SandboxNotice::Connected(0, conn_nth(before)))).await;
         }
         let res = client.watch_sandbox().await;
         if !matches!(res, Err(Error::Closed)) && connection.now() != before {
@@ -208,7 +208,10 @@ async fn handle_stream_snapshot(
     *stream.active.lock().unwrap() = Some((stream.attached.1, stream.session.clone()));
     if !stream.announced {
         stream.announced = true;
-        stream.notify.send(Notice::Sandbox(SandboxNotice::Connected(stream.attached.1))).await;
+        stream
+            .notify
+            .send(Notice::Sandbox(SandboxNotice::Connected(stream.attached.1, conn_nth(stream.attached.0))))
+            .await;
     }
     stream.notify.send(Notice::Sandbox(SandboxNotice::State(Box::new((*s).clone())))).await;
     None
@@ -323,6 +326,13 @@ async fn execute(effect: SandboxEffect, session: &SandboxSession) -> Option<Sand
                 Err(err) => SandboxNotice::Cloned(Err(err.to_string())),
             })
         }
+    }
+}
+
+fn conn_nth(connection: Connection) -> u64 {
+    match connection {
+        Connection::Serving { nth } => nth,
+        Connection::Lost => 0,
     }
 }
 

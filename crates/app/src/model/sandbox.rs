@@ -1,6 +1,5 @@
 //! Model state, effects, notices, and UI hit targets for the daemon-hosted
-//! local sandbox machine (Phase 1). Pure decision logic backed by
-//! `yori_client::sandbox` types with no local VM supervision or toolkit calls.
+//! local sandbox machine (Phase 1).
 
 use crate::model::machines::MachineId;
 use serde::{Deserialize, Serialize};
@@ -91,6 +90,8 @@ pub enum SandboxFeedback {
     Reconnecting,
     /// Sandbox watch stopped permanently on this connection.
     WatchStopped,
+    /// Sandbox changed while the OS clone folder picker was open.
+    CloneTargetChanged,
     /// Operation failed with an underlying diagnostic message.
     Error(String),
 }
@@ -134,9 +135,8 @@ pub enum SandboxEffect {
 /// Results sent from the bridge back to the workspace.
 #[derive(Debug, Clone)]
 pub enum SandboxNotice {
-    /// Marks the monotonic connection epoch of the active `WatchSandbox` stream
-    /// so queued mutations are bound to the exact snapshot/connection that enabled them.
-    Connected(u64),
+    /// Connection `(epoch, local_conn_nth)` of the active `WatchSandbox` stream.
+    Connected(u64, u64),
     /// Live state pushed by the daemon's `WatchSandbox` stream or RPC reply.
     State(Box<SandboxState>),
     /// A mutating RPC settled on the FIFO bridge worker with its returned state.
@@ -154,11 +154,9 @@ pub enum SandboxNotice {
     Unsupported(String),
     /// Local daemon connection dropped transiently while watching sandbox state.
     Disconnected,
-    /// Initial or active sandbox watch could not attach transiently; unblocks
-    /// startup restoration while reconnect recovery stays active.
+    /// Initial or active sandbox watch could not attach transiently.
     Unavailable(String),
-    /// Sandbox watch exited permanently (`Closed`, `Refused`, `NotTrusted`, or
-    /// ended stream) and will not reconnect on this client.
+    /// Sandbox watch stopped permanently on this client connection.
     WatchStopped(Option<String>),
     /// A non-operation RPC (`PatchConfig`, `AddMount`, `RemoveMount`, `Action`) failed.
     Failed(String),
@@ -177,8 +175,7 @@ pub struct SandboxModel {
     pub config: SandboxConfig,
     /// Device-local sidebar visibility choice (`Both` or `SandboxOnly`).
     pub visibility: HostVisibility,
-    /// True once `visibility` was explicitly saved in `layout.json` or
-    /// migrated as `SandboxOnly` from legacy `sandbox.toml`.
+    /// True once `visibility` was saved in `layout.json` or migrated from `sandbox.toml`.
     pub visibility_explicit: bool,
     /// Live VM supervisor and base-image phase.
     pub phase: SandboxPhase,
@@ -220,6 +217,8 @@ pub struct SandboxModel {
     pub last_authoritative: Option<SandboxState>,
     /// Active watch stream epoch (0 when disconnected or not yet attached).
     pub connection_epoch: u64,
+    /// Highest local daemon `Connection::Serving { nth }` reconciled by sandbox watch.
+    pub watch_conn_nth: u64,
     /// In-flight mutating sandbox RPCs on the FIFO bridge worker.
     pub pending_rpcs: usize,
     /// In-flight RPCs queued before a disconnect whose replies are discarded.
@@ -273,6 +272,7 @@ impl Default for SandboxModel {
             snapshot_received: false,
             last_authoritative: None,
             connection_epoch: 0,
+            watch_conn_nth: 0,
             pending_rpcs: 0,
             stale_pending_rpcs: 0,
             pending_watch_state: None,

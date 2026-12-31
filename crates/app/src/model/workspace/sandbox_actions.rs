@@ -145,8 +145,7 @@ impl Workspace {
             return;
         }
         if self.sandbox_clone_target().as_ref() != Some(&target) {
-            self.sandbox.feedback =
-                Some(SandboxFeedback::Error("Sandbox changed while selecting a folder; try cloning again.".into()));
+            self.sandbox.feedback = Some(SandboxFeedback::CloneTargetChanged);
             return;
         }
         self.queue_sandbox_clone(path, target.generation, target.verified_key);
@@ -301,13 +300,13 @@ mod tests {
         w.sandbox.visibility = HostVisibility::SandboxOnly;
         w.on_sandbox(SandboxNotice::WatchStopped(Some("refused".into())));
         assert_eq!(w.machines.starred_now().unwrap().id, *w.machines.local_id());
-        w.on_sandbox(SandboxNotice::Connected(0));
+        w.on_sandbox(SandboxNotice::Connected(0, 1));
         assert!(w.machines.starred_now().is_err());
         w.on_sandbox(SandboxNotice::Unsupported("older daemon".into()));
         assert!(!w.sandbox.supported);
-        w.on_sandbox(SandboxNotice::Connected(0));
+        w.on_sandbox(SandboxNotice::Connected(0, 2));
         assert!(w.sandbox.supported && w.machines.starred_now().is_err());
-        w.on_sandbox(SandboxNotice::Connected(2));
+        w.on_sandbox(SandboxNotice::Connected(2, 2));
         w.on_sandbox(SandboxNotice::State(Box::new(SandboxState {
             phase: SandboxPhase::Off,
             state_rev: 11,
@@ -320,7 +319,7 @@ mod tests {
 
         let mut r1 = running("1111111111111111");
         r1.state_rev = 20;
-        w.on_sandbox(SandboxNotice::Connected(3));
+        w.on_sandbox(SandboxNotice::Connected(3, 3));
         w.on_sandbox(SandboxNotice::State(Box::new(r1)));
         let picked_target = w.sandbox_clone_target().expect("running sandbox has clone target");
         let mut r2 = running("2222222222222222");
@@ -338,5 +337,14 @@ mod tests {
             ..running("")
         })));
         assert_ne!(w.sandbox.feedback, Some(SandboxFeedback::Running));
+
+        // Reconnect Serving arriving before SandboxNotice::Connected must restore SandboxOnly
+        // blocking so deferred startup shells never race onto the host before fresh snapshot.
+        w.on_local_connection(yori_client::Connection::Serving { nth: 3 });
+        w.on_local_connection(yori_client::Connection::Lost);
+        w.on_sandbox(SandboxNotice::Unsupported("older daemon".into()));
+        w.sandbox.deferred_default_shell = true;
+        w.on_local_connection(yori_client::Connection::Serving { nth: 4 });
+        assert!(w.sandbox.supported && !w.sandbox.snapshot_received && w.machines.starred_now().is_err());
     }
 }
