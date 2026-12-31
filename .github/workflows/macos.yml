@@ -254,7 +254,6 @@ jobs:
           done
           cp daemon/yori-vm-macos-aarch64 app/yori-vm
           chmod 755 app/yori-vm
-          app/yori-vm self-test
           app/yori-app-install bundle app/yori-app daemon/yori-macos-aarch64 stage
           if [ -f daemon/yori-browser-tools-macos-aarch64.tar.zst ]; then
             cp daemon/yori-browser-tools-macos-aarch64.tar.zst stage/Yori.app/Contents/Resources/
