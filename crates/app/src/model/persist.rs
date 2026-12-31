@@ -157,6 +157,9 @@ pub struct SavedFiles {
     /// The viewer tabs, in the order they were opened.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub viewers: Vec<SavedViewer>,
+    /// Each machine's default starting folder for the sidebar (`""` / absent is `~`), by id.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub folder_homes: std::collections::BTreeMap<String, String>,
     /// The keys a later release added, written back as they were.
     #[serde(flatten)]
     pub other: OtherKeys,
@@ -168,6 +171,7 @@ impl SavedFiles {
             && self.hidden.is_empty()
             && self.collapsed.is_empty()
             && self.viewers.is_empty()
+            && self.folder_homes.is_empty()
             && self.other == OtherKeys::default()
     }
 }
@@ -266,6 +270,9 @@ pub struct SavedWindow {
     /// Layouts whose text contrast has already been pointed out.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub low_contrast: Vec<String>,
+    /// The setup steps the setup screen has opened for.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub setup_shown: Vec<super::setup::StepId>,
     /// The keys a later release added, written back as they were.
     #[serde(flatten)]
     pub other: OtherKeys,

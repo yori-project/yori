@@ -4,6 +4,8 @@
 use super::super::workspace::Workspace;
 use super::UiFacts;
 use crate::language::{Said, Shown};
+use crate::model::setup::Opened;
+use crate::model::workspace::machine_settings::setup::{RowShown, RowState};
 use serde_json::{Value, json};
 
 pub(super) fn handover(workspace: &Workspace) -> Value {
@@ -22,6 +24,7 @@ pub(super) fn state_fields(workspace: &Workspace, ui: &UiFacts) -> serde_json::M
         ("ssh_card", ssh_card(workspace)),
         ("quick_start", quick_start(workspace)),
         ("agent_picker", agent_picker(workspace)),
+        ("setup", setup(workspace)),
         ("handover", handover(workspace)),
     ]
     .into_iter()
@@ -181,6 +184,30 @@ pub(super) fn quick_start(w: &Workspace) -> Value {
         "total": super::super::quick_start::Step::ALL.len(),
         "selected_agent": w.quick_start_selected_agent().map(|e| e.id.as_str()),
         "pending": w.quick_start_pending,
+    })
+}
+
+/// The setup screen, while open: who opened it, its steps, and each machine's
+/// row as it stands.
+pub(super) fn setup(w: &Workspace) -> Value {
+    let Some(screen) = &w.win().setup else { return Value::Null };
+    let row = |row: RowShown| {
+        let state = match row.state {
+            RowState::Choose { ticked: true } => "ticked",
+            RowState::Choose { ticked: false } => "unticked",
+            RowState::Unavailable(_) => "unavailable",
+            RowState::Working => "working",
+            RowState::Done => "done",
+            RowState::Declined => "declined",
+            RowState::Failed(_) => "failed",
+        };
+        json!({ "machine": row.machine.as_str(), "state": state })
+    };
+    json!({
+        "by_itself": matches!(screen.opened, Opened::ByItself(_)),
+        "steps": screen.steps.iter().map(|step| step.step.as_str()).collect::<Vec<_>>(),
+        "rows": w.setup_rows().into_iter().map(row).collect::<Vec<_>>(),
+        "changes": screen.changes.is_some(),
     })
 }
 

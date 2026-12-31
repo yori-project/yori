@@ -52,11 +52,33 @@ pub(super) async fn this_machine_s_relay(client: Arc<Client>, notify: Notify) {
 /// The longest an update asked of a daemon is followed.
 const UPDATE_WAIT: std::time::Duration = std::time::Duration::from_secs(15 * 60);
 
+#[derive(Debug, PartialEq, Eq)]
+enum PollOutcome {
+    Pending,
+    Updated(String),
+    Failed(Said),
+}
+
+/// Decide whether `report` ends the update we just started without comparing
+/// host and remote wall clocks (a VM or remote server's clock may lag behind).
+/// An unchanged pre-update report is never accepted as the new update's result.
+fn poll_outcome(previous: &mut Option<yori_client::UpdateReport>, report: &yori_client::UpdateReport) -> PollOutcome {
+    if previous.as_ref() == Some(report) {
+        return PollOutcome::Pending;
+    }
+    *previous = None;
+    match &report.ended {
+        None => PollOutcome::Pending,
+        Some(yori_client::UpdateEnd::Updated { version }) => PollOutcome::Updated(version.clone()),
+        Some(yori_client::UpdateEnd::Failed { why }) => PollOutcome::Failed(as_sent(why.clone())),
+    }
+}
+
 /// Ask `client`'s daemon to update its machine to `version`, then ask how
 /// it went every 2 s (through the restart it makes, which its client rides
 /// out) until it has ended: the version it runs then, or why not.
 pub(super) async fn follow_update(client: &Client, version: Option<String>) -> Result<String, Said> {
-    let asked = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
+    let mut previous = client.last_update().await.map_err(as_sent)?;
     client.update(version).await.map_err(as_sent)?;
     let deadline = tokio::time::Instant::now() + UPDATE_WAIT;
     loop {
@@ -67,13 +89,54 @@ pub(super) async fn follow_update(client: &Client, version: Option<String>) -> R
         }
         // Gone while it restarts: asked again once it's back.
         let Ok(Some(report)) = client.last_update().await else { continue };
-        if report.started + 60 < asked {
-            continue;
+        match poll_outcome(&mut previous, &report) {
+            PollOutcome::Pending => {}
+            PollOutcome::Updated(version) => return Ok(version),
+            PollOutcome::Failed(why) => return Err(why),
         }
-        match report.ended {
-            None => {}
-            Some(yori_client::UpdateEnd::Updated { version }) => return Ok(version),
-            Some(yori_client::UpdateEnd::Failed { why }) => return Err(as_sent(why)),
-        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use yori_client::{UpdateEnd, UpdateReport};
+
+    fn report(started: u64, ended: Option<UpdateEnd>) -> UpdateReport {
+        UpdateReport { asked: Some("0.2.5".into()), started, ended }
+    }
+
+    #[test]
+    fn first_update_accepts_report_even_with_far_behind_remote_clock() {
+        let mut prev = None;
+        let skewed_remote = report(1_000, Some(UpdateEnd::Failed { why: "trial install".into() }));
+        assert!(matches!(poll_outcome(&mut prev, &skewed_remote), PollOutcome::Failed(_)));
+
+        let mut prev = None;
+        let skewed_ok = report(1_000, Some(UpdateEnd::Updated { version: "0.2.5+abc".into() }));
+        assert_eq!(poll_outcome(&mut prev, &skewed_ok), PollOutcome::Updated("0.2.5+abc".into()));
+    }
+
+    #[test]
+    fn never_accepts_unchanged_previous_report_and_accepts_fresh_report() {
+        let old = report(1_000, Some(UpdateEnd::Updated { version: "0.2.4+old".into() }));
+        let mut prev = Some(old.clone());
+        assert_eq!(poll_outcome(&mut prev, &old), PollOutcome::Pending);
+        assert_eq!(poll_outcome(&mut prev, &old), PollOutcome::Pending);
+
+        let running = report(1_001, None);
+        assert_eq!(poll_outcome(&mut prev, &running), PollOutcome::Pending);
+        assert!(prev.is_none());
+
+        let fresh = report(1_001, Some(UpdateEnd::Updated { version: "0.2.6+def".into() }));
+        assert_eq!(poll_outcome(&mut prev, &fresh), PollOutcome::Updated("0.2.6+def".into()));
+    }
+
+    #[test]
+    fn accepts_immediate_fresh_result_with_skewed_clock() {
+        let old = report(900, Some(UpdateEnd::Failed { why: "old".into() }));
+        let mut prev = Some(old);
+        let fresh = report(905, Some(UpdateEnd::Updated { version: "0.2.6+def".into() }));
+        assert_eq!(poll_outcome(&mut prev, &fresh), PollOutcome::Updated("0.2.6+def".into()));
     }
 }

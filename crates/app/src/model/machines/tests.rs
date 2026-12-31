@@ -152,6 +152,19 @@ fn this_machine_comes_first_then_the_others_in_the_order_added_or_dragged() {
     m.set_dialed(vec![machine("studio", 2, Gives::Owner), machine("build", 3, Gives::Owner)]);
     assert_eq!(names(&m), ["laptop", "build", "studio"]);
     assert!(!m.move_row(&build, 0), "this machine stays first");
+
+    // A newly paired local sandbox appears directly under this machine, even
+    // ahead of previously ordered remote servers, until manually moved.
+    let sandbox = MachineId::of(&fingerprint(5));
+    m.set_dialed(vec![
+        machine("studio", 2, Gives::Owner),
+        machine("build", 3, Gives::Owner),
+        machine("Mac Sandbox", 5, Gives::Owner),
+    ]);
+    m.set_sandbox_id(Some(sandbox.clone()));
+    assert_eq!(names(&m), ["laptop", "Mac Sandbox", "build", "studio"]);
+    assert!(m.move_row(&sandbox, 3));
+    assert_eq!(names(&m), ["laptop", "build", "Mac Sandbox", "studio"]);
 }
 
 #[test]

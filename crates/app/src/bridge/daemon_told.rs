@@ -97,9 +97,14 @@ fn owns(machines: &[Machine], id: &MachineId) -> bool {
     machines.iter().any(|m| matches!(m.gives, Gives::Owner) && MachineId::of(&m.fingerprint) == *id)
 }
 
-/// The client checks capability on each link, including after handover.
-/// Only the daemon can grant a subscription to this device.
+/// What only an owner is told: opens an agent asks for, and how setting the
+/// machine up stands. The client checks capability on each link, including
+/// after handover. Only the daemon can grant a subscription to this device.
 pub(super) async fn opens_of(client: &Client, machine: MachineId, notify: Notify) {
+    tokio::join!(app_actions_of(client, machine.clone(), notify.clone()), super::setup::told(client, machine, notify));
+}
+
+async fn app_actions_of(client: &Client, machine: MachineId, notify: Notify) {
     let mut wait = std::time::Duration::ZERO;
     let mut actions = loop {
         match client.app_actions().await {

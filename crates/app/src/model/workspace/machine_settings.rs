@@ -11,10 +11,12 @@
 //! elsewhere shows at once.
 
 mod card_fields;
+mod default_folder;
 mod home_relay;
 mod question;
 mod relay;
 mod settings_section;
+pub mod setup;
 mod state_json;
 mod update;
 
@@ -46,6 +48,8 @@ pub enum CardField {
     Forward,
     /// Its configured home relay address (`network.relay` in `config.toml`).
     RelayAddress,
+    /// Its default starting folder for the sidebar (`""` is `~`).
+    DefaultFolder,
 }
 
 impl CardField {
@@ -57,6 +61,7 @@ impl CardField {
             CardField::Version => "version",
             CardField::Forward => "forward",
             CardField::RelayAddress => "relay",
+            CardField::DefaultFolder => "default_folder",
         }
     }
 }
@@ -148,6 +153,8 @@ pub struct CardState {
     pub home_relay: Option<CardLine>,
     /// A home relay change (save or reset) sent and awaiting the daemon's reply.
     pub home_relay_sending: bool,
+    /// How the last change to its default folder went.
+    pub default_folder: Option<CardLine>,
     /// How the last forward opened or stopped from the card went.
     pub forward: Option<CardLine>,
 }
@@ -179,6 +186,8 @@ pub struct MachineSettings {
     /// The machine whose relay can't be turned off from here (only its
     /// relay reaches it), while the warning that says so is open.
     pub relay_warning: Option<MachineId>,
+    /// What each machine's daemon says of setting it up.
+    pub setup: crate::model::setup::SetupBook,
 }
 
 impl MachineSettings {

@@ -59,9 +59,23 @@ offline with zero CEF download.
   (`127.0.0.1:<port>`) over Yori's QUIC/`yori-relay` connection to the
   attached Owner `yori-app`, gated by inline **Allow / Deny** consent
   and instant **`Stop`** teardown.
-- **Pre-configured agent MCP:** `catalog.toml` passes per-session
-  `yori-browser` (`yori browser mcp` → `chrome-devtools-mcp`) flags to
-  Claude Code and Codex without modifying global agent config files.
+- **Pre-configured agent MCP:** `yori setup-agents` (and the app's setup
+  screen) wires `yori-browser` (`yori browser mcp`, backed by the pinned,
+  signed `yori-browser-tools` package — zero system Node.js or `npx` required)
+  into installed agents' settings.
+- **Cross-platform delivery & trust (Gate M10h):**
+  - **macOS & Windows:** downloaded on demand when a browser pane opens or an
+    agent request is allowed (never on **Deny**), verified against a
+    release-signed `browser-manifest.toml` (minisign + monotonic `sequence` +
+    exact size + SHA-256). Windows runs `YoriBrowser.dll` via CEF's
+    `bootstrap.exe` inside a kill-on-close Job Object with user-only named
+    shared-memory frame sections ([T10h.7](browser-windows.md),
+    [T10h.8](browser-signed.md)).
+  - **Linux:** helper, Chromium, `/opt/yori-browser/expires_at`, and the
+    AppArmor profile ship inside the `.deb` and `.rpm` packages
+    ([T10h.6](browser-linux.md)).
+  - **Uniform expiry:** all three platforms warn at `expires_at` and block
+    public hosts 14 days later while keeping `localhost` previews working.
 
 ### App model (`crates/app/src/model/browser/`)
 

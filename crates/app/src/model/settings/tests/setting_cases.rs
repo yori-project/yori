@@ -64,6 +64,14 @@ pub(super) const CASES: &[Case] = &[
         Text("manrope"),
     ),
     (
+        "folder_mode",
+        "\"browse\"",
+        "\"browse\"",
+        "\"flat\"",
+        "`folder_mode` should be \"tree\" or \"browse\"",
+        Text("tree"),
+    ),
+    (
         "cursor_style",
         "\"bar\"",
         "\"bar\"",

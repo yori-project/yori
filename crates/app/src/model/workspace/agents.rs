@@ -168,7 +168,11 @@ impl Workspace {
 
     /// A look at `machine` came back. Whether anything shown changed.
     pub fn on_looked(&mut self, machine: &MachineId, result: Result<catalog::Installed, String>) -> bool {
-        self.installs.on_found(machine, result, Instant::now())
+        let changed = self.installs.on_found(machine, result, Instant::now());
+        if changed {
+            self.maybe_recheck_setup_after_look(machine);
+        }
+        changed
     }
 
     fn take_look_asks(&mut self) {
@@ -329,11 +333,8 @@ impl Workspace {
         self.layout_changed = true;
     }
 
-    /// The agent a pin on `machine` offers: of those installed there,
-    /// the one started most often there from this device (the first in
-    /// catalog order among equals); before any was started, the first
-    /// installed in catalog order. `None` when none is installed (or it
-    /// isn't known yet): the button isn't drawn.
+    /// The agent a pin on `machine` offers: most-used installed agent there
+    /// (first in catalog order on ties or before any start), or `None`.
     pub fn most_used_agent(&self, machine: &MachineId) -> Option<&Entry> {
         let installed = self.installs.of(machine)?;
         let counts = self.agent_starts.get(machine);

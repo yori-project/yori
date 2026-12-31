@@ -2,6 +2,8 @@
 //! (`card`), a row a setting's name and what it does, its control beside
 //! them or under them. Machines is drawn by `ui::machines`.
 
+mod command_setup;
+
 use super::card::{Card, Ctx, Row};
 use super::controls::{self, CONTROL, Choices, Extent, Place, Shows, Size, Wrap, text, words};
 use super::{Choice, Form};
@@ -60,6 +62,7 @@ fn general(c: &mut Ctx, card: &mut Card) {
     language_row(c, card);
     language_file_row(c, card);
     yori_row(c, card);
+    command_setup::command_setup_row(c, card);
     let settings = c.page.form.settings;
     let help = settings::keep_terminals_help();
     let at = card.row(c, row(settings::keep_terminals(), help, "keep_terminals"), controls::switch_extent());
@@ -78,8 +81,7 @@ fn general(c: &mut Ctx, card: &mut Card) {
     usage_row(c, card);
 }
 
-/// The language Yori's words are in, with a globe: the one chosen stays
-/// chosen while it waits for a font.
+/// Keep the chosen language selected while its font loads.
 fn language_row(c: &mut Ctx, card: &mut Card) {
     let w = c.page.w;
     let options: Vec<_> =
@@ -187,7 +189,7 @@ fn pill_button(c: &mut Ctx, at: Place, button: Button) {
     c.s.hit_area(r, button.target, button.tip);
 }
 
-/// The theme, this window's layout and the interface's font and size.
+/// The theme, this window’s layout, interface fonts and folder mode.
 fn appearance(c: &mut Ctx, card: &mut Card) {
     let settings = c.page.form.settings;
     let help = settings::theme_help();
@@ -209,6 +211,14 @@ fn appearance(c: &mut Ctx, card: &mut Card) {
     let at = card.row(c, row(settings::ui_font_size(), help, "ui_font_size"), controls::stepper_extent());
     let (least, most) = UI_FONT_SIZES;
     controls::stepper(c.s, c.page.look, c.fonts, at, Size { value: settings.ui_font_size, least, most });
+    let mode_options = words([("tree", settings::folder_mode_tree()), ("browse", settings::folder_mode_browse())]);
+    let mode_chosen = word(settings.folder_mode.as_str());
+    choose(
+        c,
+        card,
+        row(settings::folder_mode(), settings::folder_mode_help(), "folder_mode"),
+        Choices { options: &mode_options, chosen: &mode_chosen },
+    );
 }
 
 /// How terminals look and take keys.

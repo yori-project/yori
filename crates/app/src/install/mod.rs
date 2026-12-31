@@ -22,8 +22,6 @@
 //! install that would mix a trial with the real setup. Nothing here stops,
 //! signals or restarts an app or a daemon.
 
-pub mod agent_settings;
-pub mod agents;
 pub mod icon;
 mod into_place;
 mod launcher;
@@ -50,6 +48,9 @@ pub const BINARY: &str = "yori-app";
 
 /// The optional out-of-process browser helper bundled beside `yori-app` on macOS.
 pub const BROWSER_HELPER: &str = "YoriBrowser";
+/// Out-of-process macOS Apple Virtualization.framework sandbox helper binary.
+pub const SANDBOX_HELPER: &str = "yori-vm";
+const SANDBOX_ENTITLEMENTS: &str = include_str!("../../../sandbox/macos/yori-vm.entitlements");
 
 /// The bundle's name in `~/Applications`.
 pub const BUNDLE: &str = "Yori.app";
@@ -232,6 +233,10 @@ fn populate_bundle(bundle: &Path, plist: &str, built: &Path) -> io::Result<PathB
     if helper.is_file() {
         copy_executable(&helper, &macos.join(BROWSER_HELPER))?;
     }
+    let vm_helper = built.with_file_name(SANDBOX_HELPER);
+    if vm_helper.is_file() {
+        copy_executable(&vm_helper, &macos.join(SANDBOX_HELPER))?;
+    }
     Ok(macos)
 }
 
@@ -289,8 +294,13 @@ pub fn build_portable_bundle(built: &Path, yori: &Path, out_dir: &Path, version:
 }
 
 /// Sign `bundle` ad hoc, for local builds only (real signing is M9), and
-/// check the signature.
+/// check the signature. Signs `yori-vm` separately with its virtualization
+/// entitlement so the main app bundle never requests hypervisor access.
 pub fn sign_ad_hoc(bundle: &Path) -> io::Result<()> {
+    let vm_bin = bundle.join("Contents/MacOS").join(SANDBOX_HELPER);
+    if vm_bin.is_file() {
+        sign_vm_helper_ad_hoc(&vm_bin)?;
+    }
     let run = |args: &[&str]| -> io::Result<()> {
         let out = std::process::Command::new("/usr/bin/codesign")
             .args(args)
@@ -305,6 +315,24 @@ pub fn sign_ad_hoc(bundle: &Path) -> io::Result<()> {
     };
     run(&["--force", "--sign", "-", "--timestamp=none"])?;
     run(&["--verify", "--strict"])
+}
+
+fn sign_vm_helper_ad_hoc(vm_bin: &Path) -> io::Result<()> {
+    let plist = std::env::temp_dir().join(format!("yori-vm-entitlements-{}.plist", std::process::id()));
+    std::fs::write(&plist, SANDBOX_ENTITLEMENTS)?;
+    let out = std::process::Command::new("/usr/bin/codesign")
+        .args(["--force", "--sign", "-", "--timestamp=none", "--entitlements"])
+        .arg(&plist)
+        .arg(vm_bin)
+        .stdin(std::process::Stdio::null())
+        .output();
+    let _ = std::fs::remove_file(&plist);
+    let out = out?;
+    if out.status.success() {
+        return Ok(());
+    }
+    let said = String::from_utf8_lossy(&out.stderr);
+    Err(io::Error::other(format!("codesign yori-vm {}: {}", vm_bin.display(), said.trim())))
 }
 
 #[cfg(test)]

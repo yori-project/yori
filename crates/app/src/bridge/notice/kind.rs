@@ -97,6 +97,7 @@ notices! {
     Chat(_) => "notice: chat", Feature;
     Worktrees(_) => "notice: worktrees", Feature;
     Forwards(_) => "notice: forwards", Feature;
+    Setup(_) => "notice: a machine's setup", Feature;
     Git { .. } => "notice: a git job's answer", Feature;
     Queue { .. } => "notice: a pane's queue", Feature;
     NotOpened(_) => "notice: something not opened", Answer;
@@ -114,6 +115,7 @@ notices! {
     MicSupported(..) => "notice: whether a machine supports mic", Machine;
     MicStarted(..) => "notice: microphone started", Window;
     FileOp(_) => "notice: a file operation finished", Window;
+    Sandbox(_) => "notice: local sandbox VM", Feature;
 }
 
 /// Which pane event this is, in a few words, as [`Notice::kind`] says.

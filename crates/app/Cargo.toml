@@ -47,6 +47,8 @@ path = "src/bin/yori-app-languages.rs"
 [dependencies]
 yori-client.workspace = true
 yori-proto.workspace = true
+yori-release.workspace = true
+yori-sandbox.workspace = true
 yori-version.workspace = true
 yori-vt.workspace = true
 # Whether an install may go ahead: the rule `yori` follows too.
@@ -247,9 +249,6 @@ block2 = "=0.6.2"
 # dark title bar, bell, and console attachment (`--version`).
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "=0.61.2", features = [
-    "Wdk_Foundation",
-    "Wdk_Storage_FileSystem",
-    "Win32_Security",
     "Win32_Foundation",
     "Wdk_Foundation",
     "Wdk_Storage_FileSystem",
@@ -268,6 +267,7 @@ windows-sys = { version = "=0.61.2", features = [
     "Win32_UI_Controls_Dialogs",
     "Win32_UI_Input_KeyboardAndMouse",
     "Win32_UI_Shell",
+    "Win32_UI_Shell_Common",
     "Win32_UI_WindowsAndMessaging",
 ] }
 

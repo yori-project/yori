@@ -7,7 +7,7 @@
 use super::super::canvas::Type;
 use super::super::changes::sizes::Sizes;
 use super::super::changes::{DiffAt, diff};
-use super::super::files::tree_entry::{Entry, Lit, entry_x, words};
+use super::super::files::tree_entry::{Entry, FolderMark, Lit, entry_x, words};
 use super::super::scene::Item;
 use super::super::scene::Target;
 use super::super::text::Face;
@@ -92,7 +92,7 @@ fn tree_row(tab: &mut Tab, entry: &TreeRow, row: Rect, selected: Option<&str>) {
         (false, true) => Lit::Hovered,
         (false, false) => Lit::Plain,
     };
-    let drawn = Entry { row, x: entry_x(row, depth), name, folder, expanded, lit };
+    let drawn = Entry { row, x: entry_x(row, depth), name, folder, mark: FolderMark::Tree { expanded }, lit };
     let x = drawn.icons(&mut tab.c);
     let right = tree_mark(tab, entry, row);
     let base = Sizes::of(tab.c.look).base;

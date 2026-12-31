@@ -86,17 +86,39 @@ jobs:
         run: |
           gh release download "v$VERSION" --dir held/files
           mv held/files/SHA256SUMS held/files/SHA256SUMS.minisig .
+          if [ -f held/files/browser-manifest.toml ]; then
+            mv held/files/browser-manifest.toml held/files/browser-manifest.toml.minisig .
+          fi
       - name: verify signature, trusted comment and complete inventory
         run: |
           command -v minisign >/dev/null || HOMEBREW_NO_AUTO_UPDATE=1 brew install minisign
           trusted="$(minisign -V -Q -p "$RUNNER_TEMP/release.pub" -m SHA256SUMS)"
           [[ "$trusted" == "yori $VERSION $DAEMON" ]]
+          if [ -f browser-manifest.toml ]; then
+            bt_trusted="$(minisign -V -Q -p "$RUNNER_TEMP/release.pub" -m browser-manifest.toml)"
+            [[ "$bt_trusted" == yori-browser\ * ]]
+          fi
           LC_ALL=C ls -1A held/files > "$RUNNER_TEMP/found"
           LC_ALL=C sort .github/release-assets | diff -u - "$RUNNER_TEMP/found"
           (cd held/files && xargs shasum -a 256 < ../../.github/release-assets) > "$RUNNER_TEMP/actual"
           cmp SHA256SUMS "$RUNNER_TEMP/actual"
       - name: check the disk image
         run: scripts/check-dmg.sh held/files/Yori-macos-aarch64.dmg developer-id
+      - name: verify bundled browser tools unpack offline
+        run: |
+          mount_dir="$RUNNER_TEMP/dmg-unpack"
+          mkdir -p "$mount_dir"
+          hdiutil attach held/files/Yori-macos-aarch64.dmg -nobrowse -readonly -mountpoint "$mount_dir"
+          trap 'hdiutil detach "$mount_dir" -force || true' EXIT
+          app_copy="$RUNNER_TEMP/unpack-apps/Yori.app"
+          mkdir -p "$(dirname "$app_copy")"
+          ditto "$mount_dir/Yori.app" "$app_copy"
+          env -i HOME="$RUNNER_TEMP/qhome" YORI_HOME="$RUNNER_TEMP/qhome/.yori" PATH="/usr/bin:/bin" \
+            "$app_copy/Contents/MacOS/yori" browser tools --get
+          status_json="$(env -i HOME="$RUNNER_TEMP/qhome" YORI_HOME="$RUNNER_TEMP/qhome/.yori" PATH="/usr/bin:/bin" \
+            "$app_copy/Contents/MacOS/yori" browser tools --json)"
+          echo "$status_json"
+          python3 -c 'import json,sys; d=json.loads(sys.argv[1]); assert d.get("status") == "ready", d' "$status_json"
       - name: check the archives and Mac builds
         run: |
           export YORI_HOME="$RUNNER_TEMP/home" YORI_CONFIG_HOME="$RUNNER_TEMP/config" YORI_APP_HOME="$RUNNER_TEMP/app"

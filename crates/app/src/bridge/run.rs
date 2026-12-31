@@ -3,6 +3,7 @@
 //! back. Its own module as the one place the effects are dispatched.
 
 mod asking;
+mod browser_effects;
 mod handover;
 mod keeping;
 mod mic;
@@ -12,14 +13,12 @@ mod viewer_files;
 #[cfg(all(test, unix))]
 mod worktree_tests;
 
-use super::cdp::{self, CdpTunnels};
-use super::cdp_http;
+use super::cdp::CdpTunnels;
 use super::daemon_told::{connection_of, daemon_told, opens_of};
 use super::machines::{Answers, Kept, Reached, machines_of, pins, sessions_of};
 use super::mic::ActiveMic;
 use super::notice::Notice;
-use super::{DIALING, Notify, PaneCall, browser, chat, connect, forwards, history, share, updates, worktrees};
-use crate::model::browser::state::BrowserEffect;
+use super::{DIALING, Notify, PaneCall, browser, chat, connect, forwards, history, sandbox, share, updates, worktrees};
 use crate::model::layout::PaneId;
 use crate::model::machines::MachineId;
 use crate::model::viewer::SvgFonts;
@@ -91,6 +90,7 @@ struct Carrier {
     handovers: handover::Drafts,
     pub(super) cdp: CdpTunnels,
     mic: ActiveMic,
+    sandbox: sandbox::SandboxWorker,
 }
 
 /// The clients effects go to: this machine's, and each kept machine's.
@@ -131,6 +131,8 @@ impl Carrier {
         let Start { options, svg_fonts } = start;
         let remote_only = crate::paths::remote_only_mode();
         let mic = ActiveMic::default();
+        let sandbox = sandbox::SandboxWorker::spawn(notify.clone());
+        sandbox.send(crate::model::sandbox::SandboxEffect::Refresh, None, options.clone());
         let tasks = vec![
             tokio::spawn(connect(options.clone(), remote_only, connected_tx.clone())),
             mic.spawn_forwarder(mic_audio_rx),
@@ -158,6 +160,7 @@ impl Carrier {
             handovers: handover::Drafts::default(),
             cdp: CdpTunnels::default(),
             mic,
+            sandbox,
         }
     }
 
@@ -197,7 +200,9 @@ impl Carrier {
             handovers: _,
             cdp: _,
             mic,
+            sandbox,
         } = self;
+        sandbox.shutdown();
         mic.clear_all();
         drop(panes);
         drop(machines);
@@ -239,6 +244,7 @@ impl Carrier {
                 // never waits for the window.
                 let answers = self.answers.clone();
                 let cdp = self.cdp.clone();
+                self.sandbox.send(crate::model::sandbox::SandboxEffect::Refresh, Some(c.clone()), self.options.clone());
                 self.tasks.push(tokio::spawn(async move {
                     notify.send(Notice::Connected { this, daemonless }).await;
                     if daemonless {
@@ -277,6 +283,10 @@ impl Carrier {
     async fn carry_out(&mut self, effect: Effect) {
         if let Effect::Handover(call) = effect {
             self.handover(call).await;
+            return;
+        }
+        if let Effect::Sandbox(call) = effect {
+            self.sandbox.send(call, self.clients.client.clone(), self.options.clone());
             return;
         }
         let Some(here) = self.clients.client.clone() else {
@@ -339,48 +349,14 @@ impl Carrier {
             | Effect::Git { .. }
             | Effect::Arrange { .. }
             | Effect::FileOp(_)
+            | Effect::Setup(_)
             | Effect::UsageFacts { .. }) => self.asking_effect(e),
             Effect::Forwards(effect) => forwards::run(effect, here, &self.notify, &mut self.tasks),
             Effect::Browser(effect) if effect.is_bridge_effect() => self.browser_cdp_effect(effect),
             Effect::Mic(effect) => self.mic_effect(effect).await,
-            Effect::SystemOpen(_) | Effect::Handover(_) | Effect::Browser(_) => {
-                unreachable!("system-open, handover, and browser effects are routed before connected dispatch")
+            Effect::SystemOpen(_) | Effect::Handover(_) | Effect::Browser(_) | Effect::Sandbox(_) => {
+                unreachable!("system-open, handover, browser, and sandbox effects are routed before connected dispatch")
             }
-        }
-    }
-
-    /// Browser agent control replies and isolated loopback CDP bridge effects.
-    fn browser_cdp_effect(&mut self, effect: BrowserEffect) {
-        match effect {
-            BrowserEffect::Reply { machine, call_id, reply } => {
-                browser::respond(self.clients.of(&machine), call_id, reply, &mut self.tasks);
-            }
-            BrowserEffect::CdpHttp { machine, call_id, port, path, open_url } => {
-                let spec = cdp_http::HttpSpec { call_id, port, path, open_url };
-                cdp_http::http_get(self.clients.of(&machine), spec, &mut self.tasks);
-            }
-            BrowserEffect::CdpAttach { machine, cdp_id, port, path } => {
-                let client = self.clients.of(&machine);
-                let spec = cdp::AttachSpec { machine, cdp_id, port, path };
-                self.cdp.attach(client, spec, self.notify.clone(), &mut self.tasks);
-            }
-            BrowserEffect::CdpClose { machine, cdp_id, reason } => {
-                self.cdp.close(self.clients.of(&machine), (&machine, cdp_id), reason, &mut self.tasks);
-            }
-            BrowserEffect::CdpTargetCreated { machine, cdp_id, req_id, port, before_ids } => {
-                let spec = cdp_http::TargetCreatedSpec { cdp_id, req_id, port, before_ids };
-                cdp_http::finish_target_created(self.clients.of(&machine), spec, &mut self.tasks);
-            }
-            BrowserEffect::CdpSessionPort { machine, session, port } => {
-                if let Some(sid) = yori_proto::parse_id(session.as_str()) {
-                    self.cdp.set_session_port(&machine, sid, port);
-                }
-            }
-            BrowserEffect::ProbeTailRemote { pane, machine, start, probe_gen } => {
-                let probe = browser::TailRemoteProbe { pane, start, probe_gen };
-                browser::probe_tailremote(self.clients.of(&machine), probe, self.notify.clone(), &mut self.tasks);
-            }
-            _ => {}
         }
     }
 

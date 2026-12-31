@@ -33,13 +33,14 @@ impl Workspace {
         let quick_start_pending = !remote_only && saved.as_ref().is_none_or(|s| s.window.quick_start_pending);
         let preferred_agent_asked = saved.as_ref().is_some_and(|s| s.window.preferred_agent_asked);
         let first_window = initial_window(saved.as_ref(), quick_start_pending);
-        let machines = initial_machines(machine, saved.as_ref());
+        let (machines, sandbox) = initial_machines_and_sandbox(machine, saved.as_ref());
         let before = saved.as_ref().filter(|s| !s.tabs.is_empty()).map(|s| (s.tabs.clone(), s.active));
         let mut w = Workspace {
             layout: Layout::new(),
             panes: Panes::default(),
             browsers: super::super::browser::state::BrowserState::default(),
             machines,
+            sandbox,
             daemon: Daemon::Connecting,
             local_connection: None,
             working_since: HashMap::new(),
@@ -127,12 +128,29 @@ impl Workspace {
             quick_start_pending,
             preferred_agent_asked,
         };
-        if let Some(saved) = &saved {
-            w.restore_saved(saved);
-        }
+        w.restore_saved_if(saved.as_ref());
         w
     }
 
+    fn restore_saved_if(&mut self, saved: Option<&Saved>) {
+        if let Some(saved) = saved {
+            self.restore_saved(saved);
+        }
+    }
+}
+
+fn initial_machines_and_sandbox(
+    machine: String,
+    saved: Option<&Saved>,
+) -> (Machines, super::super::sandbox::SandboxModel) {
+    let sandbox = super::super::sandbox::SandboxModel::load_initial();
+    let mut machines = initial_machines(machine, saved);
+    machines.sandbox_hides_local = sandbox.hides_local();
+    machines.set_sandbox_id(sandbox.machine_id());
+    (machines, sandbox)
+}
+
+impl Workspace {
     fn restore_saved(&mut self, saved: &Saved) {
         self.restore_strip(saved);
         self.restore_closes(saved);
@@ -141,6 +159,7 @@ impl Workspace {
         self.restore_windows(saved);
         self.restore_files(saved);
         self.restore_browsers(saved);
+        self.machine_settings.setup.shown.clone_from(&saved.window.setup_shown);
     }
 
     /// What `window-state.json` kept of files: which machines show their
@@ -149,6 +168,13 @@ impl Workspace {
     fn restore_files(&mut self, saved: &Saved) {
         let f = &saved.files;
         self.files.toggled = f.folders.iter().cloned().map(MachineId::new).collect();
+        for (m, path) in &f.folder_homes {
+            if let Ok(normalized) = super::super::files::normalize_default_folder(path)
+                && !normalized.is_empty()
+            {
+                self.files.default_homes.insert(MachineId::new(m.clone()), normalized);
+            }
+        }
         for m in &f.hidden {
             self.files.tree(&MachineId::new(m.clone())).hidden = true;
         }
@@ -179,6 +205,7 @@ impl Workspace {
             || self.win().geometry.is_none()
             || self.daemon != Daemon::Connected
             || !self.machines.local().listed
+            || !self.sandbox.initial_loaded
         {
             return;
         }

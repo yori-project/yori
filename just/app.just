@@ -13,14 +13,15 @@ app-rules: app-reaches-its-allowlist app-scenario-end-apart (ships-without-harne
     if [[ "{{os()}}-{{arch()}}" == macos-aarch64 ]]; then cargo clippy --locked -p yori-app --features distributed-panels -- -D warnings; fi
 
 # Fail, naming what was found, unless the app reaches exactly its own
-# crates, those `yori-client` needs and `yori-install-folders` (the rule
-# its installer follows), through a normal, build or dev dependency alike:
+# crates, those `yori-client` needs, `yori-install-folders` (the rule
+# its installer follows), and `yori-release` (signed browser manifest
+# verification), through a normal, build or dev dependency alike:
 # the app takes the daemon's published crates and runs it only as a
 # program, so it stands alone. `cargo tree` builds nothing.
 app-reaches-its-allowlist:
     #!/usr/bin/env bash
     set -euo pipefail
-    allowed=$(printf '%s\n' yori-app yori-automation yori-chat yori-client yori-install-folders yori-net yori-proto yori-relay-client yori-relay-protocol yori-version yori-vt | sort)
+    allowed=$(printf '%s\n' yori-app yori-automation yori-chat yori-client yori-install-folders yori-net yori-proto yori-relay-client yori-relay-protocol yori-release yori-sandbox yori-version yori-vt | sort)
     app=$(cargo tree --locked -e normal,build,dev --prefix none -f '{p}' -p yori-app | awk '/^yori-/ { print $1 }' | sort -u)
     failed=0
     for crate in $(comm -23 <(echo "$app") <(echo "$allowed")); do echo "yori-app reaches $crate"; failed=1; done
@@ -32,7 +33,7 @@ app-reaches-its-allowlist:
 # dependency alike: it reaches no `yori-daemon`, `yori-relay` or
 # `yori-relay-program`, so it stands alone. A crate it comes to need is
 # added here with the reason. `cargo tree` builds nothing.
-app-scenario-end-apart: (reaches-only "yori-app-scenarios" "yori-app" "yori-automation" "yori-chat" "yori-client" "yori-install-folders" "yori-net" "yori-proto" "yori-relay-client" "yori-relay-protocol" "yori-release" "yori-scenario" "yori-scenario-macros" "yori-version" "yori-vt")
+app-scenario-end-apart: (reaches-only "yori-app-scenarios" "yori-app" "yori-automation" "yori-chat" "yori-client" "yori-install-folders" "yori-net" "yori-proto" "yori-relay-client" "yori-relay-protocol" "yori-release" "yori-sandbox" "yori-scenario" "yori-scenario-macros" "yori-version" "yori-vt")
 
 # The app's smoke checks on a display server of their own,
 # never yours: `just app-smoke` (X11 under Xvfb), `just app-smoke wayland`
@@ -75,6 +76,11 @@ registry-proof: rustup before-build
 [private]
 portable-runner-check:
     cd crates/app/panels/portable && just check
+
+# Build and ad-hoc sign the macOS Apple Virtualization.framework helper
+# (`yori-vm`) beside the debug app binary.
+sandbox-helper:
+    crates/sandbox/macos/build-yori-vm.sh "${CARGO_TARGET_DIR:-target}/debug/yori-vm"
 
 # Build the runner that a `panels` build embeds, for this machine.
 [private]

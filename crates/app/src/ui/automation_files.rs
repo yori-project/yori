@@ -59,6 +59,7 @@ impl App {
             DropHighlight::Machine(_) => "machine",
             DropHighlight::Pin(..) => "pin",
             DropHighlight::Entry(_) => "folder",
+            DropHighlight::FolderNav { .. } => "nav",
         };
         json!({"machine": onto.machine.as_str(), "folder": onto.folder, "row": row})
     }

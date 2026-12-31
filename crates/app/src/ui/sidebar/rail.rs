@@ -159,6 +159,9 @@ fn machine_chip(c: &mut Canvas, w: &Workspace, m: &MachineView, r: Rect) {
     if w.machines.starred().id == m.id {
         star(s, cx + 7.0, r.y - 1.0, 9.0, true, ui.focus.with_alpha(1.0));
     }
+    if w.is_marked_for_setup(&m.id) {
+        s.dot(r.right() - 4.0, r.y + 4.0, 6.0, ui.accent);
+    }
     if !local {
         let two: String = m.name.chars().filter(|c| c.is_alphanumeric()).take(2).collect();
         let x = (cx - fonts.measure(Face::UiSemibold, small, &two) / 2.0).round();

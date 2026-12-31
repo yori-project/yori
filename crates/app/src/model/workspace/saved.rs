@@ -44,6 +44,7 @@ impl Workspace {
                 preferred_agent_asked: self.preferred_agent_asked,
                 warned_layouts: self.layouts.warned.clone(),
                 low_contrast: self.layouts.low_contrast.clone(),
+                setup_shown: self.machine_settings.setup.shown.clone(),
                 other: OtherKeys::default(),
             },
             groups,
@@ -84,6 +85,13 @@ impl Workspace {
                 other: OtherKeys::default(),
             })
             .collect();
+        let folder_homes = self
+            .files
+            .default_homes
+            .iter()
+            .filter(|(m, p)| !p.is_empty() && !self.forgotten.contains_key(*m))
+            .map(|(m, p)| (m.as_str().to_string(), p.clone()))
+            .collect();
         SavedFiles {
             folders: self.files.toggled.iter().map(|m| m.as_str().to_string()).collect(),
             hidden: self.files.trees.iter().filter(|(_, t)| t.hidden).map(|(m, _)| m.as_str().to_string()).collect(),
@@ -98,6 +106,7 @@ impl Workspace {
                 })
                 .collect(),
             viewers,
+            folder_homes,
             other: OtherKeys::default(),
         }
     }

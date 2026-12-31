@@ -1,9 +1,5 @@
-//! The window's model: the layout, each pane's terminal, every machine's
-//! sessions (`machines`), and what each command does. It never talks to the daemon
-//! itself: what it wants done is queued as [`Effect`]s, which the app
-//! hands to the client crate, and what the client hears comes back
-//! through the `on_…` calls. So every rule here is tested without a
-//! daemon or a window. The tabs come from each session's structure: [`tabs`].
+//! Window and session state. Commands queue effects for the client, whose replies
+//! and events return through the `on_…` methods. Session structures live in [`tabs`].
 
 mod agent_tools;
 mod agents;
@@ -48,7 +44,7 @@ mod layout_copies;
 pub(crate) use layout_copies::Menu as LayoutMenu;
 mod layouts;
 mod looking;
-mod machine_settings;
+pub(crate) mod machine_settings;
 mod mic;
 mod no_place;
 mod notify;
@@ -63,6 +59,7 @@ mod quick_start;
 mod reach;
 mod resume;
 mod reveal;
+mod sandbox;
 mod saved;
 mod screen_replies;
 mod section_menu;
@@ -156,6 +153,8 @@ pub struct Workspace {
     pub browsers: super::browser::state::BrowserState,
     /// Every machine the sidebar shows, this one first, with its sessions.
     pub machines: Machines,
+    /// Local hardware-isolated sandbox VM state and configuration (M10j).
+    pub sandbox: super::sandbox::SandboxModel,
     /// How this machine's daemon is reached.
     pub daemon: Daemon,
     /// This machine's client's connection to its daemon, as last told:

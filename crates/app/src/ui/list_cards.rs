@@ -64,10 +64,6 @@ fn draw_card(s: &mut Scene, rows: &ListRows, look: &Look, fonts: &mut Fonts, car
     let mut lists: Vec<List> = places.nodes_of(card).filter_map(|place| List::of(rows, &places, place)).collect();
     lists.sort_by_key(|list| list.block == Block::Agents);
     draw_lists(&mut Canvas { s, look, fonts }, w, &lists, Card { place: card, spot });
-    // Where a pin or group dragged would go between rows.
-    if let Some(line) = look.files.line.filter(|line| spot.content.contains(line.x, line.y)) {
-        s.rect(line, look.theme.ui.accent, 1.0);
-    }
     s.drawing = Some(card.id.clone());
 }
 
@@ -156,6 +152,9 @@ fn draw_rows(c: &mut Canvas, w: &Workspace, list: &List) {
         }
     } else {
         sidebar::draw_machine_rows(c, w, (&list.rows.placed, list.rows.height), scroll, &listed);
+        if let Some(line) = c.look.files.line.filter(|line| view.contains(line.x, line.y)) {
+            c.s.rect(line.shared(view), c.look.theme.ui.accent, 1.0);
+        }
     }
     sidebar::clip_hits(&mut c.s.hits[first..], view);
 }

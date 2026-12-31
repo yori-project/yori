@@ -20,6 +20,7 @@ impl Workspace {
                 self.open_view_or_browser(command)
             }
             Command::Extensions => self.open_extensions(args),
+            Command::Setup => self.open_setup(),
             // These need the native window or the config folder.
             Command::SwitchTheme
             | Command::MinimizeWindow

@@ -184,3 +184,50 @@ fn agent_pane_allows_user_url_bar_editing_and_tabs_while_driving() {
     assert_eq!(w.browsers.panes[&pane].tabs.len(), 2);
     assert!(w.browsers.panes[&pane].active_tab().editing_address);
 }
+
+#[test]
+fn denied_agent_ask_never_starts_or_downloads_browser_runtime() {
+    let (mut w, machine, sid) = setup_workspace(false);
+    let _ = w.take_effects();
+
+    w.on_browser_ask(machine, make_ask(1, sid, "cdp_open", r#"{"url":"https://example.com"}"#));
+    let pane = *w.browsers.panes.keys().next().unwrap();
+    let effects_before_decision = w.take_effects();
+    assert!(
+        !effects_before_decision.iter().any(|e| matches!(
+            e,
+            Effect::Browser(
+                BrowserEffect::EnsureRuntime | BrowserEffect::EnsureAgentRuntime | BrowserEffect::InstallRuntime
+            )
+        )),
+        "pending agent ask must not start or download runtime before Allow: {effects_before_decision:?}"
+    );
+
+    w.browser_click(Hit::AgentDeny(pane));
+    let effects_after_deny = w.take_effects();
+    assert!(w.browsers.panes.is_empty());
+    assert!(
+        !effects_after_deny.iter().any(|e| matches!(
+            e,
+            Effect::Browser(
+                BrowserEffect::EnsureRuntime | BrowserEffect::EnsureAgentRuntime | BrowserEffect::InstallRuntime
+            )
+        )),
+        "denied agent ask must not download runtime: {effects_after_deny:?}"
+    );
+}
+
+#[test]
+fn expired_public_blocked_refuses_public_urls_but_allows_localhost() {
+    use crate::model::browser::manifest::ExpiryState;
+    let (mut w, _, _) = setup_workspace(false);
+    let pane = w.open_browser_tab(None);
+    w.on_browser_notice(BrowserNotice::Expiry(ExpiryState::PublicBlocked));
+    let _ = w.take_effects();
+
+    w.browser_navigate(pane, "https://example.com");
+    assert_eq!(w.browsers.panes[&pane].active_tab().url, "about:blank");
+
+    w.browser_navigate(pane, "http://localhost:3000/preview");
+    assert_eq!(w.browsers.panes[&pane].active_tab().url, "http://localhost:3000/preview");
+}

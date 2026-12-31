@@ -228,6 +228,8 @@ pub enum Effect {
     /// this device's daemon about forwards: its answers come to
     /// [`Workspace::on_forwards`].
     Forwards(super::super::forwards::ForwardsEffect),
+    /// Ask a machine's daemon about setting it up.
+    Setup(super::super::setup::SetupEffect),
     /// What an embedded Browser pane asks of the device-local browser host.
     Browser(super::super::browser::state::BrowserEffect),
     /// What the window has the system open itself.
@@ -392,4 +394,6 @@ pub enum Effect {
     Mic(super::super::mic::MicEffect),
     /// Filesystem mutations, dropped OS uploads, and terminal file probes (M5w).
     FileOp(super::files::FileOpEffect),
+    /// Local sandbox VM lifecycle, mounts, and project cloning (M10j).
+    Sandbox(super::super::sandbox::SandboxEffect),
 }

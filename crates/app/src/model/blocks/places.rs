@@ -124,6 +124,11 @@ impl Place {
 }
 
 impl Places {
+    /// A dedicated Files list can show folders with the machine toggle off.
+    pub(crate) fn shows_files(&self) -> bool {
+        self.open(Block::Files).any(|(place, _)| place.draws.includes(LayoutPiece::Folders))
+    }
+
     /// The node `id`, if it is shown.
     pub fn get(&self, id: impl AsRef<str>) -> Option<&Place> {
         self.drawn.iter().find(|place| place.id.as_str() == id.as_ref())

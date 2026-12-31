@@ -185,8 +185,8 @@ jobs:
           retention-days: 1
           overwrite: true
 
-  # Hash the nine inputs before running the Linux version probe.
-  # Only the protected job can produce the tenth file, the disk image.
+  # Hash the twelve inputs before running the Linux version probe.
+  # Only the protected job can produce the thirteenth file, the disk image.
   check:
     if: startsWith(github.ref, 'refs/tags/v')
     needs: collect
@@ -262,7 +262,9 @@ jobs:
             .github/actions/checked-draft/
             .github/actions/mac-image-tools/
             crates/app/assets/entitlements.plist
+            crates/sandbox/macos/yori-vm.entitlements
             scripts/build-dmg.sh
+            tools/yori-browser/browser-manifest.toml
           sparse-checkout-cone-mode: false
       - uses: ./.github/actions/release-key
       - uses: ./.github/actions/mac-image-tools
@@ -319,13 +321,24 @@ jobs:
           printf '%s\n' "$SIGNING_KEY" > "$key"
           printf '%s\n' "$SIGNING_PASSWORD" | minisign -S -s "$key" -m SHA256SUMS -x SHA256SUMS.minisig \
             -t "yori ${YORI_RELEASE#v} $DAEMON_COMMIT"
+          # Sign browser-manifest.toml alongside SHA256SUMS (required for T10h.8, Q5).
+          test -f ../tools/yori-browser/browser-manifest.toml || {
+            echo "::error::tools/yori-browser/browser-manifest.toml is missing"
+            exit 1
+          }
+          cp ../tools/yori-browser/browser-manifest.toml browser-manifest.toml
+          seq="$(awk -F= '/^sequence[[:space:]]*=/ { gsub(/[[:space:]]/, "", $2); print $2; exit }' browser-manifest.toml)"
+          ver="$(awk -F= '/^version[[:space:]]*=/ { gsub(/[[:space:]"]/, "", $2); print $2; exit }' browser-manifest.toml)"
+          printf '%s\n' "$SIGNING_PASSWORD" | minisign -S -s "$key" -m browser-manifest.toml -x browser-manifest.toml.minisig \
+            -t "yori-browser $ver $seq"
+          minisign -V -p "$RUNNER_TEMP/release.pub" -m browser-manifest.toml -x browser-manifest.toml.minisig
           rm -f "$key"
           # The key built into yori must check it, or no machine could.
           minisign -V -p "$RUNNER_TEMP/release.pub" -m SHA256SUMS -x SHA256SUMS.minisig
       - name: upload the signed list
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release upload "$YORI_RELEASE" dist/SHA256SUMS dist/SHA256SUMS.minisig
+        run: gh release upload "$YORI_RELEASE" dist/SHA256SUMS dist/SHA256SUMS.minisig dist/browser-manifest.toml dist/browser-manifest.toml.minisig
       - name: compare every uploaded asset with the checked bytes
         id: confirm
         shell: bash

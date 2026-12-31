@@ -1,6 +1,9 @@
 yori-linux-x86_64
 yori-linux-aarch64
 yori-macos-aarch64
+yori-browser-tools-linux-x86_64.tar.zst
+yori-browser-tools-linux-aarch64.tar.zst
+yori-browser-tools-macos-aarch64.tar.zst
 Yori-macos-aarch64.zip
 Yori-macos-aarch64.dmg
 Yori-windows-x86_64.zip

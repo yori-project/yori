@@ -207,6 +207,8 @@ fn feature_notice(w: &mut Workspace, notice: Notice) -> bool {
         Notice::Chat(notice) => w.on_chat(notice),
         Notice::Worktrees(notice) => w.on_worktrees(notice),
         Notice::Forwards(notice) => w.on_forwards(notice),
+        Notice::Setup(notice) => w.on_setup(notice, std::time::Instant::now()),
+        Notice::Sandbox(notice) => w.on_sandbox(notice),
         other => tool_notice(w, other),
     }
     true

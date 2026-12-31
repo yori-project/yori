@@ -54,7 +54,7 @@ pub(super) fn viewer_of<'a>(s: &'a Value, path: &str) -> Option<&'a Value> {
 
 const MACHINE_MENU: [&str; 7] =
     ["Hide folders", "Show hidden files", "New file…", "New folder…", "Refresh", "New terminal in ~", "Copy path"];
-const PIN_MENU: [&str; 9] = [
+const PIN_MENU: [&str; 10] = [
     "Show files",
     "Show hidden files",
     "New file…",
@@ -64,6 +64,7 @@ const PIN_MENU: [&str; 9] = [
     "Open in editor",
     "Copy path",
     "Unpin",
+    "Delete…",
 ];
 const FOLDER_MENU: [&str; 10] = [
     "Expand",

@@ -86,6 +86,7 @@ fn refusal(effect: Effect, why: Said) -> Option<Notice> {
         Effect::ListFolder { machine, path, asker } => {
             Some(Notice::Listed { machine, path, asker, result: Err(Refusal::Other(why)) })
         }
+        Effect::FileOp(asked) => Some(unconnected_file_op(asked, why)),
         Effect::ReadFile { pane, .. } => Some(Notice::Read { pane, result: Err(why) }),
         Effect::WriteFile { pane, generation, .. } => Some(Notice::Written {
             pane,
@@ -107,7 +108,7 @@ fn machine_refusal(effect: Effect, why: Said) -> Option<Notice> {
         Effect::UsageFacts { machine } => Some(Notice::UsageFacts { machine, facts: UsageFacts::default() }),
         Effect::Worktrees(asked) => Some(Notice::Worktrees(asked.unanswered(why))),
         Effect::Forwards(asked) => Some(Notice::Forwards(asked.unanswered(why))),
-        Effect::FileOp(asked) => Some(unconnected_file_op(asked, why)),
+        Effect::Setup(asked) => Some(Notice::Setup(asked.unanswered(why))),
         _ => None,
     }
 }

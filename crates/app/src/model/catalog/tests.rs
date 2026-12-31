@@ -362,12 +362,12 @@ fn an_entry_starts_through_the_login_shell_by_the_path_found() {
     found.paths.insert("yori-fake-agent".into(), "/home/a/bin/yori-fake-agent".into());
     assert_eq!(
         start_argv(e, &found, None).unwrap(),
-        ["/usr/bin/zsh", "-l", "-c", "exec \"$@\"", "zsh", "/home/a/bin/yori-fake-agent", "--quiet"]
+        ["/usr/bin/zsh", "-l", "-c", POSIX_RUN, "zsh", "/home/a/bin/yori-fake-agent", "--quiet"]
     );
     found.shell = Some("/usr/bin/fish".into());
-    assert_eq!(start_argv(e, &found, None).unwrap()[..4], ["/usr/bin/fish", "-l", "-c", "exec $argv"]);
+    assert_eq!(start_argv(e, &found, None).unwrap()[..4], ["/usr/bin/fish", "-l", "-c", FISH_RUN]);
     found.shell = Some("/usr/bin/nu".into());
-    assert_eq!(start_argv(e, &found, None).unwrap()[..5], ["/bin/sh", "-l", "-c", "exec \"$@\"", "sh"]);
+    assert_eq!(start_argv(e, &found, None).unwrap()[..5], ["/bin/sh", "-l", "-c", POSIX_RUN, "sh"]);
     let shipped = Catalog::shipped();
     let editor = shipped.editors().next().unwrap();
     let mut found = Installed { shell: None, paths: BTreeMap::new() };
@@ -387,7 +387,7 @@ fn an_editors_remote_form_puts_the_address_port_and_folder_each_in_one_argument(
     found.paths.insert(editor.detect.clone().unwrap(), "/usr/bin/ed-cmd".into());
     // The shipped editor: no port in its form, so one with a port is refused.
     let argv = remote_argv(&editor, &found, &at("alice@build", None), folder).unwrap();
-    assert_eq!(argv[..5], ["/bin/zsh", "-l", "-c", "exec \"$@\"", "zsh"]);
+    assert_eq!(argv[..5], ["/bin/zsh", "-l", "-c", POSIX_RUN, "zsh"]);
     assert_eq!(argv[5], "/usr/bin/ed-cmd");
     assert!(argv[6..].iter().any(|a| a.ends_with("alice@build")), "{argv:?}");
     assert_eq!(argv.last().map(String::as_str), Some(folder), "the folder whole, spaces and all");

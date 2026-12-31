@@ -155,6 +155,24 @@ pub enum Row {
         /// How deep its rows are.
         depth: usize,
     },
+    /// Clickable breadcrumb path at the top of a folder browser in Browse mode.
+    FolderNav {
+        /// Its machine.
+        machine: MachineId,
+        /// The open pin it belongs to, or none for the machine's browser.
+        pin: Option<PinId>,
+        /// Current folder in tree notation.
+        current: String,
+    },
+    /// Clickable `"Go to ~"` recovery row shown under a missing non-home folder.
+    EntryGoHome {
+        /// Its machine.
+        machine: MachineId,
+        /// The open pin it belongs to, if any.
+        pin: Option<PinId>,
+        /// How deep its row is.
+        depth: usize,
+    },
 }
 
 impl Row {

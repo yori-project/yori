@@ -30,15 +30,15 @@ pub(super) fn has_tooltip(target: &Target) -> bool {
         Target::Jump
             | Target::Settings
             | Target::NewTab
-            | Target::PinTerminal { .. }
+            | Target::PinTerminal(..)
             | Target::PinUnpin { .. }
-            | Target::PinAgent { .. }
-            | Target::PinEditor { .. }
+            | Target::PinAgent(..)
+            | Target::PinEditor(..)
             | Target::QuickAction(..)
             | Target::QuickGroup(..)
             | Target::MoreActions(..)
-            | Target::GroupTerminal { .. }
-            | Target::GroupEditor { .. }
+            | Target::GroupTerminal(..)
+            | Target::GroupEditor(..)
             | Target::EntryPin { .. }
             | Target::EntryTerminal { .. }
             | Target::EntryCopy { .. }
@@ -122,11 +122,16 @@ fn worktrees_has_tooltip(hit: &crate::model::worktrees::Hit) -> bool {
     matches!(hit, Hit::Branch(_) | Hit::Repository(_) | Hit::Made(_) | Hit::LastCommit(_))
 }
 
-/// Whether `target` is a choice whose words are cut when they are long: its
-/// tooltip shows only then.
+/// Whether `target` is a choice, or a reason, whose words are cut when they
+/// are long: its tooltip shows only then.
 fn is_choice(target: &Target) -> bool {
     use crate::model::quick_start::Hit;
-    matches!(target, Target::Setting(..) | Target::QuickStart(Hit::Language(_)))
+    matches!(
+        target,
+        Target::Setting(..)
+            | Target::QuickStart(Hit::Language(_))
+            | Target::Setup(crate::model::setup::Hit::Problem(_))
+    )
 }
 
 /// Whether words drawn in `at` are cut.

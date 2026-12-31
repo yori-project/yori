@@ -50,6 +50,7 @@ pub(super) fn machine_row(c: &mut Canvas, w: &Workspace, m: &MachineView, row: R
         remove_button(c, m, row)
     };
     let button = update_button(c, w, m, (row, button));
+    let button = crate::ui::setup::draw_mark(c, w, m, button);
     let end = button.x - 8.0;
     let name_x = row.x + 26.0;
     let said = if rows::machine_two_lines(m) {

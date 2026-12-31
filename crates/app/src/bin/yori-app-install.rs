@@ -62,30 +62,18 @@ fn install_app(built: &Path, bin_dir: &Path, asked: Asked) -> Result<(), String>
             println!("installed Yori {VERSION} to {}{replaced}", done.app.display());
         }
     }
-    update_agents(&places);
+    update_agents(&places, &yori);
     Ok(())
 }
 
-fn update_agents(places: &places::Places) {
-    if places.trial {
+fn update_agents(places: &places::Places, yori: &Path) {
+    if places.trial || !yori.is_file() {
         return;
     }
-    let Some(home) = std::env::var_os("HOME").map(std::path::PathBuf::from).filter(|h| h.is_absolute()) else {
-        return;
-    };
-    match install::agents::update_known_agents(&home, |name| std::env::var_os(name)) {
-        Ok(updated) if !updated.is_empty() => {
-            println!("updated helper-shell instructions for {}", updated.join(", "));
-        }
-        Ok(_) => {}
-        Err(why) => eprintln!("yori-app-install: updating known agents: {why}"),
-    }
-    match install::agent_settings::update_agent_settings(&home, |name| std::env::var_os(name)) {
-        Ok(updated) if !updated.is_empty() => {
-            println!("updated agent settings for {}", updated.join(", "));
-        }
-        Ok(_) => {}
-        Err(why) => eprintln!("yori-app-install: updating agent settings: {why}"),
+    match std::process::Command::new(yori).arg("setup-agents").status() {
+        Ok(status) if status.success() => {}
+        Ok(status) => eprintln!("yori-app-install: {} setup-agents exited with {status}", yori.display()),
+        Err(why) => eprintln!("yori-app-install: running {} setup-agents: {why}", yori.display()),
     }
 }
 

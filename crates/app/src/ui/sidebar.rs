@@ -8,7 +8,7 @@
 //! the rail: 44 px of icons (its look is put to the owner).
 
 mod chat_count;
-mod icons;
+pub(super) mod icons;
 mod machine_row;
 pub(super) mod note;
 mod rail;
@@ -45,9 +45,7 @@ pub(super) fn text(s: &mut Scene, x: f32, baseline: f32, face: Face, size: f32, 
 /// Nothing out of `view` takes a click.
 pub(super) fn clip_hits(hits: &mut [Hit], view: Rect) {
     for hit in hits {
-        let top = hit.rect.y.max(view.y);
-        let bottom = hit.rect.bottom().min(view.bottom());
-        hit.rect = Rect::new(hit.rect.x, top, hit.rect.w, (bottom - top).max(0.0));
+        hit.rect = hit.rect.shared(view);
     }
 }
 
@@ -75,14 +73,14 @@ pub(super) fn draw_machine_rows(
     let (placed, total) = rows;
     let (view, span) = (listed.view, listed.span);
     let files = &c.look.files;
-    let fields = inline_field::extra_height(placed, files);
+    let fields = inline_field::extra_height(w, placed, files);
     c.s.sidebar_fields = fields;
     let mut top = view.y - scroll.clamp(0.0, (total + fields - view.h).max(0.0));
     for p in placed {
         draw_row(c, w, p, top + p.y, listed);
         let below = Rect::new(span.0, top + p.y + p.h + rows::TREE_GAP, span.1 - span.0, rows::FOLDER_ROW);
-        inline_field::draw_new_entry_under(c, p, below, view);
-        top += inline_field::extra_under(&p.row, files);
+        inline_field::draw_new_entry_under(c, w, p, below, view);
+        top += inline_field::extra_under(w, &p.row, files);
     }
 }
 

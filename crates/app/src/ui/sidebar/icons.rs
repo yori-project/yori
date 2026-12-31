@@ -49,6 +49,8 @@ pub(crate) fn row_icon(
 pub(super) enum Device {
     /// The machine the app runs on: a monitor.
     Desktop,
+    /// Local hardware-isolated sandbox VM: a monitor with a shield inside.
+    SecureDesktop,
     /// Every other: two boxes, one on the other.
     Server,
 }
@@ -71,7 +73,19 @@ pub(crate) fn state_dot(s: &mut Scene, look: &Look, cx: f32, cy: f32, reach: &Re
 }
 
 pub(super) fn device(m: &MachineView) -> Device {
-    if m.kind == crate::model::machines::Kind::Local { Device::Desktop } else { Device::Server }
+    if m.is_sandbox {
+        Device::SecureDesktop
+    } else if m.kind == crate::model::machines::Kind::Local {
+        Device::Desktop
+    } else {
+        Device::Server
+    }
+}
+
+/// A secure computer icon (monitor with shield), for the Mac Sandbox sidebar
+/// row and the inline Trust protection section in Settings → Machines.
+pub(crate) fn secure_computer_icon(s: &mut Scene, x: f32, y: f32, size: f32, colour: Rgba) {
+    machine_icon(s, Device::SecureDesktop, x, y, size, colour);
 }
 
 /// A server's icon (two boxes, one on the other), for an SSH host in Add
@@ -110,6 +124,24 @@ pub(super) fn machine_icon(s: &mut Scene, device: Device, x: f32, y: f32, size: 
             rect(s, 3.5, 4.0, 20.5, 15.5);
             s.line(at(12.0, 15.5), at(12.0, 19.5), st, colour);
             s.line(at(8.0, 19.5), at(16.0, 19.5), st, colour);
+        }
+        Device::SecureDesktop => {
+            rect(s, 3.0, 3.5, 21.0, 15.8);
+            s.line(at(12.0, 15.8), at(12.0, 19.8), st, colour);
+            s.line(at(8.0, 19.8), at(16.0, 19.8), st, colour);
+            let shield: [(f32, f32); 6] =
+                [(12.0, 5.8), (15.2, 7.0), (15.0, 10.2), (12.0, 13.4), (9.0, 10.2), (8.8, 7.0)];
+            let centre = at(12.0, 9.5);
+            for i in 0..shield.len() {
+                s.triangle(
+                    [
+                        centre,
+                        at(shield[i].0, shield[i].1),
+                        at(shield[(i + 1) % shield.len()].0, shield[(i + 1) % shield.len()].1),
+                    ],
+                    colour,
+                );
+            }
         }
         Device::Server => {
             rect(s, 4.0, 3.5, 20.0, 11.0);

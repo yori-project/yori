@@ -4,6 +4,7 @@
 
 mod foot;
 
+use super::default_folder::{RowBand, draw_default_folder};
 use super::home_relay::draw_home_relay;
 use super::plan::{Line, Plan};
 use super::version::draw_version;
@@ -36,10 +37,14 @@ pub(super) fn card(ink: Ink, p: &Plan, rect: Rect) {
     let y = pen.lines(&p.ssh_lines, value_x, y);
     let ink = Ink { s: pen.s, w, look, fonts: pen.fonts };
     let y = draw_home_relay(ink, p.home_relay.as_ref(), p.m, (left, right), y);
+    let ink = Ink { s: pen.s, w, look, fonts: pen.fonts };
+    let y = draw_default_folder(ink, p.default_folder.as_ref(), p.m, RowBand { left, right, y });
     let place = super::relay::Place { span: (left, right), card: rect, top: y };
     let y = super::relay::draw(pen.s, look, pen.fonts, &p.relay, place);
     let ink = Ink { s: pen.s, w, look, fonts: pen.fonts };
     let y = super::forwards::draw(ink, &p.forwards, (left, right), y);
+    let ink = Ink { s: pen.s, w, look, fonts: pen.fonts };
+    let y = super::setup::draw_setup(ink, &p.setup, super::setup::SetupArea { left, right, y });
     pen.foot(y + 8.0);
 }
 

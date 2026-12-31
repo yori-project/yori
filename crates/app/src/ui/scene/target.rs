@@ -1,4 +1,10 @@
-use super::{NodeId, PaneId, TabId};
+//! Clickable and draggable targets in a rendered frame.
+
+use crate::model::files::{FolderNavHit, InTree};
+use crate::model::layout::{PaneId, TabId};
+
+use super::NodeId;
+
 /// Something that can be clicked or dragged.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Target {
@@ -68,7 +74,7 @@ pub enum Target {
     Agent {
         /// Its machine.
         machine: crate::model::machines::MachineId,
-        /// Its session.
+        /// The session.
         session: yori_client::SessionId,
         /// The terminal.
         terminal: yori_client::TerminalId,
@@ -83,7 +89,7 @@ pub enum Target {
     SessionTerminal {
         /// Its machine.
         machine: crate::model::machines::MachineId,
-        /// Its session.
+        /// The session.
         session: yori_client::SessionId,
         /// The terminal.
         terminal: yori_client::TerminalId,
@@ -106,7 +112,7 @@ pub enum Target {
     AgentsRow {
         /// Its machine.
         machine: crate::model::machines::MachineId,
-        /// Its session.
+        /// The session.
         session: yori_client::SessionId,
         /// The terminal.
         terminal: yori_client::TerminalId,
@@ -115,7 +121,7 @@ pub enum Target {
     AgentsButton {
         /// Its machine.
         machine: crate::model::machines::MachineId,
-        /// Its session.
+        /// The session.
         session: yori_client::SessionId,
         /// The terminal.
         terminal: yori_client::TerminalId,
@@ -273,12 +279,18 @@ pub enum Target {
     CardRelay(crate::model::machines::MachineId),
     /// A card's "Reset to default" button beside its relay address field.
     CardRelayReset(crate::model::machines::MachineId),
+    /// A card's "Choose…" button beside this machine's default folder.
+    CardFolderPick(crate::model::machines::MachineId),
+    /// A card's "Reset to default" button beside its default folder field.
+    CardFolderReset(crate::model::machines::MachineId),
     /// Relay warning: "Keep it on", close, or outside.
     KeepRelayOn,
     /// Something on Add a machine's card.
     Connect(crate::ui::connect::Hit),
     /// A machine's folders button: shows or hides its folder tree.
     Folders(crate::model::machines::MachineId),
+    /// A control inside the Browse-mode folder navigation bar or `"Go to ~"`.
+    FolderNav(FolderNavHit),
     /// A pin row's pushpin: unpins it.
     PinUnpin {
         /// Its machine.
@@ -294,33 +306,13 @@ pub enum Target {
         pin: yori_client::PinId,
     },
     /// A pin's first quick action: a new terminal tab there.
-    PinTerminal {
-        /// Its machine.
-        machine: crate::model::machines::MachineId,
-        /// The pin.
-        pin: yori_client::PinId,
-    },
+    PinTerminal(crate::model::machines::MachineId, yori_client::PinId),
     /// A pin's second quick action: its machine's most-used agent there.
-    PinAgent {
-        /// Its machine.
-        machine: crate::model::machines::MachineId,
-        /// The pin.
-        pin: yori_client::PinId,
-    },
+    PinAgent(crate::model::machines::MachineId, yori_client::PinId),
     /// A pin's third quick action: its folder in the editor.
-    PinEditor {
-        /// Its machine.
-        machine: crate::model::machines::MachineId,
-        /// The pin.
-        pin: yori_client::PinId,
-    },
+    PinEditor(crate::model::machines::MachineId, yori_client::PinId),
     /// A group's editor action: each of its pins in the editor.
-    GroupEditor {
-        /// Its machine.
-        machine: crate::model::machines::MachineId,
-        /// The group.
-        group: yori_client::GroupId,
-    },
+    GroupEditor(crate::model::machines::MachineId, yori_client::GroupId),
     /// A group's row: click collapses/expands, double-click renames.
     Group {
         /// Its machine.
@@ -329,12 +321,7 @@ pub enum Target {
         group: yori_client::GroupId,
     },
     /// A group's quick action: a terminal tab in each of its pins.
-    GroupTerminal {
-        /// Its machine.
-        machine: crate::model::machines::MachineId,
-        /// The group.
-        group: yori_client::GroupId,
-    },
+    GroupTerminal(crate::model::machines::MachineId, yori_client::GroupId),
     /// The field a group is renamed in.
     GroupName {
         /// Its machine.
@@ -347,18 +334,18 @@ pub enum Target {
     /// An entry of a tree: a folder expands, a file opens in a viewer.
     Entry {
         /// Where it is.
-        at: crate::model::files::InTree,
+        at: InTree,
         /// It is a folder.
         folder: bool,
     },
     /// A folder's Pin (or Unpin, once pinned).
-    EntryPin(crate::model::files::InTree),
+    EntryPin(InTree),
     /// A folder's New terminal tab here.
-    EntryTerminal(crate::model::files::InTree),
+    EntryTerminal(InTree),
     /// An entry's Copy path.
-    EntryCopy(crate::model::files::InTree),
+    EntryCopy(InTree),
     /// "N more" in a folder: shows every row.
-    EntryMore(crate::model::files::InTree),
+    EntryMore(InTree),
     /// Something in a changes view.
     Changes(PaneId, crate::model::changes::Hit),
     /// Something in a session history tab.
@@ -385,6 +372,8 @@ pub enum Target {
     QuickStart(crate::model::quick_start::Hit),
     /// Something on the modal preferred agent picker card.
     AgentPicker(crate::model::agent_picker::Hit),
+    /// Something of the setup screen, or the mark that opens it.
+    Setup(crate::model::setup::Hit),
     /// Clear a local unsent input notice without changing IME state.
     DismissInputWarning,
     /// A private panel control, scoped to the current window.
@@ -397,4 +386,6 @@ pub enum Target {
     SidebarInlineField,
     /// A rich viewer pane-bar control or Markdown preview link.
     ViewerControl(crate::ui::viewer_controls::ControlHit),
+    /// A control on the Settings → Machines local sandbox VM card (M10j).
+    Sandbox(crate::model::sandbox::SandboxHit),
 }

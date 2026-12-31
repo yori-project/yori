@@ -22,8 +22,8 @@ impl Workspace {
     pub(in super::super) fn new_pane_on(&self, id: PaneId, machine: MachineId) -> crate::model::pane::Pane {
         let mut pane = crate::model::pane::Pane::new(id, yori_client::Size::new(80, 24));
         let owner = self.layout.window_of_pane(id).and_then(|w| self.view_of(w)).unwrap_or_else(|| self.win());
-        pane.set_setup(&owner.screen_setup);
         pane.machine = machine;
+        self.machines.apply_screen_setup(&mut pane, &owner.screen_setup);
         pane
     }
 

@@ -68,7 +68,7 @@ impl Workspace {
         let setup = node.and_then(|n| state.node_screens.get(n)).unwrap_or(&state.screen_setup);
         let scheme = |s: &ScreenSetup| s.answers.as_ref().map(|a| a.scheme);
         let changed = scheme(&pane.setup) != scheme(setup);
-        pane.set_setup(setup);
+        self.machines.apply_screen_setup(pane, setup);
         if changed && let Some(report) = pane.screen.color_scheme_report() {
             self.report_to(id, report);
         }

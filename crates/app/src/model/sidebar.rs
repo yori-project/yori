@@ -9,9 +9,10 @@
 //! Heights and gaps, the app's look: rows 30 px, a session's terminals 26 px, sections 14 px apart.
 
 use super::blocks::{LayoutPiece, pieces};
-use super::files::{Top, Tree};
-use super::folder_rows::{Shows, Walked, walk};
+use super::files::{Listed, Top, Tree};
+use super::folder_rows::{Shows, Walked, walk, walk_flat};
 use super::machines::{KeptUnseen, MAX_SESSION_ROWS, MachineId, MachineView};
+use super::settings::FolderMode;
 use super::workspace::Workspace;
 use crate::model::machines::SessionView;
 use yori_client::{GroupId, PinId, Pinned, TerminalId};
@@ -105,7 +106,7 @@ pub const FOOTER_BOX: f32 = 48.0;
 /// Every row, top to bottom, and the height of them all. Sections that
 /// would be empty aren't drawn.
 pub fn rows(w: &Workspace) -> (Vec<Placed>, f32) {
-    machine_rows(w, Under { pieces: pieces::MACHINES, home: false })
+    machine_rows(w, Under { pieces: pieces::MACHINES, home: w.outside().shows_files() })
 }
 
 #[derive(Clone, Copy)]
@@ -229,7 +230,8 @@ fn machine_pins(
         let indent = if group.is_some() { 2.0 * CHILD } else { CHILD };
         if let Some(tree) = tree.filter(|_| open) {
             let folder = p.folder.display().to_string();
-            tree_rows(out, y, m, tree, TreeStart { pin: Some(p.id), folder: &folder, indent });
+            let target = PinTree { m, tree, pin: p.id, folder: &folder, indent };
+            pin_folder_rows(out, y, w, target);
         }
         session_rows(out, y, m, &under, SetIn { pin: Some(p.id), indent });
     };
@@ -256,28 +258,64 @@ fn place(out: &mut Vec<Placed>, y: &mut f32, row: Row, h: f32, indent: f32) {
     *y += h + TREE_GAP;
 }
 
-/// A machine's folder tree: home's contents at the first
-/// level, no "~ (all folders)" row.
+/// A machine's folder browser: its default or browsed folder's contents, with
+/// a breadcrumb path in Browse mode and a `"Go to ~"` action when a non-home
+/// folder cannot be listed.
 fn machine_folders(out: &mut Vec<Placed>, y: &mut f32, w: &Workspace, m: &MachineView) {
     let Some(tree) = w.files.trees.get(&m.id).filter(|t| t.open) else { return };
-    tree_rows(out, y, m, tree, TreeStart { pin: None, folder: "", indent: 0.0 });
+    let current = w.active_folder(&m.id);
+    let browse = w.files.folder_mode == FolderMode::Browse;
+    if browse {
+        let row = Row::FolderNav { machine: m.id.clone(), pin: None, current: current.clone() };
+        place(out, y, row, FOLDER_ROW, 0.0);
+    }
+    tree_rows(out, y, m, tree, TreeStart { pin: None, folder: &current, indent: 0.0, browse });
+    if !current.is_empty() && matches!(tree.listing(&current), Some(Listed::Failed(_))) {
+        place(out, y, Row::EntryGoHome { machine: m.id.clone(), pin: None, depth: 0 }, FOLDER_ROW, 0.0);
+    }
 }
 
-/// Where one of a machine's trees starts: the folder tree at home (`""`,
-/// no pin), or an open pin's at its folder; and how far its rows are set
-/// in.
-struct TreeStart<'a> {
-    pin: Option<PinId>,
+struct PinTree<'a> {
+    m: &'a MachineView,
+    tree: &'a Tree,
+    pin: PinId,
     folder: &'a str,
     indent: f32,
 }
 
+/// An open pin's folder rows: in Browse mode with a breadcrumb path from the
+/// pin's folder; in Tree mode as an inline expandable tree.
+fn pin_folder_rows(out: &mut Vec<Placed>, y: &mut f32, w: &Workspace, target: PinTree<'_>) {
+    let PinTree { m, tree, pin, folder: pin_folder, indent } = target;
+    let browse = w.files.folder_mode == FolderMode::Browse;
+    let current = if browse {
+        w.active_pin_folder(&m.id, pin).unwrap_or_else(|| pin_folder.to_string())
+    } else {
+        pin_folder.to_string()
+    };
+    if browse {
+        let row = Row::FolderNav { machine: m.id.clone(), pin: Some(pin), current: current.clone() };
+        place(out, y, row, FOLDER_ROW, indent);
+    }
+    tree_rows(out, y, m, tree, TreeStart { pin: Some(pin), folder: &current, indent, browse });
+}
+
+/// Where one of a machine's trees starts: the folder tree at its active root,
+/// or an open pin's at its folder; how far its rows are set in; and whether
+/// Browse mode draws only immediate entries.
+struct TreeStart<'a> {
+    pin: Option<PinId>,
+    folder: &'a str,
+    indent: f32,
+    browse: bool,
+}
+
 /// The rows of one of `m`'s trees, from where `start` says.
 fn tree_rows(out: &mut Vec<Placed>, y: &mut f32, m: &MachineView, tree: &Tree, start: TreeStart) {
-    let TreeStart { pin, folder, indent } = start;
+    let TreeStart { pin, folder, indent, browse } = start;
     let top = pin.map_or(Top::Home, Top::Pin);
     let machine = || m.id.clone();
-    walk(tree, top, folder, &Dotfiles { shown: tree.hidden }, &mut |walked| {
+    let mut emit = |walked: Walked| {
         let row = match walked {
             Walked::Entry { path, name, folder, expanded, depth } => {
                 Row::Entry { machine: machine(), pin, path, name, folder, expanded, depth }
@@ -286,7 +324,13 @@ fn tree_rows(out: &mut Vec<Placed>, y: &mut f32, m: &MachineView, tree: &Tree, s
             Walked::Note { folder, text, depth } => Row::EntryNote { machine: machine(), pin, folder, text, depth },
         };
         place(out, y, row, FOLDER_ROW, indent);
-    });
+    };
+    let shows = Dotfiles { shown: tree.hidden };
+    if browse {
+        walk_flat(tree, top, folder, &shows, &mut emit);
+    } else {
+        walk(tree, top, folder, &shows, &mut emit);
+    }
 }
 
 /// The sidebar's folders show hidden entries (names starting with `.`)

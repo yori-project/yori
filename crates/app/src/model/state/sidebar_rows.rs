@@ -116,7 +116,15 @@ fn shared_json(w: &Workspace, ui: &UiFacts, now: SystemTime) -> Vec<Value> {
 /// Every machine, as its row in "Machines" says it.
 fn machines_json(w: &Workspace, now: SystemTime) -> Vec<Value> {
     let starred = w.machines.starred().id.clone();
-    w.machines.list.iter().map(|m| machine_json(w, m, m.id == starred, now)).collect()
+    let files = w.outside().shows_files();
+    w.machines
+        .list
+        .iter()
+        .map(|m| {
+            let shows = w.folders_shown(&m.id) || (files && !m.is_shared());
+            machine_json(w, m, m.id == starred, now, shows.then(|| w.active_folder(&m.id)))
+        })
+        .collect()
 }
 
 /// `said` in the language shown, if anything is.
@@ -125,8 +133,18 @@ fn in_words(w: &Workspace, said: Option<Said>) -> Option<String> {
 }
 
 /// One machine's row.
-fn machine_json(w: &Workspace, m: &MachineView, starred: bool, now: SystemTime) -> Value {
+fn machine_json(
+    w: &Workspace,
+    m: &MachineView,
+    starred: bool,
+    now: SystemTime,
+    current_folder: Option<String>,
+) -> Value {
     let say = |said| in_words(w, said);
+    let default_folder = match w.default_folder(&m.id) {
+        "" => Value::Null,
+        path => json!(path),
+    };
     json!({
         "id": m.id.as_str(),
         "name": m.name,
@@ -155,6 +173,8 @@ fn machine_json(w: &Workspace, m: &MachineView, starred: bool, now: SystemTime) 
         // What its row under it says it keeps unseen; null: nothing.
         "kept_unseen": say(super::super::machines::KeptUnseen::of(m).words()),
         "folders": w.folders_shown(&m.id),
+        "default_folder": default_folder,
+        "current_folder": current_folder,
         // The count beside its row's worktrees icon; null: no icon.
         "worktrees": w.worktrees_count(&m.id),
         // Its tree shows hidden entries (the eye on its row).
@@ -245,6 +265,14 @@ fn files(w: &Workspace) -> Vec<Value> {
             })),
             Row::EntryNote { machine, pin, folder, text, depth } => Some(json!({
                 "machine": machine.as_str(), "pin": pin_id(pin), "path": folder, "kind": "note", "note": w.languages.show(text).text(),
+                "depth": depth + 1, "rect": null,
+            })),
+            Row::FolderNav { machine, pin, current } => Some(json!({
+                "machine": machine.as_str(), "pin": pin_id(pin), "path": current,
+                "kind": "nav", "rect": null,
+            })),
+            Row::EntryGoHome { machine, pin, depth } => Some(json!({
+                "machine": machine.as_str(), "pin": pin_id(pin), "path": "", "kind": "go_home",
                 "depth": depth + 1, "rect": null,
             })),
             _ => None,

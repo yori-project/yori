@@ -5,6 +5,7 @@
 use super::drag::Drag;
 use super::{App, dragout, files, form, scene, sidebar, update_pill};
 use crate::model::blocks::Places;
+use crate::model::layout::Rect;
 use crate::model::person_card::Place;
 use crate::model::workspace::Workspace;
 use hit_rects::rect;
@@ -106,16 +107,11 @@ impl App {
             s["panel"] = self.workspace.win().panel.fixture_view(&self.workspace.languages);
             s["reading_clipboard"] = json!(self.paste_reading);
         }
-        hit_rects::add_hit_rects(s, &self.ui().scene.hits);
+        hit_rects::add_hit_rects(s, &self.ui().scene);
         person_rects(&self.ui().scene, s);
         let mut buttons: Vec<Value> = {
             let scene = &self.ui().scene;
-            scene
-                .hits
-                .iter()
-                .filter(|h| clickable(scene, h))
-                .map(|h| json!({"label": h.label.text(), "message": h.label.message(), "rect": rect(&h.rect)}))
-                .collect()
+            scene.hits.iter().filter_map(|hit| button(scene, hit)).collect()
         };
         if let Some(review) = self.workspace.win().handover.as_ref().map(|d| d.review_id())
             && let Some(handover) = s["handover"].as_object_mut()
@@ -127,13 +123,9 @@ impl App {
         if let Some(review) = self.active_shown_review()
             && let Some(review_scene) = self.review_scene_mut(review)
         {
-            for hit in review_scene.hits.iter().filter(|h| clickable(review_scene, h)) {
-                buttons.push(json!({
-                    "label": hit.label.text(),
-                    "message": hit.label.message(),
-                    "rect": rect(&hit.rect),
-                    "target": "handover",
-                }));
+            for mut b in review_scene.hits.iter().filter_map(|hit| button(review_scene, hit)) {
+                b["target"] = json!("handover");
+                buttons.push(b);
             }
         }
         s["buttons"] = Value::Array(buttons);
@@ -287,26 +279,57 @@ fn person_rects(scene: &scene::Scene, s: &mut Value) {
     }
 }
 
-/// Whether `hit` is a button a test may click: it does something, has a name, and a
-/// click at its centre, where a test clicks, doesn't land on something
-/// drawn over it (an open menu's rows over the view's own buttons of the
-/// same name), which a person couldn't click there either. One out of
-/// view (no size) is still listed, so a test finds it to scroll to.
-fn clickable(scene: &scene::Scene, hit: &scene::Hit) -> bool {
-    let r = &hit.rect;
-    let (x, y) = (r.x + r.w / 2.0, r.y + r.h / 2.0);
-    let covered = r.contains(x, y) && scene.hit(x, y).is_some_and(|top| top.target != hit.target);
-    !hit.label.text().is_empty() && !covered && hit.target != scene::Target::FooterNote
+/// Tests click the centre of the reported rectangle. Keep offscreen buttons
+/// so a test can scroll to them, but exclude buttons covered by menus.
+fn button(scene: &scene::Scene, hit: &scene::Hit) -> Option<Value> {
+    if hit.label.text().is_empty() || hit.target == scene::Target::FooterNote {
+        return None;
+    }
+    let area = target_rect(scene, hit);
+    let (x, y) = (area.x + area.w / 2.0, area.y + area.h / 2.0);
+    if area.contains(x, y) && scene.hit(x, y).is_some_and(|top| top.target != hit.target) {
+        return None;
+    }
+    Some(json!({"label": hit.label.text(), "message": hit.label.message(), "rect": rect(&area)}))
 }
 
+/// The star follows the machine name and can straddle the row's centre.
+/// Both the machine row and its button must point to the name beside it.
+fn target_rect(scene: &scene::Scene, hit: &scene::Hit) -> Rect {
+    use scene::Target;
+    let mut area = hit.rect;
+    if let Target::Machine(machine) = &hit.target
+        && let Some(top) = scene.hit(area.x + area.w / 2.0, area.y + area.h / 2.0)
+        && matches!(&top.target, Target::Star(id) if id == machine)
+        && top.rect.x > area.x
+    {
+        area.w = top.rect.x - area.x;
+    }
+    area
+}
 #[cfg(test)]
 mod tests {
-    use super::clickable;
+    use super::{button, hit_rects, target_rect};
     use crate::language::Theirs;
     use crate::model::changes::Hit as ChangesHit;
     use crate::model::git_menu::Hit as MenuHit;
     use crate::model::layout::{PaneId, Rect};
     use crate::ui::scene::{Scene, Target};
+
+    #[test]
+    fn a_star_over_the_centre_leaves_the_machine_name_clickable() {
+        let mut s = Scene::default();
+        let id = crate::model::machines::MachineId::new("studio");
+        let name = Target::Machine(id.clone());
+        s.hit_area(Rect::new(12., 40., 156., 30.), name.clone(), Theirs::name("direct"));
+        s.hit_area(Rect::new(82., 46., 18., 18.), Target::Star(id), Theirs::name("star"));
+        let area = target_rect(&s, &s.hits[0]);
+        let mut state = serde_json::json!({"sidebar": {"machines": [{"id":"studio"}]}});
+        hit_rects::add_hit_rects(&mut state, &s);
+        assert_eq!(state["sidebar"]["machines"][0]["rect"], button(&s, &s.hits[0]).unwrap()["rect"]);
+        assert_eq!(area.right(), 82.);
+        assert_eq!(s.hit(area.x + area.w / 2., 55.).unwrap().target, name);
+    }
 
     #[test]
     fn a_button_under_an_open_menu_isnt_clickable_and_one_out_of_view_is() {
@@ -328,9 +351,9 @@ mod tests {
             Target::GitMenu(MenuHit::Row { sub: false, index: 4, dimmed: false }),
             Theirs::name("Unstage all"),
         );
-        assert!(!clickable(&s, &s.hits[0]), "under the menu");
-        assert!(clickable(&s, &s.hits[1]), "out of view, still found to scroll to");
-        assert!(!clickable(&s, &s.hits[2]), "no name");
-        assert!(clickable(&s, &s.hits[3]), "the menu's own row");
+        assert!(button(&s, &s.hits[0]).is_none(), "under the menu");
+        assert!(button(&s, &s.hits[1]).is_some(), "out of view, still found to scroll to");
+        assert!(button(&s, &s.hits[2]).is_none(), "no name");
+        assert!(button(&s, &s.hits[3]).is_some(), "the menu's own row");
     }
 }

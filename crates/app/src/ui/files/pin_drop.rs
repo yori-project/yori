@@ -111,12 +111,12 @@ pub fn pin_drop(
 pub fn drop_target(s: &Scene, machine: &crate::model::machines::MachineId, x: f32, y: f32) -> Option<Target> {
     s.hits.iter().rev().find(|h| h.rect.contains(x, y)).map(|h| h.target.clone()).filter(|t| match t {
         Target::Pin { machine: m, .. }
-        | Target::PinTerminal { machine: m, .. }
-        | Target::PinAgent { machine: m, .. }
-        | Target::PinEditor { machine: m, .. }
-        | Target::GroupEditor { machine: m, .. }
+        | Target::PinTerminal(m, _)
+        | Target::PinAgent(m, _)
+        | Target::PinEditor(m, _)
+        | Target::GroupEditor(m, _)
         | Target::Group { machine: m, .. }
-        | Target::GroupTerminal { machine: m, .. }
+        | Target::GroupTerminal(m, _)
         | Target::PinUnpin { machine: m, .. }
         // Dropped on its machine's row, a pin leaves its group (the
         // "Pinned" label it was dropped on is gone).
@@ -129,11 +129,11 @@ pub fn drop_target(s: &Scene, machine: &crate::model::machines::MachineId, x: f3
 pub fn joins(target: &Target) -> Option<PinItem> {
     match target {
         Target::Pin { pin, .. }
-        | Target::PinTerminal { pin, .. }
-        | Target::PinAgent { pin, .. }
+        | Target::PinTerminal(_, pin)
+        | Target::PinAgent(_, pin)
         | Target::PinUnpin { pin, .. }
-        | Target::PinEditor { pin, .. } => Some(PinItem::Pin(*pin)),
-        Target::Group { group, .. } | Target::GroupTerminal { group, .. } | Target::GroupEditor { group, .. } => {
+        | Target::PinEditor(_, pin) => Some(PinItem::Pin(*pin)),
+        Target::Group { group, .. } | Target::GroupTerminal(_, group) | Target::GroupEditor(_, group) => {
             Some(PinItem::Group(*group))
         }
         _ => None,

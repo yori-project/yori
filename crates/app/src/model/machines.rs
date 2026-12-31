@@ -11,7 +11,7 @@
 
 use crate::language::Said;
 use crate::language::Theirs;
-use crate::language::messages::refusals;
+use crate::language::messages::{refusals, sandbox as sandbox_msg};
 use std::collections::BTreeSet;
 use std::time::SystemTime;
 use yori_client::{Gives, Machine};
@@ -23,6 +23,7 @@ mod machine_view;
 mod pinned;
 mod place;
 mod reach;
+mod sandbox_visibility;
 mod session_view;
 mod told;
 mod unreachable;
@@ -79,6 +80,11 @@ pub struct Machines {
     /// this device's identity stays in `list[0]`, hidden from the sidebar and
     /// never a target for local terminals.
     pub remote_only: bool,
+    /// True when the local sandbox is enabled with `HostVisibility::SandboxOnly`,
+    /// hiding `This machine` from the sidebar so the sandbox acts as default.
+    pub sandbox_hides_local: bool,
+    /// Machine ID of the active local sandbox VM, if known.
+    pub sandbox_id: Option<MachineId>,
 }
 
 impl Machines {
@@ -101,6 +107,8 @@ impl Machines {
             direct_paths: yori_client::DirectPaths::On,
             forwards: super::forwards::Forwards::default(),
             remote_only: crate::paths::remote_only_mode(),
+            sandbox_hides_local: false,
+            sandbox_id: None,
         }
     }
 
@@ -192,6 +200,7 @@ impl Machines {
             list.push(view);
         }
         self.list = list;
+        self.apply_sandbox_flag();
         self.listed = true;
         self.sort();
         // Past the 32nd in this device's order, a machine new to this
@@ -214,13 +223,22 @@ impl Machines {
         self.order.retain(|m| ids.contains(m));
     }
 
-    /// Put the others in this device's order: those it has an order for
-    /// first, in that order, then the rest as their daemon listed them.
+    /// Put the others in this device's order: an unplaced local sandbox sits
+    /// directly under this machine, then machines in this device's dragged
+    /// order, then the rest as their daemon listed them.
     fn sort(&mut self) {
         let order = &self.order;
         let local = self.list.remove(0);
         let mut rest: Vec<(usize, MachineView)> = self.list.drain(..).enumerate().collect();
-        rest.sort_by_key(|(i, m)| (order.iter().position(|o| o == &m.id).unwrap_or(usize::MAX), *i));
+        rest.sort_by_key(|(i, m)| {
+            if let Some(pos) = order.iter().position(|o| o == &m.id) {
+                (1, pos, *i)
+            } else if m.is_sandbox {
+                (0, 0, *i)
+            } else {
+                (2, 0, *i)
+            }
+        });
         self.list = std::iter::once(local).chain(rest.into_iter().map(|(_, m)| m)).collect();
     }
 
@@ -249,9 +267,9 @@ impl Machines {
     }
 
     /// Owned machines shown in the sidebar and rail: hides `Kind::Local` when
-    /// running in remote-only (daemonless) mode.
+    /// running in remote-only (daemonless) mode or sandbox-only visibility.
     pub fn visible_owned(&self) -> impl Iterator<Item = &MachineView> {
-        self.owned().filter(|m| !(self.remote_only && m.kind == Kind::Local))
+        self.owned().filter(|m| !(self.local_hidden() && m.kind == Kind::Local))
     }
 
     /// The machines whose sessions are under "Shared with you".
@@ -259,9 +277,14 @@ impl Machines {
         self.list.iter().filter(|m| m.is_shared())
     }
 
-    /// The starred machine: this machine unless another is starred (in
-    /// remote-only mode, defaults to the first paired owned server).
+    /// The starred machine: this machine unless another is starred.
+    /// In `SandboxOnly` mode, deterministically targets `sandbox_id` (never
+    /// falling back to an unrelated server). In `remote_only` mode, defaults
+    /// to the first paired owned server.
     pub fn starred(&self) -> &MachineView {
+        if self.sandbox_hides_local {
+            return self.sandbox_id.as_ref().and_then(|s| self.get(s)).unwrap_or(self.local());
+        }
         if self.remote_only {
             return self
                 .star
@@ -278,6 +301,9 @@ impl Machines {
     /// start yet: another machine is starred, and the machines this home
     /// dials haven't been listed since the app opened.
     pub fn starred_now(&self) -> Result<&MachineView, Said> {
+        if self.sandbox_hides_local {
+            return self.sandbox_id.as_ref().and_then(|s| self.get(s)).ok_or_else(|| sandbox_msg::not_ready().into());
+        }
         if self.remote_only && self.visible_owned().next().is_none() {
             return Err(refusals::add_server_first().into());
         }
@@ -305,7 +331,8 @@ impl Machines {
     pub fn kept(&self, has_tabs: impl Fn(&MachineId) -> bool) -> Vec<MachineId> {
         let mut kept: Vec<MachineId> = Vec::new();
         let local = self.local_id();
-        if let Some(star) = self.star.as_ref().filter(|s| *s != local && self.get(s).is_some()) {
+        let active_star = if self.sandbox_hides_local { self.sandbox_id.as_ref() } else { self.star.as_ref() };
+        if let Some(star) = active_star.filter(|s| *s != local && self.get(s).is_some()) {
             kept.push(star.clone());
         }
         for m in self.list.iter().skip(1) {

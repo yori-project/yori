@@ -106,13 +106,23 @@ stage_bundle() {
     exit 1
   fi
   (cd "$contents" && find . -type f | LC_ALL=C sort) > "$work/files"
-  local has_browser=0
+  local has_browser=0 has_tools=0 has_vm=0
   if unzip -Z1 "$checked/Yori-macos-aarch64.zip" | grep -qx YoriBrowser; then
     has_browser=1
-    printf '%s\n' ./Info.plist ./MacOS/YoriBrowser ./MacOS/yori ./MacOS/yori-app ./Resources/Yori.icns | diff -u - "$work/files"
-  else
-    printf '%s\n' ./Info.plist ./MacOS/yori ./MacOS/yori-app ./Resources/Yori.icns | diff -u - "$work/files"
   fi
+  if unzip -Z1 "$checked/Yori-macos-aarch64.zip" | grep -qx yori-vm; then
+    has_vm=1
+  fi
+  if [ -f "$checked/yori-browser-tools-macos-aarch64.tar.zst" ] && [ -f "$contents/Resources/yori-browser-tools-macos-aarch64.tar.zst" ]; then
+    has_tools=1
+  fi
+  {
+    printf '%s\n' ./Info.plist
+    if [ "$has_browser" -eq 1 ]; then printf '%s\n' ./MacOS/YoriBrowser; fi
+    if [ "$has_vm" -eq 1 ]; then printf '%s\n' ./MacOS/yori-vm; fi
+    printf '%s\n' ./MacOS/yori ./MacOS/yori-app ./Resources/Yori.icns
+    if [ "$has_tools" -eq 1 ]; then printf '%s\n' ./Resources/yori-browser-tools-macos-aarch64.tar.zst; fi
+  } | LC_ALL=C sort | diff -u - "$work/files"
   mkdir -p "$dest/MacOS" "$dest/Resources"
   for file in Info.plist Resources/Yori.icns MacOS/yori MacOS/yori-app; do
     cp "$contents/$file" "$dest/$file"
@@ -125,6 +135,16 @@ stage_bundle() {
     cp "$contents/MacOS/YoriBrowser" "$dest/MacOS/YoriBrowser"
     chmod 755 "$dest/MacOS/YoriBrowser"
     unzip -p "$checked/Yori-macos-aarch64.zip" YoriBrowser | cmp - "$dest/MacOS/YoriBrowser"
+  fi
+  if [ "$has_vm" -eq 1 ]; then
+    cp "$contents/MacOS/yori-vm" "$dest/MacOS/yori-vm"
+    chmod 755 "$dest/MacOS/yori-vm"
+    unzip -p "$checked/Yori-macos-aarch64.zip" yori-vm | cmp - "$dest/MacOS/yori-vm"
+  fi
+  if [ "$has_tools" -eq 1 ]; then
+    cp "$contents/Resources/yori-browser-tools-macos-aarch64.tar.zst" "$dest/Resources/yori-browser-tools-macos-aarch64.tar.zst"
+    chmod 644 "$dest/Resources/yori-browser-tools-macos-aarch64.tar.zst"
+    cmp "$checked/yori-browser-tools-macos-aarch64.tar.zst" "$dest/Resources/yori-browser-tools-macos-aarch64.tar.zst"
   fi
   check_plist "$dest/Info.plist"
 }
@@ -153,14 +173,19 @@ PYTHON
 # its own signature already has. The main app bundle gets audio-input
 # entitlement for M10i microphone pass-through under Hardened Runtime.
 sign_bundle() {
-  local bundle="$1" flags=() entitlements
-  entitlements="$(cd "$(dirname "$0")/.." && pwd)/crates/app/assets/entitlements.plist"
+  local bundle="$1" flags=() repo_root entitlements vm_entitlements
+  repo_root="$(cd "$(dirname "$0")/.." && pwd)"
+  entitlements="$repo_root/crates/app/assets/entitlements.plist"
+  vm_entitlements="$repo_root/crates/sandbox/macos/yori-vm.entitlements"
   if [ "$signing" = developer-id ]; then
     flags=(--pem-file "$signer" --code-signature-flags runtime)
   fi
   rcodesign sign "${flags[@]}" "$bundle/Contents/MacOS/yori"
   if [ -f "$bundle/Contents/MacOS/YoriBrowser" ]; then
     rcodesign sign "${flags[@]}" "$bundle/Contents/MacOS/YoriBrowser"
+  fi
+  if [ -f "$bundle/Contents/MacOS/yori-vm" ]; then
+    rcodesign sign "${flags[@]}" --entitlements-xml-path "$vm_entitlements" "$bundle/Contents/MacOS/yori-vm"
   fi
   rcodesign sign "${flags[@]}" --entitlements-xml-path "$entitlements" "$bundle"
 }

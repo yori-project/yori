@@ -110,6 +110,7 @@ impl App {
             Target::Mic(hit) => self.press_mic(hit),
             Target::QuickStart(hit) => self.quick_start_click(hit),
             Target::LayoutCard(hit) => self.layout_card_click(hit),
+            Target::Setup(hit) => self.setup_click(hit),
             Target::Browser(hit) => self.press_browser(hit, at, double),
             Target::ViewerControl(hit) => self.press_viewer_control(hit),
             t @ chrome!() => self.press_chrome(t, at, double),
@@ -171,6 +172,7 @@ impl App {
             | chrome!()
             | Target::QuickStart(_)
             | Target::LayoutCard(_)
+            | Target::Setup(_)
             | Target::Browser(_)
             | Target::Mic(_) => {
                 unreachable!("`press` takes these itself, or gives them to `press_chrome`")
@@ -217,15 +219,19 @@ impl App {
             | Target::CardSuggest(_)
             | Target::CardCopy(_)
             | Target::CardClear(_)
-            | Target::CardRelayReset(_)) => self.press_card_field(t),
+            | Target::CardRelayReset(_)
+            | Target::CardFolderPick(_)
+            | Target::CardFolderReset(_)) => self.press_card_field(t),
             t @ (Target::CardUpdate(_)
             | Target::CardMatch(_)
             | Target::CardAsk(..)
             | Target::CardConfirm
             | Target::CardCancel
             | Target::CardRelay(_)
-            | Target::KeepRelayOn) => self.press_card_update(t),
+            | Target::KeepRelayOn
+            | Target::Sandbox(_)) => self.press_card_update(t),
             t @ (Target::Folders(_)
+            | Target::FolderNav(_)
             | Target::HiddenFiles(_)
             | Target::Entry { .. }
             | Target::EntryPin { .. }
@@ -233,11 +239,11 @@ impl App {
             | Target::EntryCopy { .. }
             | Target::EntryMore { .. }) => self.press_files(t, at),
             t @ (Target::Pin { .. }
-            | Target::PinTerminal { .. }
-            | Target::PinAgent { .. }
-            | Target::PinEditor { .. }
+            | Target::PinTerminal(..)
+            | Target::PinAgent(..)
+            | Target::PinEditor(..)
             | Target::PinUnpin { .. }) => self.press_pin(t, at),
-            t @ (Target::Group { .. } | Target::GroupTerminal { .. } | Target::GroupEditor { .. }) => {
+            t @ (Target::Group { .. } | Target::GroupTerminal(..) | Target::GroupEditor(..)) => {
                 self.press_pin_group(t, at, double)
             }
             _ => unreachable!("`press_content` routes only settings and file targets here"),

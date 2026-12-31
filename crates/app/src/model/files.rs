@@ -12,15 +12,18 @@
 
 use super::layout::PaneId;
 use super::machines::MachineId;
+use super::settings::FolderMode;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use yori_client::files::{Entry, EntryKind, Listing};
 use yori_client::{GroupId, PinEdit, PinId, Pinned, Pins};
 
+pub mod browse;
 mod moved;
 mod pins;
 mod tree;
 
+pub use browse::{Breadcrumb, FolderNavHit, breadcrumbs, display_folder, normalize_default_folder};
 pub use pins::{all_pins, apply, find_pin, group_of, inside, pin_name};
 pub use tree::{Expansion, Listed, Purpose, Refusal, Top, Tree};
 
@@ -110,6 +113,10 @@ pub struct Files {
     pub homes_asked: BTreeSet<MachineId>,
     /// Machines whose daemon advertises the `"file-ops"` capability.
     pub file_ops_machines: BTreeSet<MachineId>,
+    /// Per-machine default starting folder for the sidebar (`""` / absent is `~`).
+    pub default_homes: BTreeMap<MachineId, String>,
+    /// How folders open in the sidebar (`Tree` or `Browse`).
+    pub folder_mode: FolderMode,
 }
 
 /// A listing the bridge should ask a machine for.
@@ -169,6 +176,7 @@ impl Files {
         self.missing.retain(|(m, _)| m != machine);
         self.collapsed.retain(|(m, _)| m != machine);
         self.homes_asked.remove(machine);
+        self.default_homes.remove(machine);
     }
 
     /// Expand or collapse `folder` of `machine`'s tree from `top`, as that
@@ -207,21 +215,18 @@ impl Files {
     }
 
     /// The folders of `machine` to read again (the window gained focus,
-    /// "Refresh", the machine answering again), by key: home and each
-    /// folder expanded under it while its tree is shown, and each open
-    /// pin's folder and the folders expanded in its tree; those of `only`
-    /// if given (the ones on screen).
-    pub fn to_read_again(&self, machine: &MachineId, only: Option<&BTreeSet<String>>) -> Vec<String> {
+    /// "Refresh", the machine answering again), by key: the active root
+    /// folder and each folder expanded under it while its tree is shown (or
+    /// only the active root in Browse mode), and each open pin's active
+    /// folder and expanded folders; those of `only` if given (the ones on
+    /// screen).
+    pub fn to_read_again(&self, machine: &MachineId, root: &str, only: Option<&BTreeSet<String>>) -> Vec<String> {
         let Some(tree) = self.trees.get(machine) else { return Vec::new() };
-        let home = tree.open.then(String::new);
-        let shown = tree.expanded.iter().filter_map(|e| match e {
-            Expansion::Pin { folder, .. } => Some(folder.as_str()),
-            Expansion::Folder { top: Top::Home, path } if tree.open => Some(path.as_str()),
-            Expansion::Folder { top: Top::Home, .. } => None,
-            Expansion::Folder { top: Top::Pin(_), path } => Some(path.as_str()),
-        });
+        let browse = self.folder_mode == FolderMode::Browse;
+        let top_root = tree.open.then(|| tree.key(root));
+        let shown = tree.expanded.iter().filter_map(|e| expansion_key(tree, e, browse));
         let mut keys: Vec<String> = Vec::new();
-        for key in home.into_iter().chain(shown.map(|p| tree.key(p))) {
+        for key in top_root.into_iter().chain(shown) {
             if !keys.contains(&key) && only.is_none_or(|o| o.contains(&key)) {
                 keys.push(key);
             }
@@ -264,6 +269,18 @@ pub fn sort(entries: &mut [Entry]) {
         let rank = |e: &Entry| if e.kind == EntryKind::Folder { 0 } else { 1 };
         rank(a).cmp(&rank(b)).then_with(|| a.name.cmp(&b.name))
     });
+}
+
+fn expansion_key(tree: &Tree, expansion: &Expansion, browse: bool) -> Option<String> {
+    match expansion {
+        Expansion::Pin { pin, folder } => {
+            let path = if browse { tree.pin_browsing.get(pin).map(String::as_str).unwrap_or(folder) } else { folder };
+            Some(tree.key(path))
+        }
+        Expansion::Folder { top: Top::Home, path } if tree.open && !browse => Some(tree.key(path)),
+        Expansion::Folder { top: Top::Pin(_), path } if !browse => Some(tree.key(path)),
+        _ => None,
+    }
 }
 
 #[cfg(test)]

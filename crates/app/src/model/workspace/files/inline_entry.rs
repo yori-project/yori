@@ -4,6 +4,7 @@
 use super::super::Workspace;
 use crate::model::files::Top;
 use crate::model::machines::MachineId;
+use crate::model::settings::FolderMode;
 use yori_client::PinId;
 
 impl Workspace {
@@ -23,6 +24,9 @@ impl Workspace {
         if !self.files.tree(machine).is_open(pin) {
             self.toggle_pin_files(machine, pin)?;
         }
+        if self.files.folder_mode == FolderMode::Browse {
+            return self.browse_open(machine, Some(pin), parent);
+        }
         // The pin's own folder is open with the pin.
         let is_root = self.pin_folder(machine, pin)? == self.full_path(machine, parent);
         if !is_root && !self.files.tree(machine).is_expanded(Top::Pin(pin), parent) {
@@ -32,10 +36,14 @@ impl Workspace {
     }
 
     fn show_in_home(&mut self, machine: &MachineId, parent: &str) -> Result<(), super::Said> {
+        if self.files.folder_mode == FolderMode::Browse {
+            return self.browse_open(machine, None, parent);
+        }
         if !self.needs_home(machine) {
             self.toggle_folder(machine, "")?;
         }
-        if !parent.is_empty() && !self.files.tree(machine).is_expanded(Top::Home, parent) {
+        let root = self.active_folder(machine);
+        if parent != root && !self.files.tree(machine).is_expanded(Top::Home, parent) {
             self.toggle_folder(machine, parent)?;
         }
         Ok(())

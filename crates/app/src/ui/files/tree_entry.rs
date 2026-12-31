@@ -30,6 +30,16 @@ pub(in crate::ui) enum Lit {
     Shown,
 }
 
+/// How a folder's leading indicator is drawn: an expand/collapse chevron in
+/// Tree mode, or no chevron in Browse mode.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(in crate::ui) enum FolderMark {
+    /// Inline tree mode: right chevron when collapsed, down chevron when expanded.
+    Tree { expanded: bool },
+    /// Single-folder Browse mode: no expand chevron.
+    Flat,
+}
+
 /// An entry of a tree, to draw.
 pub(in crate::ui) struct Entry<'a> {
     /// What lights up.
@@ -40,8 +50,8 @@ pub(in crate::ui) struct Entry<'a> {
     pub name: &'a str,
     /// It is a folder.
     pub folder: bool,
-    /// A folder drawn open.
-    pub expanded: bool,
+    /// How a folder's leading mark is drawn.
+    pub mark: FolderMark,
     /// Whether it is lit.
     pub lit: Lit,
 }
@@ -56,9 +66,14 @@ impl Entry<'_> {
             Lit::Shown => c.s.rect(self.row, ui.selected, 7.0),
         }
         let y = self.row.y + (self.row.h - ICON) / 2.0;
-        let icon_x = self.x + CHEVRON_ROOM;
+        let icon_x = match self.mark {
+            FolderMark::Tree { .. } => self.x + CHEVRON_ROOM,
+            FolderMark::Flat => self.x,
+        };
         if self.folder {
-            chevron(c.s, self.x, y, ICON, self.expanded, ui.label);
+            if let FolderMark::Tree { expanded } = self.mark {
+                chevron(c.s, self.x, y, ICON, expanded, ui.label);
+            }
             folder_icon(c.s, icon_x, y, ICON, ui.label);
         } else {
             file_icon(c.s, icon_x, y, ICON, ui.label);

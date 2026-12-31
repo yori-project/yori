@@ -60,23 +60,39 @@ impl Workspace {
         spot: &Spot,
         in_pane: Option<(Opens, PaneId)>,
     ) -> Result<QuickSnippetPlan, Dimmed> {
-        if let Some(dimmed) = self.snippet_new_terminal_target_refused(snippet, &spot.machine) {
+        let reroute_local =
+            spot.row.is_none() && self.machines.local_hidden() && &spot.machine == self.machines.local_id();
+        let target_machine = if reroute_local {
+            self.machines
+                .starred_now()
+                .map(|m| m.id.clone())
+                .map_err(|why| self.languages.show(&why).text().to_owned())?
+        } else {
+            spot.machine.clone()
+        };
+        if let Some(dimmed) = self.snippet_new_terminal_target_refused(snippet, &target_machine) {
             return Err(dimmed);
         }
-        let refusal = match in_pane {
-            Some((opens, pane)) => self.opens_refused(opens, pane, spot),
-            None => self.starts_nothing(spot),
+        let refusal = if reroute_local {
+            self.reachable(&target_machine).err().map(|why| self.languages.show(&why).text().to_owned())
+        } else {
+            match in_pane {
+                Some((opens, pane)) => self.opens_refused(opens, pane, spot),
+                None => self.starts_nothing(spot),
+            }
         };
         if let Some(why) = refusal {
             return Err(why.into());
         }
-        Ok(QuickSnippetPlan::OpenOn { machine: spot.machine.clone(), opens: in_pane.map(|(o, _)| o) })
+        let opens = (!reroute_local).then_some(in_pane.map(|(o, _)| o)).flatten();
+        Ok(QuickSnippetPlan::OpenOn { machine: target_machine, opens })
     }
 
     /// Top bar is window-wide: send into the focused pane when it matches the
     /// snippet, otherwise open a new terminal on the snippet's target machine.
     fn plan_top_bar_snippet(&self, snippet: &Snippet, runs: Runs, spot: &Spot) -> Result<QuickSnippetPlan, Dimmed> {
-        let machine = self.snippet_target_machine(snippet, &spot.machine)?;
+        let fallback = self.effective_spot_machine(&spot.machine)?;
+        let machine = self.snippet_target_machine(snippet, &fallback)?;
         if let Some(pane) = self.top_bar_send_pane(snippet, runs, spot, &machine) {
             if let Some(why) = self.send_input_refused(snippet, pane) {
                 return Err(why.into());
@@ -96,6 +112,17 @@ impl Workspace {
         }
         self.top_bar_open_allowed(&machine, spot)?;
         Ok(QuickSnippetPlan::OpenOn { machine, opens: None })
+    }
+
+    fn effective_spot_machine(&self, machine: &MachineId) -> Result<MachineId, Dimmed> {
+        if self.machines.local_hidden() && machine == self.machines.local_id() {
+            return self
+                .machines
+                .starred_now()
+                .map(|m| m.id.clone())
+                .map_err(|why| self.languages.show(&why).text().to_owned().into());
+        }
+        Ok(machine.clone())
     }
 
     fn top_bar_send_pane(&self, snippet: &Snippet, runs: Runs, spot: &Spot, machine: &MachineId) -> Option<PaneId> {

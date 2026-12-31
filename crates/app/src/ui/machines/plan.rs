@@ -2,7 +2,9 @@
 //! foot and its height, so only the cards in view are drawn. Its own module
 //! as the measuring, apart from the drawing.
 
+use super::default_folder::{DefaultFolderPlan, default_folder_plan};
 use super::home_relay::{HomeRelayPlan, home_relay_plan};
+use super::setup::{SetupPlan, setup_plan};
 use super::version::{VersionPlan, version_plan};
 use super::{BUTTON, CHIP, FIELD, LABEL, LINE, PAD, ROW, WIDE};
 use crate::language::messages::{machines, settings};
@@ -41,10 +43,14 @@ pub(super) struct Plan<'a> {
     pub(super) version: VersionPlan,
     /// Its home relay address row (editable for owned online machines).
     pub(super) home_relay: Option<HomeRelayPlan>,
+    /// Its default starting folder row (editable for owned machines).
+    pub(super) default_folder: Option<DefaultFolderPlan>,
     /// Its "Reach from anywhere": none on this machine.
     pub(super) relay: super::relay::RelayPlan,
     /// Its forwards: none on a machine shared with this home.
     pub(super) forwards: super::forwards::ForwardsPlan,
+    /// Its setup steps (Settings → Machines).
+    pub(super) setup: SetupPlan,
     /// Its height: what it holds, or more to be as tall as the tallest
     /// card in its row.
     pub(super) height: f32,
@@ -82,8 +88,10 @@ pub(super) fn plan<'a>(w: &Workspace, look: &Look, fonts: &mut Fonts, m: &'a Mac
     };
     let version = version_plan(w, look, fonts, m, inner);
     let home_relay = home_relay_plan(w, look, fonts, m, inner);
+    let default_folder = default_folder_plan(w, look, fonts, m, inner);
     let relay = super::relay::plan(look, fonts, m, &card, inner);
     let forwards = super::forwards::plan(w, look, fonts, m, inner);
+    let setup = setup_plan(w, look, m, inner);
     let mut plan = Plan {
         m,
         card,
@@ -94,8 +102,10 @@ pub(super) fn plan<'a>(w: &Workspace, look: &Look, fonts: &mut Fonts, m: &'a Mac
         foot,
         version,
         home_relay,
+        default_folder,
         relay,
         forwards,
+        setup,
         height: 0.0,
     };
     plan.height = plan.measured();
@@ -118,7 +128,11 @@ impl Plan<'_> {
             height += CHIP + 6.0;
         }
         height += self.ssh_lines.len() as f32 * LINE;
-        height += self.home_relay.as_ref().map_or(0.0, |relay| relay.height) + self.relay.height + self.forwards.height;
+        height += self.home_relay.as_ref().map_or(0.0, |relay| relay.height)
+            + self.default_folder.as_ref().map_or(0.0, |folder| folder.height)
+            + self.relay.height
+            + self.forwards.height
+            + self.setup.height;
         height += 8.0 + 1.0;
         height += match &self.foot {
             FootPlan::Buttons(..) => 12.0 + BUTTON + PAD,

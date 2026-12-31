@@ -12,10 +12,11 @@
 //! 4. Tracks live Remote Desktop HTTPS `CONNECT` tunnels so revoking a host
 //!    immediately tears down active streams.
 
+use super::manifest::is_local_host;
 use std::collections::{HashMap, HashSet};
 use std::io::{BufRead, BufReader, Write};
 use std::net::{IpAddr, Ipv4Addr, Shutdown, SocketAddr, TcpListener, TcpStream, ToSocketAddrs};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
 use std::thread;
 
@@ -34,6 +35,7 @@ struct ProxyState {
     routes: PreviewRoutes,
     allowed: AllowedHosts,
     blocked_loopback: BlockedLoopbackPorts,
+    public_blocked: Arc<AtomicBool>,
     live: LiveTunnels,
 }
 
@@ -47,6 +49,7 @@ pub struct BrowserProxy {
     pub allowed: AllowedHosts,
     /// Loopback ports reserved by Yori itself (proxy port, Agent CDP port).
     pub blocked_loopback: BlockedLoopbackPorts,
+    public_blocked: Arc<AtomicBool>,
     live: LiveTunnels,
 }
 
@@ -58,11 +61,13 @@ impl BrowserProxy {
         let routes: PreviewRoutes = Arc::new(RwLock::new(HashMap::new()));
         let allowed: AllowedHosts = Arc::new(RwLock::new(HashSet::new()));
         let blocked_loopback: BlockedLoopbackPorts = Arc::new(RwLock::new(HashSet::from([addr.port()])));
+        let public_blocked = Arc::new(AtomicBool::new(false));
         let live: LiveTunnels = Arc::new(Mutex::new(HashMap::new()));
         let state = ProxyState {
             routes: routes.clone(),
             allowed: allowed.clone(),
             blocked_loopback: blocked_loopback.clone(),
+            public_blocked: public_blocked.clone(),
             live: live.clone(),
         };
         thread::Builder::new().name("yori-browser-proxy".into()).spawn(move || {
@@ -71,7 +76,12 @@ impl BrowserProxy {
                 thread::spawn(move || handle_client(stream, &st));
             }
         })?;
-        Ok(BrowserProxy { addr, routes, allowed, blocked_loopback, live })
+        Ok(BrowserProxy { addr, routes, allowed, blocked_loopback, public_blocked, live })
+    }
+
+    /// Block all non-loopback hosts once the browser runtime passes its expiry grace period (Q5).
+    pub fn set_public_blocked(&self, blocked: bool) {
+        self.public_blocked.store(blocked, Ordering::Relaxed);
     }
 
     /// Prevent browser pages from connecting to an internal Yori loopback `port`.
@@ -160,19 +170,36 @@ fn is_loopback_ip(ip: IpAddr) -> bool {
     }
 }
 
+#[cfg(test)]
 pub(super) fn resolve_target(
     host: &str,
     port: u16,
     routes: &PreviewRoutes,
     blocked_loopback: &BlockedLoopbackPorts,
 ) -> Result<SocketAddr, &'static str> {
+    resolve_target_with_policy(host, port, routes, blocked_loopback, false)
+}
+
+pub(super) fn resolve_target_with_policy(
+    host: &str,
+    port: u16,
+    routes: &PreviewRoutes,
+    blocked_loopback: &BlockedLoopbackPorts,
+    public_blocked: bool,
+) -> Result<SocketAddr, &'static str> {
     let clean = canonical_host(host);
     if let Some(dest) = preview_route(&clean, port, routes) {
         return Ok(dest);
     }
+    if public_blocked && !is_local_host(&clean) {
+        return Err("blocked: browser runtime expired (update Yori to browse public sites)");
+    }
     let addrs: Vec<SocketAddr> = (clean.as_str(), port).to_socket_addrs().map_err(|_| "dns failed")?.collect();
     if addrs.is_empty() {
         return Err("no addresses");
+    }
+    if public_blocked && !addrs.iter().all(|a| is_loopback_ip(a.ip())) {
+        return Err("blocked: browser runtime expired (update Yori to browse public sites)");
     }
     check_resolved_addrs(&addrs, port, blocked_loopback)
 }
@@ -236,7 +263,13 @@ fn handle_client(mut client: TcpStream, state: &ProxyState) {
         let _ = client.write_all(b"HTTP/1.1 400 Bad Request\r\n\r\n");
         return;
     };
-    let dest = match resolve_target(&host, port, &state.routes, &state.blocked_loopback) {
+    let dest = match resolve_target_with_policy(
+        &host,
+        port,
+        &state.routes,
+        &state.blocked_loopback,
+        state.public_blocked.load(Ordering::Relaxed),
+    ) {
         Ok(d) => d,
         Err(why) => {
             let _ = write!(client, "HTTP/1.1 403 Forbidden\r\nContent-Length: {}\r\n\r\n{why}", why.len());
@@ -299,7 +332,13 @@ fn handle_connect(mut client: TcpStream, target: &str, state: &ProxyState) {
         let _ = client.write_all(b"HTTP/1.1 400 Bad Request\r\n\r\n");
         return;
     };
-    match resolve_target(&h, p, &state.routes, &state.blocked_loopback) {
+    match resolve_target_with_policy(
+        &h,
+        p,
+        &state.routes,
+        &state.blocked_loopback,
+        state.public_blocked.load(Ordering::Relaxed),
+    ) {
         Ok(dest) => match TcpStream::connect(dest) {
             Ok(upstream) => {
                 let key = (canonical_host(&h), p);

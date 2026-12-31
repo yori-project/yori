@@ -13,6 +13,7 @@ enum OpenCard {
     Share,
     SshCard,
     AgentPicker,
+    Setup,
     Jump,
     Connect,
     NewTabMenu,
@@ -31,6 +32,7 @@ struct Open {
     share: bool,
     ssh_card: bool,
     agent_picker: bool,
+    setup: bool,
     jump: bool,
     connect: bool,
     new_tab_menu: bool,
@@ -49,6 +51,7 @@ impl Open {
             share: win.share.is_some(),
             ssh_card: win.ssh_card.is_some(),
             agent_picker: win.agent_picker.is_some(),
+            setup: win.setup.is_some(),
             jump: win.jump.is_some(),
             connect: w.connect_here(),
             new_tab_menu: win.new_tab_menu.is_some(),
@@ -71,6 +74,7 @@ impl Open {
             (self.share && !self.jump, OpenCard::Share),
             (self.ssh_card && !self.jump, OpenCard::SshCard),
             (self.agent_picker && !self.jump, OpenCard::AgentPicker),
+            (self.setup && !self.jump, OpenCard::Setup),
             (self.jump, OpenCard::Jump),
             (self.connect, OpenCard::Connect),
             (self.new_tab_menu, OpenCard::NewTabMenu),
@@ -133,6 +137,7 @@ impl App {
             OpenCard::Share => self.share_takes(target, button),
             OpenCard::SshCard => self.ssh_card_takes(target, button),
             OpenCard::AgentPicker => self.agent_picker_takes(target, button),
+            OpenCard::Setup => self.setup_takes(target, button),
             OpenCard::Jump => self.jump_takes(target, button),
             OpenCard::Connect => self.connect_takes(target, button),
             other => self.open_menu_click(other, target, button),
@@ -328,6 +333,7 @@ mod tests {
             share: true,
             ssh_card: true,
             agent_picker: true,
+            setup: true,
             jump: true,
             connect: true,
             new_tab_menu: true,
@@ -349,7 +355,7 @@ mod tests {
             Open { share: false, ssh_card: false, jump: false, ..all }.card_over_menus(),
             Some(OpenCard::AgentPicker)
         );
-        let below_jump = Open { share: false, ssh_card: false, agent_picker: false, jump: false, ..all };
+        let below_jump = Open { share: false, ssh_card: false, agent_picker: false, setup: false, jump: false, ..all };
         assert_eq!(below_jump.card_over_menus(), Some(OpenCard::Connect));
         assert_eq!(Open { connect: false, ..below_jump }.card_over_menus(), Some(OpenCard::NewTabMenu));
         assert_eq!(

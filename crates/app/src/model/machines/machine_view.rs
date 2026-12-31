@@ -73,6 +73,10 @@ pub struct MachineView {
     /// app's and the daemons' restarts, so its row says "offline · seen 2
     /// days ago" before this run has reached it. `None` if none has.
     pub last_seen: Option<SystemTime>,
+    /// True when this machine is the local hardware-isolated sandbox VM
+    /// (blocks unsolicited OSC 52 clipboard writes and uses isolated browser
+    /// profiles).
+    pub is_sandbox: bool,
 }
 
 impl MachineView {
@@ -96,6 +100,7 @@ impl MachineView {
             relay: None,
             home_relay: None,
             last_seen: None,
+            is_sandbox: false,
         }
     }
 

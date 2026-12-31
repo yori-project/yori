@@ -1,7 +1,4 @@
-//! Building one frame from the model: the sidebar and the tab strip, each
-//! pane's card or tab, the side panels, then what goes over the panes (a
-//! question, the menus, the branch switcher) and the dialogs over
-//! everything. Its own module as the order a frame is drawn in.
+//! Builds a frame in paint order, from the layout blocks through pane overlays to modal dialogs.
 
 use super::driver_card::{self, Ask, called};
 use super::layers::{Layer, layers};
@@ -301,6 +298,7 @@ fn modal_dialog_open(s: &Scene, w: &Workspace) -> bool {
         || win.share.is_some()
         || win.ssh_card.is_some()
         || win.agent_picker.is_some()
+        || win.setup.is_some()
         || w.machine_settings.relay_warning.is_some()
         || win.jump.is_some()
 }
@@ -366,6 +364,10 @@ fn dialogs(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fonts) {
     }
     if let Some(card) = &w.win().ssh_card {
         super::super::sshcard::draw(s, w, card, &look.person_look(), fonts);
+        s.cursor = None;
+    }
+    if let Some(screen) = &w.win().setup {
+        super::super::setup::draw(s, w, screen, &look.person_look(), fonts);
         s.cursor = None;
     }
     if let Some(picker) = &w.win().agent_picker {

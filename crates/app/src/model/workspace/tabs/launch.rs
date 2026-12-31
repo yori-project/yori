@@ -24,12 +24,15 @@ impl Destination {
 
 impl Workspace {
     /// A terminal block belongs to its own session but has no tab to
-    /// insert after. Only a window without a terminal uses the star.
+    /// insert after. A hidden host or a window without a terminal uses the star.
     pub(in super::super) fn tab_destination(&self) -> Result<Destination, Said> {
         let Some(pane) = self.chosen_pane().filter(|p| self.panes.contains_key(p)) else {
             return Ok(Destination::New(self.machines.starred_now()?.id.clone()));
         };
         let place = self.place_of_pane(pane).ok_or_else(refusals::no_machine_for_tab)?;
+        if self.machines.local_hidden() && &place.machine == self.machines.local_id() {
+            return Ok(Destination::New(self.machines.starred_now()?.id.clone()));
+        }
         let after = self.layout.tab_of(pane).and_then(|tab| self.tab_key(tab.id));
         if after.is_none() {
             let shown = &self.panes[&pane];

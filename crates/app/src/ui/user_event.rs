@@ -48,6 +48,10 @@ pub enum UserEvent {
     /// The native file chooser returned a path (or none when cancelled) for a
     /// custom quick-action icon, tagged with the draft number that opened it.
     IconFilePicked(u64, Option<std::path::PathBuf>),
+    /// Open the native OS folder picker on the main thread (macOS `NSOpenPanel`).
+    OpenFolderPicker(super::folder_chooser::FolderPickPurpose, String),
+    /// The native OS folder picker returned a directory (or `None` when cancelled).
+    FolderPicked(super::folder_chooser::FolderPickPurpose, Option<std::path::PathBuf>),
     /// Event or decoded frame from the out-of-process `YoriBrowser` helper.
     Browser(super::browser_host::BrowserHostEvent),
     /// Event from the microphone capture or device discovery background thread.
@@ -99,6 +103,8 @@ impl UserEvent {
             UserEvent::Notification(_) => "a notification",
             UserEvent::QuitAsked => "quit asked",
             UserEvent::IconFilePicked(..) => "an icon picked",
+            UserEvent::OpenFolderPicker(..) => "open folder picker",
+            UserEvent::FolderPicked(..) => "a folder picked",
             UserEvent::Mic(_) => "microphone event",
             _ => unreachable!("handled in worker_reason"),
         }

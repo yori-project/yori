@@ -152,6 +152,29 @@ impl LinkBrowser {
     }
 }
 
+/// How folders open in the sidebar (`folder_mode`).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum FolderMode {
+    /// Expand folders inline as an indented tree (the default).
+    #[default]
+    Tree,
+    /// Open one folder at a time with a navigation bar and breadcrumbs.
+    Browse,
+}
+
+impl FolderMode {
+    /// Every one, in the order a refused value lists their words.
+    pub(super) const ALL: [FolderMode; 2] = [FolderMode::Tree, FolderMode::Browse];
+
+    /// As `settings.toml` writes it.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            FolderMode::Tree => "tree",
+            FolderMode::Browse => "browse",
+        }
+    }
+}
+
 /// Whether the app sends its anonymous usage reports (`usage_reports`).
 /// Unlike any other setting, one that can't be known never counts as what
 /// it was before: consent isn't guessed.

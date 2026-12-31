@@ -283,3 +283,57 @@ fn picked_scrolls_to_the_last_agent_and_shows_it_without_changing_tabs() {
     assert_eq!(w.layout.tabs().len(), tabs);
     assert!(w.placement().views().blocks.iter().any(|(_, v)| v.node().as_str() == "picked"));
 }
+
+#[test]
+fn browse_and_drop_in_files_leave_the_machine_toggle_alone() {
+    use crate::model::settings::FolderMode;
+    use crate::model::workspace::Effect;
+    let (_, mut w) = machine_lists();
+    let local = w.machines.local_id().clone();
+    w.set_folder_mode(FolderMode::Browse);
+    w.take_effects();
+    w.home = Some("/home/example".into());
+    w.set_default_folder_from_path(&local, std::path::Path::new("/home/example/projects")).unwrap();
+    assert!(w.take_effects().iter().any(|e| matches!(e, Effect::ListFolder { machine, path, .. }
+        if machine == &local && path == "projects")));
+    w.browse_open(&local, None, "projects/source").unwrap();
+    assert!(!w.folders_shown(&local));
+    let s = drawn(&mut w);
+    let files = slot(&s, "files");
+    let header = s.hits.iter().find(|h| h.target == Target::Machine(local.clone()) && within(h.rect, files)).unwrap();
+    assert_eq!(folder_at(&w, &s, middle(header.rect)).unwrap().folder, "projects/source");
+    let crumbs: Vec<_> =
+        s.hits.iter().filter(|h| matches!(&h.target, Target::FolderNav(hit) if hit.machine() == &local)).collect();
+    assert!(!crumbs.is_empty());
+    assert!(crumbs.iter().all(|h| within(h.rect, files)));
+    assert!(crumbs.iter().any(|h| folder_at(&w, &s, middle(h.rect)).is_some_and(|d| d.folder == "projects")));
+    let state = crate::model::state::state(&w, &Default::default());
+    let sidebar = &state["sidebar"];
+    assert_eq!(sidebar["machines"][0]["current_folder"], "projects/source");
+    assert!(sidebar["files"].as_array().unwrap().iter().any(|r| r["kind"] == "nav" && r["path"] == "projects/source"));
+}
+
+#[test]
+fn reordering_in_a_repeated_list_uses_only_the_target_block() {
+    use crate::ui::machine_drag::machine_drop;
+    let mut w = showing(vec![block("files", Block::Files), block("panes", Block::Panes), block("other", Block::Files)]);
+    let mut peer = w.machines.list[1].clone();
+    peer.id = MachineId::new("sandbox");
+    let sandbox = peer.id.clone();
+    w.machines.list.push(peer);
+    w.machines.set_sandbox_id(Some(sandbox.clone()));
+    let s = drawn(&mut w);
+    let files = slot(&s, "files");
+    let other = slot(&s, "other");
+    assert_eq!(w.machines.list[1].id, sandbox);
+    let at = (middle(files).0, files.bottom() - 10.);
+    let drop = machine_drop(&s, &w, &sandbox, at).unwrap();
+    assert!(within(drop.line, files));
+    assert_eq!(drop.to, 3);
+    let second = machine_drop(&s, &w, &sandbox, (middle(other).0, at.1)).unwrap();
+    assert!(within(second.line, other));
+    assert_eq!(second.to, drop.to);
+    assert!(machine_drop(&s, &w, &sandbox, (middle(slot(&s, "panes")).0, at.1)).is_none());
+    assert!(w.machines.move_row(&sandbox, drop.to));
+    assert_eq!(w.saved().window.machine_order.last().unwrap(), sandbox.as_str());
+}

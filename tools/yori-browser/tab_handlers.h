@@ -124,10 +124,11 @@ inline void CEF_CALLBACK rh_popup_show(cef_render_handler_t* self, cef_browser_t
     std::string shm_name;
     uint64_t seq = 0;
     if (!t->shm.popup_show && t->shm.write_composited(t->scale, shm_name, seq)) {
-        char buf[256];
+        std::string esc_shm = json_escape(shm_name);
+        char buf[384];
         snprintf(buf, sizeof(buf),
                  "{\"ev\":\"frame\",\"id\":%llu,\"width\":%d,\"height\":%d,\"shm\":\"%s\",\"seq\":%llu}",
-                 (unsigned long long)t->id, t->shm.view_w, t->shm.view_h, shm_name.c_str(),
+                 (unsigned long long)t->id, t->shm.view_w, t->shm.view_h, esc_shm.c_str(),
                  (unsigned long long)seq);
         emit_json(buf);
     }
@@ -149,10 +150,11 @@ inline void CEF_CALLBACK rh_paint(cef_render_handler_t* self, cef_browser_t*, ce
     bool ok = (type == PET_POPUP) ? t->shm.publish_popup(w, h, buf, t->scale, shm_name, seq)
                                   : t->shm.publish_frame(w, h, buf, t->scale, shm_name, seq);
     if (ok) {
-        char out[256];
+        std::string esc_shm = json_escape(shm_name);
+        char out[384];
         snprintf(out, sizeof(out),
                  "{\"ev\":\"frame\",\"id\":%llu,\"width\":%d,\"height\":%d,\"shm\":\"%s\",\"seq\":%llu}",
-                 (unsigned long long)t->id, t->shm.view_w, t->shm.view_h, shm_name.c_str(),
+                 (unsigned long long)t->id, t->shm.view_w, t->shm.view_h, esc_shm.c_str(),
                  (unsigned long long)seq);
         emit_json(out);
     }

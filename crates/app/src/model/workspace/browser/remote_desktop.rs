@@ -1,6 +1,6 @@
 //! Frameless TailRemote Remote Desktop pane lifecycle in `Workspace`.
 
-use super::NewBrowser;
+use super::{LaunchRuntime, NewBrowser};
 use crate::language::messages::browser as words;
 use crate::language::{Said, Theirs};
 use crate::model::browser::protocol::HostMsg;
@@ -36,6 +36,7 @@ impl Workspace {
             },
             url: "about:blank".into(),
             editing_address: false,
+            launch: LaunchRuntime::Now,
         });
         self.effects.push(Effect::Browser(BrowserEffect::ProbeTailRemote {
             pane,
@@ -64,6 +65,7 @@ impl Workspace {
             },
             url: "about:blank".into(),
             editing_address: false,
+            launch: LaunchRuntime::Now,
         });
         self.effects.push(Effect::Browser(BrowserEffect::ProbeTailRemote {
             pane,

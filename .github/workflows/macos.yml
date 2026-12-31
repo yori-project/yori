@@ -169,6 +169,8 @@ jobs:
             -framework Cocoa \
             -o "$app/YoriBrowser" \
             tools/yori-browser/main.mm
+          crates/sandbox/macos/build-yori-vm.sh "$app/yori-vm"
+          "$app/yori-vm" self-test
           ditto -c -k "$app" "$out/Yori-macos-aarch64.zip"
           said="$("$app/yori-app" --version)"
           echo "$said"
@@ -245,6 +247,9 @@ jobs:
             sleep 10
           done
           app/yori-app-install bundle app/yori-app daemon/yori-macos-aarch64 stage
+          if [ -f daemon/yori-browser-tools-macos-aarch64.tar.zst ]; then
+            cp daemon/yori-browser-tools-macos-aarch64.tar.zst stage/Yori.app/Contents/Resources/
+          fi
       - if: startsWith(github.ref, 'refs/tags/v')
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

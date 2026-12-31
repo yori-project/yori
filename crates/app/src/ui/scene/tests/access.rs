@@ -209,6 +209,7 @@ fn banners(compare: &mut Compare) {
         tabs: vec![BrowserTab::new(id, String::new(), false)],
         active: 0,
         status: RuntimeStatus::Starting,
+        expiry: crate::model::browser::manifest::ExpiryState::Fresh,
         agent: AgentConsent::Pending {
             machine,
             session,

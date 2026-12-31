@@ -2,10 +2,11 @@
 //! entries, its pins, and its groups of pins.
 
 use crate::model::commands::Command;
-use crate::model::files::InTree;
+use crate::model::files::{FolderNavHit, InTree};
 use crate::model::layout::Rect;
 use crate::model::machines::MachineId;
 use crate::model::quick_actions::Placed;
+use crate::model::settings::FolderMode;
 use crate::model::workspace::quick_actions::{MoreAnchor, PressedAt, QuickOutcome};
 use crate::ui::drag::Drag;
 use crate::ui::field_text::FieldText;
@@ -62,6 +63,7 @@ impl App {
             Target::Folders(m) => {
                 let _ = self.run_command(Command::ToggleFolders, &[m.to_string()]);
             }
+            Target::FolderNav(hit) => self.press_folder_nav(hit),
             Target::HiddenFiles(m) => {
                 let _ = self.run_command(Command::ToggleHidden, &[m.to_string()]);
             }
@@ -91,8 +93,27 @@ impl App {
         }
     }
 
-    /// A folder's row clicked: expanded or collapsed in its tree.
+    /// A Browse-mode breadcrumb segment or `"Go to ~"` action pressed.
+    fn press_folder_nav(&mut self, hit: FolderNavHit) {
+        let res = match hit {
+            FolderNavHit::Segment { machine, pin, path } => self.workspace.browse_open(&machine, pin, &path),
+            FolderNavHit::GoHome { machine, pin } => self.workspace.browse_go_os_home(&machine, pin),
+        };
+        if let Err(why) = res {
+            self.workspace.say(why);
+        }
+        self.redraw();
+    }
+
+    /// A folder's row clicked: navigated into in Browse mode, or expanded/collapsed in Tree mode.
     pub(in crate::ui) fn press_folder_entry(&mut self, at: InTree) {
+        if self.workspace.files.folder_mode == FolderMode::Browse {
+            if let Err(why) = self.workspace.browse_open(&at.machine, at.pin, &at.path) {
+                self.workspace.say(why);
+            }
+            self.redraw();
+            return;
+        }
         let Some(pin) = at.pin else {
             let _ = self.run_command(Command::ToggleFolder, &[at.machine.to_string(), at.path]);
             return;
@@ -109,13 +130,13 @@ impl App {
     pub(super) fn press_pin(&mut self, target: Target, at: (f32, f32)) {
         match target {
             Target::Pin { machine, pin } => self.ui_mut().drag = Some(Drag::Pin(machine, pin, at, false)),
-            Target::PinTerminal { machine, pin } => {
+            Target::PinTerminal(machine, pin) => {
                 if let Err(why) = self.workspace.open_pin(&machine, pin) {
                     self.workspace.say(why);
                 }
             }
             // The agent and editor quick actions.
-            Target::PinAgent { machine, pin } => {
+            Target::PinAgent(machine, pin) => {
                 let res = if self.workspace.needs_preferred_agent(&machine) {
                     self.workspace.pin_folder(&machine, pin).and_then(|f| self.workspace.open_agent_picker(&machine, f))
                 } else {
@@ -125,7 +146,7 @@ impl App {
                     self.workspace.say(why);
                 }
             }
-            Target::PinEditor { machine, pin } => {
+            Target::PinEditor(machine, pin) => {
                 if let Err(why) = self.workspace.open_pin_in_editor(&machine, pin) {
                     self.workspace.say(why);
                 }
@@ -179,12 +200,12 @@ impl App {
                     });
                 }
             }
-            Target::GroupTerminal { machine, group } => {
+            Target::GroupTerminal(machine, group) => {
                 if let Err(why) = self.workspace.open_group(&machine, group) {
                     self.workspace.say(why);
                 }
             }
-            Target::GroupEditor { machine, group } => {
+            Target::GroupEditor(machine, group) => {
                 if let Err(why) = self.workspace.open_group_in_editor(&machine, group) {
                     self.workspace.say(why);
                 }

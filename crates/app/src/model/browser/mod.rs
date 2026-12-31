@@ -3,13 +3,17 @@
 //! `Structure`, solo `CNode`, or shared session layouts.
 
 pub mod agent;
+pub mod manifest;
 pub mod placement;
+mod progress;
 pub mod protocol;
 pub mod proxy;
 pub mod state;
 pub mod tailremote;
 #[cfg(test)]
 mod tests;
+
+pub use progress::BrowserInstallProgress;
 
 use super::layout::{Axis, PaneId, TabId};
 use super::machines::{MachineId, Place};
@@ -81,7 +85,7 @@ pub enum RuntimeStatus {
     /// Runtime not yet installed on this device.
     NotInstalled,
     /// Runtime download / setup in progress.
-    Installing(String),
+    Installing(BrowserInstallProgress),
     /// Helper process starting up.
     Starting,
     /// Helper ready and rendering frames.
@@ -117,6 +121,8 @@ pub const BROWSER_BAR_H: f32 = 34.0;
 pub const BROWSER_TAB_BAR_H: f32 = 28.0;
 /// Height of the inline agent consent banner when an agent is awaiting approval.
 pub const AGENT_BANNER_H: f32 = 34.0;
+/// Height of the inline browser expiry warning banner.
+pub const EXPIRY_BANNER_H: f32 = 30.0;
 
 /// One web page tab inside a [`BrowserPane`].
 #[derive(Debug, Clone)]
@@ -202,6 +208,8 @@ pub struct BrowserPane {
     pub active: usize,
     /// Helper runtime state.
     pub status: RuntimeStatus,
+    /// Expiry status of the installed browser runtime (Q5).
+    pub expiry: manifest::ExpiryState,
     /// Ephemeral agent consent and live presence state (never on `Browse`).
     pub agent: AgentConsent,
 }
@@ -248,6 +256,9 @@ impl BrowserPane {
         if !matches!(self.mode, BrowserMode::RemoteDesktop { .. }) && matches!(self.agent, AgentConsent::Pending { .. })
         {
             h += AGENT_BANNER_H;
+        }
+        if self.expiry != manifest::ExpiryState::Fresh {
+            h += EXPIRY_BANNER_H;
         }
         h
     }

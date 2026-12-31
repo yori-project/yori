@@ -143,6 +143,9 @@ pub struct Scene {
     /// How much taller the Share dialog is than the room it has: how far
     /// it may scroll, when it was drawn.
     pub share_overflow: f32,
+    /// The last machine, or line of "See changes", the setup screen can be
+    /// scrolled to start from.
+    pub setup_last_line: usize,
     /// Each session history tab drawn, and the furthest its list may
     /// scroll (the first row from which the rest fill it), when it was
     /// drawn.

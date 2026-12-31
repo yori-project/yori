@@ -119,6 +119,11 @@ fn cursor_over(hover: Option<&Target>) -> CursorIcon {
             ))
             | Some(Target::AgentPicker(
                 crate::model::agent_picker::Hit::Outside | crate::model::agent_picker::Hit::Card,
+            ))
+            | Some(Target::Setup(
+                crate::model::setup::Hit::Outside
+                | crate::model::setup::Hit::Card
+                | crate::model::setup::Hit::Problem(_),
             )) => CursorIcon::Default,
             Some(
                 Target::FontField

@@ -224,6 +224,9 @@ impl App {
         // and a machine's mark while it moves to a direct path.
         let working = self.workspace.connect.spinning()
             || self.workspace.machines.any_moving()
+            || self.workspace.setup_spins()
+            || self.workspace.sandbox_spins()
+            || self.workspace.browser_spins()
             || (self.workspace.outside().first(crate::model::blocks::Block::Agents).is_some()
                 && crate::model::sidebar::agents(&self.workspace)
                     .iter()

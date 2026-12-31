@@ -59,6 +59,8 @@ mod open_apart;
 #[cfg(test)]
 mod played_daemon;
 mod run;
+mod sandbox;
+mod setup;
 mod share;
 mod shells;
 mod updates;
@@ -149,6 +151,14 @@ impl Notify {
     /// Queue `notice`, waiting while the queue is full.
     async fn send(&self, notice: Notice) {
         if self.tx.send(notice).await.is_ok() {
+            self.waker.wake();
+        }
+    }
+
+    /// Best-effort non-blocking send for live progress updates from detached
+    /// worker threads without risking deadlock if the queue is saturated.
+    fn try_send(&self, notice: Notice) {
+        if self.tx.try_send(notice).is_ok() {
             self.waker.wake();
         }
     }

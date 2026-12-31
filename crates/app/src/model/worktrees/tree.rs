@@ -150,7 +150,7 @@ impl Tree {
     /// Every open folder, to list again (the tab shown again, the
     /// window's focus).
     pub fn read_again(&mut self) -> Vec<String> {
-        let folders = self.files.to_read_again(&self.machine, None);
+        let folders = self.files.to_read_again(&self.machine, "", None);
         let asks: Vec<String> =
             folders.iter().filter_map(|f| self.files.list(&self.machine, f, Purpose::Drawn)).map(|a| a.path).collect();
         self.asking(asks)

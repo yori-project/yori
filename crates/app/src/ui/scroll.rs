@@ -42,6 +42,12 @@ impl App {
             return true;
         }
         self.forget_panel_input();
+        if self.workspace.win().setup.is_some() {
+            let last = self.ui().scene.setup_last_line;
+            self.workspace.scroll_setup(rows, last);
+            self.redraw();
+            return true;
+        }
         if self.scroll_share(x, y, rows) {
             return true;
         }

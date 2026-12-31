@@ -1,5 +1,6 @@
 //! Tests of the sidebar's rows: what is listed, in what order and how far down, and what rows say.
 
+mod row_kinds;
 mod sections;
 
 use super::*;
@@ -8,6 +9,7 @@ use crate::model::keymap::{Keymap, Platform};
 use crate::model::machines::tests_support::fingerprint;
 use crate::model::sidebar_top::rows_top;
 use crate::model::sidebar_top::{LOGO_ROW, ROWS_TOP_MOST};
+use row_kinds::kinds;
 use yori_client::Role;
 use yori_client::SessionId;
 use yori_client::agents::State;
@@ -103,32 +105,6 @@ fn workspace() -> Workspace {
         vec![session("pairing", &[("p/1", TerminalState::Running)])],
     );
     w
-}
-
-fn kinds(rows: &[Placed]) -> Vec<String> {
-    rows.iter()
-        .map(|p| match &p.row {
-            Row::Section(s) => s.label().in_english(),
-            Row::Machine(m) => format!("machine {}", &m.as_str()[..2]),
-            Row::SessionsLabel(_) => "Sessions".into(),
-            Row::Session { session, pin: None, .. } => format!("session {session}"),
-            Row::Session { session, pin: Some(_), .. } => format!("    session {session}"),
-            Row::Terminal { terminal, pin: None, .. } => format!("term {terminal}"),
-            Row::Terminal { terminal, pin: Some(_), .. } => format!("    term {terminal}"),
-            Row::AgentGroup(g) => heading(*g).in_english(),
-            Row::More { hidden, .. } => format!("{hidden} more"),
-            Row::KeptUnseen { .. } => p.row.note().unwrap().in_english(),
-            Row::Shared { session, .. } => format!("shared {session}"),
-            Row::Agent(a) => format!("agent {} {}", a.program.as_deref().unwrap_or("-"), a.place().in_english()),
-            Row::Pin { folder, group, .. } => {
-                format!("{}pin {}", if group.is_some() { "  " } else { "" }, folder.display())
-            }
-            Row::Group { name, .. } => format!("group {name}"),
-            Row::Entry { path, folder, .. } => format!("{} {path}", if *folder { "folder" } else { "file" }),
-            Row::EntryMore { hidden, .. } => format!("{hidden} more files"),
-            Row::EntryNote { text, .. } => format!("note {}", text.in_english()),
-        })
-        .collect()
 }
 
 #[test]

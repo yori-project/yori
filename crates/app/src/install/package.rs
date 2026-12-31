@@ -104,14 +104,31 @@ pub fn deb_control(version: &str, arch: LinuxArch, installed_kib: u64, min_glibc
          Installed-Size: {installed_kib}\n\
          Maintainer: {MAINTAINER}\n\
          Homepage: {HOMEPAGE}\n\
-         Depends: libc6 (>= {min_glibc}), libgcc-s1, libvulkan1, libxkbcommon0{sandbox}\n\
-         Recommends: libwayland-client0, libx11-6, mesa-vulkan-drivers, fonts-noto-color-emoji\n\
+         Depends: libc6 (>= {min_glibc}), libgcc-s1, libvulkan1, libxkbcommon0, libnss3, libnspr4, libatk1.0-0t64 | libatk1.0-0, libatk-bridge2.0-0t64 | libatk-bridge2.0-0, libcups2t64 | libcups2, libdrm2, libdbus-1-3, libgbm1, libpango-1.0-0, libcairo2, libasound2t64 | libasound2, libxcomposite1, libxdamage1, libxfixes3, libxrandr2{sandbox}\n\
+         Recommends: libwayland-client0, libx11-6, mesa-vulkan-drivers, fonts-noto-color-emoji, gnome-session-canberra\n\
          Description: {SUMMARY}\n\
          {body}\n",
         arch = arch.deb_name(),
         sandbox = if arch == LinuxArch::X86_64 { ", bubblewrap" } else { "" },
     ))
 }
+
+const RPM_CEF_REQUIRES: &str = "\
+Requires:       libnss3.so()(64bit)\n\
+Requires:       libnspr4.so()(64bit)\n\
+Requires:       libatk-1.0.so.0()(64bit)\n\
+Requires:       libatk-bridge-2.0.so.0()(64bit)\n\
+Requires:       libcups.so.2()(64bit)\n\
+Requires:       libdrm.so.2()(64bit)\n\
+Requires:       libdbus-1.so.3()(64bit)\n\
+Requires:       libgbm.so.1()(64bit)\n\
+Requires:       libpango-1.0.so.0()(64bit)\n\
+Requires:       libcairo.so.2()(64bit)\n\
+Requires:       libasound.so.2()(64bit)\n\
+Requires:       libXcomposite.so.1()(64bit)\n\
+Requires:       libXdamage.so.1()(64bit)\n\
+Requires:       libXfixes.so.3()(64bit)\n\
+Requires:       libXrandr.so.2()(64bit)\n";
 
 /// Render an RPM `.spec` file that packages `stage_root/usr` and the
 /// license files in `license_dir` at `version`. The target architecture
@@ -122,6 +139,7 @@ pub fn rpm_spec(version: &str, stage_root: &Path, license_dir: &Path) -> io::Res
     let stage = rpm_path("stage root", stage_root)?;
     let licenses = rpm_path("license dir", license_dir)?;
     let body = DESCRIPTION_LINES.join("\n");
+    let tail = rpm_post_and_files();
     Ok(format!(
         "%global debug_package %{{nil}}\n\
          %global _build_id_links none\n\
@@ -136,11 +154,13 @@ pub fn rpm_spec(version: &str, stage_root: &Path, license_dir: &Path) -> io::Res
          AutoReqProv:    no\n\
          Requires:       libvulkan.so.1()(64bit)\n\
          Requires:       libxkbcommon.so.0()(64bit)\n\
+         {RPM_CEF_REQUIRES}\
          %ifarch x86_64\n\
          Requires:       bubblewrap\n\
          %endif\n\
          Recommends:     libwayland-client.so.0()(64bit)\n\
          Recommends:     libX11.so.6()(64bit)\n\
+         Recommends:     libcanberra-gtk3\n\
          \n\
          %description\n\
          {body}\n\
@@ -148,15 +168,32 @@ pub fn rpm_spec(version: &str, stage_root: &Path, license_dir: &Path) -> io::Res
          %install\n\
          mkdir -p %{{buildroot}}\n\
          cp -a \"{stage}/usr\" %{{buildroot}}/\n\
+         if [ -d \"{stage}/opt\" ]; then cp -a \"{stage}/opt\" %{{buildroot}}/; fi\n\
+         if [ -d \"{stage}/etc\" ]; then cp -a \"{stage}/etc\" %{{buildroot}}/; fi\n\
          mkdir -p %{{buildroot}}/usr/share/licenses/{APP_ID}\n\
          install -m 0644 \"{licenses}/LICENSE-MIT\" %{{buildroot}}/usr/share/licenses/{APP_ID}/LICENSE-MIT\n\
          install -m 0644 \"{licenses}/LICENSE-APACHE\" %{{buildroot}}/usr/share/licenses/{APP_ID}/LICENSE-APACHE\n\
          install -m 0644 \"{licenses}/THIRD_PARTY_NOTICES.md\" %{{buildroot}}/usr/share/licenses/{APP_ID}/THIRD_PARTY_NOTICES.md\n\
          \n\
+         {tail}"
+    ))
+}
+
+fn rpm_post_and_files() -> String {
+    format!(
+        "%post\n\
+         if [ -f /etc/apparmor.d/yori-browser ] && command -v apparmor_parser >/dev/null 2>&1; then\n\
+           apparmor_parser -r /etc/apparmor.d/yori-browser || true\n\
+         fi\n\
+         \n\
          %files\n\
          %defattr(-, root, root, 0755)\n\
          %attr(0755, root, root) /usr/bin/yori\n\
          %attr(0755, root, root) /usr/bin/yori-app\n\
+         /usr/lib/yori\n\
+         /opt/yori-browser\n\
+         %attr(0755, root, root) /opt/yori-browser/yori-browser\n\
+         %config(noreplace) %attr(0644, root, root) /etc/apparmor.d/yori-browser\n\
          %attr(0644, root, root) /usr/share/applications/{APP_ID}.desktop\n\
          %attr(0644, root, root) /usr/share/icons/hicolor/128x128/apps/{APP_ID}.png\n\
          %attr(0644, root, root) /usr/share/icons/hicolor/256x256/apps/{APP_ID}.png\n\
@@ -166,7 +203,7 @@ pub fn rpm_spec(version: &str, stage_root: &Path, license_dir: &Path) -> io::Res
          %license /usr/share/licenses/{APP_ID}/LICENSE-MIT\n\
          %license /usr/share/licenses/{APP_ID}/LICENSE-APACHE\n\
          %license /usr/share/licenses/{APP_ID}/THIRD_PARTY_NOTICES.md\n"
-    ))
+    )
 }
 
 fn single_line<'a>(label: &str, value: &'a str) -> io::Result<&'a str> {
@@ -258,7 +295,8 @@ mod tests {
             "Version: 0.1.15",
             "Architecture: amd64",
             "Installed-Size: 42000",
-            "Depends: libc6 (>= 2.39), libgcc-s1, libvulkan1, libxkbcommon0, bubblewrap",
+            "Depends: libc6 (>= 2.39), libgcc-s1, libvulkan1, libxkbcommon0, libnss3, libnspr4, libatk1.0-0t64 | libatk1.0-0, libatk-bridge2.0-0t64 | libatk-bridge2.0-0, libcups2t64 | libcups2, libdrm2, libdbus-1-3, libgbm1, libpango-1.0-0, libcairo2, libasound2t64 | libasound2, libxcomposite1, libxdamage1, libxfixes3, libxrandr2, bubblewrap",
+            "Recommends: libwayland-client0, libx11-6, mesa-vulkan-drivers, fonts-noto-color-emoji, gnome-session-canberra",
         ] {
             assert!(control.lines().any(|l| l == line), "{line} missing in:\n{control}");
         }
@@ -273,8 +311,10 @@ mod tests {
             "AutoReqProv:    no",
             "Requires:       libvulkan.so.1()(64bit)",
             "Requires:       libxkbcommon.so.0()(64bit)",
+            "Requires:       libnss3.so()(64bit)",
             "%attr(0755, root, root) /usr/bin/yori",
             "%attr(0755, root, root) /usr/bin/yori-app",
+            "%attr(0755, root, root) /opt/yori-browser/yori-browser",
             "%license /usr/share/licenses/yori/THIRD_PARTY_NOTICES.md",
         ] {
             assert!(spec.lines().any(|l| l == line), "{line} missing in:\n{spec}");

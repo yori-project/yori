@@ -48,7 +48,7 @@ fn another_machines_folder_opens_in_this_machines_editor_over_ssh_by_its_address
     assert_eq!(w.pin_editor(&build).map(|(e, s)| (e.id.as_str(), s)), Some(("yori-fake-editor", Ready)));
     w.open_in_editor(&build, vec!["/home/alice/ci".into(), "/home/alice/web app".into()]).unwrap();
     let argv = |rest: &[&str]| {
-        ["/bin/sh", "-l", "-c", "exec \"$@\"", "sh", "/b/yori-fake-editor"]
+        ["/bin/sh", "-l", "-c", crate::model::catalog::POSIX_RUN, "sh", "/b/yori-fake-editor"]
             .iter()
             .chain(rest)
             .map(|a| a.to_string())

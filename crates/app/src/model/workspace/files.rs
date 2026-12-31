@@ -4,6 +4,7 @@
 //! machine's daemon, which decides who may: the app offers files
 //! only on machines this home is an Owner of, and says so for the rest.
 
+mod browse;
 mod commands;
 pub mod entry_path;
 mod inline_entry;
@@ -23,7 +24,7 @@ mod ops_tests;
 pub use ops::{DropOutcome, FileOpEffect, FileOpError, FileOpNotice};
 pub use sidebar_menu::{SidebarMenu, SidebarMenuAction, SidebarMenuItem, SidebarMenuTarget};
 
-use super::super::files::{self as f, Ask, Asker, Purpose, Refusal, Top};
+use super::super::files::{self as f, Ask, Asker, Purpose, Refusal};
 use super::reveal::ScrolledList;
 use super::*;
 use crate::language::Said;
@@ -100,14 +101,9 @@ impl Workspace {
 
     /// A files list needs home independently of the saved machine toggle.
     pub(super) fn sync_file_lists(&mut self) {
-        let visible = self.windows().any(|(id, state)| {
-            state.tree.is_some()
-                && self.placement_of(id).is_some_and(|p| {
-                    p.places()
-                        .open(Block::Files)
-                        .any(|(place, _)| place.draws.includes(crate::model::blocks::LayoutPiece::Folders))
-                })
-        });
+        let visible = self
+            .windows()
+            .any(|(id, state)| state.tree.is_some() && self.placement_of(id).is_some_and(|p| p.places().shows_files()));
         if self.files.list_visible == visible {
             return;
         }
@@ -118,7 +114,7 @@ impl Workspace {
         }
     }
 
-    fn needs_home(&self, machine: &MachineId) -> bool {
+    pub(super) fn needs_home(&self, machine: &MachineId) -> bool {
         self.folders_shown(machine)
             || (self.files.list_visible && self.machines.visible_owned().any(|m| &m.id == machine))
     }
@@ -129,8 +125,15 @@ impl Workspace {
         if shown == open || (shown && self.refused_on(machine).is_some()) {
             return;
         }
-        let ask = self.files.toggle(machine, Top::Home, "");
+        if !shown {
+            self.files.tree(machine).open = false;
+            return;
+        }
+        self.files.tree(machine).open = true;
+        let root = self.active_folder(machine);
+        let ask = self.files.list(machine, &root, Purpose::Drawn);
         self.ask(ask);
+        self.learn_home_if_needed(machine, &root);
     }
 
     /// Send a listing the files model says to ask for, for the sidebar.
@@ -232,7 +235,8 @@ impl Workspace {
     /// Read `machine`'s shown trees again, the folders of `only` (by key)
     /// if given: its folder tree's and each open pin's.
     pub(super) fn read_again(&mut self, machine: &MachineId, only: Option<&BTreeSet<String>>) {
-        for key in self.files.to_read_again(machine, only) {
+        let root = self.active_folder(machine);
+        for key in self.files.to_read_again(machine, &root, only) {
             let ask = self.files.list(machine, &key, Purpose::Drawn);
             self.ask(ask);
         }
@@ -260,6 +264,7 @@ impl Workspace {
         let mut out: BTreeMap<MachineId, BTreeSet<String>> = BTreeMap::new();
         for p in list.rows.placed.iter().filter(|p| p.y + p.h > top && p.y < bottom) {
             let (machine, folders) = match &p.row {
+                Row::FolderNav { machine, current, .. } => (machine, vec![current.clone()]),
                 Row::Entry { machine, path, folder: true, expanded: true, .. } => {
                     (machine, vec![path.clone(), parent(path)])
                 }

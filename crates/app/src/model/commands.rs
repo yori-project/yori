@@ -329,6 +329,8 @@ pub enum Command {
     AddQuickActionIcon,
     /// Open the interactive quick start guide in the current window.
     QuickStart,
+    /// Open the setup screen for your machines.
+    Setup,
     /// Search and manage extensions.
     Extensions,
 }

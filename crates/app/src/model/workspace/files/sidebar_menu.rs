@@ -8,6 +8,7 @@ use crate::language::messages::files;
 use crate::language::{Said, Theirs};
 use crate::model::files::{InTree, Top};
 use crate::model::machines::MachineId;
+use crate::model::settings::FolderMode;
 use std::path::PathBuf;
 use yori_client::PinId;
 
@@ -184,6 +185,7 @@ impl Workspace {
     fn pin_menu_items(&self, m: &MachineId, pin: PinId, hidden: Said, op_dim: Option<Said>) -> Vec<SidebarMenuItem> {
         let open = self.files.trees.get(m).is_some_and(|t| t.is_open(pin));
         let toggle = if open { files::hide_files() } else { files::show_files() };
+        let delete_dim = op_dim.clone();
         vec![
             row(SidebarMenuAction::TogglePinFiles, toggle.into(), None, false),
             row(SidebarMenuAction::ToggleHidden, hidden, None, false),
@@ -193,19 +195,25 @@ impl Workspace {
             row(SidebarMenuAction::NewTerminal, files::new_terminal_here().into(), None, true),
             row(SidebarMenuAction::OpenEditor, files::open_in_editor().into(), None, false),
             row(SidebarMenuAction::CopyPath, files::copy_path().into(), None, false),
-            row(SidebarMenuAction::Unpin, files::unpin_folder().into(), None, false),
+            row(SidebarMenuAction::Unpin, files::unpin_folder().into(), None, true),
+            row(SidebarMenuAction::Delete, files::delete_menu().into(), delete_dim, false),
         ]
     }
 
     fn folder_menu_items(&self, at: &InTree, hidden: Said, op_dim: Option<Said>) -> Vec<SidebarMenuItem> {
-        let top = at.pin.map_or(Top::Home, Top::Pin);
-        let expanded = self.files.trees.get(&at.machine).is_some_and(|t| t.is_expanded(top, &at.path));
-        let toggle = if expanded { files::collapse_folder() } else { files::expand_folder() };
+        let (primary_action, primary_label) = if self.files.folder_mode == FolderMode::Browse {
+            (SidebarMenuAction::Open, files::open())
+        } else {
+            let top = at.pin.map_or(Top::Home, Top::Pin);
+            let expanded = self.files.trees.get(&at.machine).is_some_and(|t| t.is_expanded(top, &at.path));
+            let label = if expanded { files::collapse_folder() } else { files::expand_folder() };
+            (SidebarMenuAction::ToggleExpand, label)
+        };
         let full = self.full_path(&at.machine, &at.path);
         let pin_label =
             if self.pin_of_folder(&at.machine, &full).is_some() { files::unpin_folder() } else { files::pin_folder() };
         vec![
-            row(SidebarMenuAction::ToggleExpand, toggle.into(), None, false),
+            row(primary_action, primary_label.into(), None, false),
             row(SidebarMenuAction::NewFile, files::new_file().into(), op_dim.clone(), false),
             row(SidebarMenuAction::NewFolder, files::new_folder().into(), op_dim.clone(), false),
             row(SidebarMenuAction::Rename, files::rename_menu().into(), op_dim.clone(), true),
@@ -235,11 +243,11 @@ impl Workspace {
     /// Resolve the parent folder and optional pin for creating a new entry from `target`.
     pub fn creation_target(&self, target: &SidebarMenuTarget) -> (MachineId, Option<PinId>, String) {
         match target {
-            SidebarMenuTarget::Agent { machine: m, .. } | SidebarMenuTarget::Machine(m) => {
-                (m.clone(), None, String::new())
-            }
+            SidebarMenuTarget::Agent { machine, .. } => (machine.clone(), None, String::new()),
+            SidebarMenuTarget::Machine(m) => (m.clone(), None, self.machine_folder(m)),
             SidebarMenuTarget::Pin { machine, pin, folder } => {
-                (machine.clone(), Some(*pin), folder.display().to_string())
+                let path = self.active_pin_folder(machine, *pin).unwrap_or_else(|| folder.display().to_string());
+                (machine.clone(), Some(*pin), path)
             }
             SidebarMenuTarget::Folder(at) => (at.machine.clone(), at.pin, at.path.clone()),
             SidebarMenuTarget::File(at) => (at.machine.clone(), at.pin, parent_tree_path(&at.path)),
