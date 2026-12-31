@@ -1,8 +1,22 @@
 //! One-time read helpers for legacy v0.2.x sandbox visibility and persisted
 //! fingerprint files before the first daemon snapshot arrives.
 
-use super::HostVisibility;
+use super::{HostVisibility, NetworkMode, ResourceMode, SandboxConfig};
 use crate::model::machines::MachineId;
+
+pub(super) fn default_config() -> SandboxConfig {
+    SandboxConfig {
+        enabled: false,
+        name: "Mac Sandbox".into(),
+        network: NetworkMode::Internet,
+        resource_mode: ResourceMode::Auto,
+        cpus: 4,
+        memory_mib: 4096,
+        disk_gib: 32,
+        rosetta: true,
+        mounts: Vec::new(),
+    }
+}
 
 /// One-time read of legacy v0.2.x `YORI_CONFIG_HOME/sandbox.toml`'s sidebar
 /// `visibility` preference so upgrading users keep `SandboxOnly`.

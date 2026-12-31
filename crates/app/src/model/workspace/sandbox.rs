@@ -30,6 +30,7 @@ impl Workspace {
         match notice {
             SandboxNotice::State(state) => self.apply_daemon_sandbox_state(*state),
             SandboxNotice::Settled(state) => self.on_sandbox_settled(state),
+            SandboxNotice::Accepted(op_id) => self.on_sandbox_accepted(op_id),
             SandboxNotice::Mounted { state, host_path } => self.on_sandbox_mounted(*state, host_path),
             SandboxNotice::Unsupported(why) => self.on_sandbox_unsupported(why),
             SandboxNotice::Unavailable(why) => self.on_sandbox_unavailable(why, false),
@@ -56,19 +57,23 @@ impl Workspace {
         let was_loaded = self.sandbox.initial_loaded;
         self.sandbox.snapshot_received = false;
         self.sandbox.last_state_rev = 0;
+        self.sandbox.seen_operation_id = 0;
         self.sandbox.confirm_reset = false;
         self.sandbox.confirm_reset_generation = None;
         self.sandbox.pending_watch_state = None;
+        self.sandbox.pending_operation_id = None;
         self.sandbox.stale_pending_rpcs += self.sandbox.pending_rpcs;
         self.sandbox.pending_rpcs = 0;
+        self.sandbox.busy = false;
+        self.sandbox.progress = None;
         if terminal {
             self.sandbox.watch_stopped = true;
             self.sandbox.phase = SandboxPhase::Error;
-            self.sandbox.busy = false;
-            self.sandbox.progress = None;
         }
-        if (terminal || self.sandbox.last_authoritative.is_none()) && !why.is_empty() {
-            self.sandbox.phase = SandboxPhase::Error;
+        if !why.is_empty() {
+            if terminal || self.sandbox.last_authoritative.is_none() {
+                self.sandbox.phase = SandboxPhase::Error;
+            }
             self.sandbox.detail = why.clone();
             self.sandbox.feedback = Some(SandboxFeedback::Error(why.clone()));
             self.sandbox.last_problem = Some(why);
@@ -80,6 +85,23 @@ impl Workspace {
         }
         if terminal {
             self.try_open_deferred_default_shell();
+        }
+    }
+
+    fn on_sandbox_accepted(&mut self, op_id: u64) {
+        if self.discard_stale_pending_rpc() {
+            return;
+        }
+        self.sandbox.pending_rpcs = self.sandbox.pending_rpcs.saturating_sub(1);
+        self.sandbox.pending_operation_id = Some(op_id);
+        if self.sandbox.pending_rpcs > 0 {
+            return;
+        }
+        if let Some(ws) = self.sandbox.pending_watch_state.take()
+            && state_acknowledges_operation(&ws, op_id)
+        {
+            self.sandbox.pending_operation_id = None;
+            self.apply_daemon_sandbox_state(ws);
         }
     }
 
@@ -111,6 +133,8 @@ impl Workspace {
         self.sandbox.supported = false;
         self.sandbox.snapshot_received = false;
         self.sandbox.last_state_rev = 0;
+        self.sandbox.seen_operation_id = 0;
+        self.sandbox.pending_operation_id = None;
         self.sandbox.stale_pending_rpcs += self.sandbox.pending_rpcs;
         self.sandbox.pending_rpcs = 0;
         self.sandbox.pending_watch_state = None;
@@ -181,8 +205,8 @@ impl Workspace {
         let first_on_connection = !self.sandbox.snapshot_received;
         let was_loaded = self.sandbox.initial_loaded;
         self.sandbox.last_state_rev = self.sandbox.last_state_rev.max(state.state_rev);
-        if first_on_connection && state.last_operation.as_ref().is_none_or(|o| o.id < self.sandbox.seen_operation_id) {
-            self.sandbox.seen_operation_id = 0;
+        if first_on_connection {
+            self.reconcile_reconnected_operation_baseline(&state);
         }
         self.sandbox.snapshot_received = true;
         self.sandbox.watch_stopped = false;
@@ -198,6 +222,13 @@ impl Workspace {
             }
             return;
         }
+        if let Some(op_id) = self.sandbox.pending_operation_id {
+            if state_acknowledges_operation(&state, op_id) {
+                self.sandbox.pending_operation_id = None;
+            } else {
+                return;
+            }
+        }
         self.apply_sandbox_snapshot_fields(&state);
         self.apply_sandbox_feedback(state.last_operation, state.problems);
         self.sync_sandbox_machine_state();
@@ -205,6 +236,19 @@ impl Workspace {
             self.restore_if_ready();
         }
         self.try_open_deferred_default_shell();
+    }
+
+    fn reconcile_reconnected_operation_baseline(&mut self, state: &SandboxState) {
+        match (&state.last_operation, &self.sandbox.last_seen_operation) {
+            (Some(incoming), Some(prev)) if incoming == prev => {
+                self.sandbox.seen_operation_id = incoming.id;
+            }
+            (None, Some(_)) => {
+                self.sandbox.last_seen_operation = None;
+                self.sandbox.feedback = None;
+            }
+            _ => {}
+        }
     }
 
     /// Retry opening the deferred startup shell once the sandbox snapshot or
@@ -305,6 +349,11 @@ impl Workspace {
             }
         }
     }
+}
+
+fn state_acknowledges_operation(state: &SandboxState, op_id: u64) -> bool {
+    state.active_operation.as_ref().is_some_and(|a| a.id >= op_id)
+        || state.last_operation.as_ref().is_some_and(|o| o.id >= op_id)
 }
 
 fn find_mount_for_path(mounts: &[super::super::sandbox::SandboxMount], requested: &std::path::Path) -> Option<String> {

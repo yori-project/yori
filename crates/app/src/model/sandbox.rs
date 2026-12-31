@@ -123,6 +123,9 @@ pub enum SandboxNotice {
     /// A mutating RPC settled successfully on the FIFO bridge worker, carrying
     /// the returned authoritative state when the RPC returns one.
     Settled(Option<Box<SandboxState>>),
+    /// A lifecycle `SandboxAction` RPC was accepted by the daemon with `op_id`;
+    /// keep optimistic state until the watch stream acknowledges `op_id`.
+    Accepted(u64),
     /// An `AddMount` RPC succeeded, carrying the updated state and the
     /// requested host path so the exact mounted guest name is surfaced.
     Mounted {
@@ -186,6 +189,12 @@ pub struct SandboxModel {
     pub progress: Option<SandboxProgress>,
     /// Last operation ID whose completion was already turned into feedback.
     pub seen_operation_id: u64,
+    /// Last operation outcome turned into feedback (used to avoid replaying an
+    /// identical outcome across reconnects while accepting equal-ID new ones).
+    pub last_seen_operation: Option<OperationOutcome>,
+    /// Lifecycle operation ID accepted by the daemon that the watch stream has
+    /// not yet acknowledged; suppresses pre-action idle snapshots until caught up.
+    pub pending_operation_id: Option<u64>,
     /// True once at least one authoritative daemon sandbox snapshot has arrived
     /// (mutations stay disabled until then so defaults never overwrite daemon config).
     pub snapshot_received: bool,
@@ -227,7 +236,7 @@ impl Default for SandboxModel {
         Self {
             recipe: if supported { SandboxRecipe::MacOsVirtualization } else { SandboxRecipe::Unsupported },
             supported,
-            config: default_config(),
+            config: legacy::default_config(),
             visibility: HostVisibility::Both,
             visibility_explicit: false,
             phase: if supported { SandboxPhase::Off } else { SandboxPhase::Unsupported },
@@ -242,6 +251,8 @@ impl Default for SandboxModel {
             last_problem: None,
             progress: None,
             seen_operation_id: 0,
+            last_seen_operation: None,
+            pending_operation_id: None,
             snapshot_received: false,
             last_authoritative: None,
             pending_rpcs: 0,
@@ -348,6 +359,7 @@ impl SandboxModel {
             return;
         }
         self.seen_operation_id = outcome.id;
+        self.last_seen_operation = Some(outcome.clone());
         if !outcome.ok {
             let err = outcome.error.unwrap_or_else(|| "sandbox operation failed".into());
             self.feedback = Some(SandboxFeedback::Error(err));
@@ -373,20 +385,6 @@ pub fn progress_fraction(progress: &SandboxProgress) -> Option<f32> {
     let done = progress.downloaded_bytes?;
     let total = progress.total_bytes.filter(|&t| t > 0)?;
     Some((done as f64 / total as f64).clamp(0.0, 1.0) as f32)
-}
-
-fn default_config() -> SandboxConfig {
-    SandboxConfig {
-        enabled: false,
-        name: "Mac Sandbox".into(),
-        network: NetworkMode::Internet,
-        resource_mode: ResourceMode::Auto,
-        cpus: 4,
-        memory_mib: 4096,
-        disk_gib: 32,
-        rosetta: true,
-        mounts: Vec::new(),
-    }
 }
 
 #[cfg(test)]

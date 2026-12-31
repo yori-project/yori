@@ -224,6 +224,41 @@ fn disconnect_discards_stale_rpc_replies_and_watch_stopped_restores_host_routing
     assert!(w.sandbox.snapshot_received);
     assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::Running));
 
+    // Equal-ID different operation outcome after daemon restart updates feedback.
+    w.on_sandbox(SandboxNotice::Unavailable("disconnected from daemon".into()));
+    assert!(!w.sandbox.busy && w.sandbox.progress.is_none(), "disconnect clears stale busy/progress");
+    assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::Error("disconnected from daemon".into())));
+    let mut restarted = tests::running_state("3333333333333333");
+    restarted.phase = SandboxPhase::Off;
+    restarted.config.enabled = false;
+    restarted.state_rev = 1;
+    restarted.last_operation =
+        Some(OperationOutcome { id: 1, kind: crate::model::sandbox::SandboxOperation::Stop, ok: true, error: None });
+    w.on_sandbox(SandboxNotice::State(Box::new(restarted)));
+    assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::Stopped));
+
+    // Accepted lifecycle action ignores an earlier idle snapshot until watch catches up to op_id.
+    w.press_sandbox(crate::model::sandbox::SandboxHit::StartOrStop);
+    w.on_sandbox(SandboxNotice::Accepted(2));
+    let mut stale_idle = tests::running_state("3333333333333333");
+    stale_idle.phase = SandboxPhase::Off;
+    stale_idle.busy = false;
+    stale_idle.state_rev = 2;
+    stale_idle.last_operation =
+        Some(OperationOutcome { id: 1, kind: crate::model::sandbox::SandboxOperation::Stop, ok: true, error: None });
+    w.on_sandbox(SandboxNotice::State(Box::new(stale_idle)));
+    assert!(w.sandbox.busy, "pre-action idle snapshot must not clear optimistic busy before op 2 arrives");
+    let mut acked = tests::running_state("3333333333333333");
+    acked.state_rev = 3;
+    acked.last_operation =
+        Some(OperationOutcome { id: 2, kind: crate::model::sandbox::SandboxOperation::Start, ok: true, error: None });
+    w.on_sandbox(SandboxNotice::State(Box::new(acked)));
+    assert!(!w.sandbox.busy && w.sandbox.phase == SandboxPhase::Running);
+}
+
+#[test]
+fn watch_stopped_restores_host_routing_and_newer_problem_replaces_stale_op_error() {
+    let mut w = tests::test_workspace();
     // Terminal WatchStopped after Running restores host routing while keeping verified_id for OSC 52.
     w.sandbox.visibility = HostVisibility::SandboxOnly;
     let mut s3 = tests::running_state("3333333333333333");

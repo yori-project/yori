@@ -76,10 +76,7 @@ async fn stream_until_reconnect(
 ) -> bool {
     loop {
         tokio::select! {
-            state = news.next() => match state {
-                Some(s) => notify.send(Notice::Sandbox(SandboxNotice::State(Box::new((*s).clone())))).await,
-                None => return false,
-            },
+            biased;
             conn = connection.next() => match conn {
                 None => return false,
                 Some(c) if c == attached => continue,
@@ -91,6 +88,18 @@ async fn stream_until_reconnect(
                     notify.send(Notice::Sandbox(SandboxNotice::Unavailable("reconnecting to daemon".into()))).await;
                     return true;
                 }
+            },
+            state = news.next() => match state {
+                Some(s) => {
+                    if connection.now() != attached {
+                        notify
+                            .send(Notice::Sandbox(SandboxNotice::Unavailable("reconnecting to daemon".into())))
+                            .await;
+                        return true;
+                    }
+                    notify.send(Notice::Sandbox(SandboxNotice::State(Box::new((*s).clone())))).await;
+                }
+                None => return false,
             },
         }
     }
@@ -166,9 +175,9 @@ fn settled_state(res: Result<SandboxState, Error>) -> Option<SandboxNotice> {
     })
 }
 
-fn settled_action<T>(res: Result<T, Error>) -> Option<SandboxNotice> {
+fn settled_action(res: Result<u64, Error>) -> Option<SandboxNotice> {
     Some(match res {
-        Ok(_) => SandboxNotice::Settled(None),
+        Ok(op_id) => SandboxNotice::Accepted(op_id),
         Err(err) => SandboxNotice::Failed(err.to_string()),
     })
 }
