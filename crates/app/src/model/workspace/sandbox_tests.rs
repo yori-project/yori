@@ -362,4 +362,22 @@ fn sandbox_restart_keeps_manual_launches_off_host_and_revalidates_stale_clicks()
     w.press_sandbox(SandboxHit::Stop);
     assert!(w.machines.starred_now().is_err(), "optimistic Stop must keep host launches blocked until settled");
     assert!(w.win().new_tab_menu.is_none(), "routing change must close stale new-tab menu");
+
+    // Settling Stop to Off then failing a clone without a watch snapshot must unlock host routing,
+    // and stale RemoveMount clicks with a mismatched host_path must be ignored.
+    let mut off = running_state("");
+    off.phase = SandboxPhase::Off;
+    off.config.enabled = false;
+    off.config.mounts =
+        vec![crate::model::sandbox::SandboxMount { host_path: "/tmp/proj-b".into(), guest_name: "proj".into() }];
+    off.state_rev = 9;
+    w.on_sandbox(SandboxNotice::Settled(Some(Box::new(off))));
+    w.on_sandbox(SandboxNotice::State(Box::new(w.sandbox.last_authoritative.clone().unwrap())));
+    let before = w.effects.len();
+    w.press_sandbox(SandboxHit::RemoveMount { guest_name: "proj".into(), host_path: "/tmp/proj-a".into() });
+    assert_eq!(w.effects.len(), before, "stale RemoveMount for replaced folder must be ignored");
+    w.submit_sandbox_clone("/tmp/proj-b".into());
+    assert!(w.machines.starred_now().is_err());
+    w.on_sandbox(SandboxNotice::Cloned(Err("sandbox not running".into())));
+    assert_eq!(w.machines.starred_now().unwrap().id, *w.machines.local_id());
 }

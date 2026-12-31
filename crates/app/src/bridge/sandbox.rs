@@ -276,7 +276,9 @@ async fn execute(effect: SandboxEffect, session: &SandboxSession) -> Option<Sand
                 Err(err) => SandboxNotice::Failed(err.to_string()),
             })
         }
-        SandboxEffect::RemoveMount { guest_name } => settled_state(session.remove_mount(guest_name).await),
+        SandboxEffect::RemoveMount { guest_name, expected_host_path } => {
+            settled_state(session.remove_mount(guest_name, Some(expected_host_path)).await)
+        }
         SandboxEffect::CloneProject { host_path } => {
             let path = host_path.to_string_lossy().into_owned();
             Some(match session.clone_project(path, None).await {

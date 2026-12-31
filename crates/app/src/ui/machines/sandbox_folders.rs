@@ -75,7 +75,10 @@ fn draw_mount_list(ctx: &mut CardCtx, mut y: f32) -> f32 {
             ctx.right,
             y + 1.0,
             rm_label.clone(),
-            Target::Sandbox(SandboxHit::RemoveMount(mount.guest_name.clone())),
+            Target::Sandbox(SandboxHit::RemoveMount {
+                guest_name: mount.guest_name.clone(),
+                host_path: mount.host_path.clone(),
+            }),
             rm_label,
             false,
         );

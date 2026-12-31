@@ -192,6 +192,7 @@ impl Workspace {
             Err(err) => self.sandbox.feedback = Some(SandboxFeedback::Error(err)),
         }
         if self.sandbox.pending_rpcs == 0 {
+            self.sync_sandbox_machine_state();
             self.try_open_deferred_default_shell();
         }
     }

@@ -51,8 +51,13 @@ pub enum SandboxHit {
     Network(NetworkMode),
     /// Set Rosetta 2 for x86_64 Linux binaries to the rendered toggle target.
     SetRosetta(bool),
-    /// Remove a mounted RW project folder by its guest name.
-    RemoveMount(String),
+    /// Remove a mounted RW project folder bound to the rendered row's mapping.
+    RemoveMount {
+        /// Mounted guest directory name under `/workspace/`.
+        guest_name: String,
+        /// Host path shown in the rendered mount row.
+        host_path: String,
+    },
     /// Open the OS folder picker to mount a host project folder read-write.
     PickMount,
     /// Open the OS folder picker to clone a host project folder into the VM.
@@ -108,10 +113,12 @@ pub enum SandboxEffect {
         /// Host project folder path to mount read-write.
         host_path: PathBuf,
     },
-    /// Ask the local daemon to remove a mount by guest name.
+    /// Ask the local daemon to remove a mount bound to its displayed host path.
     RemoveMount {
         /// Guest folder name to unmount.
         guest_name: String,
+        /// Expected canonical host path from the rendered row.
+        expected_host_path: String,
     },
     /// Ask the local daemon to clone a host project folder into the VM disk.
     CloneProject {
@@ -196,18 +203,15 @@ pub struct SandboxModel {
     pub confirm_reset_generation: Option<u64>,
     /// Latest structured feedback shown at the foot of the sandbox card.
     pub feedback: Option<SandboxFeedback>,
-    /// Last daemon-reported `problems[0]` copied into `feedback`, so subsequent
-    /// snapshots can update or clear it when the daemon's problems change.
+    /// Last daemon-reported `problems[0]` copied into `feedback`.
     pub last_problem: Option<String>,
     /// Live progress while starting, downloading, verifying, stopping, or resetting.
     pub progress: Option<SandboxProgress>,
     /// Last operation ID whose completion was already turned into feedback.
     pub seen_operation_id: u64,
-    /// Last operation outcome turned into feedback (used to avoid replaying an
-    /// identical outcome across reconnects while accepting equal-ID new ones).
+    /// Last operation outcome turned into feedback across reconnects.
     pub last_seen_operation: Option<OperationOutcome>,
-    /// Lifecycle operation ID accepted by the daemon that the watch stream has
-    /// not yet acknowledged; suppresses pre-action idle snapshots until caught up.
+    /// Lifecycle operation ID accepted by the daemon not yet seen on watch.
     pub pending_operation_id: Option<u64>,
     /// True once at least one authoritative daemon sandbox snapshot has arrived.
     pub snapshot_received: bool,
@@ -229,14 +233,11 @@ pub struct SandboxModel {
     pub effective_memory_mib: u64,
     /// Current dynamic memory balloon target in MiB, when active.
     pub target_memory_mib: Option<u64>,
-    /// True once the initial daemon snapshot has been received (or when
-    /// `SandboxOnly` is not set at startup so restore needs no wait).
+    /// True once initial startup no longer waits on a daemon sandbox snapshot.
     pub initial_loaded: bool,
-    /// True when initial startup deferred opening a fallback host shell while
-    /// `SandboxOnly` was awaiting an authoritative sandbox snapshot or reach.
+    /// True when startup deferred opening a fallback host shell in `SandboxOnly`.
     pub deferred_default_shell: bool,
-    /// True once the sandbox watch exited terminally (`WatchStopped`) so
-    /// startup no longer defers the default shell waiting for a snapshot.
+    /// True once the sandbox watch exited terminally (`WatchStopped`).
     pub watch_stopped: bool,
 }
 

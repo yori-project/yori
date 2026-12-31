@@ -82,8 +82,15 @@ impl Workspace {
                     ..Default::default()
                 }));
             }
-            SandboxHit::RemoveMount(guest_name) => {
-                self.queue_sandbox_effect(SandboxEffect::RemoveMount { guest_name });
+            SandboxHit::RemoveMount { guest_name, host_path }
+                if self
+                    .sandbox
+                    .config
+                    .mounts
+                    .iter()
+                    .any(|m| m.guest_name == guest_name && m.host_path == host_path) =>
+            {
+                self.queue_sandbox_effect(SandboxEffect::RemoveMount { guest_name, expected_host_path: host_path });
             }
             _ => {}
         }
