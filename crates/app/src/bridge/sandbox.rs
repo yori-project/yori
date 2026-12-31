@@ -181,7 +181,11 @@ async fn handle_stream_snapshot(
         Ok(None) => {
             *stream.active.lock().unwrap() = None;
             stream.notify.send(Notice::Sandbox(SandboxNotice::Disconnected)).await;
-            return Some(wait_for_reconnect_or_stop(connection, stream.notify).await);
+            if wait_retry_or_reconnect(connection, WATCH_RETRY_DELAY).await {
+                return Some(true);
+            }
+            stream.notify.send(Notice::Sandbox(SandboxNotice::WatchStopped(None))).await;
+            return Some(false);
         }
         Err(err) => {
             *stream.active.lock().unwrap() = None;

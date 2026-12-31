@@ -143,7 +143,7 @@ impl Workspace {
             self.clear_reset_confirmation();
             return;
         }
-        let expected_generation = self.sandbox.confirm_reset_generation;
+        let expected_generation = Some(self.sandbox.confirm_reset_generation.unwrap_or(0));
         self.clear_reset_confirmation();
         self.sandbox.config.enabled = false;
         self.sandbox.phase = SandboxPhase::Stopping;

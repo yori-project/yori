@@ -228,17 +228,11 @@ impl Workspace {
     }
 
     pub(super) fn should_defer_default_shell(&self) -> bool {
-        use super::super::sandbox::{HostVisibility, SandboxOperation, SandboxPhase};
-        let starting = matches!(self.sandbox.phase, SandboxPhase::Starting | SandboxPhase::Authenticating);
-        let restarting = self.sandbox.phase == SandboxPhase::Stopping
-            && self.sandbox.active_operation == Some(SandboxOperation::Restart);
-        let awaiting_identity = self.sandbox.config.enabled
-            && self.sandbox.phase == SandboxPhase::Running
-            && self.sandbox.live_verified_id.is_none();
+        use super::super::sandbox::HostVisibility;
         self.sandbox.supported
             && self.sandbox.visibility == HostVisibility::SandboxOnly
             && !self.sandbox.watch_stopped
-            && (!self.sandbox.snapshot_received || starting || restarting || awaiting_identity)
+            && sandbox_awaiting_routing(&self.sandbox)
     }
 
     pub(super) fn listed_terminal(&self, machine: &MachineId, id: &TerminalId) -> Option<(SessionId, TerminalState)> {
@@ -246,6 +240,18 @@ impl Workspace {
             .iter()
             .find_map(|s| s.terminals.iter().find(|t| &t.id == id).map(|t| (s.id.clone(), t.state.clone())))
     }
+}
+
+/// True when a `SandboxOnly` startup shell should wait for an authoritative
+/// snapshot, in-flight lifecycle/mutation transition, or live verified ID.
+fn sandbox_awaiting_routing(sb: &super::super::sandbox::SandboxModel) -> bool {
+    use super::super::sandbox::{SandboxOperation, SandboxPhase};
+    !sb.snapshot_received
+        || sb.pending_rpcs > 0
+        || sb.pending_operation_id.is_some()
+        || matches!(sb.phase, SandboxPhase::Starting | SandboxPhase::Authenticating)
+        || (sb.phase == SandboxPhase::Stopping && sb.active_operation == Some(SandboxOperation::Restart))
+        || (sb.config.enabled && sb.phase == SandboxPhase::Running && sb.live_verified_id.is_none())
 }
 
 /// The first window's geometry, sidebar and initial quick start state.

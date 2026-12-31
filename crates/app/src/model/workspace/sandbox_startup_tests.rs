@@ -345,4 +345,12 @@ fn restart_and_unverified_running_defer_startup_and_watch_stopped_clears_rollbac
     assert!(!t.sandbox.hides_local(), "Disconnected after WatchStopped must not revive obsolete Running state");
     assert_eq!(t.sandbox.phase, SandboxPhase::Error);
     assert_eq!(t.sandbox.verified_id, Some(MachineId::new("3333333333333333")));
+
+    // Optimistic Stop while SandboxOnly startup is deferred keeps deferral until daemon settles.
+    let mut o = tests::test_workspace();
+    o.sandbox.visibility = HostVisibility::SandboxOnly;
+    o.sandbox.deferred_default_shell = true;
+    o.on_sandbox(SandboxNotice::State(Box::new(tests::running_state("3333333333333333"))));
+    o.press_sandbox(crate::model::sandbox::SandboxHit::StartOrStop);
+    assert!(o.should_defer_default_shell(), "in-flight optimistic Stop must not open a host shell prematurely");
 }
