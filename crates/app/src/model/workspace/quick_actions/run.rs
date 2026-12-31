@@ -105,10 +105,10 @@ impl Workspace {
         run: Run,
     ) -> Result<(), String> {
         if let Some(opens) = opens {
-            return self.open_in_pane(opens, run);
+            return self.open_in_pane(Some(machine), opens, run);
         }
         if spot.row.is_some() || *machine == spot.machine {
-            return self.open_quick_terminal(spot, run);
+            return self.open_quick_terminal(Some(machine), spot, run);
         }
         self.new_session_on(machine.clone(), run).map(drop).map_err(|why| self.languages.show(&why).text().to_owned())
     }
@@ -127,9 +127,12 @@ impl Workspace {
         Ok(QuickOutcome::Done)
     }
 
-    fn open_in_pane(&mut self, opens: Opens, run: Run) -> Result<(), String> {
+    fn open_in_pane(&mut self, machine: Option<&MachineId>, opens: Opens, run: Run) -> Result<(), String> {
         let res = match opens {
-            Opens::NewTab => self.new_tab_in_session(run),
+            Opens::NewTab => match machine {
+                Some(m) => self.new_tab_in_focused_session_for(m.clone(), run),
+                None => self.new_tab_in_session(run),
+            },
             Opens::SplitRight => self.split_running(Axis::Right, run),
             Opens::SplitDown => self.split_running(Axis::Down, run),
         };
@@ -139,11 +142,14 @@ impl Workspace {
     /// Open a terminal at `spot` that runs `run`: a machine row's in a new
     /// session on that machine, a pin/folder/file row's in its folder, else a
     /// tab in the focused pane's session.
-    fn open_quick_terminal(&mut self, spot: &Spot, run: Run) -> Result<(), String> {
+    fn open_quick_terminal(&mut self, machine: Option<&MachineId>, spot: &Spot, run: Run) -> Result<(), String> {
         let res = match &spot.row {
             Some(row) if row.surface == Surface::Machine => self.new_session_on(spot.machine.clone(), run).map(drop),
             Some(row) => self.new_tab_running_in(&spot.machine, &row.folder.clone()?, run),
-            None => self.new_tab_in_session(run),
+            None => match machine {
+                Some(m) => self.new_tab_in_focused_session_for(m.clone(), run),
+                None => self.new_tab_in_session(run),
+            },
         };
         res.map_err(|why| self.languages.show(&why).text().to_owned())
     }
@@ -201,9 +207,9 @@ impl Workspace {
         let entry = self.agent_at(agent, &spot.machine).map_err(|dimmed| dimmed.why)?.clone();
         let run = self.agent_run(&entry, &spot.machine).map_err(|why| self.languages.show(&why).text().to_owned())?;
         if spot.pane.is_some() {
-            self.open_in_pane(opens, run)?;
+            self.open_in_pane(None, opens, run)?;
         } else {
-            self.open_quick_terminal(spot, run)?;
+            self.open_quick_terminal(None, spot, run)?;
         }
         self.started_agent(&spot.machine, &entry.id);
         Ok(())
@@ -244,7 +250,7 @@ impl Workspace {
 
     fn run_builtin(&mut self, builtin: Builtin, spot: &Spot) -> Result<(), String> {
         let res = match builtin {
-            Builtin::NewTerminal => return self.open_quick_terminal(spot, Run::Shell),
+            Builtin::NewTerminal => return self.open_quick_terminal(None, spot, Run::Shell),
             Builtin::OpenEditor => self.open_in_editor(&spot.machine, vec![self.edited_at(spot)?]),
             Builtin::CopyPath => {
                 self.copy_out = Some(self.path_at(spot)?.display().to_string());

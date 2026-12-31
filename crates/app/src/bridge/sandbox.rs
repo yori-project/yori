@@ -7,8 +7,8 @@
 //! stream, so overlapping config writes never reorder and mutations can never
 //! dispatch against a reconnected daemon before its first snapshot arrives.
 
-use super::notice::Notice;
 use super::Notify;
+use super::notice::Notice;
 use crate::model::sandbox::{SandboxEffect, SandboxNotice, SandboxOperation, SandboxState};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
@@ -274,9 +274,10 @@ async fn execute(effect: SandboxEffect, session: &SandboxSession) -> Option<Sand
             settled_action(session.action_for_generation(SandboxOperation::ResetDisk, expected_generation).await)
         }
         SandboxEffect::AddMount { host_path } => {
-            let path = host_path.to_string_lossy().into_owned();
+            let canonical = tokio::fs::canonicalize(&host_path).await.unwrap_or(host_path);
+            let path = canonical.to_string_lossy().into_owned();
             Some(match session.add_mount(path).await {
-                Ok(state) => SandboxNotice::Mounted { state: Box::new(state), host_path },
+                Ok(state) => SandboxNotice::Mounted { state: Box::new(state), host_path: canonical },
                 Err(Error::Disconnected) => SandboxNotice::Failed(String::new()),
                 Err(err) => SandboxNotice::Failed(err.to_string()),
             })
