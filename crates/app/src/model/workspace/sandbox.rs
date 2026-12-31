@@ -143,6 +143,9 @@ impl Workspace {
             self.sandbox.restart_needed = auth.restart_needed;
             self.sandbox.busy = auth.busy;
             self.sandbox.progress = auth.progress;
+            self.sandbox.effective_cpus = auth.effective_cpus;
+            self.sandbox.effective_memory_mib = auth.effective_memory_mib;
+            self.sandbox.target_memory_mib = auth.target_memory_mib;
         } else {
             self.sandbox.busy = false;
             self.sandbox.progress = None;
@@ -161,6 +164,9 @@ impl Workspace {
         self.sandbox.restart_needed = state.restart_needed;
         self.sandbox.busy = state.busy;
         self.sandbox.progress = state.progress;
+        self.sandbox.effective_cpus = state.effective_cpus;
+        self.sandbox.effective_memory_mib = state.effective_memory_mib;
+        self.sandbox.target_memory_mib = state.target_memory_mib;
         self.sandbox.initial_loaded = true;
 
         let prev_id = self.sandbox.verified_id.clone();

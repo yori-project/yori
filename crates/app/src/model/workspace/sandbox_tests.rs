@@ -27,6 +27,7 @@ fn running_state(fp: &str) -> SandboxState {
             enabled: true,
             name: "Mac Sandbox".into(),
             network: NetworkMode::Internet,
+            resource_mode: crate::model::sandbox::ResourceMode::Auto,
             cpus: 4,
             memory_mib: 4096,
             disk_gib: 32,
@@ -43,6 +44,9 @@ fn running_state(fp: &str) -> SandboxState {
         last_operation: None,
         detail: String::new(),
         problems: Vec::new(),
+        effective_cpus: 8,
+        effective_memory_mib: 8192,
+        target_memory_mib: Some(2048),
     }
 }
 

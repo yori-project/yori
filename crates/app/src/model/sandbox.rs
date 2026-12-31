@@ -9,7 +9,7 @@ pub use yori_client::SandboxCloned;
 pub use yori_client::sandbox::{
     Config as SandboxConfig, Format as SandboxFormat, Mount as SandboxMount, NetworkMode,
     OperationKind as SandboxOperation, OperationOutcome, Phase as SandboxPhase, Progress as SandboxProgress,
-    ProgressStage, Recipe as SandboxRecipe, State as SandboxState,
+    ProgressStage, Recipe as SandboxRecipe, ResourceMode, State as SandboxState,
 };
 use yori_proto::keeping::OrUnknown;
 
@@ -162,6 +162,12 @@ pub struct SandboxModel {
     /// Last authoritative snapshot pushed by the daemon, restored if an
     /// optimistic mutation RPC is rejected.
     pub last_authoritative: Option<SandboxState>,
+    /// Effective CPU ceiling resolved by the daemon or running supervisor.
+    pub effective_cpus: u32,
+    /// Effective RAM ceiling in MiB resolved by the daemon or running supervisor.
+    pub effective_memory_mib: u64,
+    /// Current dynamic memory balloon target in MiB, when active.
+    pub target_memory_mib: Option<u64>,
     /// True once the initial daemon snapshot has been received (or when
     /// `SandboxOnly` is not set at startup so restore needs no wait).
     pub initial_loaded: bool,
@@ -187,6 +193,9 @@ impl Default for SandboxModel {
             seen_operation_id: 0,
             snapshot_received: false,
             last_authoritative: None,
+            effective_cpus: 0,
+            effective_memory_mib: 0,
+            target_memory_mib: None,
             initial_loaded: true,
         }
     }
@@ -290,6 +299,7 @@ fn default_config() -> SandboxConfig {
         enabled: false,
         name: "Mac Sandbox".into(),
         network: NetworkMode::Internet,
+        resource_mode: ResourceMode::Auto,
         cpus: 4,
         memory_mib: 4096,
         disk_gib: 32,

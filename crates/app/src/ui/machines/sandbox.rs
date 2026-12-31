@@ -291,7 +291,14 @@ fn status_label(w: &Workspace, look: &Look) -> Shown {
         return look.show(Theirs::typed(prog.label.as_str()));
     }
     match w.sandbox.phase {
-        SandboxPhase::Running => look.show(msg::running()),
+        SandboxPhase::Running => {
+            let base = look.show(msg::running());
+            if let Some(res) = format_resources(w) {
+                look.show(Theirs::typed(format!("{} · {res}", base.text())))
+            } else {
+                base
+            }
+        }
         SandboxPhase::Starting | SandboxPhase::Authenticating => look.show(msg::starting()),
         SandboxPhase::Stopping => look.show(msg::stopping()),
         SandboxPhase::ImageMissing => look.show(msg::image_missing()),
@@ -304,6 +311,28 @@ fn status_label(w: &Workspace, look: &Look) -> Shown {
         }
         SandboxPhase::Off | SandboxPhase::Unsupported | SandboxPhase::Unknown => look.show(msg::off()),
     }
+}
+
+fn format_resources(w: &Workspace) -> Option<String> {
+    let cpus = w.sandbox.effective_cpus;
+    let max_mib = w.sandbox.effective_memory_mib;
+    if cpus == 0 || max_mib == 0 {
+        return None;
+    }
+    let max_gb = format_gib(max_mib);
+    if w.sandbox.config.resource_mode == crate::model::sandbox::ResourceMode::Auto {
+        if let Some(target_mib) = w.sandbox.target_memory_mib
+            && target_mib < max_mib
+        {
+            return Some(format!("Auto ({cpus} cores · {} / {max_gb})", format_gib(target_mib)));
+        }
+        return Some(format!("Auto (up to {cpus} cores · {max_gb})"));
+    }
+    Some(format!("{cpus} cores · {max_gb}"))
+}
+
+fn format_gib(mib: u64) -> String {
+    if mib.is_multiple_of(1024) { format!("{} GB", mib / 1024) } else { format!("{:.1} GB", mib as f64 / 1024.0) }
 }
 
 fn draw_row_label(ctx: &mut CardCtx, y: f32, label: Shown) -> f32 {
