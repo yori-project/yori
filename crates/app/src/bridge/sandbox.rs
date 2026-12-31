@@ -7,8 +7,8 @@
 //! stream, so overlapping config writes never reorder and mutations can never
 //! dispatch against a reconnected daemon before its first snapshot arrives.
 
-use super::Notify;
 use super::notice::Notice;
+use super::Notify;
 use crate::model::sandbox::{SandboxEffect, SandboxNotice, SandboxOperation, SandboxState};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
@@ -84,7 +84,7 @@ pub(super) async fn watch(client: Arc<Client>, notify: Notify, active: ActiveCon
             return;
         };
         if last_conn.as_ref() != Some(&before) {
-            last_conn = Some(before.clone());
+            last_conn = Some(before);
             notify.send(Notice::Sandbox(SandboxNotice::Connected(0))).await;
         }
         let res = client.watch_sandbox().await;
