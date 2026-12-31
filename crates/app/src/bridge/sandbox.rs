@@ -85,7 +85,10 @@ async fn execute(effect: SandboxEffect, client: &Client) -> Option<SandboxNotice
         SandboxEffect::PatchConfig(patch) => settled_state(client.sandbox_patch_config(patch).await),
         SandboxEffect::Action(op) => settled_action(client.sandbox_action(op).await),
         SandboxEffect::AddMount { host_path } => {
-            settled_state(client.sandbox_add_mount(host_path.to_string_lossy().into_owned()).await)
+            Some(match client.sandbox_add_mount(host_path.to_string_lossy().into_owned()).await {
+                Ok(state) => SandboxNotice::Mounted(Box::new(state)),
+                Err(err) => SandboxNotice::Failed(err.to_string()),
+            })
         }
         SandboxEffect::RemoveMount { guest_name } => settled_state(client.sandbox_remove_mount(guest_name).await),
         SandboxEffect::CloneProject { host_path } => {

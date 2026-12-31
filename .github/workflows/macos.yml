@@ -173,6 +173,11 @@ jobs:
             tools/yori-browser/main.mm
           cp "$app/yori-app" "$app/yori-app-install" "$app/YoriBrowser" "$pretest/"
           chmod 555 "$pretest/yori-app" "$pretest/yori-app-install" "$pretest/YoriBrowser"
+          {
+            echo 'sums<<END'
+            (cd "$pretest" && shasum -a 256 yori-app yori-app-install YoriBrowser)
+            echo 'END'
+          } >> "$GITHUB_OUTPUT"
           said="$("$app/yori-app" --version)"
           echo "$said"
           if [ -n "$YORI_RELEASE" ] && [ "$said" != "yori-app ${YORI_RELEASE#v} (${YORI_COMMIT:0:7})" ]; then
@@ -234,8 +239,10 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/v')
         env:
           GH_TOKEN: ${{ github.token }}
+          PRETEST_SUMS: ${{ steps.app.outputs.sums }}
         run: |
           cd "$RUNNER_TEMP"
+          (cd pretest-app && shasum -a 256 -c - <<< "$PRETEST_SUMS")
           until gh run download "$GITHUB_RUN_ID" -R "$GITHUB_REPOSITORY" -n daemon-macos -D daemon; do
             (( SECONDS < 1800 )) || { echo "::error::no daemon-macos files came"; exit 1; }
             sleep 10

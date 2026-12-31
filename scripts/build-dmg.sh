@@ -140,6 +140,7 @@ stage_bundle() {
     cp "$contents/MacOS/yori-vm" "$dest/MacOS/yori-vm"
     chmod 755 "$dest/MacOS/yori-vm"
     cmp "$checked/yori-vm-macos-aarch64" "$dest/MacOS/yori-vm"
+    unzip -p "$checked/Yori-macos-aarch64.zip" yori-vm | cmp - "$dest/MacOS/yori-vm"
   fi
   if [ "$has_tools" -eq 1 ]; then
     cp "$contents/Resources/yori-browser-tools-macos-aarch64.tar.zst" "$dest/Resources/yori-browser-tools-macos-aarch64.tar.zst"

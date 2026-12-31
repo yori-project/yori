@@ -4,7 +4,7 @@
 use super::super::machines::MachineId;
 use super::super::sandbox::{
     HostVisibility, OperationOutcome, ProgressStage, SandboxConfigPatch, SandboxEffect, SandboxFeedback, SandboxHit,
-    SandboxNotice, SandboxOperation, SandboxPhase, SandboxProgress, SandboxState,
+    SandboxModel, SandboxNotice, SandboxOperation, SandboxPhase, SandboxState,
 };
 use super::machine_settings::Section;
 use super::{Effect, Workspace};
@@ -104,7 +104,8 @@ impl Workspace {
         }
         self.sandbox.confirm_reset = false;
         self.sandbox.feedback = None;
-        self.sandbox.progress = Some(indeterminate(ProgressStage::Cloning, "Cloning project into sandbox…"));
+        self.sandbox.progress =
+            Some(SandboxModel::indeterminate(ProgressStage::Cloning, "Cloning project into sandbox…"));
         self.queue_sandbox_effect(SandboxEffect::CloneProject { host_path: path });
     }
 
@@ -113,10 +114,22 @@ impl Workspace {
         match notice {
             SandboxNotice::State(state) => self.apply_daemon_sandbox_state(*state),
             SandboxNotice::Settled(state) => self.on_sandbox_settled(state),
+            SandboxNotice::Mounted(state) => self.on_sandbox_mounted(*state),
             SandboxNotice::Unsupported(why) => self.on_sandbox_unsupported(why),
             SandboxNotice::Unavailable(why) => self.on_sandbox_unavailable(why),
             SandboxNotice::Failed(err) => self.on_sandbox_failed(err),
             SandboxNotice::Cloned(result) => self.on_sandbox_cloned(result),
+        }
+    }
+
+    fn on_sandbox_mounted(&mut self, state: SandboxState) {
+        let prev_names: std::collections::BTreeSet<String> =
+            self.sandbox.config.mounts.iter().map(|m| m.guest_name.clone()).collect();
+        let added =
+            state.config.mounts.iter().find(|m| !prev_names.contains(&m.guest_name)).map(|m| m.guest_name.clone());
+        self.on_sandbox_settled(Some(Box::new(state)));
+        if let Some(guest_name) = added {
+            self.sandbox.feedback = Some(SandboxFeedback::Mounted { guest_name });
         }
     }
 
@@ -132,6 +145,11 @@ impl Workspace {
         self.sync_sandbox_machine_state();
         if !was_loaded {
             self.restore_if_ready();
+        } else if self.sandbox.deferred_default_shell {
+            self.sandbox.deferred_default_shell = false;
+            if !self.machines.remote_only && self.layout.tabs().iter().all(|t| self.is_own_tab(t.focus)) {
+                let _ = self.new_session(super::super::run::Run::Shell);
+            }
         }
     }
 
@@ -229,6 +247,11 @@ impl Workspace {
         self.sync_sandbox_machine_state();
         if !was_loaded {
             self.restore_if_ready();
+        } else if self.sandbox.deferred_default_shell {
+            self.sandbox.deferred_default_shell = false;
+            if !self.machines.remote_only && self.layout.tabs().iter().all(|t| self.is_own_tab(t.focus)) {
+                let _ = self.new_session(super::super::run::Run::Shell);
+            }
         }
     }
 
@@ -259,7 +282,7 @@ impl Workspace {
 
     fn apply_sandbox_feedback(&mut self, outcome: Option<OperationOutcome>, problems: Vec<String>) {
         if let Some(outcome) = outcome {
-            self.apply_operation_outcome(outcome);
+            self.sandbox.apply_operation_outcome(outcome);
         }
         let prev_problem = self.sandbox.last_problem.clone();
         let showing_prev_problem = prev_problem
@@ -281,31 +304,12 @@ impl Workspace {
         }
     }
 
-    fn apply_operation_outcome(&mut self, outcome: OperationOutcome) {
-        if outcome.id <= self.sandbox.seen_operation_id {
-            return;
-        }
-        self.sandbox.seen_operation_id = outcome.id;
-        if !outcome.ok {
-            let err = outcome.error.unwrap_or_else(|| "sandbox operation failed".into());
-            self.sandbox.feedback = Some(SandboxFeedback::Error(err));
-            return;
-        }
-        self.sandbox.feedback = match outcome.kind {
-            SandboxOperation::Start | SandboxOperation::Restart => Some(SandboxFeedback::Running),
-            SandboxOperation::Stop => Some(SandboxFeedback::Stopped),
-            SandboxOperation::ResetDisk => Some(SandboxFeedback::DiskReset),
-            SandboxOperation::RepairImage => Some(SandboxFeedback::ImageRepaired),
-            SandboxOperation::Unknown => None,
-        };
-    }
-
     fn toggle_sandbox_running(&mut self) {
         self.sandbox.confirm_reset = false;
         if self.sandbox.is_stoppable() {
             self.sandbox.config.enabled = false;
             self.sandbox.phase = SandboxPhase::Stopping;
-            self.sandbox.progress = Some(indeterminate(ProgressStage::Stopping, "Stopping sandbox…"));
+            self.sandbox.progress = Some(SandboxModel::indeterminate(ProgressStage::Stopping, "Stopping sandbox…"));
             self.sync_sandbox_machine_state();
             self.queue_sandbox_effect(SandboxEffect::Action(SandboxOperation::Stop));
         } else {
@@ -315,7 +319,7 @@ impl Workspace {
                 "Starting sandbox…"
             };
             self.sandbox.phase = SandboxPhase::Starting;
-            self.sandbox.progress = Some(indeterminate(ProgressStage::Booting, label));
+            self.sandbox.progress = Some(SandboxModel::indeterminate(ProgressStage::Booting, label));
             self.queue_sandbox_effect(SandboxEffect::Action(SandboxOperation::Start));
         }
     }
@@ -323,7 +327,7 @@ impl Workspace {
     fn restart_sandbox(&mut self) {
         self.sandbox.confirm_reset = false;
         self.sandbox.phase = SandboxPhase::Starting;
-        self.sandbox.progress = Some(indeterminate(ProgressStage::Booting, "Restarting sandbox…"));
+        self.sandbox.progress = Some(SandboxModel::indeterminate(ProgressStage::Booting, "Restarting sandbox…"));
         self.queue_sandbox_effect(SandboxEffect::Action(SandboxOperation::Restart));
     }
 
@@ -331,7 +335,7 @@ impl Workspace {
         self.sandbox.confirm_reset = false;
         self.sandbox.config.enabled = false;
         self.sandbox.phase = SandboxPhase::Stopping;
-        self.sandbox.progress = Some(indeterminate(ProgressStage::Resetting, "Resetting sandbox disk…"));
+        self.sandbox.progress = Some(SandboxModel::indeterminate(ProgressStage::Resetting, "Resetting sandbox disk…"));
         self.sync_sandbox_machine_state();
         self.queue_sandbox_effect(SandboxEffect::Action(SandboxOperation::ResetDisk));
     }
@@ -339,7 +343,8 @@ impl Workspace {
     fn repair_sandbox_image(&mut self) {
         self.sandbox.confirm_reset = false;
         self.sandbox.phase = SandboxPhase::Starting;
-        self.sandbox.progress = Some(indeterminate(ProgressStage::Checking, "Checking signed sandbox image…"));
+        self.sandbox.progress =
+            Some(SandboxModel::indeterminate(ProgressStage::Checking, "Checking signed sandbox image…"));
         self.queue_sandbox_effect(SandboxEffect::Action(SandboxOperation::RepairImage));
     }
 
@@ -372,20 +377,16 @@ impl Workspace {
     }
 
     pub(super) fn enforce_sandbox_clipboard_guard(&mut self) {
-        let machines: Vec<MachineId> = self.panes.values().map(|p| p.machine.clone()).collect();
-        for machine in machines {
-            let setup = self.screen_setup_for(&machine);
-            for pane in self.panes.values_mut() {
-                if pane.machine == machine {
-                    pane.set_setup(&setup);
-                }
+        let mut setups = std::collections::BTreeMap::new();
+        for pane in self.panes.values() {
+            setups.entry(pane.machine.clone()).or_insert_with(|| self.screen_setup_for(&pane.machine));
+        }
+        for pane in self.panes.values_mut() {
+            if let Some(setup) = setups.get(&pane.machine) {
+                pane.set_setup(setup);
             }
         }
     }
-}
-
-fn indeterminate(stage: ProgressStage, label: &str) -> SandboxProgress {
-    SandboxProgress { stage, label: label.into(), downloaded_bytes: None, total_bytes: None }
 }
 
 #[cfg(test)]

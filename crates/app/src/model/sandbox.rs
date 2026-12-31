@@ -115,6 +115,9 @@ pub enum SandboxNotice {
     /// A mutating RPC settled successfully on the FIFO bridge worker, carrying
     /// the returned authoritative state when the RPC returns one.
     Settled(Option<Box<SandboxState>>),
+    /// An `AddMount` RPC succeeded, carrying the updated state so the newly
+    /// added guest mount name can be surfaced as user feedback.
+    Mounted(Box<SandboxState>),
     /// Daemon does not advertise the `sandbox` capability (older daemon).
     Unsupported(String),
     /// Initial or active sandbox watch could not attach (transient failure or
@@ -187,6 +190,9 @@ pub struct SandboxModel {
     /// True once the initial daemon snapshot has been received (or when
     /// `SandboxOnly` is not set at startup so restore needs no wait).
     pub initial_loaded: bool,
+    /// True when initial startup deferred opening a fallback host shell while
+    /// `SandboxOnly` was awaiting an authoritative sandbox snapshot.
+    pub deferred_default_shell: bool,
 }
 
 impl Default for SandboxModel {
@@ -217,6 +223,7 @@ impl Default for SandboxModel {
             effective_memory_mib: 0,
             target_memory_mib: None,
             initial_loaded: true,
+            deferred_default_shell: false,
         }
     }
 }
@@ -304,6 +311,30 @@ impl SandboxModel {
     pub fn is_working(&self) -> bool {
         self.busy
             || matches!(self.phase, SandboxPhase::Starting | SandboxPhase::Authenticating | SandboxPhase::Stopping)
+    }
+    /// Record an unseen daemon operation outcome into structured feedback.
+    pub fn apply_operation_outcome(&mut self, outcome: OperationOutcome) {
+        if outcome.id <= self.seen_operation_id {
+            return;
+        }
+        self.seen_operation_id = outcome.id;
+        if !outcome.ok {
+            let err = outcome.error.unwrap_or_else(|| "sandbox operation failed".into());
+            self.feedback = Some(SandboxFeedback::Error(err));
+            return;
+        }
+        self.feedback = match outcome.kind {
+            SandboxOperation::Start | SandboxOperation::Restart => Some(SandboxFeedback::Running),
+            SandboxOperation::Stop => Some(SandboxFeedback::Stopped),
+            SandboxOperation::ResetDisk => Some(SandboxFeedback::DiskReset),
+            SandboxOperation::RepairImage => Some(SandboxFeedback::ImageRepaired),
+            SandboxOperation::Unknown => None,
+        };
+    }
+
+    /// Build an indeterminate progress indicator for optimistic UI states.
+    pub fn indeterminate(stage: ProgressStage, label: &str) -> SandboxProgress {
+        SandboxProgress { stage, label: label.into(), downloaded_bytes: None, total_bytes: None }
     }
 }
 

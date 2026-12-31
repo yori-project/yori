@@ -1,6 +1,6 @@
 use super::*;
 use crate::model::keymap::Keymap;
-use crate::model::sandbox::{SandboxConfig, SandboxRecipe, progress_fraction};
+use crate::model::sandbox::{SandboxConfig, SandboxProgress, SandboxRecipe, progress_fraction};
 use yori_client::sandbox::NetworkMode;
 
 fn test_workspace() -> Workspace {
@@ -48,6 +48,7 @@ fn running_state(fp: &str) -> SandboxState {
         effective_memory_mib: 8192,
         target_memory_mib: Some(2048),
         state_rev: 1,
+        active_operation: None,
     }
 }
 

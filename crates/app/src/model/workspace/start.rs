@@ -215,11 +215,13 @@ impl Workspace {
         }
         self.rebuild();
         self.send_ops();
-        if !self.machines.remote_only
-            && !self.should_defer_default_shell()
-            && self.layout.tabs().iter().all(|t| self.is_own_tab(t.focus))
-        {
-            let _ = self.new_session(Run::Shell);
+        let no_terminal_tabs = self.layout.tabs().iter().all(|t| self.is_own_tab(t.focus));
+        if !self.machines.remote_only && no_terminal_tabs {
+            if self.should_defer_default_shell() {
+                self.sandbox.deferred_default_shell = true;
+            } else {
+                let _ = self.new_session(Run::Shell);
+            }
         }
         self.settle_kept_selections();
         self.keep_machines();

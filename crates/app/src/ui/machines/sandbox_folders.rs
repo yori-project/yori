@@ -124,3 +124,31 @@ fn feedback_shown(fb: &SandboxFeedback, look: &Look) -> (crate::model::theme::Rg
         SandboxFeedback::Error(err) => (ui.needs_you_text, look.show(Theirs::typed(err))),
     }
 }
+
+pub(super) fn running_status_label(w: &crate::model::workspace::Workspace, look: &Look) -> Shown {
+    let cpus = w.sandbox.effective_cpus;
+    let max_mib = w.sandbox.effective_memory_mib;
+    if cpus == 0 || max_mib == 0 {
+        return look.show(msg::running());
+    }
+    let cpus_s = cpus.to_string();
+    let max_gb = format_gib(max_mib);
+    if w.sandbox.config.resource_mode == crate::model::sandbox::ResourceMode::Auto {
+        if let Some(target_mib) = w.sandbox.target_memory_mib
+            && target_mib < max_mib
+        {
+            let cur_gb = format_gib(target_mib);
+            return look.show(msg::running_auto_scaled(
+                Theirs::typed(&cpus_s),
+                Theirs::typed(&cur_gb),
+                Theirs::typed(&max_gb),
+            ));
+        }
+        return look.show(msg::running_auto(Theirs::typed(&cpus_s), Theirs::typed(&max_gb)));
+    }
+    look.show(msg::running_manual(Theirs::typed(&cpus_s), Theirs::typed(&max_gb)))
+}
+
+fn format_gib(mib: u64) -> String {
+    if mib.is_multiple_of(1024) { format!("{} GB", mib / 1024) } else { format!("{:.1} GB", mib as f64 / 1024.0) }
+}

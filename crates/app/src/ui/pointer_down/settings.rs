@@ -105,10 +105,14 @@ impl App {
         use crate::model::sandbox::SandboxHit;
         use crate::ui::folder_chooser::{FolderPickPurpose, request_folder};
 
-        if !self.workspace.sandbox.supported || self.workspace.sandbox.busy {
-            if matches!(hit, SandboxHit::CancelReset) {
-                self.workspace.press_sandbox(hit);
-            }
+        if !self.workspace.sandbox.supported {
+            return;
+        }
+        if matches!(hit, SandboxHit::CancelReset | SandboxHit::Visibility(_)) {
+            self.workspace.press_sandbox(hit);
+            return;
+        }
+        if !self.workspace.sandbox.snapshot_received || self.workspace.sandbox.busy {
             return;
         }
         match hit {

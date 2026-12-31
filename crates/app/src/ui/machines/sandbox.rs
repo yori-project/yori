@@ -61,6 +61,9 @@ pub(super) fn sandbox_section_height(w: &Workspace, look: &Look, fonts: &mut Fon
     let has_note = w.sandbox.feedback.is_some() || w.sandbox.restart_needed;
     let feedback_h = if has_note { LINE + 4.0 } else { 0.0 };
     let progress_h = if w.sandbox.is_working() { 14.0 } else { 0.0 };
+    if !w.sandbox.snapshot_received {
+        return header_h + 10.0 + 26.0 + progress_h + 8.0 + (ROW + extra_label + 6.0) + feedback_h + 8.0;
+    }
     header_h
         + 10.0
         + 26.0
@@ -98,6 +101,10 @@ pub(super) fn draw_sandbox_section(mut ink: Ink, (left, right): (f32, f32), y: f
     }
     cy = draw_status_and_actions(&mut ctx, cy + 10.0) + 8.0;
     cy = draw_visibility_row(&mut ctx, cy);
+    if !ctx.ink.w.sandbox.snapshot_received {
+        let _ = super::sandbox_folders::draw_feedback(&mut ctx, cy);
+        return;
+    }
     cy = draw_network_row(&mut ctx, cy);
     cy = draw_rosetta_row(&mut ctx, cy);
     cy += 6.0;
@@ -176,6 +183,9 @@ fn draw_status_and_actions(ctx: &mut CardCtx, y: f32) -> f32 {
 }
 
 fn draw_action_buttons(ctx: &mut CardCtx, y: f32) -> f32 {
+    if !ctx.ink.w.sandbox.snapshot_received {
+        return ctx.right;
+    }
     let mut bx = ctx.right;
 
     if matches!(
@@ -291,7 +301,7 @@ fn status_label(w: &Workspace, look: &Look) -> Shown {
         return look.show(Theirs::typed(prog.label.as_str()));
     }
     match w.sandbox.phase {
-        SandboxPhase::Running => running_status_label(w, look),
+        SandboxPhase::Running => super::sandbox_folders::running_status_label(w, look),
         SandboxPhase::Starting | SandboxPhase::Authenticating => look.show(msg::starting()),
         SandboxPhase::Stopping => look.show(msg::stopping()),
         SandboxPhase::ImageMissing => look.show(msg::image_missing()),
@@ -304,34 +314,6 @@ fn status_label(w: &Workspace, look: &Look) -> Shown {
         }
         SandboxPhase::Off | SandboxPhase::Unsupported | SandboxPhase::Unknown => look.show(msg::off()),
     }
-}
-
-fn running_status_label(w: &Workspace, look: &Look) -> Shown {
-    let cpus = w.sandbox.effective_cpus;
-    let max_mib = w.sandbox.effective_memory_mib;
-    if cpus == 0 || max_mib == 0 {
-        return look.show(msg::running());
-    }
-    let cpus_s = cpus.to_string();
-    let max_gb = format_gib(max_mib);
-    if w.sandbox.config.resource_mode == crate::model::sandbox::ResourceMode::Auto {
-        if let Some(target_mib) = w.sandbox.target_memory_mib
-            && target_mib < max_mib
-        {
-            let cur_gb = format_gib(target_mib);
-            return look.show(msg::running_auto_scaled(
-                Theirs::typed(&cpus_s),
-                Theirs::typed(&cur_gb),
-                Theirs::typed(&max_gb),
-            ));
-        }
-        return look.show(msg::running_auto(Theirs::typed(&cpus_s), Theirs::typed(&max_gb)));
-    }
-    look.show(msg::running_manual(Theirs::typed(&cpus_s), Theirs::typed(&max_gb)))
-}
-
-fn format_gib(mib: u64) -> String {
-    if mib.is_multiple_of(1024) { format!("{} GB", mib / 1024) } else { format!("{:.1} GB", mib as f64 / 1024.0) }
 }
 
 fn draw_row_label(ctx: &mut CardCtx, y: f32, label: Shown) -> f32 {
