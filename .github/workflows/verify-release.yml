@@ -154,6 +154,7 @@ jobs:
           elif [ -f "$RUNNER_TEMP/mac/yori-vm" ]; then
             cp "$RUNNER_TEMP/mac/yori-vm" stage/Yori.app/Contents/MacOS/yori-vm
             chmod 755 stage/Yori.app/Contents/MacOS/yori-vm
+            cp "$RUNNER_TEMP/mac/yori-vm" rehearsal/checked/yori-vm-macos-aarch64
           fi
           mv stage/Yori.app/Contents rehearsal/contents
           cp held/files/yori-macos-aarch64 held/files/Yori-macos-aarch64.zip rehearsal/checked/

@@ -2,6 +2,7 @@ yori-linux-x86_64
 yori-linux-aarch64
 yori-macos-aarch64
 yori-vm-macos-aarch64
+yori-sandbox-guest.tar.gz
 yori-browser-tools-linux-x86_64.tar.zst
 yori-browser-tools-linux-aarch64.tar.zst
 yori-browser-tools-macos-aarch64.tar.zst

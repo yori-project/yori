@@ -50,12 +50,20 @@ pub(super) async fn watch(client: Arc<Client>, notify: Notify) {
                 }
                 return;
             }
-            Err(Error::Closed | Error::Refused(_) | Error::NotTrusted(_)) => return,
+            Err(Error::Closed | Error::Refused(_) | Error::NotTrusted(_)) => {
+                notify
+                    .send(Notice::Sandbox(SandboxNotice::Unavailable(
+                        "sandbox controls unavailable on this connection".into(),
+                    )))
+                    .await;
+                return;
+            }
             Err(Error::Unsupported(why)) => {
                 notify.send(Notice::Sandbox(SandboxNotice::Unsupported(why))).await;
             }
             Err(why) => {
                 tracing::debug!("sandbox state isn't known yet: {why}");
+                notify.send(Notice::Sandbox(SandboxNotice::Unavailable(why.to_string()))).await;
             }
         }
         if connection.next().await.is_none() {

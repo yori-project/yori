@@ -117,7 +117,11 @@ pub enum SandboxNotice {
     Settled(Option<Box<SandboxState>>),
     /// Daemon does not advertise the `sandbox` capability (older daemon).
     Unsupported(String),
-    /// A non-operation RPC (`SaveConfig`, `AddMount`, `RemoveMount`, `Action`) failed.
+    /// Initial or active sandbox watch could not attach (transient failure or
+    /// refusal); unblocks startup workspace restoration without permanently
+    /// disabling reconnect recovery.
+    Unavailable(String),
+    /// A non-operation RPC (`PatchConfig`, `AddMount`, `RemoveMount`, `Action`) failed.
     Failed(String),
     /// Result of cloning a host project folder into the VM's isolated disk.
     Cloned(Result<SandboxCloned, String>),
@@ -152,6 +156,9 @@ pub struct SandboxModel {
     pub confirm_reset: bool,
     /// Latest structured feedback shown at the foot of the sandbox card.
     pub feedback: Option<SandboxFeedback>,
+    /// Last daemon-reported `problems[0]` copied into `feedback`, so subsequent
+    /// snapshots can update or clear it when the daemon's problems change.
+    pub last_problem: Option<String>,
     /// Live progress while starting, downloading, verifying, stopping, or resetting.
     pub progress: Option<SandboxProgress>,
     /// Last operation ID whose completion was already turned into feedback.
@@ -198,6 +205,7 @@ impl Default for SandboxModel {
             busy: false,
             confirm_reset: false,
             feedback: None,
+            last_problem: None,
             progress: None,
             seen_operation_id: 0,
             snapshot_received: false,

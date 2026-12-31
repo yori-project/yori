@@ -169,7 +169,6 @@ jobs:
             -framework Cocoa \
             -o "$app/YoriBrowser" \
             tools/yori-browser/main.mm
-          ditto -c -k "$app" "$out/Yori-macos-aarch64.zip"
           said="$("$app/yori-app" --version)"
           echo "$said"
           if [ -n "$YORI_RELEASE" ] && [ "$said" != "yori-app ${YORI_RELEASE#v} (${YORI_COMMIT:0:7})" ]; then
@@ -193,13 +192,6 @@ jobs:
             target/release/.fingerprint
             target/source-stamps.tsv
           key: cargo-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('rust-toolchain.toml', '.cargo/config.toml') }}-${{ hashFiles('Cargo.lock') }}-${{ github.sha }}-${{ steps.native.outputs.cache-hit == 'true' }}
-      - if: startsWith(github.ref, 'refs/tags/v')
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: macos
-          path: ${{ runner.temp }}/out/
-          if-no-files-found: error
-          overwrite: true
       # The build is handed over before the checks run Yori. The bundle made
       # after them ships only if signing finds this same app in it.
       - name: scratch homes for the checks
@@ -244,14 +236,22 @@ jobs:
             (( SECONDS < 1800 )) || { echo "::error::no daemon-macos files came"; exit 1; }
             sleep 10
           done
-          app/yori-app-install bundle app/yori-app daemon/yori-macos-aarch64 stage
           if [ -f daemon/yori-vm-macos-aarch64 ]; then
-            cp daemon/yori-vm-macos-aarch64 stage/Yori.app/Contents/MacOS/yori-vm
-            chmod 755 stage/Yori.app/Contents/MacOS/yori-vm
+            cp daemon/yori-vm-macos-aarch64 app/yori-vm
+            chmod 755 app/yori-vm
           fi
+          ditto -c -k app out/Yori-macos-aarch64.zip
+          app/yori-app-install bundle app/yori-app daemon/yori-macos-aarch64 stage
           if [ -f daemon/yori-browser-tools-macos-aarch64.tar.zst ]; then
             cp daemon/yori-browser-tools-macos-aarch64.tar.zst stage/Yori.app/Contents/Resources/
           fi
+      - if: startsWith(github.ref, 'refs/tags/v')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: macos
+          path: ${{ runner.temp }}/out/
+          if-no-files-found: error
+          overwrite: true
       - if: startsWith(github.ref, 'refs/tags/v')
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

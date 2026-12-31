@@ -114,8 +114,21 @@ impl Workspace {
             SandboxNotice::State(state) => self.apply_daemon_sandbox_state(*state),
             SandboxNotice::Settled(state) => self.on_sandbox_settled(state),
             SandboxNotice::Unsupported(why) => self.on_sandbox_unsupported(why),
+            SandboxNotice::Unavailable(why) => self.on_sandbox_unavailable(why),
             SandboxNotice::Failed(err) => self.on_sandbox_failed(err),
             SandboxNotice::Cloned(result) => self.on_sandbox_cloned(result),
+        }
+    }
+
+    fn on_sandbox_unavailable(&mut self, why: String) {
+        let was_loaded = self.sandbox.initial_loaded;
+        if !self.sandbox.snapshot_received && !why.is_empty() {
+            self.sandbox.detail = why;
+        }
+        self.sandbox.initial_loaded = true;
+        self.sync_sandbox_machine_state();
+        if !was_loaded {
+            self.restore_if_ready();
         }
     }
 
@@ -245,10 +258,23 @@ impl Workspace {
         if let Some(outcome) = outcome {
             self.apply_operation_outcome(outcome);
         }
-        if let Some(first_problem) = problems.into_iter().next()
-            && !matches!(self.sandbox.feedback, Some(SandboxFeedback::Error(_)))
-        {
-            self.sandbox.feedback = Some(SandboxFeedback::Error(first_problem));
+        let prev_problem = self.sandbox.last_problem.clone();
+        let showing_prev_problem = prev_problem
+            .as_ref()
+            .is_some_and(|p| self.sandbox.feedback.as_ref() == Some(&SandboxFeedback::Error(p.clone())));
+        match problems.into_iter().next() {
+            Some(first_problem) => {
+                if showing_prev_problem || !matches!(self.sandbox.feedback, Some(SandboxFeedback::Error(_))) {
+                    self.sandbox.feedback = Some(SandboxFeedback::Error(first_problem.clone()));
+                    self.sandbox.last_problem = Some(first_problem);
+                }
+            }
+            None => {
+                if showing_prev_problem {
+                    self.sandbox.feedback = None;
+                }
+                self.sandbox.last_problem = None;
+            }
         }
     }
 

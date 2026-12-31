@@ -317,8 +317,27 @@ fn problems_surface_even_when_last_operation_was_already_seen_and_on_machines_en
 
     // Subsequent snapshot with the same seen operation ID but a new problem surfaces the problem.
     state.problems = vec!["disk image needs recovery".into()];
-    w.on_sandbox(SandboxNotice::State(Box::new(state)));
+    state.state_rev = 2;
+    w.on_sandbox(SandboxNotice::State(Box::new(state.clone())));
     assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::Error("disk image needs recovery".into())));
+
+    // Updated problem replaces the previous problem, and clearing problems clears feedback.
+    state.problems = vec!["different diagnostic".into()];
+    state.state_rev = 3;
+    w.on_sandbox(SandboxNotice::State(Box::new(state.clone())));
+    assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::Error("different diagnostic".into())));
+
+    state.problems.clear();
+    state.state_rev = 4;
+    w.on_sandbox(SandboxNotice::State(Box::new(state)));
+    assert_eq!(w.sandbox.feedback, None);
+
+    // Unavailable unblocks initial_loaded restore without disabling future reconnect state.
+    w.sandbox.initial_loaded = false;
+    w.sandbox.snapshot_received = false;
+    w.on_sandbox(SandboxNotice::Unavailable("daemon restarting".into()));
+    assert!(w.sandbox.initial_loaded);
+    assert!(w.sandbox.supported);
 
     // A daemon-classified sandbox machine arriving via on_machines enforces OSC 52 guard.
     let remote_sb = MachineId::new("3333333333333333");
