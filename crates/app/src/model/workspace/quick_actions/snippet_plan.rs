@@ -60,8 +60,10 @@ impl Workspace {
         spot: &Spot,
         in_pane: Option<(Opens, PaneId)>,
     ) -> Result<QuickSnippetPlan, Dimmed> {
-        let reroute_local =
-            spot.row.is_none() && self.machines.local_launch_blocked() && &spot.machine == self.machines.local_id();
+        let reroute_local = snippet.targeting.machine().is_none()
+            && spot.row.is_none()
+            && self.machines.local_launch_blocked()
+            && &spot.machine == self.machines.local_id();
         let target_machine = if reroute_local {
             self.machines
                 .starred_now()

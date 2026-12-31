@@ -254,10 +254,10 @@ fn sandbox_awaiting_routing(sb: &super::super::sandbox::SandboxModel) -> bool {
 }
 
 fn sandbox_phase_awaiting_routing(sb: &super::super::sandbox::SandboxModel) -> bool {
-    use super::super::sandbox::{SandboxOperation, SandboxPhase};
+    use super::super::sandbox::SandboxPhase;
     match sb.phase {
         SandboxPhase::Starting | SandboxPhase::Authenticating => true,
-        SandboxPhase::Stopping => sb.active_operation == Some(SandboxOperation::Restart),
+        SandboxPhase::Stopping => sb.busy || sb.active_operation.is_some(),
         SandboxPhase::Unknown => sb.config.enabled,
         SandboxPhase::Running => sb.config.enabled && sb.live_verified_id.is_none(),
         _ => false,

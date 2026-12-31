@@ -1,20 +1,21 @@
 # Releases of the app
 
 The app's part of each release of Yori, and the signing of it. A release
-is joint: version `v0.2.2` of this repository's releases, at
+is joint: version `v0.3.0` of this repository's releases, at
 <https://github.com/yori-project/yori/releases>, holding the daemon
-repository's six builds (three `yori` binaries and three
-`yori-browser-tools-*.tar.zst` packages) and this repository's seven desktop
-artifacts, with a signed `SHA256SUMS` covering all thirteen plus a signed
-`browser-manifest.toml` for on-demand Chromium downloads. Which files `yori
-update` requires, and how a machine checks a release before it installs it, is
-the daemon's release's to say; the pipeline here is
-`.github/workflows/release.yml` and its read-only build and check workflows.
+repository's eight builds (three `yori` binaries, `yori-vm-macos-aarch64`,
+`yori-sandbox-guest.tar.gz`, and three `yori-browser-tools-*.tar.zst`
+packages) and this repository's seven desktop artifacts, with a signed
+`SHA256SUMS` covering all fifteen plus a signed `browser-manifest.toml` for
+on-demand Chromium downloads. Which files `yori update` requires, and how a
+machine checks a release before it installs it, is the daemon's release's to
+say; the pipeline here is `.github/workflows/release.yml` and its read-only
+build and check workflows.
 
 | File | What |
 |---|---|
-| `Yori-macos-aarch64.dmg` | drag-to-Applications disk image containing `Yori.app` (with matching `yori`, `YoriBrowser`, and `yori-browser-tools-macos-aarch64.tar.zst` bundled), signed and notarized |
-| `Yori-macos-aarch64.zip` | the app (`yori-app`) and its installer (`yori-app-install`), used by `yori update` |
+| `Yori-macos-aarch64.dmg` | drag-to-Applications disk image containing `Yori.app` (with matching `yori`, `yori-vm`, `YoriBrowser`, and `yori-browser-tools-macos-aarch64.tar.zst` bundled), signed and notarized |
+| `Yori-macos-aarch64.zip` | the app (`yori-app`), its installer (`yori-app-install`), `YoriBrowser`, and the verified daemon-built `yori-vm`, assembled by `collect` and used by `yori update` |
 | `Yori-windows-x86_64.zip` | standalone portable Windows x86_64 app (`Yori.exe`, `YoriBrowser.dll`, and licence notices) for connecting to remote Linux Yori servers over QUIC/relay (Gate M9e, T10h.7) |
 | `Yori-linux-amd64.deb`, `Yori-linux-arm64.deb` | self-contained Debian/Ubuntu packages installing `/usr/bin/yori-app`, `/usr/bin/yori`, `/usr/lib/yori/yori-browser-tools-*.tar.zst`, `/opt/yori-browser/`, `/etc/apparmor.d/yori-browser`, desktop launcher, hicolor icons, and licence notices |
 | `Yori-linux-x86_64.rpm`, `Yori-linux-aarch64.rpm` | self-contained Fedora/RHEL/openSUSE packages installing `/usr/bin/yori-app`, `/usr/bin/yori`, `/usr/lib/yori/yori-browser-tools-*.tar.zst`, `/opt/yori-browser/`, `/etc/apparmor.d/yori-browser`, desktop launcher, hicolor icons, and licence notices |
@@ -26,16 +27,17 @@ other build).
 
 ## The pipeline
 
-1. **The daemon repository's tag** puts its three builds in the draft of
-   release `v0.2.0` here, with its commit in the draft's notes.
+1. **The daemon repository's tag** puts its eight builds in the draft of
+   release `v0.3.0` here, with its commit in the draft's notes.
 2. **This repository's tag** of the same version (the workspace's
    version: the build refuses any other) builds the app and its
    installer in parallel for macOS (`macos-15`) and Linux (`x86_64` on
    `ubuntu-24.04`, `aarch64` on `ubuntu-24.04-arm`), plus the standalone
    Windows app (`x86_64` on `windows-latest`), each checked to say
-   the tagged version and this commit, and zips the macOS pair and the
-   Windows archive (`Yori-windows-x86_64.zip`).
-   In parallel, `daemon` waits up to an hour for all three binaries in
+   the tagged version and this commit, uploads the pre-test macOS desktop
+   binaries (`macos-pretest`), and zips the Windows archive
+   (`Yori-windows-x86_64.zip`).
+   In parallel, `daemon` waits up to an hour for all eight daemon artifacts in
    an unsigned draft, records their SHA-256s and passes them to packaging.
    It checks every five seconds for ten minutes and every 30 seconds after that.
    Hosted Macs are scarce, and each job waits for one of its own, so one
@@ -59,13 +61,15 @@ other build).
 4. **The bundle** is made at the end of the macOS job, from its own build
    and the daemon files. It runs `yori-app-install bundle` without Apple
    credentials or a release key and hands off four files.
-5. **The independent check** follows both Linux packaging jobs and both
-   ZIP builds. Only a write token can read the draft. The `collect` job
-   checks it is still unsigned and private, uploads the six desktop files,
-   fetches the draft and matches the three daemon hashes against the
-   original inputs. It passes the files and notes to a read-only Linux
-   runner to check the nine inputs, record their SHA-256s, match the
-   daemon commit to its tag and verify the Linux daemon's version.
+5. **The independent check** follows both Linux packaging jobs, the macOS
+   pre-test handoff, and the Windows ZIP build. Only a write token can read
+   the draft. The `collect` job verifies `yori-vm-macos-aarch64` against
+   `daemon`'s pinned SHA-256, assembles `Yori-macos-aarch64.zip` from
+   `macos-pretest` plus `yori-vm`, checks the draft is still unsigned and
+   private, uploads the desktop files, fetches the draft and matches the
+   daemon hashes against the original inputs. It passes the files and notes
+   to a read-only Linux runner to check every input, record their SHA-256s,
+   match the daemon commit to its tag and verify the Linux daemon's version.
 6. **One desktop approval** unlocks `sign` on Linux only after the draft
    check, the macOS job and the publication check pass. The daemon's
    tag push must have succeeded for the exact draft commit, including
