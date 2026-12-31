@@ -11,6 +11,8 @@ pub struct Spot {
     /// nodes tile it, but for one that covers another and for the parts a
     /// column keeps to itself. What the pointer asks for.
     pub slot: Rect,
+    /// The solver allocation before padding, excluding the margins in the slot.
+    pub within: Rect,
     /// Where it draws.
     pub content: Rect,
 }

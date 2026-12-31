@@ -4,7 +4,7 @@ use crate::model::blocks::{LayoutPiece, Length, Node, NodeId, Side};
 use crate::model::layout::Rect;
 use crate::model::layouts::{
     Changed, Prepared, Says,
-    editor::{Agents, Edit, Property, Terminal},
+    editor::{Agents, Edit, Property, ResizePreview, Terminal},
     names,
 };
 use std::sync::Arc;
@@ -33,7 +33,9 @@ pub(crate) struct Editor {
     pub menu: Option<(Menu, Rect)>,
     pub menu_scroll: f32,
     pub aiming: bool,
-    pub resize: Option<(NodeId, Side, f32)>,
+    pub resize: Option<ResizePreview>,
+    pub reorder_to: Option<usize>,
+    pub reorder_from: Option<usize>,
     pub unsupported: Vec<Changed>,
     pub drop: Option<(NodeId, Side)>,
     pub outcome: Option<Result<(), Said>>,
@@ -168,7 +170,9 @@ impl Workspace {
         }
         let changes = match &edit {
             Edit::Save => self.window_changes(),
-            Edit::Change { .. } => view.changed().into_iter().filter(|c| replaces(&edit, c)).collect(),
+            Edit::Change { .. } | Edit::ResizePair { .. } => {
+                view.changed().into_iter().filter(|c| replaces(&edit, c)).collect()
+            }
             _ => vec![],
         };
         if changes.is_empty() && self.already_selected(&edit) {
@@ -233,7 +237,7 @@ impl Workspace {
         }
         if echo {
             self.reconcile_echo(&copy, &saved);
-        } else if matches!(copy.file.edit, Some(Edit::Save | Edit::Change { .. })) {
+        } else if matches!(copy.file.edit, Some(Edit::Save | Edit::Change { .. } | Edit::ResizePair { .. })) {
             self.show_copy(window, &copy.file, saved);
         } else {
             self.apply_file(window, &picked, &saved.layout);
@@ -313,6 +317,8 @@ impl Editor {
         self.aiming = false;
         self.moving_dock = None;
         self.resize = None;
+        self.reorder_to = None;
+        self.reorder_from = None;
         self.drop = None;
     }
 
@@ -348,6 +354,10 @@ impl Editor {
 /// A control supersedes a matching window override even when its value
 /// was already in the file. A newer drag still wins on completion.
 fn replaces(edit: &Edit, change: &Changed) -> bool {
+    if let Edit::ResizePair { first, second } = edit {
+        return matches!(change.says, Says::Size(_))
+            && [first, second].iter().any(|(id, _, below)| *id == change.node && *below == change.below);
+    }
     let Edit::Change { id, field, below } = edit else { return false };
     *id == change.node
         && *below == change.below

@@ -39,6 +39,7 @@ impl App {
         let editor = &mut self.workspace.layouts.copies.editor;
         match action {
             Press::Start => editor.live = true,
+            Press::DuplicateToEdit => self.workspace.name_layout_copy(crate::model::layouts::Copying::ToEdit),
             Press::Done => self.leave_overlay(),
             Press::Dismiss => {}
             Press::Command(command) => {
@@ -61,11 +62,7 @@ impl App {
                     self.hold_layout(Gesture::Move(id), start);
                 }
             }
-            Press::Resize(id, side) => {
-                if let Some(spot) = self.ui().scene.places.spot(&id) {
-                    self.hold_layout(Gesture::Resize(id, side, spot.slot), start);
-                }
-            }
+            Press::Resize(id, side) => self.start_resize(id, side, start),
             Press::Reorder(id, index) => self.hold_layout(Gesture::Reorder(id, index), start),
             Press::Dock => {
                 if let Some(overlay) = self.ui().scene.layout_overlay {
@@ -73,6 +70,15 @@ impl App {
                 }
             }
             action => self.apply_layout(action),
+        }
+    }
+
+    fn start_resize(&mut self, id: NodeId, side: super::Side, start: (f32, f32)) {
+        let node = super::selected(&self.workspace);
+        if node.id == id
+            && let Some(divider) = super::divider::Divider::at(&self.workspace, &self.ui().scene.places, node, side)
+        {
+            self.hold_layout(Gesture::Resize(divider), start);
         }
     }
 

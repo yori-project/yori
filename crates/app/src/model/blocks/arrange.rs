@@ -20,7 +20,7 @@ pub fn arrange(tree: &Node, size: (f32, f32), asks: &Asks) -> Places {
     let whole = Rect::new(0.0, 0.0, size.0.max(0.0), size.1.max(0.0));
     let mut arranging = Arranging { asks, places: Places::default(), layer: 0, layers: 0 };
     if asks.of(&tree.id) != Some(Ask::Closed) {
-        arranging.place(tree, Spot { slot: whole, content: inset(whole, tree.inset) }, None);
+        arranging.place(tree, Spot { slot: whole, within: whole, content: inset(whole, tree.inset) }, None);
     }
     arranging.places
 }
@@ -103,9 +103,9 @@ impl Arranging<'_> {
             let within = axis.rect(Span { start: starts[i], len: given.len() }, spot.content);
             match given {
                 Given::Folded(folded) => {
-                    self.place_folded(node, Some(Spot { slot, content: inset(within, folded.inset) }), at)
+                    self.place_folded(node, Some(Spot { slot, within, content: inset(within, folded.inset) }), at)
                 }
-                _ => self.place(node, Spot { slot, content: inset(within, node.inset) }, Some(at)),
+                _ => self.place(node, Spot { slot, within, content: inset(within, node.inset) }, Some(at)),
             }
         }
     }
@@ -120,7 +120,7 @@ impl Arranging<'_> {
         for node in open {
             if Some(&node.id) == shown.as_ref() {
                 let slot = if switcher.is_some() { under } else { spot.slot };
-                self.place(node, Spot { slot, content: inset(under, node.inset) }, Some(at));
+                self.place(node, Spot { slot, within: under, content: inset(under, node.inset) }, Some(at));
             } else {
                 self.leave_out(node, at);
             }
@@ -142,7 +142,7 @@ impl Arranging<'_> {
             w,
             h,
         );
-        self.place(&float.node, Spot { slot, content: inset(slot, float.node.inset) }, Some(parent));
+        self.place(&float.node, Spot { slot, within: slot, content: inset(slot, float.node.inset) }, Some(parent));
         self.layer = below;
     }
 }

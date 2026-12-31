@@ -9,6 +9,8 @@ pub enum Copying {
     AsShown,
     /// What its file says, whatever they changed.
     AsWritten,
+    /// Duplicate the shipped file and open the copy in the window editor.
+    ToEdit,
 }
 
 /// A request from one window, including its immutable source.

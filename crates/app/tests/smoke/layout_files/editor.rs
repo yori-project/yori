@@ -1,15 +1,26 @@
 //! Exercise the live editor through visible controls and actual window coordinates.
+mod browsing;
+mod dividers;
 mod interaction;
 
 use super::*;
 use yori_automation::state::button;
 
+// Other windows mapping over a drag on a shared X display can send native
+// pointer motion between the automated move and the preview assertion.
+fn editor_window(name: &'static str) -> Smoke {
+    let own_x = cfg!(target_os = "linux") && std::env::var_os("YORI_SMOKE_WAYLAND").is_none();
+    let settings = Some("theme = \"dark\"\ncursor_blink = false\n");
+    let mut app = Smoke::build(name, settings, (1280., 900.), &[], own_x, false);
+    app.launch();
+    app.until_ready();
+    app
+}
+
 #[test]
 #[ignore = "needs a display server: just app-smoke"]
 fn layout_editor() {
-    let app =
-        Smoke::with_settings("layout-editor", Some("theme = \"dark\"\ncursor_blink = false\n"), (1280., 900.), &[]);
-    app.until_ready();
+    let app = editor_window("layout-editor");
     open(&app);
     app.keep_shot("landing");
     pick(&app, "Yori", "Focus");
@@ -27,8 +38,32 @@ fn layout_editor() {
     narrow(&app);
 }
 
+fn desk(name: &'static str, root: Value) -> Smoke {
+    let app = editor_window(name);
+    let folder = app.config.join("layouts/desk");
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(folder.join("layout.json"), json!({"format":1,"root":root}).to_string()).unwrap();
+    app.until("desk listed", |s| s["window"]["layout"]["names"].to_string().contains("desk"));
+    open(&app);
+    app
+}
+
+fn pick_desk(app: &Smoke) -> Value {
+    app.click("Layout: Yori");
+    app.click("Layout option: desk");
+    app.until("desk loaded", |s| shows_layout(s, "desk") && button(s, "Layout: desk").is_some())
+}
+
+fn start(name: &'static str, root: Value) -> Smoke {
+    let app = desk(name, root);
+    pick_desk(&app);
+    app.click("Edit in window");
+    app
+}
+
 fn open(app: &Smoke) {
     app.run("settings.open");
+    app.until("Settings visible", |s| button(s, "Settings: Layouts").is_some());
     app.click("Settings: Layouts");
 }
 
@@ -186,8 +221,9 @@ fn pieces(app: &Smoke) {
 
 fn move_dock(app: &Smoke) {
     let (x, y) = point(app, "Move inspector");
-    drag(app, (x, y), (x - 315., y - 80.));
-    assert_eq!(point(app, "Move inspector"), (x - 315., y - 80.));
+    let dx = if x < 640. { 315. } else { -315. };
+    drag(app, (x, y), (x + dx, y - 80.));
+    assert_eq!(point(app, "Move inspector"), (x + dx, y - 80.));
 }
 
 fn narrow(app: &Smoke) {
@@ -227,14 +263,18 @@ fn layout_editor_without_panes() {
     let app = Smoke::with_settings("layout-continuation", Some("cursor_blink = false\n"), (1280., 800.), &[]);
     app.until_ready();
     open(&app);
-    pick(&app, "Yori", "Agents");
+    pick(&app, "Yori", "Focus");
+    pick(&app, "Focus", "Agents");
     let state = app.until("over Agents", |s| button(s, "Done").is_some());
     assert!(button(&state, "Select an agent").is_none());
+    assert!(button(&state, "All blocks").is_none());
+    assert!(button(&state, "Move inspector").is_none());
+    assert!(button(&state, "Window block: agents").is_none());
     pick(&app, "Agents", "Yori");
-    app.until("can return to Settings", |s| button(s, "Back to Settings").is_some());
+    assert!(button(&app.state(), "Save as…").is_some());
+    assert!(button(&app.state(), "Back to Settings").is_none());
     pick(&app, "Yori", "Agents");
-    app.click("Layout actions");
-    app.click("Save as…");
+    app.click("Duplicate to edit");
     app.key("escape");
     duplicate(&app);
     app.click("Window block: agents");

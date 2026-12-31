@@ -78,7 +78,7 @@ fn any_tree_in_any_window_has_finite_places_inside_what_holds_them() {
         let size = if round % 9 == 0 { (1.0, 1.0) } else { (1.0 + dice.length(2600), 1.0 + dice.length(1500)) };
         let places = arrange(&tree, size, &asks);
         for place in &places.drawn {
-            let Some(Spot { slot, content }) = place.spot else { continue };
+            let Some(Spot { slot, content, .. }) = place.spot else { continue };
             for length in [slot.x, slot.y, slot.w, slot.h, content.x, content.y, content.w, content.h] {
                 assert!(length.is_finite(), "{round}: {place:?}");
             }

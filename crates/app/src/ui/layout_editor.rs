@@ -1,5 +1,6 @@
 //! Settings owns the layout editor. Only its window gets the live controls.
 mod controls;
+mod divider;
 mod gestures;
 mod input;
 mod inspector;
@@ -40,6 +41,7 @@ pub struct Hit {
 #[derive(Debug, Clone, PartialEq)]
 enum Press {
     Start,
+    DuplicateToEdit,
     Done,
     Dismiss,
     Command(Command),

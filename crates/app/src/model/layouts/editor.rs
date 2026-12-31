@@ -36,9 +36,19 @@ impl super::Layout {
 
 pub(crate) const MAX_SIZE: f32 = super::fields::MOST_PIXELS as f32;
 
+pub(crate) type Resize = (NodeId, f32, Option<f32>);
+
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct ResizePreview {
+    pub side: Side,
+    pub delta: f32,
+    pub pixels: f32,
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) enum Edit {
     Change { id: NodeId, field: Property, below: Option<f32> },
+    ResizePair { first: Resize, second: Resize },
     Add(NodeId, Block, Side),
     Remove(NodeId),
     Move { from: NodeId, to: NodeId, side: Side },
@@ -88,22 +98,35 @@ fn revised(text: &str, edit: &Edit) -> Result<String, WriteError> {
     let mut nodes = Vec::new();
     write::index(&layout.root, write::Site::Alone, &mut nodes);
     let sites: Vec<_> = nodes.into_iter().map(|(id, _)| id).zip(places).collect();
-    let (at, replacement) = match edit {
-        Edit::Change { id, field, below } => {
-            let node = layout.root.find(id).ok_or(Verification)?;
-            let (_, at) = sites.iter().find(|(key, _)| key == id).ok_or(Verification)?;
-            let site = match below {
-                None => *at,
-                Some(width) => write::on_narrow(*at, *width).ok_or(Verification)?,
-            };
-            (site, change(site, node, field)?)
-        }
+    let replace = |id: &NodeId, field: &Property, below: Option<f32>| {
+        let (node, site) = property_target(&layout.root, &sites, id, below)?;
+        change(site, node, field).map(|value| (site.range_in(text), value))
+    };
+    let resize = |(id, px, below): &Resize| replace(id, &Property::Dragged(*px), *below);
+    let patches = match edit {
+        Edit::Change { id, field, below } => vec![replace(id, field, *below)?],
+        Edit::ResizePair { first, second } => vec![resize(first)?, resize(second)?],
         _ => {
             let root = sites.last().ok_or(Verification)?.1;
-            (root, structure::arrange(text, &sites, edit)?)
+            vec![(root.range_in(text), structure::arrange(text, &sites, edit)?)]
         }
     };
-    write::apply(text, vec![(at.range_in(text), replacement)])
+    write::apply(text, patches)
+}
+
+fn property_target<'a>(
+    root: &'a Written,
+    sites: &[(NodeId, Value<'a>)],
+    id: &NodeId,
+    below: Option<f32>,
+) -> Result<(&'a Written, Value<'a>), WriteError> {
+    let node = root.find(id).ok_or(Verification)?;
+    let (_, at) = sites.iter().find(|(key, _)| key == id).ok_or(Verification)?;
+    let site = match below {
+        None => *at,
+        Some(width) => write::on_narrow(*at, width).ok_or(Verification)?,
+    };
+    Ok((node, site))
 }
 
 fn change(at: Value, node: &Written, field: &Property) -> Result<String, WriteError> {

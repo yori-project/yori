@@ -1,8 +1,6 @@
 //! The toolbar wraps at control boundaries and keeps the exit in view.
 use super::controls::{self, Button, GAP, HEIGHT, style};
-use super::{
-    Canvas, Command, Line, Menu, Node, Press, Rect, Said, Theirs, Workspace, add_side, form, picker, target, words,
-};
+use super::{Canvas, Line, Menu, Node, Press, Rect, Said, Theirs, Workspace, add_side, form, picker, target, words};
 use crate::model::layouts::{Changed, Says};
 use crate::ui::{logo, scene::over};
 
@@ -10,7 +8,7 @@ const PAD: f32 = 16.;
 const BANNER: f32 = 50.;
 
 enum Tool {
-    Brand,
+    Brand(crate::language::Message),
     Picker,
     Lock,
     Button(Button),
@@ -20,7 +18,7 @@ enum Tool {
 impl Tool {
     fn width(&self, c: &mut Canvas) -> f32 {
         match self {
-            Self::Brand => 52. + c.measure(style(c, c.ui().text), c.look.show(words::title()).text()) * 1.35,
+            Self::Brand(label) => 52. + c.measure(style(c, c.ui().text), c.look.show(label.clone()).text()) * 1.35,
             Self::Picker => 144.,
             Self::Lock => 172.,
             Self::Button(b) => (b.width(c) + 12.).max(84.),
@@ -30,10 +28,10 @@ impl Tool {
 
     fn draw(self, c: &mut Canvas, w: &Workspace, r: Rect) {
         match self {
-            Self::Brand => {
+            Self::Brand(title) => {
                 let mark = Rect::new(r.x, r.y + 1., 32., 32.);
                 logo::letter_mark(c.s, c.look, c.fonts, mark, 21.);
-                controls::heading(c, r.inset(0., 0., 0., 42.), words::title());
+                controls::heading(c, r.inset(0., 0., 0., 42.), title);
             }
             Self::Picker => picker(c, w, Rect { y: r.y + (r.h - form::CONTROL) / 2., h: form::CONTROL, ..r }),
             Self::Lock => controls::lock(c, r),
@@ -55,7 +53,16 @@ impl Tool {
 
 fn tools(c: &Canvas, w: &Workspace, node: &Node) -> Vec<Tool> {
     let button = |label, press| Button::new(c.look.show(label), press);
-    let mut tools = vec![Tool::Brand, Tool::Picker, Tool::Button(button(words::tree(), Press::Menu(Menu::Tree)))];
+    if !w.layouts.copies.editor.live {
+        return vec![
+            Tool::Brand(super::settings::section_layouts()),
+            Tool::Picker,
+            Tool::Button(super::landing::edit_button(c, w)),
+            Tool::Button(button(words::done(), Press::Done)),
+        ];
+    }
+    let mut tools =
+        vec![Tool::Brand(words::title()), Tool::Picker, Tool::Button(button(words::tree(), Press::Menu(Menu::Tree)))];
     if w.editable_layout() {
         let add = button(words::add_block(), Press::Menu(Menu::Add(add_side(w, node))));
         tools.push(Tool::Button(add));
@@ -64,7 +71,7 @@ fn tools(c: &Canvas, w: &Workspace, node: &Node) -> Vec<Tool> {
         }
     } else {
         tools.push(Tool::Lock);
-        tools.push(Tool::Button(button(words::fork(), Press::Command(Command::DuplicateLayout)).primary()));
+        tools.push(Tool::Button(super::landing::edit_button(c, w)));
     }
     tools.push(Tool::More);
     let exit = if w.layout_has_panes() { words::back() } else { words::done() };
@@ -96,7 +103,7 @@ pub(super) fn arrange(c: &mut Canvas, w: &Workspace, window: Rect, node: &Node) 
         buttons.push((tool, line.next(width)));
     }
     bar.h = line.bottom() - top + PAD - 10.;
-    let changes = if w.editable_layout() { w.window_changes() } else { Vec::new() };
+    let changes = if w.layouts.copies.editor.live && w.editable_layout() { w.window_changes() } else { Vec::new() };
     if !changes.is_empty() {
         bar.h += BANNER + 8.;
     }

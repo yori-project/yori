@@ -6,7 +6,6 @@ use super::{
 };
 use crate::language::messages::settings;
 use crate::model::blocks::Block;
-pub(super) use properties::edges;
 
 const PAD: f32 = 18.;
 const FOOT: f32 = 86.;
@@ -48,17 +47,46 @@ fn header(c: &mut Canvas, w: &Workspace, inner: Rect, node: &Node) -> f32 {
     let compact = inner.h < 420.;
     let header = Rect { h: if compact { inner.h.min(46.) } else { 60. }, ..inner };
     canvas::grip(c, header.x + 5., header.y + header.h * 0.5, c.ui().label);
-    let name = header.inset(0., 0., 0., 22.);
-    controls::heading(c, Rect { w: name.w * 0.53, ..name }, title(node));
-    let detail = name.inset(0., 0., 0., name.w * 0.54);
-    c.fitted_shown(detail, style(c, c.ui().label), c.look.show(Theirs::code(node.kind())));
-    c.s.hit_area(header, target(w, Press::Dock), c.look.show(words::move_dock()));
+    let dock = target(w, Press::Dock);
+    c.s.unnamed_area(header, dock.clone());
+    c.s.hit_area(Rect { w: 22., ..header }, dock, c.look.show(words::move_dock()));
+    breadcrumbs(c, w, header.inset(0., 0., 0., 22.), node);
     if inner.h < 300. {
         return header.bottom();
     }
     let picture = Rect { y: header.bottom(), h: if compact { 62. } else { 72. }, ..inner };
     overview(c, w, picture, node);
     picture.bottom() + 14.
+}
+
+fn breadcrumbs(c: &mut Canvas, w: &Workspace, mut area: Rect, node: &Node) {
+    const SEPARATOR: f32 = 14.;
+    let path = super::tree(w).path_to(&|n| n.id == node.id);
+    let font = style(c, c.ui().secondary);
+    let count = path.len().saturating_sub(1);
+    for (i, ancestor) in path.iter().take(count).enumerate() {
+        let remaining = (count - i + 1) as f32;
+        let label = c.look.show(title(ancestor));
+        let width = (c.measure(font, label.text()) + 8.).min((area.w / remaining - SEPARATOR).max(0.));
+        if width < 12. {
+            continue;
+        }
+        let part = Rect { w: width, ..area };
+        let hit = target(w, Press::Preview(ancestor.id.clone()));
+        if c.look.hover.as_ref() == Some(&hit) {
+            c.s.rect(part.inset(6., 0., 6., 0.), c.ui().selected, 6.);
+        }
+        c.fitted_shown(part.inset(0., 4., 0., 4.), font, label.clone());
+        c.s.hit_area(part, hit, label);
+        crate::ui::quick_actions_group::draw_chevron_right(
+            c.s,
+            part.right() + SEPARATOR / 2.,
+            area.y + area.h / 2.,
+            c.ui().label,
+        );
+        area = area.inset(0., 0., 0., width + SEPARATOR);
+    }
+    controls::heading(c, area, title(node));
 }
 
 fn overview(c: &mut Canvas, w: &Workspace, r: Rect, node: &Node) {

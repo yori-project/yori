@@ -86,7 +86,7 @@ fn assert_placed_in_bounds(layout: &Layout) {
     const WINDOW: Rect = Rect::new(0.0, 0.0, 1200.0, 800.0);
     let places = arrange(&layout.tree(&LookNumbers::default()), (WINDOW.w, WINDOW.h), &Default::default());
     for place in &places.drawn {
-        let Some(Spot { slot, content }) = place.spot else { continue };
+        let Some(Spot { slot, content, .. }) = place.spot else { continue };
         for r in [slot, content] {
             assert!([r.x, r.y, r.w, r.h].iter().all(|n| n.is_finite()) && r.w >= 0.0 && r.h >= 0.0, "{place:?}");
         }

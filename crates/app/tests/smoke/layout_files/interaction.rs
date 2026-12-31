@@ -2,8 +2,7 @@
 use super::*;
 
 fn editing(name: &'static str) -> Smoke {
-    let app = Smoke::with_settings(name, Some("cursor_blink = false\n"), (1280., 900.), &[]);
-    app.until_ready();
+    let app = editor_window(name);
     open(&app);
     duplicate(&app);
     app
@@ -252,4 +251,26 @@ fn move_side_stays_open() {
     app.click("Top");
     app.click("Top");
     assert!(button(&app.state(), "Block: panes").is_some());
+}
+
+#[test]
+#[ignore = "needs a display server: just app-smoke"]
+fn piece_drop_across_a_row_lights_both_the_row_and_sample() {
+    use crate::part2::pixels_near;
+    let app = editing("edit-row");
+    select(&app, "panes");
+    app.click("Pieces");
+    let before = text(&app);
+    let (x, y) = point(&app, "title: on");
+    let s = app.state();
+    let slot = rect(&button(&s, "title").unwrap()["rect"]);
+    let accent = rgb(s["theme"]["ui"]["accent"].as_str().unwrap());
+    pointer(&app, "down", point(&app, "icon"));
+    pointer(&app, "move", (x, y));
+    let (shot, scale) = app.pixels_now("reorder");
+    assert!(pixels_near(&shot, scale, slot, accent, 8) > 100);
+    assert!(pixels_near(&shot, scale, (x - 140., y + 12., 210., 12.), accent, 8) > 150);
+    assert_eq!(text(&app), before);
+    pointer(&app, "up", (x, y));
+    app.until("dropped on switch", |s| button(s, "Undo").is_some() && pane_bar(&app)[2] == "icon");
 }

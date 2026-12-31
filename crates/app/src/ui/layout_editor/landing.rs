@@ -46,14 +46,18 @@ fn picker_layout(w: &Workspace, top: Rect) -> (Rect, Option<Rect>) {
     (field(top.w - 182.), Some(badge))
 }
 
+pub(super) fn edit_button(c: &Canvas, w: &Workspace) -> Button {
+    let (word, action) =
+        if w.editable_layout() { (words::edit(), Press::Start) } else { (words::fork(), Press::DuplicateToEdit) };
+    Button::new(c.look.show(word), action).primary()
+}
+
 fn actions_for(c: &Canvas, w: &Workspace) -> Vec<Button> {
     let button = |word, press| Button::new(c.look.show(word), press);
-    let duplicate = Press::Command(Command::DuplicateLayout);
-    let mut actions = if w.editable_layout() {
-        vec![button(words::edit(), Press::Start).primary(), button(words::duplicate(), duplicate)]
-    } else {
-        vec![button(words::fork(), duplicate).primary()]
-    };
+    let mut actions = vec![edit_button(c, w)];
+    if w.editable_layout() {
+        actions.push(button(words::duplicate(), Press::Command(Command::DuplicateLayout)));
+    }
     actions.push(button(words::save_as(), Press::Command(Command::SaveLayoutAs)));
     actions.push(button(words::reset(), Press::Command(Command::ResetLayout)));
     actions

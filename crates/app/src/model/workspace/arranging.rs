@@ -102,6 +102,14 @@ impl Workspace {
         blocks::arrange(&tree, state.window, &asks)
     }
 
+    /// A flexible neighbour can share the space left by a drag with other Rest blocks.
+    pub(crate) fn places_after_resize(&self, id: &NodeId, length: f32) -> Places {
+        let tree = self.tree();
+        let mut asks = self.asks_in(self.layout.current(), self.win(), &tree);
+        asks.ask(id.clone(), Ask::Chosen(length));
+        self.with_lists(&tree, asks, &ListRows::of(self))
+    }
+
     fn given_in(&self, window: WindowId, state: &WindowState) -> Given {
         let tab = self.layout.active_in(window);
         let tree = self.tree_in(state);

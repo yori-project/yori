@@ -1,8 +1,7 @@
 //! Offer dimensions along the parent axis and only the sides with neighbours.
 use super::super::controls::{self, Button, HEIGHT, Switch, style};
 use super::super::{
-    Block, Canvas, Holds, Menu, Message, Node, Press, Property, Rect, Side, Theirs, Workspace, parent, target, tree,
-    words,
+    Block, Canvas, Holds, Menu, Message, Node, Press, Property, Rect, Theirs, Workspace, parent, target, tree, words,
 };
 use crate::model::blocks::Length;
 use crate::model::layouts::editor::{Agents, MAX_SIZE, Terminal};
@@ -11,25 +10,6 @@ const STEP: f32 = 10.;
 const INITIAL: f32 = 300.;
 const ROW: f32 = 60.;
 
-pub(in crate::ui::layout_editor) fn edges(w: &Workspace, node: &Node, neighbour: impl Fn(&Node) -> bool) -> Vec<Side> {
-    let Some(parent) = parent(w, node) else { return vec![] };
-    let (before, after) = match parent.holds {
-        Holds::Row(_) => (Side::Left, Side::Right),
-        Holds::Column(_) => (Side::Top, Side::Bottom),
-        _ => return vec![],
-    };
-    let siblings = parent.nodes();
-    let Some(index) = siblings.iter().position(|n| n.id == node.id) else { return vec![] };
-    let mut sides = vec![];
-    if siblings[..index].iter().any(&neighbour) {
-        sides.push(before);
-    }
-    if siblings[index + 1..].iter().any(neighbour) {
-        sides.push(after);
-    }
-    sides
-}
-
 pub(super) fn draw(c: &mut Canvas, w: &Workspace, area: Rect, node: &Node) -> f32 {
     let mut row = Rect { y: area.y + 10., h: HEIGHT, ..area };
     if let Some(parent) = parent(w, node)
@@ -37,10 +17,10 @@ pub(super) fn draw(c: &mut Canvas, w: &Workspace, area: Rect, node: &Node) -> f3
     {
         let axis = if matches!(parent.holds, Holds::Row(_)) { words::width() } else { words::height() };
         row.y = size(c, w, row, node, axis);
-        let sides = edges(w, node, |_| true);
+        let sides = super::super::divider::neighbours(w, node, |_| true);
         if !sides.is_empty() {
             let mut options = vec![(words::none(), Property::Edge(None))];
-            for side in sides {
+            for (side, _) in sides {
                 options.push((super::super::menus::side_name(side), Property::Edge(Some(side))));
             }
             let r = field(c, row, words::edge(), 220.);
@@ -76,7 +56,7 @@ fn size(c: &mut Canvas, w: &Workspace, row: Rect, node: &Node, axis: Message) ->
     let size = w.inspected_size(node);
     let px = match size {
         Length::Fixed(px) => px,
-        _ => INITIAL,
+        _ => super::super::divider::fixed(w, node).unwrap_or(INITIAL),
     };
     let r = labelled(c, row, axis, 260.);
     let can_cap = node.block().is_some_and(Block::has_content_height)

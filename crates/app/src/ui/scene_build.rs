@@ -127,7 +127,6 @@ impl App {
         self.workspace.win_mut().sidebar_fields = scene.sidebar_fields;
         if let Some(overlay) = scene.layout_overlay {
             let editor = &mut self.workspace.layouts.copies.editor;
-            editor.live = true;
             editor.scroll = overlay.body.offset;
             editor.menu_scroll = overlay.menu.map_or(0., |menu| menu.offset);
         }

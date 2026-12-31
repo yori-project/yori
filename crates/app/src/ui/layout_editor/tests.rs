@@ -1,4 +1,5 @@
 mod appearance;
+mod dividers;
 
 use super::*;
 use crate::model::blocks::{LookNumbers, Side};
@@ -14,6 +15,7 @@ pub(super) fn editor(root: &str) -> T {
     view.layout.name = "desk".into();
     view.tree = Some(layout.tree(&LookNumbers::default()).into());
     view.layout.shown = Some(layout.into());
+    w.layouts.copies.editor.live = true;
     w.layouts.copies.editor.menu = Some((Menu::Tree, Rect::default()));
     w
 }

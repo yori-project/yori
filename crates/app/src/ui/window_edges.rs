@@ -52,7 +52,7 @@ pub(super) fn moving_areas(scene: &mut Scene, nodes: &[&Place]) {
         return;
     }
     for place in nodes {
-        let Some(Spot { slot, content }) = place.open() else { continue };
+        let Some(Spot { slot, content, .. }) = place.open() else { continue };
         if place.block == Some(Block::Empty) {
             scene.unnamed_area(slot, Target::MoveWindow);
             continue;

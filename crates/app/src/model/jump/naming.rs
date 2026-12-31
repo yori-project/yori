@@ -12,7 +12,7 @@ impl Copying {
     pub fn command(self) -> Command {
         match self {
             Copying::AsShown => Command::SaveLayoutAs,
-            Copying::AsWritten => Command::DuplicateLayout,
+            Copying::AsWritten | Copying::ToEdit => Command::DuplicateLayout,
         }
     }
 }
@@ -22,7 +22,7 @@ impl Item {
     pub fn naming(copying: Copying) -> Item {
         let title = match copying {
             Copying::AsShown => layouts::save_as(),
-            Copying::AsWritten => layouts::duplicate_as(),
+            Copying::AsWritten | Copying::ToEdit => layouts::duplicate_as(),
         };
         let target = Target::NameLayout(copying);
         Item { target, title: title.into(), detail: None, key: None, runs: None }

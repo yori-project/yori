@@ -205,3 +205,34 @@ fn changing_the_layout_folders_invalidates_both_click_and_enter() {
         assert_eq!(w.win().layout.showing(), "yori");
     }
 }
+
+#[test]
+fn layout_list_survives_another_group_taking_focus_and_losing_panes() {
+    let mut w = agents_and_sounds(&[], "");
+    w.show_section(Section::Layouts);
+    crate::model::workspace::layouts::tests::show(
+        &mut w,
+        r#"{"format":1,"root":{"type":"row","children":[{"type":"panes"},{"type":"panes","id":"other"}]}}"#,
+    );
+    w.focus_group(&"other".into());
+    w.run(Command::NewTab, &[]).unwrap();
+    for name in ["test", "agents"] {
+        if name == "agents" {
+            w.switch_layout(name).unwrap();
+        }
+        w.toggle_dropdown(DropdownRow::Layout);
+        w.close_hidden_dropdowns();
+        assert_eq!(w.dropdown_json()["row"], "layout", "{name}");
+        w.dropdown_pick(None);
+    }
+}
+
+#[test]
+fn switching_outside_layouts_never_opens_an_editor() {
+    let mut w = agents_and_sounds(&[], "");
+    w.show_section(Section::Appearance);
+    for name in ["focus", "agents", "yori", "scene"] {
+        w.run(Command::SwitchLayout, &[name.into()]).unwrap();
+        assert!(!w.layout_overlay() && !w.layouts.copies.editor.live);
+    }
+}

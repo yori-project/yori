@@ -25,7 +25,7 @@ pub(super) fn foot(card: Rect, h: f32) -> f32 {
 /// the card, its corners round where a band meets its top or foot, and the
 /// desk is painted again above and below it.
 pub(super) fn cover_scrolled_out(s: &mut Scene, look: &Look, column: Spot, bands: &[(f32, f32)]) {
-    let Spot { slot, content: card } = column;
+    let Spot { slot, content: card, .. } = column;
     let ui = &look.theme.ui;
     let (radius, desk) = look.theme.chrome.as_ref().map_or((0.0, ui.window), |c| (c.radius, c.desk));
     for &(top, bottom) in bands {
@@ -91,7 +91,7 @@ mod tests {
         };
         let card = Rect::new(0.0, 0.0, 200.0, 600.0);
         let mut s = Scene::default();
-        cover_scrolled_out(&mut s, &look, Spot { slot: card, content: card }, &[(0.0, 8.0)]);
+        cover_scrolled_out(&mut s, &look, Spot { slot: card, within: card, content: card }, &[(0.0, 8.0)]);
         let band = Rect::new(0.0, 0.0, 200.0, 8.0);
         assert!(matches!(&s.items[0], Item::Clip(Some(clip)) if *clip == band), "{:?}", s.items[0]);
         let corner = theme.chrome.as_ref().expect("a floating theme").radius;

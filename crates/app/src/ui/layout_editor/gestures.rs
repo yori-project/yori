@@ -1,6 +1,6 @@
 //! Presses carry a revision. Release rechecks both the source and the destination.
-use super::{Action, NodeId, Press, Property, Rect, Side, Target, Workspace, movable, tree};
-use crate::model::layouts::editor::{Edit, MAX_SIZE};
+use super::{Action, NodeId, Press, Rect, Side, Target, Workspace, divider::Divider, movable, tree};
+use crate::model::layouts::editor::{Edit, ResizePreview};
 use crate::ui::{App, drag::Drag, pointer_down::DRAG_THRESHOLD, scene::Scene};
 
 #[derive(Clone)]
@@ -13,7 +13,7 @@ pub(in crate::ui) struct Held {
 impl Held {
     pub(in crate::ui) fn resize_side(&self) -> Option<Side> {
         match self.gesture {
-            Gesture::Resize(_, side, _) => Some(side),
+            Gesture::Resize(ref divider) => Some(divider.side),
             _ => None,
         }
     }
@@ -22,7 +22,7 @@ impl Held {
 #[derive(Clone)]
 pub(super) enum Gesture {
     Move(NodeId),
-    Resize(NodeId, Side, Rect),
+    Resize(Divider),
     Reorder(NodeId, usize),
     Dock(Rect),
 }
@@ -39,6 +39,13 @@ impl Motion {
 
     fn distance(&self) -> f32 {
         self.delta.0.hypot(self.delta.1)
+    }
+
+    fn resize(&self, w: &Workspace, divider: &Divider) -> Option<(ResizePreview, Edit)> {
+        if self.distance() <= DRAG_THRESHOLD {
+            return None;
+        }
+        divider.drag(w, self.delta)
     }
 
     fn dock(&self, start: Rect, scene: &Scene) -> Option<(f32, f32)> {
@@ -70,14 +77,18 @@ impl App {
             return;
         }
         let motion = Motion::from_start(held.start, at);
-        let delta = motion.delta;
         let editor = &mut self.workspace.layouts.copies.editor;
         match &held.gesture {
-            Gesture::Reorder(..) => {}
+            Gesture::Reorder(id, from) => {
+                let to = reorder_target(&self.ui().scene, id, *from, &motion);
+                let editor = &mut self.workspace.layouts.copies.editor;
+                editor.reorder_to = to;
+                editor.reorder_from = Some(*from);
+            }
             Gesture::Dock(r) => self.workspace.layouts.copies.editor.moving_dock = motion.dock(*r, &self.ui().scene),
-            Gesture::Resize(id, side, r) => {
-                editor.resize =
-                    (motion.distance() > DRAG_THRESHOLD).then(|| (id.clone(), *side, length(*r, *side, delta)));
+            Gesture::Resize(divider) => {
+                self.workspace.layouts.copies.editor.resize =
+                    motion.resize(&self.workspace, divider).map(|(preview, _)| preview);
             }
             Gesture::Move(id) => {
                 editor.aiming = motion.distance() > DRAG_THRESHOLD;
@@ -92,13 +103,17 @@ impl App {
         let Some(Drag::Layout(held)) = self.ui_mut().drag.take() else { return };
         let at = self.ui().pointer;
         let motion = Motion::from_start(held.start, at);
-        let delta = motion.delta;
         self.workspace.layouts.copies.editor.cancel_drag();
         if held.revision != self.workspace.editor_revision() || !self.workspace.layout_overlay() {
             self.redraw();
             return;
         }
-        match held.gesture {
+        self.finish_layout_drag(held.gesture, motion);
+        self.redraw();
+    }
+
+    fn finish_layout_drag(&mut self, gesture: Gesture, motion: Motion) {
+        match gesture {
             Gesture::Move(from) => {
                 let place = landing(&self.workspace, &self.ui().scene, &from, &motion);
                 self.workspace.layouts.copies.editor.menu = None;
@@ -106,36 +121,31 @@ impl App {
                     self.workspace.edit_layout(Edit::Move { from, to, side });
                 }
             }
-            Gesture::Resize(id, side, r) if motion.distance() > DRAG_THRESHOLD => {
-                let px = length(r, side, delta);
-                self.apply_layout(Press::Change(id, Property::Dragged(px)));
+            Gesture::Resize(divider) => {
+                if let Some((preview, edit)) = motion.resize(&self.workspace, &divider)
+                    && preview.delta != 0.
+                {
+                    self.workspace.edit_layout(edit);
+                }
             }
-            Gesture::Reorder(id, index) => self.finish_reorder(id, index, at),
+            Gesture::Reorder(id, index) => {
+                if let Some(to) = reorder_target(&self.ui().scene, &id, index, &motion) {
+                    self.apply_layout(Press::Piece(id, super::pieces::Change::Move(index, to)));
+                }
+            }
             Gesture::Dock(r) => self.workspace.layouts.copies.editor.dock = motion.dock(r, &self.ui().scene),
-            _ => {}
-        }
-        self.redraw();
-    }
-
-    fn finish_reorder(&mut self, id: NodeId, index: usize, at: (f32, f32)) {
-        let Some(hit) = self.ui().scene.hit(at.0, at.1) else { return };
-        let Target::SettingsAction(Action::Layout(hit)) = &hit.target else { return };
-        let Press::Reorder(target, position) = &hit.action else { return };
-        if *target == id && index != *position {
-            self.apply_layout(Press::Piece(id, super::pieces::Change::Move(index, *position)));
         }
     }
 }
 
-fn length(r: Rect, side: Side, (dx, dy): (f32, f32)) -> f32 {
-    match side {
-        Side::Left => r.w - dx,
-        Side::Right => r.w + dx,
-        Side::Top => r.h - dy,
-        Side::Bottom => r.h + dy,
-    }
-    .round()
-    .clamp(1., MAX_SIZE)
+fn reorder_target(scene: &Scene, id: &NodeId, from: usize, motion: &Motion) -> Option<usize> {
+    let (x, y) = motion.at;
+    // Row actions take precedence on click. A held piece can land under them.
+    scene.hits.iter().rev().find_map(|hit| {
+        let Target::SettingsAction(Action::Layout(hit_action)) = &hit.target else { return None };
+        let Press::Reorder(target, position) = &hit_action.action else { return None };
+        (target == id && from != *position && hit.rect.contains(x, y)).then_some(*position)
+    })
 }
 
 fn side(r: Rect, x: f32, y: f32) -> Side {

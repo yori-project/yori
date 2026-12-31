@@ -1,7 +1,8 @@
 //! Block targets live in the solver's coordinates, under the floating cards.
 use super::controls::{centered, style};
 use super::{
-    Canvas, Node, NodeId, Press, Rect, Side, Theirs, Workspace, canvas, gestures, inspector, target, title, tree, words,
+    Canvas, Node, NodeId, Press, Rect, Side, Theirs, Workspace, canvas, divider, divider::across, gestures, target,
+    title, tree, words,
 };
 use crate::model::blocks::{Block, Length};
 use crate::model::workspace::LayoutMenu as Menu;
@@ -68,25 +69,47 @@ fn selection(c: &mut Canvas, w: &Workspace, node: &Node, r: Rect) {
     if !w.editable_layout() {
         return;
     }
-    let edge = resize_edge(c, w, node);
-    let side = edge.unwrap_or_else(|| insertion_edge(c, w, node, r));
-    let length = if across(side) { controls_area(c, r).h } else { r.w };
-    let along = (0.5 + (0.16 * length).max(32.) / length).min(0.95);
-    let plus = badge(c, r, side, along);
-    if let Some(edge) = edge {
-        let resize = handle(c, w, node, edge, r);
-        let distance = (resize.x - plus.x).hypot(resize.y - plus.y);
-        if distance < 2. * RADIUS + INSET || w.layouts.copies.editor.resize.is_some() {
-            return;
+    let sides = resize_edges(c, w, node);
+    if w.layouts.copies.editor.resize.is_some() {
+        return;
+    }
+    let side = sides.first().copied().unwrap_or_else(|| insertion_edge(c, w, node, r));
+    let handles: Vec<_> = sides
+        .into_iter()
+        .map(|edge| {
+            let at = badge(c, r, edge, 0.5);
+            handle(c, w, node, edge, at);
+            at
+        })
+        .collect();
+    let available = edge_area(c, r, side);
+    let length = if across(side) { available.h } else { available.w };
+    let offset = (0.16 * length).max(32.).min((0.5 * length - RADIUS).max(0.)) / length;
+    for along in [0.5 + offset, 0.5 - offset] {
+        let plus = badge(c, r, side, along);
+        if handles.iter().all(|h| (h.x - plus.x).hypot(h.y - plus.y) >= 2. * RADIUS + INSET) {
+            insert_button(c, w, node, plus, side);
+            break;
         }
     }
-    insert_button(c, w, node, plus, side);
 }
 
-fn resize_edge(c: &Canvas, w: &Workspace, node: &Node) -> Option<Side> {
-    let sides =
-        inspector::edges(w, node, |other| c.s.places.spot(&other.id).is_some_and(|s| s.slot.w > 0. && s.slot.h > 0.));
-    node.draws.edge.filter(|s| sides.contains(s)).or_else(|| sides.first().copied())
+fn resize_edges(c: &Canvas, w: &Workspace, node: &Node) -> Vec<Side> {
+    let mut sides: Vec<_> = divider::visible(w, &c.s.places, node).into_iter().map(|(side, _)| side).collect();
+    if sides.len() == 2 && node.draws.edge == Some(sides[1]) {
+        sides.reverse();
+    }
+    sides
+}
+
+pub(super) fn overlap(c: &Canvas, w: &Workspace, node: &Node, card: Rect) -> f32 {
+    let Some(spot) = c.s.places.spot(&node.id) else { return 0. };
+    let area = |r: Rect| {
+        let common = card.shared(r);
+        common.w * common.h
+    };
+    let handles = resize_edges(c, w, node).into_iter().map(|side| area(badge(c, spot.slot, side, 0.5)));
+    area(spot.slot) + handles.sum::<f32>()
 }
 
 fn insertion_edge(c: &Canvas, w: &Workspace, node: &Node, r: Rect) -> Side {
@@ -166,12 +189,46 @@ fn pill(c: &mut Canvas, w: &Workspace, node: &Node, r: Rect) {
     c.s.hit_area(at, target(w, Press::Grip(node.id.clone())), label);
 }
 
-fn across(side: Side) -> bool {
-    matches!(side, Side::Left | Side::Right)
+// Use the longest stretch of the edge outside the floating cards.
+fn edge_area(c: &Canvas, r: Rect, side: Side) -> Rect {
+    let Some(overlay) = c.s.layout_overlay else { return r };
+    let (line, start, end) = match side {
+        Side::Left => (r.x, r.y, r.bottom()),
+        Side::Right => (r.right(), r.y, r.bottom()),
+        Side::Top => (r.y, r.x, r.right()),
+        Side::Bottom => (r.bottom(), r.x, r.right()),
+    };
+    let covered = [overlay.bar, overlay.dock].map(|card| {
+        let (near, far, from, to) = if across(side) {
+            (card.x, card.right(), card.y, card.bottom())
+        } else {
+            (card.y, card.bottom(), card.x, card.right())
+        };
+        if line + RADIUS < near || line - RADIUS > far { (end, end) } else { (from, to) }
+    });
+    let (at, length) = longest_open(start, end, covered);
+    if length < RADIUS * 2. {
+        return r;
+    }
+    if across(side) { Rect { y: at, h: length, ..r } } else { Rect { x: at, w: length, ..r } }
+}
+
+fn longest_open(start: f32, end: f32, mut covered: [(f32, f32); 2]) -> (f32, f32) {
+    covered.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let mut cursor = start;
+    let mut best = (start, 0.);
+    for (from, to) in covered.into_iter().chain([(end, end)]) {
+        let length = end.min(from) - cursor;
+        if length > best.1 {
+            best = (cursor, length);
+        }
+        cursor = cursor.max(to);
+    }
+    best
 }
 
 fn badge(c: &Canvas, r: Rect, side: Side, along: f32) -> Rect {
-    let r = if across(side) { controls_area(c, r) } else { r };
+    let r = edge_area(c, r, side);
     let (x, y) = match side {
         Side::Left => (r.x, r.y + r.h * along),
         Side::Right => (r.right(), r.y + r.h * along),
@@ -186,25 +243,31 @@ fn inside(c: &Canvas, r: Rect) -> Rect {
     super::overlay::within(r, window.inset(INSET, INSET, INSET, INSET))
 }
 
-fn handle(c: &mut Canvas, w: &Workspace, node: &Node, side: Side, r: Rect) -> Rect {
+pub(super) fn resize_preview(c: &mut Canvas, w: &Workspace, node: &Node, window: Rect) {
+    let Some(preview) = w.layouts.copies.editor.resize else { return };
+    let Some(spot) = c.s.places.spot(&node.id) else { return };
+    let r = spot.slot.shared(window);
+    let (side, d) = (preview.side, preview.delta);
+    let moved = if across(side) { Rect { x: r.x + d, ..r } } else { Rect { y: r.y + d, ..r } };
+    let line = match side {
+        Side::Left => Rect { x: moved.x - 2., w: 4., ..r },
+        Side::Right => Rect { x: moved.right() - 2., w: 4., ..r },
+        Side::Top => Rect { y: moved.y - 2., h: 4., ..r },
+        Side::Bottom => Rect { y: moved.bottom() - 2., h: 4., ..r },
+    };
     let ui = c.ui();
-    let mut at = badge(c, r, side, 0.5);
-    if let Some((id, _, px)) = &w.layouts.copies.editor.resize
-        && *id == node.id
-    {
-        let preview = match side {
-            Side::Left => Rect { x: r.right() - px, w: *px, ..r },
-            Side::Right => Rect { w: *px, ..r },
-            Side::Top => Rect { y: r.bottom() - px, h: *px, ..r },
-            Side::Bottom => Rect { h: *px, ..r },
-        };
-        indicator(c, preview, side);
-        at = badge(c, preview, side, 0.5);
-        let y = if at.y >= 36. + INSET { at.y - 36. } else { at.bottom() + 6. };
-        let label = inside(c, Rect::new(at.x - 30., y, 86., 30.));
-        c.s.rect(label, ui.dialog, 10.);
-        centered(c, label, style(c, ui.text), c.look.show(words::pixels(Theirs::number(px))));
-    }
+    c.s.rect(line.inset(-4., -4., -4., -4.), ui.accent.with_alpha(0.22), 6.);
+    c.s.rect(line, ui.accent, 2.);
+    let at = badge(c, moved, side, 0.5);
+    let y = if at.y >= 36. + INSET { at.y - 36. } else { at.bottom() + 6. };
+    let label = inside(c, Rect::new(at.x - 30., y, 86., 30.));
+    c.s.rect(label, ui.dialog, 10.);
+    centered(c, label, style(c, ui.text), c.look.show(words::pixels(Theirs::number(preview.pixels))));
+    handle(c, w, node, side, at);
+}
+
+fn handle(c: &mut Canvas, w: &Workspace, node: &Node, side: Side, at: Rect) {
+    let ui = c.ui();
     c.s.rect(at, ui.accent, RADIUS);
     let point = |a: f32, b: f32| {
         let (x, y) = if across(side) { (a, b) } else { (b, a) };
@@ -220,7 +283,6 @@ fn handle(c: &mut Canvas, w: &Workspace, node: &Node, side: Side, r: Rect) -> Re
     }
     let tip = words::resize(Theirs::name(node.id.as_str()));
     c.s.hit_area(at, target(w, Press::Resize(node.id.clone(), side)), c.look.show(tip));
-    at
 }
 
 pub(super) fn indicator(c: &mut Canvas, r: Rect, side: Side) {

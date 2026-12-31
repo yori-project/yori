@@ -1,5 +1,6 @@
 use super::*;
-use crate::model::layouts::editor::{Edit, Property, prepare};
+use crate::model::layouts::editor::prepare;
+use crate::model::layouts::editor::{Edit, Property};
 
 fn send(w: &mut Workspace, edit: Edit) -> NewFile {
     w.edit_layout(edit);
@@ -212,4 +213,68 @@ fn moving_settings_leaves_the_editor_with_its_original_window() {
     w.tab_to_new_window(None).unwrap();
     let editor = &w.layouts.copies.editor;
     assert!(!editor.live && editor.menu.is_none() && editor.selected.is_none());
+}
+
+#[test]
+fn paired_resize_writes_both_breakpoints_and_retires_only_matching_sizes() {
+    let mut w = window();
+    let original = r#"{"format":1,"root":{"type":"row","children":[
+        {"type":"panes","id":"left","size":400,"narrow":[{"below":1400,"size":320}]},
+        {"type":"agents","id":"right","size":300,"narrow":[{"below":1300,"size":250}]}
+    ]}}"#;
+    super::super::super::layouts::tests::show(&mut w, original);
+    w.set_window((1000., 800.), None);
+    let tree = w.tree();
+    for node in tree.nodes() {
+        w.win_mut().change(node, |change| {
+            change.len = Some(350.);
+            change.hidden = Some(false)
+        });
+    }
+    let pair =
+        Edit::ResizePair { first: ("left".into(), 380., Some(1400.)), second: ("right".into(), 320., Some(1300.)) };
+    let failed = send(&mut w, pair.clone());
+    assert_eq!(failed.changes.len(), 2);
+    w.on_layout_copied(failed.id, Err(says::verification_failed().into()));
+    assert!(w.previous_layout().is_none());
+    assert_eq!(w.win().changed().len(), 4);
+    commit(&mut w, pair);
+    let saved = w.win().layout.shown().unwrap();
+    let root = &serde_json::from_str::<serde_json::Value>(&saved.text).unwrap()["root"];
+    for (i, (base, px)) in [(400, 380), (300, 320)].into_iter().enumerate() {
+        let child = &root["children"][i];
+        assert_eq!(child["size"], base);
+        assert_eq!(child["narrow"][0]["size"], px);
+        let change = w.win().change_of(&tree.nodes()[i]);
+        assert_eq!(change.len, None);
+        assert_eq!(change.hidden, Some(false));
+    }
+    assert_eq!(&**w.previous_layout().unwrap(), original);
+    commit(&mut w, Edit::Undo(original.into()));
+    assert_eq!(&*w.win().layout.shown().unwrap().text, original);
+    assert!(w.previous_layout().is_none());
+}
+
+#[test]
+fn ordinary_duplicate_on_the_layouts_page_does_not_start_editing() {
+    let mut w = window();
+    w.run(Command::Settings, &[]).unwrap();
+    w.show_section(crate::model::workspace::Section::Layouts);
+    w.run(Command::DuplicateLayout, &["desk".into()]).unwrap();
+    written(&mut w, &[]);
+    assert!(!w.layouts.copies.editor.live);
+}
+
+#[test]
+fn browsing_returns_to_landing_even_after_a_layout_without_panes() {
+    let mut w = window();
+    hear(&mut w, &[("work", WORK)]);
+    w.run(Command::Settings, &[]).unwrap();
+    w.show_section(crate::model::workspace::Section::Layouts);
+    for name in ["yori", "focus", "agents", "yori", "work"] {
+        w.switch_layout(name).unwrap();
+        hear(&mut w, &[("work", WORK)]);
+        assert!(!w.layouts.copies.editor.live, "{name}");
+        assert_eq!(w.layout_overlay(), name == "agents", "{name}");
+    }
 }

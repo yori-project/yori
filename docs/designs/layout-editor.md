@@ -29,19 +29,26 @@ unplaced nodes. Hovering a group highlights its subtree. Pieces has its own
 sample, ordered switches, arrows and chooser.
 
 Only the window with the active Layouts tab or its continuation owns the
-overlay. A switch there clears history
-and selection but keeps the overlay. Losing visible Panes while Layouts is
-open also enters this mode. Back to Settings leaves it. Without visible
-Panes the same button becomes Done and closes Settings. Escape first
-cancels a drag, then dismisses a layout message, then closes a menu,
-then follows the button. Keep the recovery chord.
+overlay. Switching layouts clears history and selection and keeps the
+current mode. Only **Edit in window** and **Duplicate to edit** start
+editing. While browsing without visible Panes, show just the floating
+picker, the edit or copy action and Done. Restoring Panes brings back
+the landing card. During editing, keep the full overlay and Undo even
+after the last Panes goes away. The layout list belongs to the Settings
+window across group focus changes. Back to Settings leaves editing.
+Without visible Panes, Done closes Settings. Escape first cancels a drag,
+then dismisses a layout message, then closes a menu, then follows the
+button. Keep the recovery chord.
 Discard the underlying hit list and intercept motion, releases, wheel,
 keys and composed text. Naming, confirmation and dropdowns take priority.
 While picking or naming, keep app shortcuts inside the editor. Jump anywhere
 accepts paste and composed text. Suppress file drops and leave terminals
 unfocused. Leaving Layouts ends live editing. Moving Settings to another
 window starts with a fresh editor.
-Clamp the inspector below the toolbar and dock it at the bottom on narrow
+
+Show selectable ancestors in the inspector header. Until moved by hand,
+choose the wide dock with less overlap with the selection and handles,
+right on ties. Clamp below the toolbar and dock at the bottom on narrow
 windows. Clip and scroll its body and menus independently.
 
 Pressing a surface or tree row starts a potential move. Keep All blocks
@@ -49,10 +56,19 @@ open through a drop between rows. The miniature only selects. Show a legal edge
 and destination until release. The toolbar menu also offers Move beside
 with a side and a tree of legal targets. The edge plus carries an explicit side
 into the existing insertion rule. Select the new node after acceptance.
-Offer resize handles only against visible neighbours. After the drag
-threshold, preview from the solved length. A window resize cancels the
-gesture. Commit whole pixels only on
-release, as a separate snapshot even after a nudge. Cancel stale gestures.
+Offer a handle at each visible neighbour. Fixed starts at the solved length
+before the node’s own inset, excluding surrounding padding and gaps.
+Clamp the divider delta against both neighbours’ size limits. Ignore a
+drag with no feasible delta. When one neighbour uses Rest, write the
+other. When both use Rest, write the selection. Otherwise write both
+in one verified edit and Undo step. Retire matching window sizes on each
+written node at its own breakpoint. Past the drag threshold, preview the
+clamped divider and selected pixel length. Commit whole pixels on release
+as a separate snapshot even after a nudge.
+
+For a piece drag, show the destination in the sample and a line before
+or after the target row. The entire row accepts the drop. Clear feedback
+on release or cancellation. Cancel stale gestures and cancel on resize.
 Show window overrides separately from file status and keep unrelated ones.
 
 ## State and messages
@@ -77,8 +93,8 @@ write and completion path. In-place edits leave assets where they are.
   Save as uses the window, both through the existing naming field and
   replacement confirmation. Q17 still governs opening Settings.
 - When the Layouts tab in this window loses its visible panes, draw its
-  editor once above the live layout. Keep Done and Undo in reach while
-  scrolling. Restoring Panes makes **Back to Settings** available again.
+  controls once above the live layout. Keep Done and any Undo in reach while
+  scrolling. During editing, restoring Panes enables **Back to Settings** again.
 - Scale the window placement into the picture, including groups, stacks,
   floats and folded slots. Label the nodes and distinguish the selection.
   Hidden, inactive and closed blocks remain selectable in the list.

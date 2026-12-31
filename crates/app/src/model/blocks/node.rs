@@ -32,6 +32,8 @@ pub struct Node {
     pub claim: u16,
     /// Kept between it and the sibling before it, whose slot has it.
     pub gap: f32,
+    /// Part of a neighbouring drag gap added to fixed file lengths during lowering.
+    pub size_gap: f32,
     /// From its slot in to its content, over its share of its parent's.
     pub inset: Sides,
     /// Over its content, each over those before it.
@@ -273,6 +275,7 @@ impl Node {
             folded: Folded::default(),
             claim: 0,
             gap: 0.0,
+            size_gap: 0.0,
             inset: Sides::default(),
             floats: Vec::new(),
             draws: Draws::default(),

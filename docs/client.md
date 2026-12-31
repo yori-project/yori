@@ -4274,15 +4274,15 @@ the tabs, and the lists on the right:
   The searchable list marks the current layout and keeps every match. All three lists offer
   Yori, Focus, Agents, Scene and your layouts by folder name. The window remembers its own
   pick, sizes and folds across launches. Editing a size in the file overrides a drag.
-- **[Edit in window](designs/layout-editor.md)** in Settings → Layouts opens your
-  layout over the live window. For a built-in layout use **Duplicate to edit**.
-  Select a block directly, in the miniature or through **All blocks**. Drag a block
-  to an edge, resize with the double arrow or click **+** to add a neighbor. Drag
-  the inspector aside by its heading. **Pieces** previews the order as you edit.
-  Edits save immediately. **Undo** restores the previous file. **Save to layout**
-  includes window changes. **Back to Settings** leaves the editor. Without visible
-  `panes`, keep editing or undo here. **Done** closes Settings. Escape cancels a
-  drag or menu first, then follows the exit button.
+- **[Edit in window](designs/layout-editor.md)** starts editing in Settings → Layouts.
+  Use **Duplicate to edit** for a built-in layout. Browsing a layout without
+  `panes` leaves a floating picker. Choose a layout with panes to return to Settings.
+  Select blocks directly, through **All blocks** or in the miniature. Click a parent
+  in the inspector heading to select it. The inspector moves aside until you drag it.
+  Drag a block to move it, a double arrow to resize, or click **+** to add a neighbor.
+  **Pieces** marks where a drop will go. Edits save immediately. **Undo** restores
+  the previous file. **Save to layout** includes window changes. **Back to Settings**
+  exits. With no panes, **Done** closes Settings. Escape cancels a drag or menu first.
 - **Saved, it applies at once.** A file with a mistake changes nothing: a card
   says what is wrong and where, and copies it for an agent.
 - **"Save as layout…"** in Jump anywhere makes what the window shows, sizes

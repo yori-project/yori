@@ -364,16 +364,19 @@ impl Workspace {
         let stale: Vec<_> = self
             .windows
             .iter()
-            .filter(|(_, view)| view.dropdown.as_ref().is_some_and(|list| self.is_stale(list)))
-            .map(|(window, _)| *window)
+            .filter_map(|(&window, view)| {
+                let list = view.dropdown.as_ref()?;
+                let focused = self
+                    .settings_tab
+                    .is_some_and(|pane| self.layout.active_in(window).is_some_and(|t| t.root.contains(pane)));
+                let layouts = list.row == DropdownRow::Layout
+                    && self.settings_section == Section::Layouts
+                    && self.has_settings(window);
+                (self.is_stale(list) || !(focused || layouts)).then_some(window)
+            })
             .collect();
-        let settings = self.settings_tab;
-        for (window, view) in self.windows.iter_mut() {
-            let shown =
-                settings.is_some_and(|pane| self.layout.active_in(*window).is_some_and(|t| t.root.contains(pane)));
-            if !shown || stale.contains(window) {
-                view.dropdown = None;
-            }
+        for window in stale {
+            self.change_view(window, |view| view.dropdown = None);
         }
     }
 

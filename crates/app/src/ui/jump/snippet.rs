@@ -78,7 +78,7 @@ pub(in crate::ui) fn enter_does(jump: &Jump, w: &Workspace) -> Message {
         use crate::model::layouts::Copying;
         return match copying {
             Copying::AsShown => layouts::copy_key(),
-            Copying::AsWritten => layouts::duplicate_key(),
+            Copying::AsWritten | Copying::ToEdit => layouts::duplicate_key(),
         };
     }
     let Some(handle) = jump.selected_handle() else { return opens::open_key() };

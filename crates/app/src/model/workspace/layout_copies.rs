@@ -45,20 +45,24 @@ impl Workspace {
     pub(super) fn copy_layout_command(&mut self, copying: Copying, args: &[String]) -> Result<(), Said> {
         match args {
             [] => {
-                let naming = Jump::naming(copying, &self.languages);
-                self.win_mut().person_card = None;
-                self.win_mut().jump = Some(naming);
+                self.name_layout_copy(copying);
                 Ok(())
             }
             [name] => self.copy_layout(copying, name),
             _ => {
                 let usage = match copying {
                     Copying::AsShown => "layout.save-as [name]",
-                    Copying::AsWritten => "layout.duplicate [name]",
+                    Copying::AsWritten | Copying::ToEdit => "layout.duplicate [name]",
                 };
                 Err(refusals::usage(Theirs::code(usage)).into())
             }
         }
+    }
+
+    pub(crate) fn name_layout_copy(&mut self, copying: Copying) {
+        let naming = Jump::naming(copying, &self.languages);
+        self.win_mut().person_card = None;
+        self.win_mut().jump = Some(naming);
     }
 
     /// Copy the layout this window shows into one called `name`: at once, or
@@ -76,7 +80,7 @@ impl Workspace {
         let text = view.layout.shown().unwrap_or(&self.layouts.yoris_layout).text.clone();
         let changes = match copying {
             Copying::AsShown => view.changed(),
-            Copying::AsWritten => Vec::new(),
+            Copying::AsWritten | Copying::ToEdit => Vec::new(),
         };
         let file = NewFile {
             edit: None,
@@ -90,7 +94,7 @@ impl Workspace {
             changes: changes.into(),
             over: Over::Inspect,
         };
-        let enter_editor = copying == Copying::AsWritten && !self.editable_layout() && self.layouts_active();
+        let enter_editor = copying == Copying::ToEdit && !self.editable_layout() && self.layouts_active();
         self.write_copy(Copy {
             file,
             window: self.layout.current(),
@@ -141,7 +145,11 @@ impl Workspace {
 
     fn prepare_copy_editor(&mut self, copy: &Copy) {
         self.reset_layout_editor(copy.window);
-        if copy.enter_editor && copy.settings == self.settings_tab && self.has_settings(copy.window) {
+        if copy.enter_editor
+            && self.settings_section == super::Section::Layouts
+            && copy.settings == self.settings_tab
+            && self.has_settings(copy.window)
+        {
             self.layouts.copies.editor.live = true;
         }
     }

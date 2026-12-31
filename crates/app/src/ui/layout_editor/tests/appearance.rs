@@ -109,7 +109,8 @@ fn a_resize_at_the_corner_keeps_the_badge_and_handle_inside() {
         r#"{"type":"column","children":[{"type":"row","size":44,"children":[{"type":"machines","size":200},{"type":"panes"}]},{"type":"files"}]}"#,
         "machines",
     );
-    w.layouts.copies.editor.resize = Some(("machines".into(), Side::Right, 1.));
+    w.layouts.copies.editor.resize =
+        Some(crate::model::layouts::editor::ResizePreview { side: Side::Right, delta: -199., pixels: 1. });
     let s = render(&w, 1280., 13.);
     let handle = button(&s, "Resize machines").rect;
     let badge = s
@@ -314,4 +315,141 @@ fn the_add_button_is_inset_on_the_outer_window_edge() {
     let s = render(&w, 640., 13.);
     let plus = button(&s, "Add beside panes").rect;
     assert!(plus.x >= 4. && plus.right() <= s.size.0 - 4.);
+}
+
+#[test]
+fn browsing_agents_only_draws_a_picker_and_actions() {
+    let mut w = layout(r#"{"type":"panes"}"#, "panes");
+    w.switch_layout("agents").unwrap();
+    w.layouts.copies.editor.live = false;
+    let s = paint(&w, (1280., 900.), None);
+    for label in ["Layout: Agents", "Duplicate to edit", "Done"] {
+        button(&s, label);
+    }
+    assert!(!s.hits.iter().any(|h| matches!(h.label.text(), "Move inspector" | "All blocks" | "Layout actions")));
+    assert!(!s.items.iter().any(|i| matches!(i,Item::Rect{rect,..} if rect.w==1280. && rect.h==900.)));
+    w.layouts.copies.editor.live = true;
+    button(&paint(&w, (1280., 900.), None), "Move inspector");
+}
+
+#[test]
+fn fixed_uses_the_shared_width_without_padding_or_gap() {
+    let w = layout(
+        r#"{"type":"row","padding":12,"children":[{"type":"empty","size":240},{"type":"panes","gap":10}]}"#,
+        "panes",
+    );
+    let s = render(&w, 1280., 13.);
+    let px = w.win().window.0 - 24. - 240. - 10.;
+    assert_eq!(button(&s, "Fixed").target, target(&w, Press::Change("panes".into(), Property::Fixed(px))));
+}
+
+#[test]
+fn middle_handles_are_clear_of_add_on_both_axes() {
+    for axis in ["row", "column"] {
+        let w = layout(
+            &format!(
+                r#"{{"type":"{axis}","children":[{{"type":"empty","size":180}},{{"type":"panes"}},{{"type":"empty","size":180}}]}}"#
+            ),
+            "panes",
+        );
+        let s = render(&w, 1280., 13.);
+        let edges: Vec<_> = s.hits.iter().filter(|h| h.label.text() == "Resize panes").collect();
+        assert_eq!(edges.len(), 2, "{axis}");
+        for h in edges {
+            let overlap = button(&s, "Add beside panes").rect.shared(h.rect);
+            assert!(overlap.w * overlap.h == 0.);
+        }
+    }
+}
+
+#[test]
+fn inspector_avoids_the_selected_sidebar_unless_moved_by_hand() {
+    let mut w = layout(r#"{"type":"row","children":[{"type":"panes"},{"type":"machines","size":250}]}"#, "machines");
+    let size = w.win().window;
+    let s = paint(&w, size, None);
+    let dock = s.layout_overlay.unwrap().dock;
+    assert!(dock.right() < button(&s, "Resize machines").rect.x);
+    w.layouts.copies.editor.dock = Some((size.0 - 390., 190.));
+    assert_eq!(paint(&w, size, None).layout_overlay.unwrap().dock.x, size.0 - 390.);
+}
+
+#[test]
+fn inspector_ancestors_are_direct_selection_targets() {
+    let w = layout(
+        r#"{"type":"row","id":"window","children":[{"type":"column","id":"sidebar","children":[{"type":"machines"}]}]}"#,
+        "machines",
+    );
+    let s = render(&w, 1280., 13.);
+    for id in ["window", "sidebar"] {
+        assert_eq!(button(&s, id).target, target(&w, Press::Preview(id.into())));
+    }
+}
+
+#[test]
+fn piece_drop_zone_spans_the_switch_and_arrows() {
+    let mut w = layout(r#"{"type":"panes","bar":["icon","title","state"]}"#, "panes");
+    w.layouts.copies.editor.pieces = true;
+    let s = render(&w, 1280., 13.);
+    let arrow = button(&s, "Move title later").rect;
+    let row = target(&w, Press::Reorder("panes".into(), 1));
+    assert!(s.hits.iter().any(|h| h.target == row && h.rect.contains(arrow.x + 1., arrow.y + 1.)));
+    assert_ne!(s.hit(arrow.x + 1., arrow.y + 1.).unwrap().target, row);
+}
+
+#[test]
+fn reordering_marks_the_correct_edge_and_the_matching_sample_until_cancelled() {
+    let mut w = layout(r#"{"type":"panes","bar":["icon","title","state"]}"#, "panes");
+    w.layouts.copies.editor.pieces = true;
+    let accent = Theme::light().ui.accent;
+    for from in [0, 2] {
+        w.layouts.copies.editor.reorder_from = Some(from);
+        w.layouts.copies.editor.reorder_to = Some(1);
+        let s = paint(&w, (1280., 900.), None);
+        let sample = button(&s, "title").rect.inset(1., 1., 1., 1.);
+        assert_eq!(fill(&s, sample), accent);
+        let zone = s.hits.iter().find(|h| h.label.text() == "title" && h.rect.w > sample.w + 2.).unwrap().rect;
+        let y = if from == 0 { zone.bottom() + 1. } else { zone.y - 3. };
+        let line = Rect { y, h: 2., ..zone };
+        assert_eq!(fill(&s, line), accent);
+        w.layouts.copies.editor.cancel_drag();
+        let s = paint(&w, (1280., 900.), None);
+        assert_ne!(fill(&s, sample), accent);
+        assert!(!s.items.iter().any(|i| matches!(i,Item::Rect{rect,..} if *rect == line)));
+    }
+}
+
+#[test]
+fn handles_remain_clickable_beside_floating_cards_in_short_windows() {
+    for axis in ["row", "column"] {
+        let mut w = layout(
+            &format!(
+                r#"{{"type":"{axis}","padding":0,"children":[{{"type":"empty","size":90}},{{"type":"panes","gap":0}},{{"type":"empty","gap":0,"size":160}}]}}"#
+            ),
+            "panes",
+        );
+        let size = (1280., 680.);
+        w.set_window(size, None);
+        let s = paint(&w, size, None);
+        let edges: Vec<_> = s.hits.iter().filter(|h| h.label.text() == "Resize panes").collect();
+        assert_eq!(edges.len(), 2);
+        for h in edges {
+            let r = h.rect;
+            let hit = s.hit(r.x + r.w / 2., r.y + r.h / 2.).unwrap();
+            assert_eq!(hit.target, h.target, "{axis} at {r:?}");
+        }
+    }
+}
+
+#[test]
+fn fixed_from_content_uses_the_measured_height() {
+    let w = layout(
+        r#"{"type":"column","children":[{"type":"panes"},{"type":"account","size":{"content":1},"gap":10}]}"#,
+        "account",
+    );
+    let px = w.places().spot("account").unwrap().within.h.round();
+    assert!(px > 0. && px < 300.);
+    assert_eq!(
+        button(&render(&w, 1280., 13.), "Fixed").target,
+        target(&w, Press::Change("account".into(), Property::Fixed(px)))
+    );
 }

@@ -268,7 +268,7 @@ fn assert_in_the_window(what: &str, places: &Places, shown: &Shown) {
     let (width, height) = shown.size;
     let column = [SIDEBAR, MACHINES, AGENTS, ACCOUNT];
     let runs_out = |id: &NodeId| what == "held" && width < SIDEBAR_MIN && column.contains(&id.as_str());
-    for (id, Spot { slot, content }) in places.drawn.iter().filter_map(|p| Some((&p.id, p.spot?))) {
+    for (id, Spot { slot, content, .. }) in places.drawn.iter().filter_map(|p| Some((&p.id, p.spot?))) {
         let least = [slot.w, slot.h, content.w, content.h].into_iter().fold(f32::INFINITY, f32::min);
         assert!(least >= 0.0, "{what}, {shown:?}: {id:?} is at {slot:?}, its content at {content:?}");
         let sides = [slot.x, slot.y, width - slot.right(), height - slot.bottom()];

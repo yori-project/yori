@@ -111,7 +111,8 @@ fn strip(c: &mut Canvas, w: &Workspace, node: &Node, r: Rect, order: &[Piece]) {
     };
     for (index, (slot, &piece)) in slots.into_iter().zip(order).enumerate() {
         let hit = super::target(w, Press::Reorder(node.id.clone(), index));
-        sample_piece(c, slot, piece, c.look.hover.as_ref() == Some(&hit));
+        let highlight = c.look.hover.as_ref() == Some(&hit) || w.layouts.copies.editor.reorder_to == Some(index);
+        sample_piece(c, slot, piece, highlight);
         c.s.hit_area(slot, hit, c.look.show(name(piece)));
     }
 }
@@ -226,6 +227,16 @@ fn row(c: &mut Canvas, w: &Workspace, area: Rect, node: &Node, entry: PieceRow) 
     let name = name(piece);
     let press = |change| Press::Piece(node.id.clone(), change);
     let toggle = Change::Remove(position.index);
+    let hit = super::target(w, Press::Reorder(node.id.clone(), position.index));
+    let zone = Rect { h: form::CONTROL, ..area };
+    c.s.hit_area(zone, hit, c.look.show(name.clone()));
+    let editor = &w.layouts.copies.editor;
+    if editor.reorder_to == Some(position.index)
+        && let Some(from) = editor.reorder_from
+    {
+        let y = if from < position.index { zone.bottom() + 1. } else { zone.y - 3. };
+        c.s.rect(Rect { y, h: 2., ..zone }, c.ui().accent, 1.);
+    }
     let mut row = area;
     {
         let Position { index, count } = position;
@@ -245,7 +256,5 @@ fn row(c: &mut Canvas, w: &Workspace, area: Rect, node: &Node, entry: PieceRow) 
     }
     let grip = Rect { w: 20., h: form::CONTROL, ..row };
     super::canvas::grip(c, grip.x + 7., grip.y + grip.h / 2., c.ui().label);
-    let hit = super::target(w, Press::Reorder(node.id.clone(), position.index));
-    c.s.hit_area(Rect { w: row.w - form::switch_extent().w, ..grip }, hit, c.look.show(name.clone()));
     controls::switch(c, w, row.inset(0., 0., 0., grip.w), name, Switch { on: true, action: press(toggle) });
 }

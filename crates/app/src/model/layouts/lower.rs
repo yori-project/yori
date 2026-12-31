@@ -95,6 +95,7 @@ impl Lowering<'_> {
             node.narrow.iter().map(|narrow| crate::model::blocks::Narrow { size: narrow.size.map(longer), ..*narrow });
         Node {
             size: longer(size.unwrap_or(usual.size)),
+            size_gap: gap,
             least,
             most: most.map_or(f32::INFINITY, whole).max(least),
             narrow: narrow.collect(),
