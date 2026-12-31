@@ -217,10 +217,11 @@ impl Workspace {
         self.rebuild();
         self.send_ops();
         let no_terminal_tabs = self.layout.tabs().iter().all(|t| self.is_own_tab(t.focus));
+        let local_lost = matches!(self.local_connection, Some(yori_client::Connection::Lost));
         if !self.machines.remote_only
             && no_terminal_tabs
             && (self.should_defer_default_shell()
-                || (self.new_session(Run::Shell).is_err() && self.sandbox.hides_local()))
+                || (self.new_session(Run::Shell).is_err() && (self.sandbox.hides_local() || local_lost)))
         {
             self.sandbox.deferred_default_shell = true;
         }
