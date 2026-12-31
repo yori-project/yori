@@ -14,7 +14,7 @@ on:
         required: true
         default: sandbox-image-v3
       yori_release:
-        description: Joint released tag providing both yori-linux-aarch64 and yori-daemon guest scripts (e.g. v0.2.7)
+        description: Joint released tag providing both yori-linux-aarch64 and yori-daemon guest scripts (e.g. v0.3.0)
         required: true
 
 permissions:

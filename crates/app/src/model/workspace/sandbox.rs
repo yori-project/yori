@@ -51,10 +51,13 @@ impl Workspace {
 
     fn on_sandbox_unavailable(&mut self, why: String, terminal: bool) {
         let was_loaded = self.sandbox.initial_loaded;
+        self.sandbox.snapshot_received = false;
+        self.sandbox.confirm_reset = false;
+        self.sandbox.confirm_reset_generation = None;
         if terminal {
             self.sandbox.watch_stopped = true;
         }
-        if !self.sandbox.snapshot_received && !why.is_empty() {
+        if self.sandbox.last_authoritative.is_none() && !why.is_empty() {
             self.sandbox.phase = SandboxPhase::Error;
             self.sandbox.detail = why.clone();
             self.sandbox.feedback = Some(SandboxFeedback::Error(why.clone()));
@@ -185,16 +188,15 @@ impl Workspace {
         if self.should_defer_default_shell() {
             return;
         }
-        match self.new_session(super::super::run::Run::Shell) {
-            Ok(()) => self.sandbox.deferred_default_shell = false,
-            Err(_) if self.sandbox.hides_local() => {}
-            Err(_) => self.sandbox.deferred_default_shell = false,
+        if self.new_session(super::super::run::Run::Shell).is_ok() {
+            self.sandbox.deferred_default_shell = false;
         }
     }
 
     fn apply_sandbox_snapshot_fields(&mut self, state: &SandboxState) {
         if self.sandbox.generation != state.generation || state.busy {
             self.sandbox.confirm_reset = false;
+            self.sandbox.confirm_reset_generation = None;
         }
         self.sandbox.generation = state.generation;
         self.sandbox.recipe = state.recipe;

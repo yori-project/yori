@@ -31,6 +31,7 @@ fn problems_surface_even_when_last_operation_was_already_seen_and_on_machines_en
     // Unavailable surfaces the reason, unblocks initial_loaded restore, and clears once a snapshot arrives.
     w.sandbox.initial_loaded = false;
     w.sandbox.snapshot_received = false;
+    w.sandbox.last_authoritative = None;
     w.on_sandbox(SandboxNotice::Unavailable("daemon restarting".into()));
     assert!(w.sandbox.initial_loaded);
     assert!(w.sandbox.supported);
@@ -154,10 +155,21 @@ fn deferred_default_shell_resolves_on_terminal_watch_failure_and_waits_for_sandb
     w5.on_sandbox(SandboxNotice::Failed("start refused".into()));
     assert!(!w5.sandbox.deferred_default_shell);
     assert!(!w5.panes.is_empty(), "rollback to Off must retry deferred default shell");
+
+    // Case 6: transient connection loss preserves deferred shell until local connection serves again.
+    let mut w6 = sandbox_only_startup_workspace();
+    w6.on_sandbox(SandboxNotice::Unavailable("daemon restarting".into()));
+    w6.on_local_connection(yori_client::Connection::Lost);
+    w6.press_sandbox(crate::model::sandbox::SandboxHit::Visibility(HostVisibility::Both));
+    assert!(w6.sandbox.deferred_default_shell, "lost connection must keep deferred shell pending");
+    assert!(w6.panes.is_empty());
+    w6.on_local_connection(yori_client::Connection::Serving { nth: 2 });
+    assert!(!w6.sandbox.deferred_default_shell);
+    assert!(!w6.panes.is_empty(), "reconnected local daemon must open preserved deferred shell");
 }
 
 #[test]
-fn confirm_reset_clears_on_generation_change_and_binds_expected_generation() {
+fn confirm_reset_clears_on_generation_change_and_rejects_stale_clicks() {
     let mut w = tests::test_workspace();
     let mut gen1 = tests::running_state("2222222222222222");
     gen1.generation = Some(1);
@@ -165,12 +177,16 @@ fn confirm_reset_clears_on_generation_change_and_binds_expected_generation() {
     w.press_sandbox(crate::model::sandbox::SandboxHit::AskReset);
     assert!(w.sandbox.confirm_reset);
 
-    // An external generation change dismisses the stale confirmation prompt.
+    // An external generation change dismisses the stale confirmation prompt,
+    // and a stale ConfirmReset click from the previous frame is rejected.
     let mut gen2 = tests::running_state("3333333333333333");
     gen2.generation = Some(2);
     gen2.state_rev = 2;
     w.on_sandbox(SandboxNotice::State(Box::new(gen2)));
     assert!(!w.sandbox.confirm_reset, "generation change must clear confirm_reset");
+    let effects_before = w.effects.len();
+    w.press_sandbox(crate::model::sandbox::SandboxHit::ConfirmReset);
+    assert_eq!(w.effects.len(), effects_before, "stale ConfirmReset after invalidation must be rejected");
 
     // Re-opening and confirming binds ResetDisk to generation 2.
     w.press_sandbox(crate::model::sandbox::SandboxHit::AskReset);
@@ -181,4 +197,12 @@ fn confirm_reset_clears_on_generation_change_and_binds_expected_generation() {
             expected_generation: Some(2)
         }))
     ));
+
+    // Disconnect invalidates mutation readiness until a fresh snapshot arrives.
+    w.on_sandbox(SandboxNotice::Settled(None));
+    w.on_sandbox(SandboxNotice::Unavailable("disconnected from daemon".into()));
+    assert!(!w.sandbox.snapshot_received);
+    let effects_after_disconnect = w.effects.len();
+    w.press_sandbox(crate::model::sandbox::SandboxHit::StartOrStop);
+    assert_eq!(w.effects.len(), effects_after_disconnect, "mutations must stay disabled until new snapshot arrives");
 }

@@ -14,11 +14,11 @@ impl Workspace {
             return;
         }
         if hit == SandboxHit::CancelReset {
-            self.sandbox.confirm_reset = false;
+            self.clear_reset_confirmation();
             return;
         }
         if let SandboxHit::Visibility(vis) = hit {
-            self.sandbox.confirm_reset = false;
+            self.clear_reset_confirmation();
             self.set_sandbox_visibility(vis);
             return;
         }
@@ -33,7 +33,10 @@ impl Workspace {
         match hit {
             SandboxHit::StartOrStop => self.toggle_sandbox_running(),
             SandboxHit::Restart => self.restart_sandbox(),
-            SandboxHit::AskReset => self.sandbox.confirm_reset = true,
+            SandboxHit::AskReset => {
+                self.sandbox.confirm_reset = true;
+                self.sandbox.confirm_reset_generation = self.sandbox.generation;
+            }
             SandboxHit::ConfirmReset => self.confirm_sandbox_reset(),
             SandboxHit::RepairImage => self.repair_sandbox_image(),
             SandboxHit::PickMount | SandboxHit::PickClone => {}
@@ -42,7 +45,7 @@ impl Workspace {
     }
 
     fn apply_sandbox_option(&mut self, hit: SandboxHit) {
-        self.sandbox.confirm_reset = false;
+        self.clear_reset_confirmation();
         match hit {
             SandboxHit::Visibility(vis) => self.set_sandbox_visibility(vis),
             SandboxHit::Network(net) if self.sandbox.config.network != net => {
@@ -117,13 +120,22 @@ impl Workspace {
     }
 
     fn confirm_sandbox_reset(&mut self) {
-        let expected_generation = self.sandbox.generation;
-        self.sandbox.confirm_reset = false;
+        if !self.sandbox.confirm_reset || self.sandbox.confirm_reset_generation != self.sandbox.generation {
+            self.clear_reset_confirmation();
+            return;
+        }
+        let expected_generation = self.sandbox.confirm_reset_generation;
+        self.clear_reset_confirmation();
         self.sandbox.config.enabled = false;
         self.sandbox.phase = SandboxPhase::Stopping;
         self.sandbox.progress = Some(SandboxModel::indeterminate(ProgressStage::Resetting, "Resetting sandbox disk…"));
         self.sync_sandbox_machine_state();
         self.queue_sandbox_effect(SandboxEffect::ResetDisk { expected_generation });
+    }
+
+    fn clear_reset_confirmation(&mut self) {
+        self.sandbox.confirm_reset = false;
+        self.sandbox.confirm_reset_generation = None;
     }
 
     fn repair_sandbox_image(&mut self) {

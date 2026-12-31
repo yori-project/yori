@@ -100,6 +100,9 @@ impl Workspace {
             let local = self.machines.local_id().clone();
             self.read_again(&local, None);
         }
+        if matches!(connection, Serving { .. }) {
+            self.try_open_deferred_default_shell();
+        }
     }
 
     /// What `machine`'s panes say of it now: detached, saying why, once it

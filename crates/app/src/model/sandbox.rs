@@ -174,6 +174,9 @@ pub struct SandboxModel {
     pub busy: bool,
     /// True while the inline destructive disk-reset confirmation is open.
     pub confirm_reset: bool,
+    /// Generation captured when the disk-reset confirmation prompt was opened;
+    /// `ConfirmReset` is rejected if the prompt closed or generation changed.
+    pub confirm_reset_generation: Option<u64>,
     /// Latest structured feedback shown at the foot of the sandbox card.
     pub feedback: Option<SandboxFeedback>,
     /// Last daemon-reported `problems[0]` copied into `feedback`, so subsequent
@@ -231,6 +234,7 @@ impl Default for SandboxModel {
             verified_id: None,
             busy: false,
             confirm_reset: false,
+            confirm_reset_generation: None,
             feedback: None,
             last_problem: None,
             progress: None,
