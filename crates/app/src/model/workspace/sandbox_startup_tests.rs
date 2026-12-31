@@ -197,12 +197,49 @@ fn confirm_reset_clears_on_generation_change_and_rejects_stale_clicks() {
             expected_generation: Some(2)
         }))
     ));
+}
 
-    // Disconnect invalidates mutation readiness until a fresh snapshot arrives.
-    w.on_sandbox(SandboxNotice::Settled(None));
+#[test]
+fn disconnect_discards_stale_rpc_replies_and_watch_stopped_restores_host_routing() {
+    let mut w = tests::test_workspace();
+    let mut s1 = tests::running_state("3333333333333333");
+    s1.state_rev = 3;
+    w.on_sandbox(SandboxNotice::State(Box::new(s1)));
+    w.submit_sandbox_clone(PathBuf::from("/Users/alice/app"));
+    let mut s2 = tests::running_state("3333333333333333");
+    s2.state_rev = 4;
+    w.on_sandbox(SandboxNotice::State(Box::new(s2)));
     w.on_sandbox(SandboxNotice::Unavailable("disconnected from daemon".into()));
-    assert!(!w.sandbox.snapshot_received);
+    w.on_sandbox(SandboxNotice::Cloned(Err("disconnected".into())));
+    assert!(!w.sandbox.snapshot_received, "late pre-disconnect Cloned reply must not restore readiness");
     let effects_after_disconnect = w.effects.len();
     w.press_sandbox(crate::model::sandbox::SandboxHit::StartOrStop);
     assert_eq!(w.effects.len(), effects_after_disconnect, "mutations must stay disabled until new snapshot arrives");
+
+    // Terminal WatchStopped after Running restores host routing while keeping verified_id for OSC 52.
+    w.sandbox.visibility = HostVisibility::SandboxOnly;
+    let mut s3 = tests::running_state("3333333333333333");
+    s3.state_rev = 5;
+    w.on_sandbox(SandboxNotice::State(Box::new(s3)));
+    assert!(w.sandbox.hides_local());
+    w.on_sandbox(SandboxNotice::WatchStopped("refused".into()));
+    assert!(!w.sandbox.hides_local(), "terminal watch failure must release SandboxOnly host hiding");
+    assert_eq!(w.sandbox.verified_id, Some(MachineId::new("3333333333333333")));
+
+    // Newer daemon problem replaces an obsolete operation Error in feedback.
+    let mut s4 = tests::running_state("3333333333333333");
+    s4.state_rev = 6;
+    s4.last_operation = Some(OperationOutcome {
+        id: 9,
+        kind: crate::model::sandbox::SandboxOperation::Start,
+        ok: false,
+        error: Some("stale op error".into()),
+    });
+    w.on_sandbox(SandboxNotice::State(Box::new(s4)));
+    assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::Error("stale op error".into())));
+    let mut s5 = tests::running_state("3333333333333333");
+    s5.state_rev = 7;
+    s5.problems = vec!["mount '/tmp/gone' missing".into()];
+    w.on_sandbox(SandboxNotice::State(Box::new(s5)));
+    assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::Error("mount '/tmp/gone' missing".into())));
 }

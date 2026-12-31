@@ -196,6 +196,9 @@ pub struct SandboxModel {
     /// worker; while non-zero, watch snapshots are buffered instead of
     /// overwriting pending optimistic edits.
     pub pending_rpcs: usize,
+    /// Number of in-flight RPCs queued before a daemon disconnect whose late
+    /// replies must be discarded instead of re-enabling controls.
+    pub stale_pending_rpcs: usize,
     /// Most recent `WatchSandbox` snapshot received while `pending_rpcs > 0`.
     pub pending_watch_state: Option<SandboxState>,
     /// Highest daemon-assigned `state_rev` seen so far (guards against older
@@ -242,6 +245,7 @@ impl Default for SandboxModel {
             snapshot_received: false,
             last_authoritative: None,
             pending_rpcs: 0,
+            stale_pending_rpcs: 0,
             pending_watch_state: None,
             last_state_rev: 0,
             effective_cpus: 0,

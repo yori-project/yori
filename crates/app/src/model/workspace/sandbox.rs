@@ -40,6 +40,9 @@ impl Workspace {
     }
 
     fn on_sandbox_mounted(&mut self, state: SandboxState, host_path: PathBuf) {
+        if self.discard_stale_pending_rpc() {
+            return;
+        }
         self.on_sandbox_settled(Some(Box::new(state)));
         if self.sandbox.pending_rpcs == 0
             && !matches!(self.sandbox.feedback, Some(SandboxFeedback::Error(_)))
@@ -54,10 +57,15 @@ impl Workspace {
         self.sandbox.snapshot_received = false;
         self.sandbox.confirm_reset = false;
         self.sandbox.confirm_reset_generation = None;
+        self.sandbox.pending_watch_state = None;
+        self.sandbox.stale_pending_rpcs = self.sandbox.pending_rpcs;
         if terminal {
             self.sandbox.watch_stopped = true;
+            self.sandbox.phase = SandboxPhase::Error;
+            self.sandbox.busy = false;
+            self.sandbox.progress = None;
         }
-        if self.sandbox.last_authoritative.is_none() && !why.is_empty() {
+        if (terminal || self.sandbox.last_authoritative.is_none()) && !why.is_empty() {
             self.sandbox.phase = SandboxPhase::Error;
             self.sandbox.detail = why.clone();
             self.sandbox.feedback = Some(SandboxFeedback::Error(why.clone()));
@@ -74,6 +82,9 @@ impl Workspace {
     }
 
     fn on_sandbox_settled(&mut self, state: Option<Box<SandboxState>>) {
+        if self.discard_stale_pending_rpc() {
+            return;
+        }
         self.sandbox.pending_rpcs = self.sandbox.pending_rpcs.saturating_sub(1);
         if self.sandbox.pending_rpcs > 0 {
             return;
@@ -97,7 +108,7 @@ impl Workspace {
     fn on_sandbox_unsupported(&mut self, why: String) {
         self.sandbox.supported = false;
         self.sandbox.snapshot_received = false;
-        self.sandbox.pending_rpcs = 0;
+        self.sandbox.stale_pending_rpcs = self.sandbox.pending_rpcs;
         self.sandbox.pending_watch_state = None;
         self.sandbox.phase = SandboxPhase::Unsupported;
         self.sandbox.detail = why;
@@ -110,6 +121,9 @@ impl Workspace {
     }
 
     fn on_sandbox_failed(&mut self, err: String) {
+        if self.discard_stale_pending_rpc() {
+            return;
+        }
         self.sandbox.pending_rpcs = self.sandbox.pending_rpcs.saturating_sub(1);
         if self.sandbox.pending_rpcs == 0 {
             self.sandbox.pending_watch_state = None;
@@ -121,6 +135,9 @@ impl Workspace {
     }
 
     fn on_sandbox_cloned(&mut self, result: Result<super::super::sandbox::SandboxCloned, String>) {
+        if self.discard_stale_pending_rpc() {
+            return;
+        }
         self.sandbox.pending_rpcs = self.sandbox.pending_rpcs.saturating_sub(1);
         if self.sandbox.pending_rpcs == 0 {
             if let Some(ws) = self.sandbox.pending_watch_state.take() {
@@ -134,6 +151,15 @@ impl Workspace {
             Ok(out) => SandboxFeedback::Cloned { guest_path: out.guest_path },
             Err(err) => SandboxFeedback::Error(err),
         });
+    }
+
+    fn discard_stale_pending_rpc(&mut self) -> bool {
+        if self.sandbox.stale_pending_rpcs == 0 {
+            return false;
+        }
+        self.sandbox.stale_pending_rpcs -= 1;
+        self.sandbox.pending_rpcs = self.sandbox.pending_rpcs.saturating_sub(1);
+        true
     }
 
     fn restore_authoritative_sandbox_state(&mut self) {
@@ -233,7 +259,9 @@ impl Workspace {
             .is_some_and(|p| self.sandbox.feedback.as_ref() == Some(&SandboxFeedback::Error(p.clone())));
         match problems.into_iter().next() {
             Some(first_problem) => {
-                if showing_prev_problem || !matches!(self.sandbox.feedback, Some(SandboxFeedback::Error(_))) {
+                let changed = prev_problem.as_deref() != Some(first_problem.as_str());
+                if changed || showing_prev_problem || !matches!(self.sandbox.feedback, Some(SandboxFeedback::Error(_)))
+                {
                     self.sandbox.feedback = Some(SandboxFeedback::Error(first_problem.clone()));
                     self.sandbox.last_problem = Some(first_problem);
                 }

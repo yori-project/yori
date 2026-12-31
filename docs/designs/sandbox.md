@@ -295,10 +295,26 @@ signed with `crates/sandbox/macos/yori-vm.entitlements`
 - **Switching mounts or network mode while running:** `yori-daemon` sets
   `restart_needed = true` and `yori-app` offers one-click **Restart Sandbox**.
 
-## Review
+## Daemon Contract & Architecture
 
-Updated for Phase 1 daemon-owned supervision + auto-sizing (`yori-daemon`
-`m1/sandbox.proto` capability `sandbox`, `yori-sandbox` crate, and `yori-vm`
-bundled via `yori-daemon` release assets). See `yori-daemon`'s
-`docs/designs/sandbox.md` and `docs/designs/sandbox-phase1.md` for the full
-daemon-side specification.
+`yori` delegates all sandbox supervision, config persistence, base-image
+verification, and `trust.json` enrollment to the local `yori-daemon` over
+`m1/sandbox.proto` (capability `sandbox`, introduced in `0.3.0`):
+
+- **Authoritative state stream:** `WatchSandbox` returns an initial
+  `SandboxState` snapshot (`phase`, `generation`, `config`, `effective_cpus`,
+  `effective_memory_mib`, `target_memory_mib`, `verified_fingerprint`, `busy`,
+  `progress`, `last_operation`, `problems`, `state_rev`) and pushes updates on
+  change. Mutations stay disabled until the active connection delivers an
+  authoritative snapshot.
+- **Serialized mutations & generation binding:** `SandboxPatchConfig`,
+  `SandboxAddMount`, `SandboxRemoveMount`, `SandboxAction` (carrying
+  `expected_generation` for `ResetDisk`), and `SandboxCloneProject` execute
+  FIFO on one bridge worker. `yori-daemon` owns the lifecycle lock, QUIC
+  proof-of-possession + Owner admission checks, and the bundled signed
+  `yori-vm` helper binary (`Yori.app/Contents/MacOS/yori-vm`).
+- **App-owned preferences & guardrails:** Sidebar visibility (`Both` vs
+  `SandboxOnly`) and the cached sandbox fingerprint live in `layout.json` so
+  OSC 52 clipboard restrictions apply before the first `MachineList` arrives;
+  the daemon also classifies sandbox machines explicitly via
+  `MachineInfo.is_sandbox`.
