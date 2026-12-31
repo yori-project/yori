@@ -35,17 +35,21 @@ pub(super) fn draw_mounts_section(ctx: &mut CardCtx, mut y: f32) -> f32 {
 pub(super) fn draw_clone_section(ctx: &mut CardCtx, mut y: f32) -> f32 {
     let heading = ctx.ink.look.show(msg::clone_title());
     let clone_label = ctx.ink.look.show(msg::clone_folder());
-    let btn = button(
-        ctx.ink.s,
-        ctx.ink.look,
-        ctx.ink.fonts,
-        ctx.right,
-        y,
-        clone_label.clone(),
-        Target::Sandbox(SandboxHit::PickClone),
-        clone_label,
-        false,
-    );
+    let btn = if ctx.ink.w.sandbox_clone_target().is_some() {
+        button(
+            ctx.ink.s,
+            ctx.ink.look,
+            ctx.ink.fonts,
+            ctx.right,
+            y,
+            clone_label.clone(),
+            Target::Sandbox(SandboxHit::PickClone),
+            clone_label,
+            false,
+        )
+    } else {
+        disabled_clone_button(ctx, y, clone_label)
+    };
     let label_colour = ctx.ink.look.theme.ui.label;
     let fit = ctx.ink.fonts.fit(Face::UiMedium, ctx.small, heading.text(), (btn.x - ctx.left - 8.0).max(40.0));
     let shown = ctx.ink.look.show(Theirs::typed(fit));
@@ -55,6 +59,16 @@ pub(super) fn draw_clone_section(ctx: &mut CardCtx, mut y: f32) -> f32 {
     let hint = ctx.ink.look.show(msg::clone_hint());
     text(ctx.ink.s, ctx.ink.fonts, Face::Ui, ctx.small, ctx.left, y, LINE, muted, hint);
     y + LINE + 6.0
+}
+
+fn disabled_clone_button(ctx: &mut CardCtx, y: f32, label: Shown) -> crate::model::layout::Rect {
+    let size = ctx.ink.look.ui_size * 12.0 / 13.0;
+    let w = ctx.ink.fonts.measure(Face::UiMedium, size, label.text()) + 20.0;
+    let rect = crate::model::layout::Rect::new(ctx.right - w, y, w, BUTTON);
+    let ui = &ctx.ink.look.theme.ui;
+    ctx.ink.s.rect(rect, ui.selected.with_alpha(0.5), rect.h / 2.0);
+    text(ctx.ink.s, ctx.ink.fonts, Face::UiMedium, size, rect.x + 10.0, rect.y, rect.h, ui.muted, label);
+    rect
 }
 
 fn draw_mount_list(ctx: &mut CardCtx, mut y: f32) -> f32 {

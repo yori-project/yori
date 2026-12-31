@@ -65,20 +65,11 @@ pub(super) fn sandbox_section_height(w: &Workspace, look: &Look, fonts: &mut Fon
         return header_h + 10.0 + 26.0 + progress_h + 8.0 + (ROW + extra_label + 6.0) + feedback_h + 8.0;
     }
     header_h
-        + 10.0
-        + 26.0
+        + 44.0
         + progress_h
-        + 8.0
         + (ROW + extra_label + 6.0) * 3.0
-        + 6.0
-        + BUTTON
-        + 4.0
-        + mounts_rows
-        + 8.0
-        + BUTTON
-        + 2.0
-        + LINE
-        + 6.0
+        + (BUTTON + 10.0 + mounts_rows + 8.0)
+        + (BUTTON + 2.0 + LINE + 6.0)
         + feedback_h
         + footer_h
         + 4.0
@@ -141,7 +132,11 @@ fn draw_toggle_header(ctx: &mut CardCtx, mut y: f32, inner: f32) -> f32 {
     let enabled = ctx.ink.w.sandbox.snapshot_received
         && !ctx.ink.w.sandbox.busy
         && ctx.ink.w.sandbox.phase != SandboxPhase::Unknown;
-    draw_switch(ctx.ink.s, ctx.ink.look, sw_rect, switch_on, enabled);
+    if ctx.ink.w.sandbox.snapshot_received {
+        draw_switch(ctx.ink.s, ctx.ink.look, sw_rect, switch_on, enabled);
+    } else {
+        draw_indeterminate_switch(ctx.ink.s, ctx.ink.look, sw_rect);
+    }
     if enabled {
         let hit_label = ctx.ink.look.show(msg::enabled());
         let hit = if switch_on { SandboxHit::Stop } else { SandboxHit::Start };
@@ -284,6 +279,17 @@ fn draw_reset_confirm(ctx: &mut CardCtx, y: f32) -> f32 {
         true,
     );
     row_y + ROW
+}
+
+fn draw_indeterminate_switch(s: &mut crate::ui::scene::Scene, look: &Look, at: Rect) {
+    let ui = &look.theme.ui;
+    let knob = (at.h - 4.0).max(8.0);
+    s.rect(at, ui.selected.with_alpha(0.6), at.h / 2.0);
+    s.rect(
+        Rect::new(at.x + (at.w - knob) / 2.0, at.y + (at.h - knob) / 2.0, knob, knob),
+        ui.label.with_alpha(0.5),
+        knob / 2.0,
+    );
 }
 
 fn is_awaiting_snapshot(w: &Workspace) -> bool {
