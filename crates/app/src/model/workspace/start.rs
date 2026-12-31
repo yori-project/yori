@@ -247,9 +247,11 @@ pub(super) fn sandbox_routing_pending(sb: &super::super::sandbox::SandboxModel) 
 }
 
 fn sandbox_awaiting_routing(sb: &super::super::sandbox::SandboxModel) -> bool {
+    use super::super::sandbox::SandboxOperation;
     !sb.snapshot_received
         || sb.pending_rpcs > 0
         || sb.pending_operation_id.is_some()
+        || matches!(sb.active_operation, Some(SandboxOperation::Start | SandboxOperation::Restart))
         || sandbox_phase_awaiting_routing(sb)
 }
 

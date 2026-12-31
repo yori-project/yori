@@ -367,3 +367,33 @@ fn restart_and_unverified_running_defer_startup_and_watch_stopped_clears_rollbac
     u.press_sandbox(crate::model::sandbox::SandboxHit::Restart);
     assert_eq!(u.effects.len(), before_effects);
 }
+
+#[test]
+fn acknowledged_active_start_while_off_or_image_missing_keeps_sandbox_only_blocked() {
+    use crate::model::sandbox::SandboxOperation;
+    use yori_client::sandbox::ActiveOperation;
+
+    for phase in [SandboxPhase::Off, SandboxPhase::ImageMissing] {
+        let mut w = tests::test_workspace();
+        w.sandbox.visibility = HostVisibility::SandboxOnly;
+        w.sandbox.deferred_default_shell = true;
+        w.on_sandbox(SandboxNotice::Connected(1));
+        let mut initial = tests::running_state("");
+        initial.phase = phase;
+        initial.config.enabled = false;
+        initial.state_rev = 1;
+        w.on_sandbox(SandboxNotice::State(Box::new(initial.clone())));
+
+        w.press_sandbox(crate::model::sandbox::SandboxHit::Start);
+        w.on_sandbox(SandboxNotice::Accepted(10));
+        let mut preparing = initial;
+        preparing.busy = true;
+        preparing.active_operation = Some(ActiveOperation { id: 10, kind: SandboxOperation::Start });
+        preparing.state_rev = 2;
+        w.on_sandbox(SandboxNotice::State(Box::new(preparing)));
+
+        assert_eq!(w.sandbox.pending_operation_id, None, "snapshot acknowledged operation");
+        assert!(w.should_defer_default_shell(), "{phase:?} with active Start must keep default shell deferred");
+        assert!(w.machines.starred_now().is_err(), "{phase:?} with active Start must keep host launches blocked");
+    }
+}

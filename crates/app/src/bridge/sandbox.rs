@@ -10,6 +10,7 @@
 use super::Notify;
 use super::notice::Notice;
 use crate::model::sandbox::{SandboxEffect, SandboxNotice, SandboxOperation, SandboxState};
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -17,6 +18,7 @@ use tokio::sync::mpsc;
 use yori_client::{Client, Connection, ConnectionTold, Error, SandboxNews, SandboxSession};
 
 const WATCH_RETRY_DELAY: Duration = Duration::from_secs(3);
+const CANONICALIZE_TIMEOUT: Duration = Duration::from_secs(2);
 static NEXT_WATCH_EPOCH: AtomicU64 = AtomicU64::new(1);
 
 /// Shared active connection epoch + connection-pinned [`SandboxSession`]
@@ -37,11 +39,12 @@ impl Queue {
         let worker_active = active.clone();
         tasks.push(tokio::spawn(async move {
             while let Some((origin_epoch, effect)) = rx.recv().await {
-                let session = {
-                    let guard = worker_active.lock().unwrap();
-                    guard.as_ref().and_then(|(ep, s)| (*ep == origin_epoch && origin_epoch != 0).then(|| s.clone()))
-                };
-                let Some(session) = session else {
+                if active_session_for(&worker_active, origin_epoch).is_none() {
+                    notify.send(Notice::Sandbox(SandboxNotice::Failed(String::new()))).await;
+                    continue;
+                }
+                let effect = prepare_effect(effect).await;
+                let Some(session) = active_session_for(&worker_active, origin_epoch) else {
                     notify.send(Notice::Sandbox(SandboxNotice::Failed(String::new()))).await;
                     continue;
                 };
@@ -266,6 +269,34 @@ pub(super) fn not_connected(notify: &Notify, tasks: &mut Vec<tokio::task::JoinHa
     }));
 }
 
+fn active_session_for(active: &ActiveConnection, origin_epoch: u64) -> Option<SandboxSession> {
+    if origin_epoch == 0 {
+        return None;
+    }
+    active.lock().unwrap().as_ref().and_then(|(ep, s)| (*ep == origin_epoch).then(|| s.clone()))
+}
+
+async fn prepare_effect(effect: SandboxEffect) -> SandboxEffect {
+    match effect {
+        SandboxEffect::AddMount { host_path } => {
+            SandboxEffect::AddMount { host_path: canonicalize_detached(host_path).await }
+        }
+        other => other,
+    }
+}
+
+/// Resolve symlinks on a detached OS thread so an unresponsive network volume
+/// never blocks Tokio's blocking pool or app shutdown (`Bridge::drop`).
+async fn canonicalize_detached(path: PathBuf) -> PathBuf {
+    let fallback = path.clone();
+    let (tx, rx) = tokio::sync::oneshot::channel();
+    let _ = std::thread::Builder::new().name("yori-mount-canon".into()).spawn(move || {
+        let resolved = std::fs::canonicalize(&path).unwrap_or(path);
+        let _ = tx.send(resolved);
+    });
+    tokio::time::timeout(CANONICALIZE_TIMEOUT, rx).await.ok().and_then(Result::ok).unwrap_or(fallback)
+}
+
 async fn execute(effect: SandboxEffect, session: &SandboxSession) -> Option<SandboxNotice> {
     match effect {
         SandboxEffect::PatchConfig(patch) => settled_state(session.patch_config(patch).await),
@@ -274,10 +305,9 @@ async fn execute(effect: SandboxEffect, session: &SandboxSession) -> Option<Sand
             settled_action(session.action_for_generation(SandboxOperation::ResetDisk, expected_generation).await)
         }
         SandboxEffect::AddMount { host_path } => {
-            let canonical = tokio::fs::canonicalize(&host_path).await.unwrap_or(host_path);
-            let path = canonical.to_string_lossy().into_owned();
+            let path = host_path.to_string_lossy().into_owned();
             Some(match session.add_mount(path).await {
-                Ok(state) => SandboxNotice::Mounted { state: Box::new(state), host_path: canonical },
+                Ok(state) => SandboxNotice::Mounted { state: Box::new(state), host_path },
                 Err(Error::Disconnected) => SandboxNotice::Failed(String::new()),
                 Err(err) => SandboxNotice::Failed(err.to_string()),
             })
