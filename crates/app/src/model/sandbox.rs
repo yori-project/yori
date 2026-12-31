@@ -219,6 +219,8 @@ pub struct SandboxModel {
     pub connection_epoch: u64,
     /// Highest local daemon `Connection::Serving { nth }` reconciled by sandbox watch.
     pub watch_conn_nth: u64,
+    /// True after a newer `Serving { nth }` until its `Connected(epoch > 0, nth)` arrives.
+    pub awaiting_connection_epoch: bool,
     /// In-flight mutating sandbox RPCs on the FIFO bridge worker.
     pub pending_rpcs: usize,
     /// In-flight RPCs queued before a disconnect whose replies are discarded.
@@ -273,6 +275,7 @@ impl Default for SandboxModel {
             last_authoritative: None,
             connection_epoch: 0,
             watch_conn_nth: 0,
+            awaiting_connection_epoch: false,
             pending_rpcs: 0,
             stale_pending_rpcs: 0,
             pending_watch_state: None,
@@ -350,12 +353,10 @@ impl SandboxModel {
     pub fn is_running(&self) -> bool {
         self.phase == SandboxPhase::Running
     }
-
     /// True when a supervisor VM is running or starting and can be stopped.
     pub fn is_stoppable(&self) -> bool {
         matches!(self.phase, SandboxPhase::Running | SandboxPhase::Starting | SandboxPhase::Authenticating)
     }
-
     /// True while a lifecycle operation or download is actively in progress.
     pub fn is_working(&self) -> bool {
         self.busy
@@ -390,8 +391,7 @@ impl SandboxModel {
 
 /// Progress fraction in `0.0..=1.0` when `total_bytes` is known and non-zero.
 pub fn progress_fraction(progress: &SandboxProgress) -> Option<f32> {
-    let done = progress.downloaded_bytes?;
-    let total = progress.total_bytes.filter(|&t| t > 0)?;
+    let (done, total) = (progress.downloaded_bytes?, progress.total_bytes.filter(|&t| t > 0)?);
     Some((done as f64 / total as f64).clamp(0.0, 1.0) as f32)
 }
 

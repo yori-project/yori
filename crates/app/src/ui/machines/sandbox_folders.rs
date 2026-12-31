@@ -107,9 +107,12 @@ fn draw_mount_list(ctx: &mut CardCtx, mut y: f32) -> f32 {
 
 pub(super) fn draw_feedback(ctx: &mut CardCtx, y: f32) -> f32 {
     let ui = &ctx.ink.look.theme.ui;
-    if let Some(SandboxFeedback::Error(err)) = &ctx.ink.w.sandbox.feedback {
-        let shown = ctx.ink.look.show(Theirs::typed(err));
-        text(ctx.ink.s, ctx.ink.fonts, Face::Ui, ctx.small, ctx.left, y, LINE, ui.needs_you_text, shown);
+    if let Some(
+        fb @ (SandboxFeedback::Error(_) | SandboxFeedback::CloneTargetChanged | SandboxFeedback::WatchStopped),
+    ) = &ctx.ink.w.sandbox.feedback
+    {
+        let (colour, shown) = feedback_shown(fb, ctx.ink.look);
+        text(ctx.ink.s, ctx.ink.fonts, Face::Ui, ctx.small, ctx.left, y, LINE, colour, shown);
         y + LINE + 4.0
     } else if ctx.ink.w.sandbox.snapshot_received && ctx.ink.w.sandbox.restart_needed && ctx.ink.w.sandbox.is_running()
     {

@@ -18,11 +18,12 @@ impl Workspace {
     }
 
     /// Effective [`ScreenSetup`] for a pane on `machine`: forces OSC 52
-    /// clipboard writes off on the local sandbox VM regardless of the global
-    /// `clipboard_writes` setting (M10j host guardrail).
+    /// clipboard writes off on sandbox VMs and on remote machines before the
+    /// daemon's authoritative `MachineList` arrives (M10j host guardrail).
     pub(crate) fn screen_setup_for(&self, machine: &MachineId) -> ScreenSetup {
         let mut effective = self.setup.clone();
-        if self.is_sandbox_machine(machine) {
+        let unclassified_remote = !self.machines.listed && machine != self.machines.local_id();
+        if self.is_sandbox_machine(machine) || unclassified_remote {
             effective.clipboard_writes = false;
         }
         effective

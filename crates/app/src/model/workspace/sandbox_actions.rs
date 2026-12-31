@@ -141,7 +141,7 @@ impl Workspace {
     /// request if the sandbox identity or watch epoch changed while the folder
     /// picker was open.
     pub fn submit_sandbox_clone_for(&mut self, path: PathBuf, target: SandboxCloneTarget) {
-        if path.as_os_str().is_empty() || !self.sandbox.snapshot_received || self.sandbox.busy {
+        if path.as_os_str().is_empty() {
             return;
         }
         if self.sandbox_clone_target().as_ref() != Some(&target) {
@@ -346,5 +346,26 @@ mod tests {
         w.sandbox.deferred_default_shell = true;
         w.on_local_connection(yori_client::Connection::Serving { nth: 4 });
         assert!(w.sandbox.supported && !w.sandbox.snapshot_received && w.machines.starred_now().is_err());
+
+        // Serving(new) -> Settled(old) -> State(old) -> Disconnected must reject old daemon replies.
+        w.on_sandbox(SandboxNotice::Connected(4, 4));
+        let mut r4 = running("4444444444444444");
+        r4.state_rev = 30;
+        w.on_sandbox(SandboxNotice::State(Box::new(r4.clone())));
+        let clone_target = w.sandbox_clone_target().expect("running sandbox target");
+        w.press_sandbox(SandboxHit::Network(crate::model::sandbox::NetworkMode::Offline));
+        assert_eq!(w.sandbox.pending_rpcs, 1);
+        w.on_local_connection(yori_client::Connection::Serving { nth: 5 });
+        assert!(!w.sandbox.snapshot_received && w.sandbox.live_verified_id.is_none());
+        let mut old_reply = r4.clone();
+        old_reply.state_rev = 31;
+        w.on_sandbox(SandboxNotice::Settled(Some(Box::new(old_reply.clone()))));
+        w.on_sandbox(SandboxNotice::State(Box::new(old_reply)));
+        assert!(!w.sandbox.snapshot_received && w.sandbox.live_verified_id.is_none());
+        w.on_sandbox(SandboxNotice::Disconnected);
+        assert!(!w.sandbox.snapshot_received && w.sandbox.live_verified_id.is_none());
+        // Clone submitted while disconnected/restarting must explain refusal instead of silently dropping.
+        w.submit_sandbox_clone_for("/tmp/proj".into(), clone_target);
+        assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::CloneTargetChanged));
     }
 }

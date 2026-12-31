@@ -43,21 +43,25 @@ fn problems_surface_even_when_last_operation_was_already_seen_and_on_machines_en
     assert_eq!(w.sandbox.phase, SandboxPhase::Running);
     assert_eq!(w.sandbox.feedback, None);
 
-    // A daemon-classified sandbox machine arriving via on_machines enforces OSC 52 guard.
-    let remote_sb = MachineId::new("3333333333333333");
-    assert!(w.screen_setup_for(&remote_sb).clipboard_writes);
-    w.on_machines(vec![yori_client::Machine {
-        name: "Remote Sandbox".into(),
-        fingerprint: yori_client::Fingerprint::parse("3333333333333333").unwrap(),
-        addresses: vec!["10.0.0.9:4710".into()],
+    // Cached/remote machines keep OSC 52 clipboard writes disabled until authoritative MachineList arrives.
+    let (remote_sb, remote_normal) = (MachineId::new("3333333333333333"), MachineId::new("4444444444444444"));
+    assert!(!w.screen_setup_for(&remote_sb).clipboard_writes && !w.screen_setup_for(&remote_normal).clipboard_writes);
+    let mk = |name: &str, fp: &str, addr: &str, is_sandbox: bool| yori_client::Machine {
+        name: name.into(),
+        fingerprint: yori_client::Fingerprint::parse(fp).unwrap(),
+        addresses: vec![addr.into()],
         gives: yori_client::Gives::Owner,
         ssh: None,
         last_seen: None,
         let_in: Vec::new(),
         relay: None,
-        is_sandbox: true,
-    }]);
-    assert!(!w.screen_setup_for(&remote_sb).clipboard_writes);
+        is_sandbox,
+    };
+    w.on_machines(vec![
+        mk("Remote Sandbox", "3333333333333333", "10.0.0.9:4710", true),
+        mk("Remote Server", "4444444444444444", "10.0.0.10:4710", false),
+    ]);
+    assert!(!w.screen_setup_for(&remote_sb).clipboard_writes && w.screen_setup_for(&remote_normal).clipboard_writes);
 }
 
 #[test]

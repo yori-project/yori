@@ -31,28 +31,27 @@ impl Workspace {
         }
     }
 
-    /// Reset sandbox watch readiness once for a reconnected local daemon `nth`,
-    /// regardless of whether `Serving` or `SandboxNotice::Connected` arrives first.
+    /// Reset sandbox watch readiness and invalidate old-connection RPCs once for a newer daemon `nth`.
     pub(super) fn on_sandbox_connection_serving(&mut self, conn_nth: u64) {
         if conn_nth == 0 || self.sandbox.watch_conn_nth < conn_nth {
             self.sandbox.watch_conn_nth = self.sandbox.watch_conn_nth.max(conn_nth);
-            self.sandbox.watch_stopped = false;
-            self.sandbox.snapshot_received = false;
-            self.sandbox.live_verified_id = None;
+            (self.sandbox.watch_stopped, self.sandbox.live_verified_id) = (false, None);
+            self.reset_sandbox_connection_state();
+            self.sandbox.awaiting_connection_epoch = conn_nth > 0;
             if self.sandbox.restore_supported {
-                self.sandbox.supported = true;
-                self.sandbox.restore_supported = false;
+                (self.sandbox.supported, self.sandbox.restore_supported) = (true, false);
             }
             self.sync_sandbox_machine_state();
         }
     }
 
     fn on_sandbox_connected(&mut self, epoch: u64, conn_nth: u64) {
-        self.sandbox.connection_epoch = epoch;
         if epoch == 0 {
             self.on_sandbox_connection_serving(conn_nth);
-        } else {
+        } else if conn_nth == 0 || conn_nth >= self.sandbox.watch_conn_nth {
+            self.sandbox.connection_epoch = epoch;
             self.sandbox.watch_conn_nth = self.sandbox.watch_conn_nth.max(conn_nth);
+            self.sandbox.awaiting_connection_epoch = false;
         }
     }
 
@@ -240,7 +239,9 @@ impl Workspace {
     }
 
     fn apply_daemon_sandbox_state(&mut self, state: SandboxState) {
-        if state.state_rev > 0 && state.state_rev < self.sandbox.last_state_rev {
+        if self.sandbox.awaiting_connection_epoch
+            || (state.state_rev > 0 && state.state_rev < self.sandbox.last_state_rev)
+        {
             return;
         }
         let first_on_connection = !self.sandbox.snapshot_received;
