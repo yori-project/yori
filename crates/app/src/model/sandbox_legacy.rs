@@ -13,8 +13,8 @@ pub(super) fn resolve_initial_visibility(
         Some(OrUnknown::Known(vis)) => (*vis, true),
         Some(OrUnknown::Unknown(_)) => (HostVisibility::Both, false),
         None => match read_legacy_visibility(paths) {
-            Some(HostVisibility::SandboxOnly) => (HostVisibility::SandboxOnly, true),
-            Some(HostVisibility::Both) | None => (HostVisibility::Both, false),
+            Some(vis) => (vis, true),
+            None => (HostVisibility::Both, false),
         },
     }
 }

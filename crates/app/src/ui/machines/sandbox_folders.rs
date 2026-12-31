@@ -139,10 +139,8 @@ pub(super) fn running_status_label(w: &crate::model::workspace::Workspace, look:
     }
     let cpus_s = cpus.to_string();
     let max_gb = format_gib(max_mib);
-    if w.sandbox.config.resource_mode == crate::model::sandbox::ResourceMode::Auto {
-        if let Some(target_mib) = w.sandbox.target_memory_mib
-            && target_mib < max_mib
-        {
+    if let Some(target_mib) = w.sandbox.target_memory_mib {
+        if target_mib < max_mib {
             let cur_gb = format_gib(target_mib);
             return look.show(msg::running_auto_scaled(
                 Theirs::typed(&cpus_s),
@@ -150,6 +148,9 @@ pub(super) fn running_status_label(w: &crate::model::workspace::Workspace, look:
                 Theirs::typed(&max_gb),
             ));
         }
+        return look.show(msg::running_auto(Theirs::typed(&cpus_s), Theirs::typed(&max_gb)));
+    }
+    if !w.sandbox.restart_needed && w.sandbox.config.resource_mode == crate::model::sandbox::ResourceMode::Auto {
         return look.show(msg::running_auto(Theirs::typed(&cpus_s), Theirs::typed(&max_gb)));
     }
     look.show(msg::running_manual(Theirs::typed(&cpus_s), Theirs::typed(&max_gb)))

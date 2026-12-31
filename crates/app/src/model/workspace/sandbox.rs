@@ -60,15 +60,16 @@ impl Workspace {
         let was_loaded = self.sandbox.initial_loaded;
         self.reset_sandbox_connection_state();
         if !terminal && self.sandbox.last_authoritative.is_some() {
-            // Roll back interrupted optimistic Start/Stop/Reset fields.
+            // Roll back interrupted optimistic Start/Stop/Reset fields, while
+            // clearing live routing identity until the next connection verifies it.
             self.restore_authoritative_sandbox_state();
             self.sandbox.busy = false;
             self.sandbox.progress = None;
         }
+        self.sandbox.live_verified_id = None;
         if terminal {
             self.sandbox.watch_stopped = true;
             self.sandbox.last_authoritative = None;
-            self.sandbox.live_verified_id = None;
             self.sandbox.active_operation = None;
             self.sandbox.phase = SandboxPhase::Error;
         } else if self.sandbox.last_authoritative.is_none() {
