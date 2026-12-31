@@ -91,8 +91,7 @@ impl Workspace {
     /// Top bar is window-wide: send into the focused pane when it matches the
     /// snippet, otherwise open a new terminal on the snippet's target machine.
     fn plan_top_bar_snippet(&self, snippet: &Snippet, runs: Runs, spot: &Spot) -> Result<QuickSnippetPlan, Dimmed> {
-        let fallback = self.effective_spot_machine(&spot.machine)?;
-        let machine = self.snippet_target_machine(snippet, &fallback)?;
+        let machine = self.snippet_target_machine(snippet, &spot.machine)?;
         if let Some(pane) = self.top_bar_send_pane(snippet, runs, spot, &machine) {
             if let Some(why) = self.send_input_refused(snippet, pane) {
                 return Err(why.into());
@@ -150,8 +149,10 @@ impl Workspace {
         Ok(())
     }
 
-    fn snippet_target_machine(&self, snippet: &Snippet, fallback: &MachineId) -> Result<MachineId, Dimmed> {
-        let Some(named) = snippet.targeting.machine() else { return Ok(fallback.clone()) };
+    fn snippet_target_machine(&self, snippet: &Snippet, spot_machine: &MachineId) -> Result<MachineId, Dimmed> {
+        let Some(named) = snippet.targeting.machine() else {
+            return self.effective_spot_machine(spot_machine);
+        };
         self.machines
             .pinned(named)
             .map(|m| m.id.clone())

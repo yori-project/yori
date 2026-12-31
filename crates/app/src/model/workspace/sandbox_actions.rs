@@ -123,7 +123,6 @@ impl Workspace {
         };
         self.sandbox.phase = SandboxPhase::Starting;
         self.sandbox.progress = Some(SandboxModel::indeterminate(ProgressStage::Booting, label));
-        self.sync_sandbox_machine_state();
         self.queue_sandbox_effect(SandboxEffect::Action(SandboxOperation::Start));
     }
 
@@ -135,7 +134,6 @@ impl Workspace {
         self.sandbox.config.enabled = false;
         self.sandbox.phase = SandboxPhase::Stopping;
         self.sandbox.progress = Some(SandboxModel::indeterminate(ProgressStage::Stopping, "Stopping sandbox…"));
-        self.sync_sandbox_machine_state();
         self.queue_sandbox_effect(SandboxEffect::Action(SandboxOperation::Stop));
     }
 
@@ -146,7 +144,6 @@ impl Workspace {
         self.sandbox.confirm_reset = false;
         self.sandbox.phase = SandboxPhase::Starting;
         self.sandbox.progress = Some(SandboxModel::indeterminate(ProgressStage::Booting, "Restarting sandbox…"));
-        self.sync_sandbox_machine_state();
         self.queue_sandbox_effect(SandboxEffect::Action(SandboxOperation::Restart));
     }
 
@@ -160,7 +157,6 @@ impl Workspace {
         self.sandbox.config.enabled = false;
         self.sandbox.phase = SandboxPhase::Stopping;
         self.sandbox.progress = Some(SandboxModel::indeterminate(ProgressStage::Resetting, "Resetting sandbox disk…"));
-        self.sync_sandbox_machine_state();
         self.queue_sandbox_effect(SandboxEffect::ResetDisk { expected_generation });
     }
 
@@ -191,6 +187,7 @@ impl Workspace {
     fn queue_sandbox_effect(&mut self, effect: SandboxEffect) {
         self.sandbox.pending_rpcs += 1;
         self.sandbox.busy = true;
+        self.sync_sandbox_machine_state();
         self.effects.push(Effect::Sandbox { epoch: self.sandbox.connection_epoch, effect });
     }
 }

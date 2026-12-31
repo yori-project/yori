@@ -329,6 +329,9 @@ impl Workspace {
                 res
             }
             NewTabRowKind::Terminal => {
+                if self.new_tab_machine().as_ref() != Some(&machine) {
+                    return Err("the target machine changed meanwhile".into());
+                }
                 self.run(Command::NewTab, &[]).map_err(|why| self.languages.show(&why).text().to_owned())
             }
             NewTabRowKind::Browser => {
@@ -336,6 +339,9 @@ impl Workspace {
                 Ok(())
             }
             NewTabRowKind::Agent(e) => {
+                if self.new_tab_machine().as_ref() != Some(&machine) {
+                    return Err("the target machine changed meanwhile".into());
+                }
                 let res = self.start_agent(&e.id);
                 if let Err(why) = &res {
                     self.win_mut().message = Some(why.clone());

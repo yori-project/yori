@@ -306,7 +306,8 @@ fn newer_buffered_watch_beats_older_rpc_reply_and_failure_restores_verified_id()
     assert_eq!(w.sandbox.verified_id, Some(MachineId::new("4444444444444444")));
 
     // RPC failure rollback restores verified_id from latest buffered authoritative snapshot.
-    w.press_sandbox(SandboxHit::SetRosetta(true));
+    w.press_sandbox(SandboxHit::SetRosetta(false));
+    assert_eq!(w.sandbox.pending_rpcs, 1, "SetRosetta(false) must queue a real pending RPC");
     let mut reset_watch = running_state("");
     reset_watch.phase = SandboxPhase::Off;
     reset_watch.generation = None;
@@ -350,4 +351,15 @@ fn sandbox_restart_keeps_manual_launches_off_host_and_revalidates_stale_clicks()
     // Explicit switch to Both unlocks host immediately without waiting for Restart.
     w.press_sandbox(SandboxHit::Visibility(HostVisibility::Both));
     assert_eq!(w.machines.starred_now().unwrap().id, *w.machines.local_id());
+
+    // Optimistic Stop in SandboxOnly keeps starred_now off host until daemon settles,
+    // and routing changes close any open new-tab menu bound to the sandbox.
+    w.press_sandbox(SandboxHit::Visibility(HostVisibility::SandboxOnly));
+    let sb = MachineId::new("3333333333333333");
+    w.on_sandbox(SandboxNotice::State(Box::new(running_state("3333333333333333"))));
+    w.win_mut().new_tab_menu =
+        Some(crate::model::workspace::agents::NewTabMenu { machine: sb, selected: None, flyout: None });
+    w.press_sandbox(SandboxHit::Stop);
+    assert!(w.machines.starred_now().is_err(), "optimistic Stop must keep host launches blocked until settled");
+    assert!(w.win().new_tab_menu.is_none(), "routing change must close stale new-tab menu");
 }
