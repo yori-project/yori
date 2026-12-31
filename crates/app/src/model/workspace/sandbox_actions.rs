@@ -32,20 +32,20 @@ pub struct SandboxCloneTarget {
 }
 
 impl Workspace {
-    /// True when Settings → Machines is open and the sandbox section needs an
-    /// active spinner / indeterminate bar tick.
+    /// True when Settings → Machines is open and needs an active spinner tick.
     pub fn sandbox_spins(&self) -> bool {
-        if !self.sandbox.supported || !self.sandbox.snapshot_received || !self.sandbox.is_working() {
-            return false;
-        }
-        self.settings_section == Section::Machines && self.settings_tab.is_some()
+        self.sandbox.supported
+            && self.sandbox.snapshot_received
+            && self.sandbox.is_working()
+            && self.settings_section == Section::Machines
+            && self.settings_tab.is_some()
     }
 
-    /// True when `machine` is a daemon-hosted sandbox VM (checked both via the
-    /// daemon's `Machine::is_sandbox` flag and the cached local `sandbox_id`
-    /// fallback before `MachineList` arrives).
+    /// True when `machine` is a sandbox VM for OSC 52 clipboard protection
+    /// (checks cached `verified_id`, live `sandbox_id`, and `Machine::is_sandbox`).
     pub fn is_sandbox_machine(&self, machine: &MachineId) -> bool {
-        self.machines.sandbox_id.as_ref().is_some_and(|id| id == machine)
+        self.sandbox.verified_id.as_ref().is_some_and(|id| id == machine)
+            || self.machines.sandbox_id.as_ref().is_some_and(|id| id == machine)
             || self.machines.get(machine).is_some_and(|m| m.is_sandbox)
     }
 
@@ -336,9 +336,7 @@ impl Workspace {
         if self.sandbox.visibility == vis && self.sandbox.visibility_explicit {
             return;
         }
-        self.sandbox.visibility = vis;
-        self.sandbox.visibility_explicit = true;
-        self.layout_changed = true;
+        (self.sandbox.visibility, self.sandbox.visibility_explicit, self.layout_changed) = (vis, true, true);
         self.sync_sandbox_machine_state();
         self.try_open_deferred_default_shell();
     }
@@ -359,13 +357,27 @@ impl Workspace {
         {
             return;
         }
-        self.machines.sandbox_hides_local = hide;
-        self.machines.sandbox_blocks_local_launch = block_launch;
+        (self.machines.sandbox_hides_local, self.machines.sandbox_blocks_local_launch) = (hide, block_launch);
         self.machines.set_sandbox_id(id);
         self.windows.values_mut().for_each(|w| w.new_tab_menu = None);
         self.refresh_jump();
         self.keep_machines();
         self.enforce_sandbox_clipboard_guard();
+    }
+
+    pub(super) fn on_sandbox_discarded(&mut self, feedback: SandboxFeedback) {
+        let was_current = self.finish_pending_rpc();
+        if was_current && self.sandbox.pending_rpcs == 0 {
+            self.sandbox.pending_watch_state = None;
+            self.restore_authoritative_sandbox_state();
+        }
+        if !self.sandbox.watch_stopped && !matches!(self.sandbox.feedback, Some(SandboxFeedback::Error(_))) {
+            (self.sandbox.feedback, self.sandbox.feedback_target) = (Some(feedback), None);
+        }
+        if was_current {
+            self.sync_sandbox_machine_state();
+            self.try_open_deferred_default_shell();
+        }
     }
 
     pub(super) fn enforce_sandbox_clipboard_guard(&mut self) {
@@ -380,7 +392,6 @@ impl Workspace {
         });
     }
 }
-
 #[cfg(test)]
 #[path = "sandbox_action_tests.rs"]
 mod tests;

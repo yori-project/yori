@@ -74,7 +74,7 @@ pub enum SandboxFeedback {
     ImageRepaired,
     /// Settings saved and require a VM restart to take effect.
     RestartToApply,
-    /// True when a host folder was added to the mount list.
+    /// A host folder was added to the mount list.
     Mounted {
         /// Mounted guest directory name under `/workspace/`.
         guest_name: String,
@@ -159,6 +159,8 @@ pub enum SandboxNotice {
     Unavailable(String),
     /// Sandbox watch stopped permanently on this client connection.
     WatchStopped(Option<String>),
+    /// A request was discarded before dispatch because the watch connection changed.
+    Discarded(SandboxFeedback),
     /// A non-operation RPC (`PatchConfig`, `AddMount`, `RemoveMount`, `Action`) failed.
     Failed(String),
     /// Result of cloning a host project folder, paired with its originating `(generation, verified_key)`.
@@ -314,11 +316,10 @@ impl SandboxModel {
         model
     }
 
-    /// Host-verified [`MachineId`] of the sandbox machine, if known.
+    /// Daemon-confirmed live sandbox [`MachineId`] (never the unverified `layout.json` cache).
     pub fn machine_id(&self) -> Option<MachineId> {
-        self.verified_id.clone()
+        self.live_verified_id.clone()
     }
-
     /// True when the sandbox is running, verified, and hides `This machine`.
     pub fn hides_local(&self) -> bool {
         self.supported

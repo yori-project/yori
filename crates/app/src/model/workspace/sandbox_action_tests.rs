@@ -260,3 +260,69 @@ fn stale_mount_reply_from_prior_generation_does_not_overwrite_replacement_feedba
         "stale mount reply from gen 1 must not overwrite gen 2 feedback"
     );
 }
+
+#[test]
+fn cached_sandbox_id_guards_clipboard_without_reclassifying_ordinary_machine() {
+    let ordinary = MachineId::new("1111111111111111");
+    let mut saved = super::super::sandbox::tests::test_workspace().saved();
+    saved.window.sandbox_id = Some(ordinary.as_str().to_owned());
+    let mut w = Workspace::new(
+        crate::model::keymap::Keymap::defaults(crate::model::keymap::Platform::Mac),
+        Some(saved),
+        "host".into(),
+        None,
+    );
+    w.on_machines(vec![yori_client::Machine {
+        name: "ordinary-server".into(),
+        fingerprint: yori_client::Fingerprint::parse("1111111111111111").unwrap(),
+        addresses: vec!["10.0.0.9:4710".into()],
+        gives: yori_client::Gives::Owner,
+        ssh: None,
+        last_seen: None,
+        let_in: Vec::new(),
+        relay: None,
+        is_sandbox: false,
+    }]);
+    assert!(
+        w.is_sandbox_machine(&ordinary),
+        "cached sandbox_id must conservatively block OSC 52 until authoritative watch clears it"
+    );
+    assert!(
+        !w.machines.get(&ordinary).unwrap().is_sandbox,
+        "stale cached sandbox_id must NOT reclassify an ordinary MachineList entry as a sandbox"
+    );
+    assert!(w.machines.sandbox_id.is_none());
+}
+
+#[test]
+fn discarded_mount_after_reconnect_surfaces_target_changed_feedback() {
+    let mut w = super::super::sandbox::tests::test_workspace();
+    let running = |fp: &str| super::super::sandbox::tests::running_state(fp);
+    w.on_sandbox(SandboxNotice::Connected(1, 1));
+    let mut gen1 = running("1111111111111111");
+    gen1.generation = Some(1);
+    gen1.state_rev = 1;
+    w.on_sandbox(SandboxNotice::State(Box::new(gen1.clone())));
+
+    let target = w.sandbox_mount_target().unwrap();
+    w.submit_sandbox_mount_for("/tmp/proj".into(), target);
+    assert_eq!(w.sandbox.pending_rpcs, 1);
+
+    // Disconnect moves pending_rpcs into stale_pending_rpcs, then reconnect snapshot clears Reconnecting.
+    w.on_sandbox(SandboxNotice::Disconnected);
+    assert_eq!(w.sandbox.stale_pending_rpcs, 1);
+    w.on_sandbox(SandboxNotice::Connected(2, 2));
+    let mut gen1_after = gen1;
+    gen1_after.state_rev = 2;
+    w.on_sandbox(SandboxNotice::State(Box::new(gen1_after)));
+    assert_eq!(w.sandbox.feedback, None);
+
+    // Bridge worker finishes canonicalize_detached on old epoch and reports Discarded.
+    w.on_sandbox(SandboxNotice::Discarded(SandboxFeedback::MountTargetChanged));
+    assert_eq!(w.sandbox.stale_pending_rpcs, 0);
+    assert_eq!(
+        w.sandbox.feedback,
+        Some(SandboxFeedback::MountTargetChanged),
+        "user must be told to retry when mount request was discarded before dispatch"
+    );
+}

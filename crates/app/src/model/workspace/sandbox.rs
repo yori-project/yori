@@ -13,6 +13,7 @@ impl Workspace {
             SandboxNotice::Settled(state) => _ = self.on_sandbox_settled(state),
             SandboxNotice::Accepted(op_id) => self.on_sandbox_accepted(op_id),
             SandboxNotice::Mounted { state, host_path } => self.on_sandbox_mounted(*state, host_path),
+            SandboxNotice::Discarded(feedback) => self.on_sandbox_discarded(feedback),
             SandboxNotice::Failed(err) => self.on_sandbox_failed(err),
             SandboxNotice::Cloned(result, gen_id, key) => self.on_sandbox_cloned(result, (gen_id, key)),
             other => self.on_sandbox_connection_notice(other),
@@ -225,7 +226,7 @@ impl Workspace {
         }
     }
 
-    fn finish_pending_rpc(&mut self) -> bool {
+    pub(super) fn finish_pending_rpc(&mut self) -> bool {
         if self.sandbox.stale_pending_rpcs > 0 {
             self.sandbox.stale_pending_rpcs -= 1;
             return false;
@@ -234,7 +235,7 @@ impl Workspace {
         true
     }
 
-    fn restore_authoritative_sandbox_state(&mut self) {
+    pub(super) fn restore_authoritative_sandbox_state(&mut self) {
         if let Some(auth) = self.sandbox.last_authoritative.clone() {
             self.apply_sandbox_snapshot_fields(&auth);
         } else {

@@ -9,7 +9,7 @@
 
 use super::Notify;
 use super::notice::Notice;
-use crate::model::sandbox::{SandboxEffect, SandboxNotice, SandboxOperation, SandboxState};
+use crate::model::sandbox::{SandboxEffect, SandboxFeedback, SandboxNotice, SandboxOperation, SandboxState};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
@@ -40,12 +40,12 @@ impl Queue {
         tasks.push(tokio::spawn(async move {
             while let Some((origin_epoch, effect)) = rx.recv().await {
                 if active_session_for(&worker_active, origin_epoch).is_none() {
-                    notify.send(Notice::Sandbox(SandboxNotice::Failed(String::new()))).await;
+                    notify.send(Notice::Sandbox(SandboxNotice::Discarded(discarded_feedback(&effect)))).await;
                     continue;
                 }
                 let effect = prepare_effect(effect).await;
                 let Some(session) = active_session_for(&worker_active, origin_epoch) else {
-                    notify.send(Notice::Sandbox(SandboxNotice::Failed(String::new()))).await;
+                    notify.send(Notice::Sandbox(SandboxNotice::Discarded(discarded_feedback(&effect)))).await;
                     continue;
                 };
                 if let Some(notice) = execute(effect, &session).await {
@@ -270,6 +270,14 @@ pub(super) fn not_connected(notify: &Notify, tasks: &mut Vec<tokio::task::JoinHa
     tasks.push(tokio::spawn(async move {
         notify.send(Notice::Sandbox(SandboxNotice::Failed("not connected to this machine's daemon".into()))).await;
     }));
+}
+
+fn discarded_feedback(effect: &SandboxEffect) -> SandboxFeedback {
+    match effect {
+        SandboxEffect::AddMount { .. } => SandboxFeedback::MountTargetChanged,
+        SandboxEffect::CloneProject { .. } => SandboxFeedback::CloneTargetChanged,
+        _ => SandboxFeedback::Error("sandbox connection changed before request was sent; retry if needed".into()),
+    }
 }
 
 fn active_session_for(active: &ActiveConnection, origin_epoch: u64) -> Option<SandboxSession> {
