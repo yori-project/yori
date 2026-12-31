@@ -303,7 +303,10 @@ fn watch_stopped_restores_host_routing_and_newer_problem_replaces_stale_op_error
     assert!(!w.sandbox.supported);
     assert_eq!(w.sandbox.phase, SandboxPhase::Error);
     assert!(!w.sandbox.hides_local());
+}
 
+#[test]
+fn restart_and_unverified_running_defer_startup_and_watch_stopped_clears_rollback() {
     // Stopping during a Restart keeps SandboxOnly startup shell deferred until Running.
     let mut r = tests::test_workspace();
     r.sandbox.visibility = HostVisibility::SandboxOnly;
@@ -328,5 +331,18 @@ fn watch_stopped_restores_host_routing_and_newer_problem_replaces_stale_op_error
     unverified_gen2.state_rev = 2;
     g.on_sandbox(SandboxNotice::State(Box::new(unverified_gen2)));
     assert!(!g.sandbox.hides_local(), "empty verified_fingerprint must not reuse old generation for routing");
+    assert!(g.should_defer_default_shell(), "enabled Running VM without live verified id must keep startup deferred");
     assert_eq!(g.sandbox.verified_id, Some(MachineId::new("3333333333333333")));
+
+    // WatchStopped invalidates last_authoritative so a later Disconnected never revives Running.
+    let mut t = tests::test_workspace();
+    t.sandbox.visibility = HostVisibility::SandboxOnly;
+    t.on_sandbox(SandboxNotice::State(Box::new(tests::running_state("3333333333333333"))));
+    assert!(t.sandbox.hides_local());
+    t.on_sandbox(SandboxNotice::WatchStopped(Some("refused".into())));
+    assert!(!t.sandbox.hides_local());
+    t.on_sandbox(SandboxNotice::Disconnected);
+    assert!(!t.sandbox.hides_local(), "Disconnected after WatchStopped must not revive obsolete Running state");
+    assert_eq!(t.sandbox.phase, SandboxPhase::Error);
+    assert_eq!(t.sandbox.verified_id, Some(MachineId::new("3333333333333333")));
 }

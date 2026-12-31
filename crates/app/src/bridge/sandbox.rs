@@ -146,7 +146,7 @@ async fn stream_until_reconnect(
                     return keep_watching;
                 }
             }
-            state = news.next() => {
+            state = news.next_or_err() => {
                 if let Some(keep_watching) = handle_stream_snapshot(state, connection, stream).await {
                     return keep_watching;
                 }
@@ -172,14 +172,21 @@ async fn handle_stream_conn_change(conn: Option<Connection>, stream: &WatchStrea
 }
 
 async fn handle_stream_snapshot(
-    state: Option<Arc<SandboxState>>,
-    connection: &ConnectionTold,
+    state: Result<Option<Arc<SandboxState>>, Error>,
+    connection: &mut ConnectionTold,
     stream: &mut WatchStream<'_>,
 ) -> Option<bool> {
-    let Some(s) = state else {
-        *stream.active.lock().unwrap() = None;
-        stream.notify.send(Notice::Sandbox(SandboxNotice::WatchStopped(None))).await;
-        return Some(false);
+    let s = match state {
+        Ok(Some(s)) => s,
+        Ok(None) => {
+            *stream.active.lock().unwrap() = None;
+            stream.notify.send(Notice::Sandbox(SandboxNotice::Disconnected)).await;
+            return Some(wait_for_reconnect_or_stop(connection, stream.notify).await);
+        }
+        Err(err) => {
+            *stream.active.lock().unwrap() = None;
+            return Some(handle_watch_error(err, connection, stream.notify).await);
+        }
     };
     if connection.now() != stream.attached.0 {
         *stream.active.lock().unwrap() = None;

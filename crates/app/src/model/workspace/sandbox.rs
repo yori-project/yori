@@ -54,6 +54,9 @@ impl Workspace {
         }
         if terminal {
             self.sandbox.watch_stopped = true;
+            self.sandbox.last_authoritative = None;
+            self.sandbox.live_verified_id = None;
+            self.sandbox.active_operation = None;
             self.sandbox.phase = SandboxPhase::Error;
         } else if self.sandbox.last_authoritative.is_none() {
             self.sandbox.phase = SandboxPhase::Error;
