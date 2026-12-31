@@ -19,7 +19,7 @@ use ureq::tls::{Certificate, RootCerts, TlsConfig};
 
 /// Default release base URL where signed sandbox base images are published
 /// (built and signed by `.github/workflows/sandbox-image.yml`).
-pub const DEFAULT_IMAGE_BASE_URL: &str = "https://github.com/yori-project/yori/releases/download/sandbox-image-v1";
+pub const DEFAULT_IMAGE_BASE_URL: &str = "https://github.com/yori-project/yori/releases/download/sandbox-image-v2";
 /// Optional override base URL for signed sandbox image downloads.
 pub const IMAGE_BASE_URL_ENV: &str = "YORI_SANDBOX_IMAGE_URL";
 

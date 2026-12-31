@@ -12,7 +12,7 @@ on:
       tag:
         description: Release tag for the signed sandbox base image
         required: true
-        default: sandbox-image-v1
+        default: sandbox-image-v2
       yori_release:
         description: Joint Yori release tag providing yori-linux-aarch64
         required: true
@@ -90,20 +90,15 @@ jobs:
           TAG: ${{ inputs.tag }}
         run: |
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" --clobber \
-              dist-image/vmlinux \
-              dist-image/initrd.img \
-              dist-image/rootfs.img \
-              dist-image/manifest.json \
-              dist-image/manifest.json.minisig
-          else
-            gh release create "$TAG" \
-              --latest=false \
-              --title "Yori Mac Sandbox Base Image ($TAG)" \
-              --notes "Signed Debian Bookworm ARM64 base image for Yori Mac Sandbox." \
-              dist-image/vmlinux \
-              dist-image/initrd.img \
-              dist-image/rootfs.img \
-              dist-image/manifest.json \
-              dist-image/manifest.json.minisig
+            echo "::error::release $TAG already exists (immutable release); bump tag (e.g. sandbox-image-v3) and DEFAULT_IMAGE_BASE_URL"
+            exit 1
           fi
+          gh release create "$TAG" \
+            --latest=false \
+            --title "Yori Mac Sandbox Base Image ($TAG)" \
+            --notes "Signed Debian Bookworm ARM64 base image for Yori Mac Sandbox." \
+            dist-image/vmlinux \
+            dist-image/initrd.img \
+            dist-image/rootfs.img \
+            dist-image/manifest.json \
+            dist-image/manifest.json.minisig
