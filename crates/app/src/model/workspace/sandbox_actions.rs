@@ -298,6 +298,7 @@ impl Workspace {
         self.machines.sandbox_blocks_local_launch = block_launch;
         self.machines.set_sandbox_id(id);
         self.windows.values_mut().for_each(|w| w.new_tab_menu = None);
+        self.refresh_jump();
         self.keep_machines();
         self.enforce_sandbox_clipboard_guard();
     }
