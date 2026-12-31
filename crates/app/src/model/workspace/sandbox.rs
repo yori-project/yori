@@ -263,13 +263,7 @@ impl Workspace {
 }
 
 fn find_mount_for_path(mounts: &[super::super::sandbox::SandboxMount], requested: &std::path::Path) -> Option<String> {
-    mounts
-        .iter()
-        .find(|m| {
-            let candidate = std::path::Path::new(&m.host_path);
-            candidate == requested || std::fs::canonicalize(candidate).ok().as_deref() == Some(requested)
-        })
-        .map(|m| m.guest_name.clone())
+    mounts.iter().find(|m| std::path::Path::new(&m.host_path) == requested).map(|m| m.guest_name.clone())
 }
 
 #[cfg(test)]

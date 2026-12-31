@@ -76,45 +76,37 @@ fn mounted_feedback_matches_requested_host_path_under_concurrent_mount() {
     assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::Mounted { guest_name: "mine".into() }));
 }
 
+fn sandbox_only_startup_workspace() -> super::super::tests::T {
+    let mut w = super::super::tests::connected(None, vec![]);
+    w.restored = false;
+    w.layout = crate::model::layout::Layout::new();
+    w.strip = Default::default();
+    w.panes.clear();
+    w.sandbox.supported = true;
+    w.sandbox.visibility = HostVisibility::SandboxOnly;
+    w.sandbox.initial_loaded = false;
+    w.sandbox.snapshot_received = false;
+    w
+}
+
 #[test]
 fn deferred_default_shell_resolves_on_terminal_watch_failure_and_waits_for_sandbox_reach() {
     // Case 1: terminal WatchStopped unblocks default shell on host instead of staying empty.
-    let mut w1 = super::super::tests::connected(None, vec![]);
-    w1.restored = false;
-    w1.layout = crate::model::layout::Layout::new();
-    w1.strip = Default::default();
-    w1.panes.clear();
-    w1.sandbox.supported = true;
-    w1.sandbox.visibility = HostVisibility::SandboxOnly;
-    w1.sandbox.initial_loaded = false;
-    w1.sandbox.snapshot_received = false;
+    let mut w1 = sandbox_only_startup_workspace();
     w1.on_sandbox(SandboxNotice::WatchStopped("refused".into()));
     assert!(w1.restored);
     assert!(!w1.sandbox.deferred_default_shell);
     assert!(!w1.panes.is_empty(), "terminal watch failure must open fallback shell");
 
     // Case 2: Running snapshot arrives before sandbox machine is listed/reachable.
-    let mut w2 = super::super::tests::connected(None, vec![]);
-    w2.restored = false;
-    w2.layout = crate::model::layout::Layout::new();
-    w2.strip = Default::default();
-    w2.panes.clear();
-    w2.sandbox.supported = true;
-    w2.sandbox.visibility = HostVisibility::SandboxOnly;
-    w2.sandbox.initial_loaded = false;
-    w2.sandbox.snapshot_received = false;
+    let mut w2 = sandbox_only_startup_workspace();
     w2.on_sandbox(SandboxNotice::Unavailable("daemon restarting".into()));
-    assert!(w2.restored);
-    assert!(w2.sandbox.deferred_default_shell);
-    assert!(w2.panes.is_empty());
+    assert!(w2.restored && w2.sandbox.deferred_default_shell && w2.panes.is_empty());
 
     let sb_id = MachineId::new("2222222222222222");
     w2.on_sandbox(SandboxNotice::State(Box::new(tests::running_state("2222222222222222"))));
-    // Sandbox not in machine list yet: keep deferred instead of dropping or opening on hidden host.
-    assert!(w2.sandbox.deferred_default_shell);
-    assert!(w2.panes.is_empty());
+    assert!(w2.sandbox.deferred_default_shell && w2.panes.is_empty());
 
-    // Machine listed, still Connecting -> still pending.
     w2.on_machines(vec![yori_client::Machine {
         name: "Mac Sandbox".into(),
         fingerprint: yori_client::Fingerprint::parse("2222222222222222").unwrap(),
@@ -126,12 +118,18 @@ fn deferred_default_shell_resolves_on_terminal_watch_failure_and_waits_for_sandb
         relay: None,
         is_sandbox: true,
     }]);
-    assert!(w2.sandbox.deferred_default_shell);
-    assert!(w2.panes.is_empty());
+    assert!(w2.sandbox.deferred_default_shell && w2.panes.is_empty());
 
-    // Sandbox connects and lists its sessions -> opens shell on sandbox!
     w2.on_machine_reach(&sb_id, crate::model::machines::Reach::Local);
     w2.on_machine_sessions(&sb_id, vec![]);
     assert!(!w2.sandbox.deferred_default_shell);
     assert_eq!(w2.panes.values().next().map(|p| &p.machine), Some(&sb_id));
+
+    // Case 3: switching visibility to Both while deferred opens host shell immediately.
+    let mut w3 = sandbox_only_startup_workspace();
+    w3.on_sandbox(SandboxNotice::Unavailable("daemon restarting".into()));
+    assert!(w3.sandbox.deferred_default_shell);
+    w3.press_sandbox(crate::model::sandbox::SandboxHit::Visibility(HostVisibility::Both));
+    assert!(!w3.sandbox.deferred_default_shell);
+    assert!(!w3.panes.is_empty(), "switching to Both must open deferred host shell immediately");
 }

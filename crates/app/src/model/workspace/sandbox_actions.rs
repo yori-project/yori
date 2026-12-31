@@ -141,6 +141,7 @@ impl Workspace {
         self.sandbox.visibility_explicit = true;
         self.layout_changed = true;
         self.sync_sandbox_machine_state();
+        self.try_open_deferred_default_shell();
     }
 
     fn queue_sandbox_effect(&mut self, effect: SandboxEffect) {
