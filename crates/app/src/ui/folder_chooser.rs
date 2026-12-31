@@ -15,8 +15,9 @@ use winit::event_loop::EventLoopProxy;
 /// Which workflow requested the native OS folder chooser.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum FolderPickPurpose {
-    /// Mount a host project folder read-write into `/workspace/<name>`.
-    SandboxMount,
+    /// Mount a host project folder read-write into `/workspace/<name>`, bound to
+    /// the watch connection epoch that opened the picker.
+    SandboxMount(u64),
     /// Clone a host project folder into `/home/yori/projects/<name>`, bound to
     /// the sandbox generation, verified key, and watch epoch that opened the picker.
     SandboxClone(crate::model::workspace::SandboxCloneTarget),

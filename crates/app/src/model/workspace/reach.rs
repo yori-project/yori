@@ -99,11 +99,11 @@ impl Workspace {
         if again {
             let local = self.machines.local_id().clone();
             self.read_again(&local, None);
-            if let Serving { nth } = connection {
+        }
+        if let Serving { nth } = connection {
+            if again || (self.sandbox.watch_conn_nth > 0 && nth > self.sandbox.watch_conn_nth) {
                 self.on_sandbox_connection_serving(nth);
             }
-        }
-        if matches!(connection, Serving { .. }) {
             self.try_open_deferred_default_shell();
         }
     }

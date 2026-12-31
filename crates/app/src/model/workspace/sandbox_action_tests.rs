@@ -1,0 +1,96 @@
+use super::*;
+use crate::model::sandbox::{SandboxNotice, SandboxState};
+
+#[test]
+fn reconnect_picker_clone_target_and_stale_phase_feedback_are_safe() {
+    let mut w = super::super::sandbox::tests::test_workspace();
+    let running = |fp: &str| super::super::sandbox::tests::running_state(fp);
+    w.sandbox.visibility = HostVisibility::SandboxOnly;
+    w.on_sandbox(SandboxNotice::WatchStopped(Some("refused".into())));
+    assert_eq!(w.machines.starred_now().unwrap().id, *w.machines.local_id());
+    w.on_sandbox(SandboxNotice::Connected(0, 1));
+    assert!(w.machines.starred_now().is_err());
+    w.on_sandbox(SandboxNotice::Unsupported("older daemon".into()));
+    assert!(!w.sandbox.supported);
+    w.on_sandbox(SandboxNotice::Connected(0, 2));
+    assert!(w.sandbox.supported && w.machines.starred_now().is_err());
+    w.on_sandbox(SandboxNotice::Connected(2, 2));
+    w.on_sandbox(SandboxNotice::State(Box::new(SandboxState {
+        phase: SandboxPhase::Off,
+        state_rev: 11,
+        ..running("")
+    })));
+    w.press_sandbox(SandboxHit::Start);
+    w.on_sandbox(SandboxNotice::Failed(String::new()));
+    assert!(!w.sandbox.snapshot_received && w.machines.starred_now().is_err());
+    assert!(!w.sandbox_spins());
+
+    let mut r1 = running("1111111111111111");
+    r1.state_rev = 20;
+    w.on_sandbox(SandboxNotice::Connected(3, 3));
+    w.on_sandbox(SandboxNotice::State(Box::new(r1)));
+    let picked_target = w.sandbox_clone_target().expect("running sandbox has clone target");
+    let mut r2 = running("2222222222222222");
+    r2.generation = Some(2);
+    r2.verified_public_key = "yori-key-gen2".into();
+    r2.state_rev = 21;
+    w.on_sandbox(SandboxNotice::State(Box::new(r2)));
+    let before = w.effects.len();
+    w.submit_sandbox_clone_for("/tmp/proj".into(), picked_target);
+    assert_eq!(w.effects.len(), before);
+    w.sandbox.feedback = Some(SandboxFeedback::Running);
+    w.on_sandbox(SandboxNotice::State(Box::new(SandboxState {
+        phase: SandboxPhase::SupervisorUnreachable,
+        state_rev: 22,
+        ..running("")
+    })));
+    assert_ne!(w.sandbox.feedback, Some(SandboxFeedback::Running));
+
+    // Reconnect Serving arriving before SandboxNotice::Connected must restore SandboxOnly
+    // blocking so deferred startup shells never race onto the host before fresh snapshot.
+    w.on_local_connection(yori_client::Connection::Serving { nth: 3 });
+    w.on_local_connection(yori_client::Connection::Lost);
+    w.on_sandbox(SandboxNotice::Unsupported("older daemon".into()));
+    w.sandbox.deferred_default_shell = true;
+    w.on_local_connection(yori_client::Connection::Serving { nth: 4 });
+    assert!(w.sandbox.supported && !w.sandbox.snapshot_received && w.machines.starred_now().is_err());
+}
+
+#[test]
+fn newer_serving_invalidates_old_replies_and_binds_mount_picker_epoch() {
+    let mut w = super::super::sandbox::tests::test_workspace();
+    let running = |fp: &str| super::super::sandbox::tests::running_state(fp);
+    w.on_sandbox(SandboxNotice::Connected(4, 4));
+    let mut r4 = running("4444444444444444");
+    r4.state_rev = 30;
+    w.on_sandbox(SandboxNotice::State(Box::new(r4.clone())));
+    let clone_target = w.sandbox_clone_target().expect("running sandbox target");
+    let mount_epoch = w.sandbox_mount_epoch().expect("active mount epoch");
+    w.press_sandbox(SandboxHit::Network(crate::model::sandbox::NetworkMode::Offline));
+    assert_eq!(w.sandbox.pending_rpcs, 1);
+    w.on_local_connection(yori_client::Connection::Serving { nth: 5 });
+    assert!(!w.sandbox.snapshot_received && w.sandbox.live_verified_id.is_none());
+    let mut old_reply = r4.clone();
+    old_reply.state_rev = 31;
+    w.on_sandbox(SandboxNotice::Settled(Some(Box::new(old_reply.clone()))));
+    w.on_sandbox(SandboxNotice::State(Box::new(old_reply)));
+    assert!(!w.sandbox.snapshot_received && w.sandbox.live_verified_id.is_none());
+    w.on_sandbox(SandboxNotice::Disconnected);
+    assert!(!w.sandbox.snapshot_received && w.sandbox.live_verified_id.is_none());
+    // Clone and mount submitted while disconnected/restarting must explain refusal instead of silently dropping.
+    w.submit_sandbox_clone_for("/tmp/proj".into(), clone_target);
+    assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::CloneTargetChanged));
+    w.submit_sandbox_mount("/tmp/proj".into());
+    assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::MountTargetChanged));
+
+    // Mount captured on epoch 4 must be rejected even after reconnection settles cleanly on epoch 6.
+    w.on_sandbox(SandboxNotice::Connected(6, 5));
+    let mut r6 = running("4444444444444444");
+    r6.state_rev = 1;
+    w.on_sandbox(SandboxNotice::State(Box::new(r6)));
+    assert_eq!(w.sandbox_mount_epoch(), Some(6));
+    let effects_before = w.effects.len();
+    w.submit_sandbox_mount_for("/tmp/proj".into(), mount_epoch);
+    assert_eq!(w.effects.len(), effects_before);
+    assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::MountTargetChanged));
+}
