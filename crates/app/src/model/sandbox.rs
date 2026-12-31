@@ -1,5 +1,4 @@
-//! Model state, effects, notices, and UI hit targets for the daemon-hosted
-//! local sandbox machine (Phase 1).
+//! Model state, effects, notices, and UI hit targets for the daemon-hosted local sandbox.
 
 use crate::model::machines::MachineId;
 use serde::{Deserialize, Serialize};
@@ -15,8 +14,7 @@ use yori_proto::keeping::OrUnknown;
 #[path = "sandbox_legacy.rs"]
 mod legacy;
 
-/// How `This machine` and the local sandbox appear in the sidebar.
-/// Device-local preference in `layout.json` (migrated from v0.2.x `sandbox.toml`).
+/// How `This machine` and the local sandbox appear in the sidebar (`layout.json`).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum HostVisibility {
@@ -103,10 +101,9 @@ pub enum SandboxFeedback {
 pub enum SandboxEffect {
     /// Atomically apply a partial configuration patch on the local daemon.
     PatchConfig(SandboxConfigPatch),
-    /// Trigger a long-running lifecycle action on the local daemon (the daemon
-    /// updates `enabled` atomically as part of `Start`/`Stop`).
+    /// Trigger a long-running lifecycle action on the local daemon.
     Action(SandboxOperation),
-    /// Trigger destructive disk reset bound to the generation the user confirmed.
+    /// Trigger destructive disk reset bound to the confirmed generation.
     ResetDisk {
         /// Active sandbox generation shown when confirmation was opened.
         expected_generation: Option<u64>,
@@ -205,6 +202,8 @@ pub struct SandboxModel {
     pub confirm_reset_generation: Option<u64>,
     /// Latest structured feedback shown at the foot of the sandbox card.
     pub feedback: Option<SandboxFeedback>,
+    /// Originating `(generation, verified_key)` for `Mounted` / `Cloned` feedback.
+    pub feedback_target: Option<(Option<u64>, Option<String>)>,
     /// Last daemon-reported `problems[0]` copied into `feedback`.
     pub last_problem: Option<String>,
     /// Live progress while starting, downloading, verifying, stopping, or resetting.
@@ -270,6 +269,7 @@ impl Default for SandboxModel {
             confirm_reset: false,
             confirm_reset_generation: None,
             feedback: None,
+            feedback_target: None,
             last_problem: None,
             progress: None,
             seen_operation_id: 0,

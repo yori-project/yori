@@ -63,6 +63,7 @@ impl Workspace {
             && let Some(m) = self.sandbox.config.mounts.iter().find(|m| std::path::Path::new(&m.host_path) == host_path)
         {
             self.sandbox.feedback = Some(SandboxFeedback::Mounted { guest_name: m.guest_name.clone() });
+            self.sandbox.feedback_target = Some((self.sandbox.generation, None));
         }
     }
 
@@ -211,6 +212,7 @@ impl Workspace {
                     && self.clone_target_matches(target.0, target.1.as_deref()) =>
             {
                 self.sandbox.feedback = Some(SandboxFeedback::Cloned { guest_path: out.guest_path });
+                self.sandbox.feedback_target = Some(target);
             }
             Ok(_) => {}
             Err(err) => self.sandbox.feedback = Some(SandboxFeedback::Error(err)),
@@ -348,16 +350,6 @@ impl Workspace {
         }
         if prev_id != self.sandbox.verified_id || prev_auth != self.sandbox.id_authoritative {
             self.layout_changed = true;
-        }
-    }
-
-    fn clear_stale_phase_feedback(&mut self) {
-        let stale = matches!(self.sandbox.feedback, Some(SandboxFeedback::Running))
-            && self.sandbox.phase != SandboxPhase::Running
-            || matches!(self.sandbox.feedback, Some(SandboxFeedback::Stopped))
-                && self.sandbox.phase != SandboxPhase::Off;
-        if stale {
-            self.sandbox.feedback = None;
         }
     }
 

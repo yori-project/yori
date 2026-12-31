@@ -206,6 +206,30 @@ impl Workspace {
         self.queue_sandbox_clone(path, self.sandbox.generation, verified_key);
     }
 
+    pub(super) fn clear_stale_phase_feedback(&mut self) {
+        let stale = match &self.sandbox.feedback {
+            Some(SandboxFeedback::Running) => self.sandbox.phase != SandboxPhase::Running,
+            Some(SandboxFeedback::Stopped) => self.sandbox.phase != SandboxPhase::Off,
+            Some(SandboxFeedback::Mounted { guest_name }) => {
+                !self.sandbox.config.mounts.iter().any(|m| m.guest_name == *guest_name)
+                    || self.sandbox.feedback_target.as_ref().is_some_and(|(g, _)| *g != self.sandbox.generation)
+            }
+            Some(SandboxFeedback::Cloned { .. }) => {
+                self.sandbox.phase != SandboxPhase::Running
+                    || self
+                        .sandbox
+                        .feedback_target
+                        .as_ref()
+                        .is_some_and(|(g, k)| !self.clone_target_matches(*g, k.as_deref()))
+            }
+            _ => false,
+        };
+        if stale {
+            self.sandbox.feedback = None;
+            self.sandbox.feedback_target = None;
+        }
+    }
+
     pub(super) fn clone_target_matches(
         &self,
         expected_generation: Option<u64>,

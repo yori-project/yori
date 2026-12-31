@@ -158,3 +158,50 @@ fn clone_success_feedback_is_suppressed_when_sandbox_was_replaced_mid_clone() {
     assert_eq!(w.sandbox.generation, Some(2));
     assert!(!matches!(w.sandbox.feedback, Some(SandboxFeedback::Cloned { .. })));
 }
+
+#[test]
+fn obsolete_mount_and_clone_feedback_clears_on_external_watch_updates() {
+    let mut w = super::super::sandbox::tests::test_workspace();
+    let running = |fp: &str| super::super::sandbox::tests::running_state(fp);
+    w.on_sandbox(SandboxNotice::Connected(1, 1));
+    let mut gen1 = running("1111111111111111");
+    gen1.generation = Some(1);
+    gen1.verified_public_key = "yori-key-gen1".into();
+    gen1.state_rev = 1;
+    w.on_sandbox(SandboxNotice::State(Box::new(gen1.clone())));
+
+    // Mount succeeds, then another client removes the mount; feedback must clear.
+    let target = w.sandbox_mount_target().unwrap();
+    w.submit_sandbox_mount_for("/tmp/proj".into(), target);
+    let mut mounted = gen1.clone();
+    mounted.config.mounts =
+        vec![crate::model::sandbox::SandboxMount { host_path: "/tmp/proj".into(), guest_name: "proj".into() }];
+    mounted.state_rev = 2;
+    w.on_sandbox(SandboxNotice::Mounted { state: Box::new(mounted), host_path: "/tmp/proj".into() });
+    assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::Mounted { guest_name: "proj".into() }));
+
+    let mut unmounted = gen1.clone();
+    unmounted.state_rev = 3;
+    w.on_sandbox(SandboxNotice::State(Box::new(unmounted)));
+    assert_eq!(w.sandbox.feedback, None, "mount feedback must clear when mount is removed externally");
+
+    // Clone succeeds on gen 1, then a replacement watch snapshot arrives for gen 2; feedback must clear.
+    let clone_target = w.sandbox_clone_target().unwrap();
+    w.submit_sandbox_clone_for("/tmp/proj".into(), clone_target.clone());
+    w.on_sandbox(SandboxNotice::Cloned(
+        Ok(crate::model::sandbox::SandboxCloned {
+            guest_path: "/home/yori/projects/proj".into(),
+            method: "git".into(),
+        }),
+        clone_target.generation,
+        clone_target.verified_key,
+    ));
+    assert!(matches!(w.sandbox.feedback, Some(SandboxFeedback::Cloned { .. })));
+
+    let mut gen2 = running("2222222222222222");
+    gen2.generation = Some(2);
+    gen2.verified_public_key = "yori-key-gen2".into();
+    gen2.state_rev = 4;
+    w.on_sandbox(SandboxNotice::State(Box::new(gen2)));
+    assert_eq!(w.sandbox.feedback, None, "clone feedback must clear when sandbox generation is replaced");
+}
