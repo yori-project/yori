@@ -3,8 +3,8 @@
 
 use super::super::machines::MachineId;
 use super::super::sandbox::{
-    HostVisibility, OperationOutcome, ProgressStage, SandboxEffect, SandboxFeedback, SandboxHit, SandboxNotice,
-    SandboxOperation, SandboxPhase, SandboxProgress, SandboxState,
+    HostVisibility, OperationOutcome, ProgressStage, SandboxConfigPatch, SandboxEffect, SandboxFeedback, SandboxHit,
+    SandboxNotice, SandboxOperation, SandboxPhase, SandboxProgress, SandboxState,
 };
 use super::machine_settings::Section;
 use super::{Effect, Workspace};
@@ -67,11 +67,18 @@ impl Workspace {
             SandboxHit::Visibility(vis) => self.set_sandbox_visibility(vis),
             SandboxHit::Network(net) if self.sandbox.config.network != net => {
                 self.sandbox.config.network = net;
-                self.save_sandbox_config();
+                self.queue_sandbox_effect(SandboxEffect::PatchConfig(SandboxConfigPatch {
+                    network: Some(net),
+                    ..Default::default()
+                }));
             }
             SandboxHit::ToggleRosetta => {
-                self.sandbox.config.rosetta = !self.sandbox.config.rosetta;
-                self.save_sandbox_config();
+                let next = !self.sandbox.config.rosetta;
+                self.sandbox.config.rosetta = next;
+                self.queue_sandbox_effect(SandboxEffect::PatchConfig(SandboxConfigPatch {
+                    rosetta: Some(next),
+                    ..Default::default()
+                }));
             }
             SandboxHit::RemoveMount(guest_name) => {
                 self.queue_sandbox_effect(SandboxEffect::RemoveMount { guest_name });
@@ -118,8 +125,12 @@ impl Workspace {
             return;
         }
         let buffered = self.sandbox.pending_watch_state.take();
-        if let Some(state) = state {
-            self.apply_daemon_sandbox_state(*state);
+        if let Some(reply) = state {
+            let newest = match buffered {
+                Some(ws) if ws.state_rev > reply.state_rev => ws,
+                _ => *reply,
+            };
+            self.apply_daemon_sandbox_state(newest);
             return;
         }
         if let Some(ws) = buffered
@@ -171,15 +182,7 @@ impl Workspace {
 
     fn restore_authoritative_sandbox_state(&mut self) {
         if let Some(auth) = self.sandbox.last_authoritative.clone() {
-            self.sandbox.config = auth.config;
-            self.sandbox.phase = auth.phase;
-            self.sandbox.detail = if auth.detail.is_empty() { auth.unsupported_reason } else { auth.detail };
-            self.sandbox.restart_needed = auth.restart_needed;
-            self.sandbox.busy = auth.busy;
-            self.sandbox.progress = auth.progress;
-            self.sandbox.effective_cpus = auth.effective_cpus;
-            self.sandbox.effective_memory_mib = auth.effective_memory_mib;
-            self.sandbox.target_memory_mib = auth.target_memory_mib;
+            self.apply_sandbox_snapshot_fields(&auth);
         } else {
             self.sandbox.busy = false;
             self.sandbox.progress = None;
@@ -187,7 +190,11 @@ impl Workspace {
     }
 
     fn apply_daemon_sandbox_state(&mut self, state: SandboxState) {
+        if state.state_rev > 0 && state.state_rev < self.sandbox.last_state_rev {
+            return;
+        }
         let was_loaded = self.sandbox.initial_loaded;
+        self.sandbox.last_state_rev = self.sandbox.last_state_rev.max(state.state_rev);
         self.sandbox.snapshot_received = true;
         self.sandbox.last_authoritative = Some(state.clone());
         self.sandbox.initial_loaded = true;
@@ -267,16 +274,12 @@ impl Workspace {
     fn toggle_sandbox_running(&mut self) {
         self.sandbox.confirm_reset = false;
         if self.sandbox.is_stoppable() {
-            let mut cfg = self.sandbox.config.clone();
-            cfg.enabled = false;
             self.sandbox.config.enabled = false;
             self.sandbox.phase = SandboxPhase::Stopping;
             self.sandbox.progress = Some(indeterminate(ProgressStage::Stopping, "Stopping sandbox…"));
             self.sync_sandbox_machine_state();
-            self.queue_sandbox_effect(SandboxEffect::Stop(cfg));
+            self.queue_sandbox_effect(SandboxEffect::Action(SandboxOperation::Stop));
         } else {
-            let mut cfg = self.sandbox.config.clone();
-            cfg.enabled = true;
             let label = if self.sandbox.phase == SandboxPhase::ImageMissing {
                 "Preparing first-time sandbox setup…"
             } else {
@@ -284,7 +287,7 @@ impl Workspace {
             };
             self.sandbox.phase = SandboxPhase::Starting;
             self.sandbox.progress = Some(indeterminate(ProgressStage::Booting, label));
-            self.queue_sandbox_effect(SandboxEffect::Start(cfg));
+            self.queue_sandbox_effect(SandboxEffect::Action(SandboxOperation::Start));
         }
     }
 
@@ -319,10 +322,6 @@ impl Workspace {
         self.sandbox.visibility_explicit = true;
         self.layout_changed = true;
         self.sync_sandbox_machine_state();
-    }
-
-    fn save_sandbox_config(&mut self) {
-        self.queue_sandbox_effect(SandboxEffect::SaveConfig(self.sandbox.config.clone()));
     }
 
     fn queue_sandbox_effect(&mut self, effect: SandboxEffect) {

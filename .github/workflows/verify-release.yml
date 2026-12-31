@@ -90,6 +90,8 @@ jobs:
             mv held/files/browser-manifest.toml held/files/browser-manifest.toml.minisig .
           fi
       - name: verify signature, trusted comment and complete inventory
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           command -v minisign >/dev/null || HOMEBREW_NO_AUTO_UPDATE=1 brew install minisign
           trusted="$(minisign -V -Q -p "$RUNNER_TEMP/release.pub" -m SHA256SUMS)"
@@ -98,9 +100,18 @@ jobs:
             bt_trusted="$(minisign -V -Q -p "$RUNNER_TEMP/release.pub" -m browser-manifest.toml)"
             [[ "$bt_trusted" == yori-browser\ * ]]
           fi
+          # Branch rehearsals check the already-published v$VERSION release, whose
+          # asset inventory may predate standalone yori-vm-macos-aarch64; new tags
+          # always enforce this commit's .github/release-assets.
+          if [[ "$GITHUB_REF_TYPE" == branch ]]; then
+            gh api "repos/$GITHUB_REPOSITORY/contents/.github/release-assets?ref=v$VERSION" \
+              --jq .content | base64 -D > "$RUNNER_TEMP/expected-assets"
+          else
+            cp .github/release-assets "$RUNNER_TEMP/expected-assets"
+          fi
           LC_ALL=C ls -1A held/files > "$RUNNER_TEMP/found"
-          LC_ALL=C sort .github/release-assets | diff -u - "$RUNNER_TEMP/found"
-          (cd held/files && xargs shasum -a 256 < ../../.github/release-assets) > "$RUNNER_TEMP/actual"
+          LC_ALL=C sort "$RUNNER_TEMP/expected-assets" | diff -u - "$RUNNER_TEMP/found"
+          (cd held/files && xargs shasum -a 256 < "$RUNNER_TEMP/expected-assets") > "$RUNNER_TEMP/actual"
           cmp SHA256SUMS "$RUNNER_TEMP/actual"
       - name: check the disk image
         run: scripts/check-dmg.sh held/files/Yori-macos-aarch64.dmg developer-id
@@ -140,6 +151,9 @@ jobs:
             cp held/files/yori-vm-macos-aarch64 stage/Yori.app/Contents/MacOS/yori-vm
             chmod 755 stage/Yori.app/Contents/MacOS/yori-vm
             cp held/files/yori-vm-macos-aarch64 rehearsal/checked/
+          elif [ -f "$RUNNER_TEMP/mac/yori-vm" ]; then
+            cp "$RUNNER_TEMP/mac/yori-vm" stage/Yori.app/Contents/MacOS/yori-vm
+            chmod 755 stage/Yori.app/Contents/MacOS/yori-vm
           fi
           mv stage/Yori.app/Contents rehearsal/contents
           cp held/files/yori-macos-aarch64 held/files/Yori-macos-aarch64.zip rehearsal/checked/

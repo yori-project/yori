@@ -47,6 +47,7 @@ fn running_state(fp: &str) -> SandboxState {
         effective_cpus: 8,
         effective_memory_mib: 8192,
         target_memory_mib: Some(2048),
+        state_rev: 1,
     }
 }
 
@@ -56,7 +57,7 @@ fn start_stop_follows_live_phase_and_requires_reset_confirmation() {
     w.effects.clear();
     w.sandbox.config.enabled = true;
     w.press_sandbox(SandboxHit::StartOrStop);
-    assert!(matches!(w.effects.last(), Some(Effect::Sandbox(SandboxEffect::Start(_)))));
+    assert!(matches!(w.effects.last(), Some(Effect::Sandbox(SandboxEffect::Action(SandboxOperation::Start)))));
     assert_eq!(w.sandbox.phase, SandboxPhase::Starting);
     assert!(w.sandbox.progress.is_some());
 
@@ -265,10 +266,44 @@ fn stale_watch_snapshot_during_pending_config_save_does_not_overwrite_edit() {
     let mut updated = running_state("2222222222222222");
     updated.config.network = NetworkMode::Offline;
     updated.restart_needed = true;
+    updated.state_rev = 2;
     w.on_sandbox(SandboxNotice::Settled(Some(Box::new(updated))));
     assert_eq!(w.sandbox.config.network, NetworkMode::Offline);
     assert!(w.sandbox.restart_needed);
     assert!(!w.sandbox.busy);
+}
+
+#[test]
+fn newer_buffered_watch_beats_older_rpc_reply_and_failure_restores_verified_id() {
+    let mut w = test_workspace();
+    let initial = running_state("2222222222222222");
+    w.on_sandbox(SandboxNotice::State(Box::new(initial)));
+    w.press_sandbox(SandboxHit::Network(NetworkMode::Offline));
+
+    // Concurrent external mutation arrived on watch with higher state_rev = 5.
+    let mut newer_watch = running_state("4444444444444444");
+    newer_watch.config.network = NetworkMode::Full;
+    newer_watch.state_rev = 5;
+    w.on_sandbox(SandboxNotice::State(Box::new(newer_watch)));
+
+    // Older RPC reply (state_rev = 4) must NOT overwrite state_rev = 5.
+    let mut older_reply = running_state("2222222222222222");
+    older_reply.config.network = NetworkMode::Offline;
+    older_reply.state_rev = 4;
+    w.on_sandbox(SandboxNotice::Settled(Some(Box::new(older_reply))));
+    assert_eq!(w.sandbox.config.network, NetworkMode::Full);
+    assert_eq!(w.sandbox.verified_id, Some(MachineId::new("4444444444444444")));
+
+    // RPC failure rollback restores verified_id from latest buffered authoritative snapshot.
+    w.press_sandbox(SandboxHit::ToggleRosetta);
+    let mut reset_watch = running_state("");
+    reset_watch.phase = SandboxPhase::Off;
+    reset_watch.generation = None;
+    reset_watch.state_rev = 6;
+    w.on_sandbox(SandboxNotice::State(Box::new(reset_watch)));
+    w.on_sandbox(SandboxNotice::Failed("rejected".into()));
+    assert_eq!(w.sandbox.verified_id, None);
+    assert_eq!(w.machines.sandbox_id, None);
 }
 
 #[test]

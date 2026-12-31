@@ -7,9 +7,9 @@ use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 pub use yori_client::SandboxCloned;
 pub use yori_client::sandbox::{
-    Config as SandboxConfig, Format as SandboxFormat, Mount as SandboxMount, NetworkMode,
-    OperationKind as SandboxOperation, OperationOutcome, Phase as SandboxPhase, Progress as SandboxProgress,
-    ProgressStage, Recipe as SandboxRecipe, ResourceMode, State as SandboxState,
+    Config as SandboxConfig, ConfigPatch as SandboxConfigPatch, Format as SandboxFormat, Mount as SandboxMount,
+    NetworkMode, OperationKind as SandboxOperation, OperationOutcome, Phase as SandboxPhase,
+    Progress as SandboxProgress, ProgressStage, Recipe as SandboxRecipe, ResourceMode, State as SandboxState,
 };
 use yori_proto::keeping::OrUnknown;
 
@@ -85,13 +85,10 @@ pub enum SandboxFeedback {
 /// Bridge effects emitted by the workspace for daemon-owned sandbox RPCs.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SandboxEffect {
-    /// Persist desired sandbox configuration on the local daemon.
-    SaveConfig(SandboxConfig),
-    /// Persist config (when `enabled` changed) and start the sandbox VM.
-    Start(SandboxConfig),
-    /// Persist config (when `enabled` changed) and stop the sandbox VM.
-    Stop(SandboxConfig),
-    /// Trigger a long-running lifecycle action on the local daemon.
+    /// Atomically apply a partial configuration patch on the local daemon.
+    PatchConfig(SandboxConfigPatch),
+    /// Trigger a long-running lifecycle action on the local daemon (the daemon
+    /// updates `enabled` atomically as part of `Start`/`Stop`/`ResetDisk`).
     Action(SandboxOperation),
     /// Ask the local daemon to validate and add an RW mount.
     AddMount {
@@ -171,6 +168,9 @@ pub struct SandboxModel {
     pub pending_rpcs: usize,
     /// Most recent `WatchSandbox` snapshot received while `pending_rpcs > 0`.
     pub pending_watch_state: Option<SandboxState>,
+    /// Highest daemon-assigned `state_rev` seen so far (guards against older
+    /// RPC replies overwriting newer watch snapshots).
+    pub last_state_rev: u64,
     /// Effective CPU ceiling resolved by the daemon or running supervisor.
     pub effective_cpus: u32,
     /// Effective RAM ceiling in MiB resolved by the daemon or running supervisor.
@@ -204,6 +204,7 @@ impl Default for SandboxModel {
             last_authoritative: None,
             pending_rpcs: 0,
             pending_watch_state: None,
+            last_state_rev: 0,
             effective_cpus: 0,
             effective_memory_mib: 0,
             target_memory_mib: None,
