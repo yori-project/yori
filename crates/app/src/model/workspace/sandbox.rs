@@ -351,11 +351,10 @@ impl Workspace {
     }
 
     fn clear_stale_phase_feedback(&mut self) {
-        let stale = match self.sandbox.feedback {
-            Some(SandboxFeedback::Running) => self.sandbox.phase != SandboxPhase::Running,
-            Some(SandboxFeedback::Stopped) => self.sandbox.phase != SandboxPhase::Off,
-            _ => false,
-        };
+        let stale = matches!(self.sandbox.feedback, Some(SandboxFeedback::Running))
+            && self.sandbox.phase != SandboxPhase::Running
+            || matches!(self.sandbox.feedback, Some(SandboxFeedback::Stopped))
+                && self.sandbox.phase != SandboxPhase::Off;
         if stale {
             self.sandbox.feedback = None;
         }
@@ -369,23 +368,20 @@ impl Workspace {
         let prev = self.sandbox.last_problem.clone();
         let showing_prev =
             prev.as_ref().is_some_and(|p| self.sandbox.feedback == Some(SandboxFeedback::Error(p.clone())));
-        match problems.into_iter().next() {
-            Some(first) => {
-                if prev.as_deref() != Some(first.as_str())
-                    || showing_prev
-                    || !matches!(self.sandbox.feedback, Some(SandboxFeedback::Error(_)))
-                {
-                    self.sandbox.feedback = Some(SandboxFeedback::Error(first.clone()));
-                    self.sandbox.last_problem = Some(first);
-                }
+        if let Some(first) = problems.into_iter().next() {
+            if prev.as_deref() != Some(first.as_str())
+                || showing_prev
+                || !matches!(self.sandbox.feedback, Some(SandboxFeedback::Error(_)))
+            {
+                self.sandbox.feedback = Some(SandboxFeedback::Error(first.clone()));
+                self.sandbox.last_problem = Some(first);
             }
-            None => {
-                if showing_prev {
-                    self.sandbox.feedback = None;
-                }
-                self.sandbox.last_problem = None;
-            }
+            return;
         }
+        if showing_prev {
+            self.sandbox.feedback = None;
+        }
+        self.sandbox.last_problem = None;
     }
 }
 
