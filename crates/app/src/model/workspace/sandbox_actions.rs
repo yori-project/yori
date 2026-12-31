@@ -50,7 +50,8 @@ impl Workspace {
 
     fn dispatch_sandbox_action(&mut self, hit: SandboxHit) {
         match hit {
-            SandboxHit::StartOrStop => self.toggle_sandbox_running(),
+            SandboxHit::Start => self.start_sandbox(),
+            SandboxHit::Stop => self.stop_sandbox(),
             SandboxHit::Restart => self.restart_sandbox(),
             SandboxHit::AskReset => {
                 self.sandbox.confirm_reset = true;
@@ -111,27 +112,31 @@ impl Workspace {
         self.queue_sandbox_effect(SandboxEffect::CloneProject { host_path: path });
     }
 
-    fn toggle_sandbox_running(&mut self) {
-        if self.sandbox.phase == SandboxPhase::Unknown {
+    fn start_sandbox(&mut self) {
+        if self.sandbox.is_stoppable() || self.sandbox.phase == SandboxPhase::Unknown {
             return;
         }
         self.sandbox.confirm_reset = false;
-        if self.sandbox.is_stoppable() {
-            self.sandbox.config.enabled = false;
-            self.sandbox.phase = SandboxPhase::Stopping;
-            self.sandbox.progress = Some(SandboxModel::indeterminate(ProgressStage::Stopping, "Stopping sandbox…"));
-            self.sync_sandbox_machine_state();
-            self.queue_sandbox_effect(SandboxEffect::Action(SandboxOperation::Stop));
+        let label = if self.sandbox.phase == SandboxPhase::ImageMissing {
+            "Preparing first-time sandbox setup…"
         } else {
-            let label = if self.sandbox.phase == SandboxPhase::ImageMissing {
-                "Preparing first-time sandbox setup…"
-            } else {
-                "Starting sandbox…"
-            };
-            self.sandbox.phase = SandboxPhase::Starting;
-            self.sandbox.progress = Some(SandboxModel::indeterminate(ProgressStage::Booting, label));
-            self.queue_sandbox_effect(SandboxEffect::Action(SandboxOperation::Start));
+            "Starting sandbox…"
+        };
+        self.sandbox.phase = SandboxPhase::Starting;
+        self.sandbox.progress = Some(SandboxModel::indeterminate(ProgressStage::Booting, label));
+        self.queue_sandbox_effect(SandboxEffect::Action(SandboxOperation::Start));
+    }
+
+    fn stop_sandbox(&mut self) {
+        if !self.sandbox.is_stoppable() {
+            return;
         }
+        self.sandbox.confirm_reset = false;
+        self.sandbox.config.enabled = false;
+        self.sandbox.phase = SandboxPhase::Stopping;
+        self.sandbox.progress = Some(SandboxModel::indeterminate(ProgressStage::Stopping, "Stopping sandbox…"));
+        self.sync_sandbox_machine_state();
+        self.queue_sandbox_effect(SandboxEffect::Action(SandboxOperation::Stop));
     }
 
     fn restart_sandbox(&mut self) {

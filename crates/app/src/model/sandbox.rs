@@ -31,8 +31,10 @@ pub enum HostVisibility {
 /// Interactive controls inside the Settings → Machines sandbox card.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SandboxHit {
-    /// Start or stop the VM according to its live running state.
-    StartOrStop,
+    /// Start the stopped sandbox VM (bound to the rendered frame's off switch).
+    Start,
+    /// Stop the running/starting sandbox VM (bound to the rendered frame's on switch).
+    Stop,
     /// Restart the running VM to apply changed boot-time settings.
     Restart,
     /// Show the destructive disk-reset confirmation row.
@@ -70,7 +72,7 @@ pub enum SandboxFeedback {
     ImageRepaired,
     /// Settings saved and require a VM restart to take effect.
     RestartToApply,
-    /// A host project folder was added to the mount list.
+    /// True when a host folder was added to the mount list.
     Mounted {
         /// Mounted guest directory name under `/workspace/`.
         guest_name: String,
@@ -182,18 +184,15 @@ pub struct SandboxModel {
     pub restart_needed: bool,
     /// Host-verified [`MachineId`] of the local sandbox VM (cached for OSC 52).
     pub verified_id: Option<MachineId>,
-    /// Verified [`MachineId`] reported by the daemon for the current live
-    /// generation; required for `SandboxOnly` host hiding and shell routing.
+    /// Verified [`MachineId`] for the current live generation (for `SandboxOnly` routing).
     pub live_verified_id: Option<MachineId>,
-    /// True once `verified_id` (including explicit `None`) is authoritative,
-    /// preventing cleared IDs from re-importing legacy `state.json`.
+    /// True once `verified_id` (including explicit `None`) is authoritative.
     pub id_authoritative: bool,
     /// True while a lifecycle or mount/clone operation is running.
     pub busy: bool,
     /// True while the inline destructive disk-reset confirmation is open.
     pub confirm_reset: bool,
-    /// Generation captured when the disk-reset confirmation prompt was opened;
-    /// `ConfirmReset` is rejected if the prompt closed or generation changed.
+    /// Generation captured when the disk-reset confirmation prompt was opened.
     pub confirm_reset_generation: Option<u64>,
     /// Latest structured feedback shown at the foot of the sandbox card.
     pub feedback: Option<SandboxFeedback>,

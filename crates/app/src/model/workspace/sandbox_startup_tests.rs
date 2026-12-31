@@ -150,7 +150,7 @@ fn deferred_default_shell_resolves_on_terminal_watch_failure_and_waits_for_sandb
     w5.panes.clear();
     w5.layout = crate::model::layout::Layout::new();
     w5.sandbox.deferred_default_shell = true;
-    w5.press_sandbox(crate::model::sandbox::SandboxHit::StartOrStop);
+    w5.press_sandbox(crate::model::sandbox::SandboxHit::Start);
     assert_eq!(w5.sandbox.phase, SandboxPhase::Starting);
     w5.on_sandbox(SandboxNotice::Failed("start refused".into()));
     assert!(!w5.sandbox.deferred_default_shell);
@@ -227,7 +227,7 @@ fn disconnect_discards_stale_rpc_replies_and_watch_stopped_restores_host_routing
 
     // Equal-ID different operation outcome after daemon restart updates feedback,
     // and interrupted optimistic Stopping rolls back to last authoritative phase on disconnect.
-    w.press_sandbox(crate::model::sandbox::SandboxHit::StartOrStop);
+    w.press_sandbox(crate::model::sandbox::SandboxHit::Stop);
     assert_eq!(w.sandbox.phase, SandboxPhase::Stopping);
     w.on_sandbox(SandboxNotice::Disconnected);
     assert_eq!(w.sandbox.phase, SandboxPhase::Running, "transient disconnect must roll back optimistic Stopping");
@@ -241,12 +241,12 @@ fn disconnect_discards_stale_rpc_replies_and_watch_stopped_restores_host_routing
         Some(OperationOutcome { id: 1, kind: crate::model::sandbox::SandboxOperation::Stop, ok: true, error: None });
     w.on_sandbox(SandboxNotice::State(Box::new(restarted)));
     assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::Stopped));
-    // Stale pre-disconnect StartOrStop dropped by the FIFO bridge worker is discarded silently.
+    // Stale pre-disconnect Stop dropped by the FIFO bridge worker is discarded silently.
     w.on_sandbox(SandboxNotice::Failed(String::new()));
     assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::Stopped));
 
     // Accepted lifecycle action ignores an earlier idle snapshot until watch catches up to op_id.
-    w.press_sandbox(crate::model::sandbox::SandboxHit::StartOrStop);
+    w.press_sandbox(crate::model::sandbox::SandboxHit::Start);
     w.on_sandbox(SandboxNotice::Accepted(2));
     let mut stale_idle = tests::running_state("3333333333333333");
     stale_idle.phase = SandboxPhase::Off;
@@ -351,16 +351,19 @@ fn restart_and_unverified_running_defer_startup_and_watch_stopped_clears_rollbac
     o.sandbox.visibility = HostVisibility::SandboxOnly;
     o.sandbox.deferred_default_shell = true;
     o.on_sandbox(SandboxNotice::State(Box::new(tests::running_state("3333333333333333"))));
-    o.press_sandbox(crate::model::sandbox::SandboxHit::StartOrStop);
+    o.press_sandbox(crate::model::sandbox::SandboxHit::Stop);
     assert!(o.should_defer_default_shell(), "in-flight optimistic Stop must not open a host shell prematurely");
 
-    // Unknown daemon phase refuses phase-dependent StartOrStop and Restart actions.
+    // Unknown daemon phase refuses phase-dependent Start/Stop/Restart actions and defers SandboxOnly startup.
     let mut u = tests::test_workspace();
+    u.sandbox.visibility = HostVisibility::SandboxOnly;
     let mut unk = tests::running_state("3333333333333333");
     unk.phase = SandboxPhase::Unknown;
     u.on_sandbox(SandboxNotice::State(Box::new(unk)));
+    assert!(u.should_defer_default_shell(), "enabled Unknown phase must defer SandboxOnly startup");
     let before_effects = u.effects.len();
-    u.press_sandbox(crate::model::sandbox::SandboxHit::StartOrStop);
+    u.press_sandbox(crate::model::sandbox::SandboxHit::Start);
+    u.press_sandbox(crate::model::sandbox::SandboxHit::Stop);
     u.press_sandbox(crate::model::sandbox::SandboxHit::Restart);
     assert_eq!(u.effects.len(), before_effects);
 }

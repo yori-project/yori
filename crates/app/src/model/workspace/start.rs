@@ -245,13 +245,21 @@ impl Workspace {
 /// True when a `SandboxOnly` startup shell should wait for an authoritative
 /// snapshot, in-flight lifecycle/mutation transition, or live verified ID.
 fn sandbox_awaiting_routing(sb: &super::super::sandbox::SandboxModel) -> bool {
-    use super::super::sandbox::{SandboxOperation, SandboxPhase};
     !sb.snapshot_received
         || sb.pending_rpcs > 0
         || sb.pending_operation_id.is_some()
-        || matches!(sb.phase, SandboxPhase::Starting | SandboxPhase::Authenticating)
-        || (sb.phase == SandboxPhase::Stopping && sb.active_operation == Some(SandboxOperation::Restart))
-        || (sb.config.enabled && sb.phase == SandboxPhase::Running && sb.live_verified_id.is_none())
+        || sandbox_phase_awaiting_routing(sb)
+}
+
+fn sandbox_phase_awaiting_routing(sb: &super::super::sandbox::SandboxModel) -> bool {
+    use super::super::sandbox::{SandboxOperation, SandboxPhase};
+    match sb.phase {
+        SandboxPhase::Starting | SandboxPhase::Authenticating => true,
+        SandboxPhase::Stopping => sb.active_operation == Some(SandboxOperation::Restart),
+        SandboxPhase::Unknown => sb.config.enabled,
+        SandboxPhase::Running => sb.config.enabled && sb.live_verified_id.is_none(),
+        _ => false,
+    }
 }
 
 /// The first window's geometry, sidebar and initial quick start state.

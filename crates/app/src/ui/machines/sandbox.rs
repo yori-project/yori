@@ -142,7 +142,8 @@ fn draw_toggle_header(ctx: &mut CardCtx, mut y: f32, inner: f32) -> f32 {
     draw_switch(ctx.ink.s, ctx.ink.look, sw_rect, switch_on, enabled);
     if enabled {
         let hit_label = ctx.ink.look.show(msg::enabled());
-        ctx.ink.s.hit_area(sw_rect, Target::Sandbox(SandboxHit::StartOrStop), hit_label);
+        let hit = if switch_on { SandboxHit::Stop } else { SandboxHit::Start };
+        ctx.ink.s.hit_area(sw_rect, Target::Sandbox(hit), hit_label);
     }
 
     let words_size = ctx.ink.look.ui_size * 12.5 / 13.0;

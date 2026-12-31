@@ -176,6 +176,11 @@ async fn handle_stream_snapshot(
     connection: &mut ConnectionTold,
     stream: &mut WatchStream<'_>,
 ) -> Option<bool> {
+    if !matches!(state, Err(Error::Closed)) && connection.now() != stream.attached.0 {
+        *stream.active.lock().unwrap() = None;
+        stream.notify.send(Notice::Sandbox(SandboxNotice::Disconnected)).await;
+        return Some(true);
+    }
     let s = match state {
         Ok(Some(s)) => s,
         Ok(None) => {
@@ -192,11 +197,6 @@ async fn handle_stream_snapshot(
             return Some(handle_watch_error(err, connection, stream.notify).await);
         }
     };
-    if connection.now() != stream.attached.0 {
-        *stream.active.lock().unwrap() = None;
-        stream.notify.send(Notice::Sandbox(SandboxNotice::Disconnected)).await;
-        return Some(true);
-    }
     *stream.active.lock().unwrap() = Some((stream.attached.1, stream.session.clone()));
     if !stream.announced {
         stream.announced = true;

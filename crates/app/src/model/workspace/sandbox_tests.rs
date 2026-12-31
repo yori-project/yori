@@ -61,7 +61,7 @@ fn start_stop_follows_live_phase_and_requires_reset_confirmation() {
     let mut w = test_workspace();
     w.effects.clear();
     w.sandbox.config.enabled = true;
-    w.press_sandbox(SandboxHit::StartOrStop);
+    w.press_sandbox(SandboxHit::Start);
     assert!(matches!(
         w.effects.last(),
         Some(Effect::Sandbox { effect: SandboxEffect::Action(SandboxOperation::Start), .. })
@@ -71,7 +71,7 @@ fn start_stop_follows_live_phase_and_requires_reset_confirmation() {
 
     // Busy ignores overlapping clicks
     let count = w.effects.len();
-    w.press_sandbox(SandboxHit::StartOrStop);
+    w.press_sandbox(SandboxHit::Stop);
     assert_eq!(w.effects.len(), count);
 
     // Reset disk requires confirmation first
@@ -93,7 +93,7 @@ fn start_stop_follows_live_phase_and_requires_reset_confirmation() {
 fn first_start_from_image_missing_immediately_transitions_to_starting_and_streams_progress() {
     let mut w = test_workspace();
     w.sandbox.phase = SandboxPhase::ImageMissing;
-    w.press_sandbox(SandboxHit::StartOrStop);
+    w.press_sandbox(SandboxHit::Start);
 
     assert_eq!(w.sandbox.phase, SandboxPhase::Starting);
     assert!(w.sandbox.busy);
@@ -160,7 +160,7 @@ fn failed_start_does_not_hide_local_and_visibility_toggle_preserves_star() {
     w.machines.set_star(&remote);
     w.sandbox.visibility = HostVisibility::SandboxOnly;
     w.sandbox.config.enabled = false;
-    w.press_sandbox(SandboxHit::StartOrStop);
+    w.press_sandbox(SandboxHit::Start);
     // Pressing Start must NOT hide This Mac before the VM actually starts.
     assert!(!w.machines.local_hidden());
     assert!(!w.sandbox.config.enabled);
@@ -214,7 +214,7 @@ fn mutations_wait_for_authoritative_snapshot_and_rpc_failure_restores_state() {
     let mut w = test_workspace();
     w.sandbox.snapshot_received = false;
     w.effects.clear();
-    w.press_sandbox(SandboxHit::StartOrStop);
+    w.press_sandbox(SandboxHit::Start);
     assert!(w.effects.is_empty(), "must not mutate daemon config before initial snapshot arrives");
 
     let mut off = running_state("");
@@ -225,7 +225,7 @@ fn mutations_wait_for_authoritative_snapshot_and_rpc_failure_restores_state() {
     assert!(w.sandbox.snapshot_received);
 
     // Optimistic start rejected by RPC restores authoritative Off + Offline state.
-    w.press_sandbox(SandboxHit::StartOrStop);
+    w.press_sandbox(SandboxHit::Start);
     assert_eq!(w.sandbox.phase, SandboxPhase::Starting);
     assert!(w.sandbox.busy);
     w.on_sandbox(SandboxNotice::Failed("disk full".into()));
