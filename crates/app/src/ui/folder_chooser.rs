@@ -16,8 +16,8 @@ use winit::event_loop::EventLoopProxy;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum FolderPickPurpose {
     /// Mount a host project folder read-write into `/workspace/<name>`, bound to
-    /// the watch connection epoch that opened the picker.
-    SandboxMount(u64),
+    /// the sandbox generation and watch connection epoch that opened the picker.
+    SandboxMount(crate::model::workspace::SandboxMountTarget),
     /// Clone a host project folder into `/home/yori/projects/<name>`, bound to
     /// the sandbox generation, verified key, and watch epoch that opened the picker.
     SandboxClone(crate::model::workspace::SandboxCloneTarget),

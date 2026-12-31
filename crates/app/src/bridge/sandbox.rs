@@ -281,8 +281,8 @@ fn active_session_for(active: &ActiveConnection, origin_epoch: u64) -> Option<Sa
 
 async fn prepare_effect(effect: SandboxEffect) -> SandboxEffect {
     match effect {
-        SandboxEffect::AddMount { host_path } => {
-            SandboxEffect::AddMount { host_path: canonicalize_detached(host_path).await }
+        SandboxEffect::AddMount { host_path, expected_generation } => {
+            SandboxEffect::AddMount { host_path: canonicalize_detached(host_path).await, expected_generation }
         }
         other => other,
     }
@@ -307,9 +307,9 @@ async fn execute(effect: SandboxEffect, session: &SandboxSession) -> Option<Sand
         SandboxEffect::ResetDisk { expected_generation } => {
             settled_action(session.action_for_generation(SandboxOperation::ResetDisk, expected_generation).await)
         }
-        SandboxEffect::AddMount { host_path } => {
+        SandboxEffect::AddMount { host_path, expected_generation } => {
             let path = host_path.to_string_lossy().into_owned();
-            Some(match session.add_mount(path).await {
+            Some(match session.add_mount_for_generation(path, expected_generation).await {
                 Ok(state) => SandboxNotice::Mounted { state: Box::new(state), host_path },
                 Err(Error::Disconnected) => SandboxNotice::Failed(String::new()),
                 Err(err) => SandboxNotice::Failed(err.to_string()),

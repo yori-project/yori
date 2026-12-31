@@ -9,6 +9,16 @@ use super::machine_settings::Section;
 use super::{Effect, Workspace};
 use std::path::PathBuf;
 
+/// Confirmed sandbox target captured when opening the mount folder picker so
+/// an intervening reset, replacement, or reconnect rejects stale selections.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SandboxMountTarget {
+    /// Active `WatchSandbox` connection epoch when the picker opened.
+    pub epoch: u64,
+    /// Confirmed sandbox generation when the picker opened (`0` if none yet).
+    pub generation: u64,
+}
+
 /// Confirmed sandbox target captured when opening the clone folder picker so
 /// an intervening reset or reconnect cannot redirect the clone to another VM.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -108,27 +118,34 @@ impl Workspace {
         }
     }
 
-    /// Capture the active watch connection epoch before opening the OS folder
-    /// picker for adding a read-write mount.
-    pub fn sandbox_mount_epoch(&self) -> Option<u64> {
-        (self.sandbox.snapshot_received && !self.sandbox.busy && self.sandbox.connection_epoch > 0)
-            .then_some(self.sandbox.connection_epoch)
+    /// Capture the active watch connection epoch and sandbox generation before
+    /// opening the OS folder picker for adding a read-write mount.
+    pub fn sandbox_mount_target(&self) -> Option<SandboxMountTarget> {
+        (self.sandbox.snapshot_received && !self.sandbox.busy && self.sandbox.connection_epoch > 0).then_some(
+            SandboxMountTarget {
+                epoch: self.sandbox.connection_epoch,
+                generation: self.sandbox.generation.unwrap_or(0),
+            },
+        )
     }
 
     /// Mount a host project folder read-write into `/workspace/<name>`,
-    /// rejecting the selection if the sandbox disconnected, became busy, or
-    /// reconnected to a new watch epoch while the picker was open.
-    pub fn submit_sandbox_mount_for(&mut self, path: PathBuf, expected_epoch: u64) {
+    /// rejecting the selection if the sandbox disconnected, became busy, was
+    /// replaced, or reconnected while the picker was open.
+    pub fn submit_sandbox_mount_for(&mut self, path: PathBuf, target: SandboxMountTarget) {
         if path.as_os_str().is_empty() {
             return;
         }
-        if self.sandbox_mount_epoch() != Some(expected_epoch) {
+        if self.sandbox_mount_target() != Some(target) {
             self.sandbox.feedback = Some(SandboxFeedback::MountTargetChanged);
             return;
         }
         self.sandbox.confirm_reset = false;
         self.sandbox.feedback = None;
-        self.queue_sandbox_effect(SandboxEffect::AddMount { host_path: path });
+        self.queue_sandbox_effect(SandboxEffect::AddMount {
+            host_path: path,
+            expected_generation: Some(target.generation),
+        });
     }
 
     /// Mount a host project folder read-write into `/workspace/<name>`.
@@ -140,9 +157,10 @@ impl Workspace {
             self.sandbox.feedback = Some(SandboxFeedback::MountTargetChanged);
             return;
         }
+        let expected_generation = Some(self.sandbox.generation.unwrap_or(0));
         self.sandbox.confirm_reset = false;
         self.sandbox.feedback = None;
-        self.queue_sandbox_effect(SandboxEffect::AddMount { host_path: path });
+        self.queue_sandbox_effect(SandboxEffect::AddMount { host_path: path, expected_generation });
     }
 
     /// Capture the currently verified running sandbox target before opening the
@@ -268,7 +286,7 @@ impl Workspace {
     }
 
     fn set_sandbox_visibility(&mut self, vis: HostVisibility) {
-        if self.sandbox.visibility == vis {
+        if self.sandbox.visibility == vis && self.sandbox.visibility_explicit {
             return;
         }
         self.sandbox.visibility = vis;

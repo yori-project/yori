@@ -65,7 +65,7 @@ fn newer_serving_invalidates_old_replies_and_binds_mount_picker_epoch() {
     r4.state_rev = 30;
     w.on_sandbox(SandboxNotice::State(Box::new(r4.clone())));
     let clone_target = w.sandbox_clone_target().expect("running sandbox target");
-    let mount_epoch = w.sandbox_mount_epoch().expect("active mount epoch");
+    let mount_target = w.sandbox_mount_target().expect("active mount target");
     w.press_sandbox(SandboxHit::Network(crate::model::sandbox::NetworkMode::Offline));
     assert_eq!(w.sandbox.pending_rpcs, 1);
     w.on_local_connection(yori_client::Connection::Serving { nth: 5 });
@@ -86,11 +86,42 @@ fn newer_serving_invalidates_old_replies_and_binds_mount_picker_epoch() {
     // Mount captured on epoch 4 must be rejected even after reconnection settles cleanly on epoch 6.
     w.on_sandbox(SandboxNotice::Connected(6, 5));
     let mut r6 = running("4444444444444444");
+    r6.generation = Some(1);
     r6.state_rev = 1;
     w.on_sandbox(SandboxNotice::State(Box::new(r6)));
-    assert_eq!(w.sandbox_mount_epoch(), Some(6));
+    let gen1_target = w.sandbox_mount_target().expect("gen 1 mount target");
+    assert_eq!(gen1_target, SandboxMountTarget { epoch: 6, generation: 1 });
     let effects_before = w.effects.len();
-    w.submit_sandbox_mount_for("/tmp/proj".into(), mount_epoch);
+    w.submit_sandbox_mount_for("/tmp/proj".into(), mount_target);
     assert_eq!(w.effects.len(), effects_before);
     assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::MountTargetChanged));
+
+    // Replacing the sandbox on the SAME epoch (gen 1 -> gen 2) must reject gen 1's mount selection.
+    let mut gen2 = running("5555555555555555");
+    gen2.generation = Some(2);
+    gen2.state_rev = 2;
+    w.on_sandbox(SandboxNotice::State(Box::new(gen2)));
+    w.submit_sandbox_mount_for("/tmp/proj".into(), gen1_target);
+    assert_eq!(w.effects.len(), effects_before);
+    assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::MountTargetChanged));
+
+    let gen2_target = w.sandbox_mount_target().expect("gen 2 mount target");
+    w.submit_sandbox_mount_for("/tmp/proj".into(), gen2_target);
+    assert!(matches!(
+        w.effects.last(),
+        Some(Effect::Sandbox { effect: SandboxEffect::AddMount { expected_generation: Some(2), .. }, .. })
+    ));
+}
+
+#[test]
+fn choosing_fallback_both_visibility_replaces_unknown_saved_preference() {
+    let mut w = super::super::sandbox::tests::test_workspace();
+    w.sandbox.visibility = HostVisibility::Both;
+    w.sandbox.visibility_explicit = false;
+    w.layout_changed = false;
+
+    w.press_sandbox(SandboxHit::Visibility(HostVisibility::Both));
+    assert_eq!(w.sandbox.visibility, HostVisibility::Both);
+    assert!(w.sandbox.visibility_explicit, "clicking Show both must mark visibility explicit");
+    assert!(w.layout_changed, "clicking Show both must mark layout dirty so unknown saved value is overwritten");
 }

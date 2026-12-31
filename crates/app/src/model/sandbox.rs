@@ -111,10 +111,12 @@ pub enum SandboxEffect {
         /// Active sandbox generation shown when confirmation was opened.
         expected_generation: Option<u64>,
     },
-    /// Ask the local daemon to validate and add an RW mount.
+    /// Ask the local daemon to validate and add an RW mount bound to `expected_generation`.
     AddMount {
         /// Host project folder path to mount read-write.
         host_path: PathBuf,
+        /// Confirmed sandbox generation (`Some(0)` if no generation exists yet).
+        expected_generation: Option<u64>,
     },
     /// Ask the local daemon to remove a mount bound to its displayed host path.
     RemoveMount {

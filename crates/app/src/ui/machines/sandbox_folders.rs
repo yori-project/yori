@@ -12,7 +12,7 @@ use crate::ui::text::Face;
 pub(super) fn draw_mounts_section(ctx: &mut CardCtx, mut y: f32) -> f32 {
     let heading = ctx.ink.look.show(msg::mounts());
     let add_label = ctx.ink.look.show(msg::add_folder());
-    let target = ctx.ink.w.sandbox_mount_epoch().map(|_| Target::Sandbox(SandboxHit::PickMount));
+    let target = ctx.ink.w.sandbox_mount_target().map(|_| Target::Sandbox(SandboxHit::PickMount));
     let btn = draw_action_button(ctx, (ctx.right, y), add_label, target, false);
     let label_colour = ctx.ink.look.theme.ui.label;
     let fit = ctx.ink.fonts.fit(Face::UiMedium, ctx.small, heading.text(), (btn.x - ctx.left - 8.0).max(40.0));
