@@ -40,9 +40,11 @@ impl Workspace {
     }
 
     fn on_sandbox_mounted(&mut self, state: SandboxState, host_path: PathBuf) {
-        let added = find_mount_for_path(&state.config.mounts, &host_path);
         self.on_sandbox_settled(Some(Box::new(state)));
-        if let Some(guest_name) = added {
+        if self.sandbox.pending_rpcs == 0
+            && !matches!(self.sandbox.feedback, Some(SandboxFeedback::Error(_)))
+            && let Some(guest_name) = find_mount_for_path(&self.sandbox.config.mounts, &host_path)
+        {
             self.sandbox.feedback = Some(SandboxFeedback::Mounted { guest_name });
         }
     }

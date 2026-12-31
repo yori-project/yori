@@ -132,4 +132,11 @@ fn deferred_default_shell_resolves_on_terminal_watch_failure_and_waits_for_sandb
     w3.press_sandbox(crate::model::sandbox::SandboxHit::Visibility(HostVisibility::Both));
     assert!(!w3.sandbox.deferred_default_shell);
     assert!(!w3.panes.is_empty(), "switching to Both must open deferred host shell immediately");
+
+    // Case 4: Starting snapshot under SandboxOnly keeps shell deferred until Running.
+    let mut w4 = sandbox_only_startup_workspace();
+    let mut starting = tests::running_state("");
+    starting.phase = SandboxPhase::Starting;
+    w4.on_sandbox(SandboxNotice::State(Box::new(starting)));
+    assert!(w4.restored && w4.sandbox.deferred_default_shell && w4.panes.is_empty());
 }
