@@ -234,8 +234,12 @@ fn row(c: &mut Canvas, w: &Workspace, area: Rect, node: &Node, entry: PieceRow) 
     if editor.reorder_to == Some(position.index)
         && let Some(from) = editor.reorder_from
     {
-        let y = if from < position.index { zone.bottom() + 1. } else { zone.y - 3. };
-        c.s.rect(Rect { y, h: 2., ..zone }, c.ui().accent, 1.);
+        let h = 2.;
+        let mut y = if from < position.index { zone.bottom() + 1. } else { zone.y - 3. };
+        if let Some(clip) = c.s.clip_now() {
+            y = y.min(clip.bottom() - h).max(clip.y);
+        }
+        c.s.rect(Rect { y, h, ..zone }, c.ui().accent, 1.);
     }
     let mut row = area;
     {

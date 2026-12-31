@@ -57,18 +57,37 @@ impl Workspace {
         }
     }
 
-    pub(crate) fn layouts_active(&self) -> bool {
+    pub(super) fn layouts_active_in(&self, window: WindowId) -> bool {
         self.settings_section == super::super::Section::Layouts
-            && self.has_settings(self.layout.current())
-            && (self.layouts.copies.editor.live || self.layout.stored_focus() == self.settings_tab)
+            && self.has_settings(window)
+            && (self.layouts.copies.editor.live
+                || self.layout.active_in(window).map(|tab| tab.stored_focus()) == self.settings_tab)
     }
 
     pub(crate) fn layout_overlay(&self) -> bool {
-        self.layouts_active() && (self.layouts.copies.editor.live || !self.layout_has_panes())
+        self.layout_overlay_for(self.layout.current())
+    }
+
+    /// Only the window being edited takes input away from its blocks.
+    pub(crate) fn live_layout_editor(&self) -> bool {
+        self.layouts.copies.editor.live && self.layout_overlay()
+    }
+
+    pub(in crate::model::workspace) fn layout_picker_visible(&self, window: WindowId) -> bool {
+        let Some(pane) = self.settings_tab else { return false };
+        self.placement_of(window).and_then(|p| p.shown(pane)).is_some() || self.layout_overlay_for(window)
+    }
+
+    fn layout_overlay_for(&self, window: WindowId) -> bool {
+        self.layouts_active_in(window) && (self.layouts.copies.editor.live || !self.layout_has_panes_in(window))
     }
 
     pub(crate) fn layout_has_panes(&self) -> bool {
-        self.placement().views().groups().any(|group| group.shows(group.area()))
+        self.layout_has_panes_in(self.layout.current())
+    }
+
+    fn layout_has_panes_in(&self, window: WindowId) -> bool {
+        self.placement_of(window).is_some_and(|p| p.views().groups().any(|group| group.shows(group.area())))
     }
 
     pub(crate) fn window_changes(&self) -> Vec<Changed> {

@@ -154,3 +154,24 @@ fn both_arrows_fit_on_a_single_row_at_large_text_sizes() {
     let s = render(&w, 1280., 34.);
     assert_eq!(button(&s, "Move jump earlier").rect.y, button(&s, "Move jump later").rect.y);
 }
+
+#[test]
+fn browsing_preserves_native_window_edges_until_editing_starts() {
+    use crate::model::layouts::window::{Bar, WindowKind};
+    use crate::model::{commands::Command, keymap::Platform, workspace::Section};
+    use crate::ui::scene::{Drawing, Look, build_at_scale};
+    let mut w = connected(None, vec![]);
+    w.run(Command::Settings, &[]).unwrap();
+    w.show_section(Section::Layouts);
+    w.switch_layout("agents").unwrap();
+    with_look(None, |look, fonts| {
+        let look = Look { platform: Platform::Other, ..look.clone() };
+        let kind = WindowKind { bar: Bar::Hidden, ..WindowKind::default() };
+        for live in [false, true] {
+            w.layouts.copies.editor.live = live;
+            let scene = build_at_scale(&w, &look, fonts, 1., Drawing { kind, resize: true });
+            assert!(scene.layout_overlay.is_some());
+            assert_eq!(matches!(scene.hit(1., 1.).unwrap().target, Target::ResizeWindow(_)), !live);
+        }
+    });
+}

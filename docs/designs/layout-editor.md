@@ -32,15 +32,21 @@ Only the window with the active Layouts tab or its continuation owns the
 overlay. Switching layouts clears history and selection and keeps the
 current mode. Only **Edit in window** and **Duplicate to edit** start
 editing. While browsing without visible Panes, show just the floating
-picker, the edit or copy action and Done. Restoring Panes brings back
-the landing card. During editing, keep the full overlay and Undo even
-after the last Panes goes away. The layout list belongs to the Settings
-window across group focus changes. Back to Settings leaves editing.
-Without visible Panes, Done closes Settings. Escape first cancels a drag,
-then dismisses a layout message, then closes a menu, then follows the
-button. Keep the recovery chord.
-Discard the underlying hit list and intercept motion, releases, wheel,
-keys and composed text. Naming, confirmation and dropdowns take priority.
+picker, the edit or copy action and Done. The bar takes clicks within its
+own bounds. People can still click, scroll and type in Agents and move
+or resize the window. Restoring Panes brings back the landing card.
+Keep the layout list open while its bar or Settings is visible in any
+group of that window. Close it when a tab switch hides the picker.
+A duplicate that finishes after switching away cannot start editing
+over another tab.
+
+During editing, keep the full overlay and Undo even after the last Panes
+goes away. Back to Settings leaves editing. Without visible Panes, Done
+closes Settings. Escape first cancels a drag, then dismisses a layout
+message, then closes a menu, then follows the button. Keep the recovery
+chord. Only during editing, discard the underlying hit list and intercept
+motion, releases, wheel, keys and composed text. Naming, confirmation
+and dropdowns take priority.
 While picking or naming, keep app shortcuts inside the editor. Jump anywhere
 accepts paste and composed text. Suppress file drops and leave terminals
 unfocused. Leaving Layouts ends live editing. Moving Settings to another
@@ -56,8 +62,11 @@ open through a drop between rows. The miniature only selects. Show a legal edge
 and destination until release. The toolbar menu also offers Move beside
 with a side and a tree of legal targets. The edge plus carries an explicit side
 into the existing insertion rule. Select the new node after acceptance.
-Offer a handle at each visible neighbour. Fixed starts at the solved length
-before the node’s own inset, excluding surrounding padding and gaps.
+Offer a handle only where adjacent open blocks share room. A folded rail
+or a panel covering its neighbour has no shared divider on either side.
+Switching from Rest to Fixed on a folded block uses the usual initial
+size. For open blocks Fixed starts at the solved length before the
+node’s own inset, excluding surrounding padding and gaps.
 Clamp the divider delta against both neighbours’ size limits. Ignore a
 drag with no feasible delta. When one neighbour uses Rest, write the
 other. When both use Rest, write the selection. Otherwise write both
@@ -67,7 +76,8 @@ clamped divider and selected pixel length. Commit whole pixels on release
 as a separate snapshot even after a nudge.
 
 For a piece drag, show the destination in the sample and a line before
-or after the target row. The entire row accepts the drop. Clear feedback
+or after the target row, kept inside the scroll view even on a partially
+visible row. The entire row accepts the drop. Clear feedback
 on release or cancellation. Cancel stale gestures and cancel on resize.
 Show window overrides separately from file status and keep unrelated ones.
 

@@ -94,10 +94,11 @@ impl Workspace {
             changes: changes.into(),
             over: Over::Inspect,
         };
-        let enter_editor = copying == Copying::ToEdit && !self.editable_layout() && self.layouts_active();
+        let window = self.layout.current();
+        let enter_editor = copying == Copying::ToEdit && !self.editable_layout() && self.layouts_active_in(window);
         self.write_copy(Copy {
             file,
-            window: self.layout.current(),
+            window,
             revision: view.layout.revision,
             settings: self.settings_tab,
             enter_editor,
@@ -145,11 +146,7 @@ impl Workspace {
 
     fn prepare_copy_editor(&mut self, copy: &Copy) {
         self.reset_layout_editor(copy.window);
-        if copy.enter_editor
-            && self.settings_section == super::Section::Layouts
-            && copy.settings == self.settings_tab
-            && self.has_settings(copy.window)
-        {
+        if copy.enter_editor && copy.settings == self.settings_tab && self.layouts_active_in(copy.window) {
             self.layouts.copies.editor.live = true;
         }
     }

@@ -2,8 +2,7 @@
 use super::parent;
 use super::{Holds, Node, NodeId, Side, Workspace};
 use crate::model::blocks::{Length, Places, Spot};
-use crate::model::layouts::editor::MAX_SIZE;
-use crate::model::layouts::editor::{Edit, Property, Resize, ResizePreview};
+use crate::model::layouts::editor::{Edit, MAX_SIZE, Property, Resize, ResizePreview};
 
 #[derive(Clone)]
 pub(super) struct Divider {
@@ -26,8 +25,8 @@ struct Allocation {
 impl Divider {
     pub fn at(w: &Workspace, places: &Places, node: &Node, side: Side) -> Option<Self> {
         let (_, other) = visible(w, places, node).into_iter().find(|(edge, _)| *edge == side)?;
-        let selected = Allocation::new(w, node, places.spot(&node.id)?, side);
-        let neighbour = Allocation::new(w, other, places.spot(&other.id)?, side);
+        let selected = Allocation::new(w, node, places.get(&node.id)?.open()?, side);
+        let neighbour = Allocation::new(w, other, places.get(&other.id)?.open()?, side);
         let (first, second) = if before(side) { (neighbour, selected) } else { (selected, neighbour) };
         Some(Self { side, first, second })
     }
@@ -69,7 +68,7 @@ impl Divider {
         if selected.rest && !neighbour.rest {
             // Other Rest blocks can share the room released by the neighbour.
             let solved = w.places_after_resize(&neighbour.id, neighbour.given - growth);
-            return Some(given(solved.spot(&selected.id)?, self.side).round());
+            return Some(file_pixels(given(solved.get(&selected.id)?.open()?, self.side), selected.gap));
         }
         Some(file_pixels(selected.given + growth, selected.gap))
     }
@@ -82,7 +81,7 @@ impl Allocation {
             given: given(spot, side),
             gap: node.size_gap,
             least: node.least.max(1. + node.size_gap),
-            most: node.most.min(MAX_SIZE),
+            most: node.most.min(MAX_SIZE + node.size_gap),
             rest: matches!(w.inspected_size(node), Length::Rest(_)),
             below: node.narrowed_below(w.win().window.0),
         }
@@ -112,9 +111,9 @@ fn given(spot: Spot, side: Side) -> f32 {
     }
 }
 
-pub(super) fn fixed(w: &Workspace, node: &Node) -> Option<f32> {
+pub(super) fn fixed(w: &Workspace, places: &Places, node: &Node) -> Option<f32> {
     let side = super::add_side(w, node);
-    let spot = w.places().spot(&node.id)?;
+    let spot = places.get(&node.id)?.open()?;
     Some(file_pixels(given(spot, side), node.size_gap))
 }
 
@@ -123,7 +122,13 @@ fn file_pixels(given: f32, gap: f32) -> f32 {
 }
 
 pub(super) fn visible<'a>(w: &'a Workspace, places: &Places, node: &Node) -> Vec<(Side, &'a Node)> {
-    neighbours(w, node, |n| places.spot(&n.id).is_some_and(|s| s.slot.w > 0. && s.slot.h > 0.))
+    let placed = |n: &Node| places.spot(&n.id).is_some_and(|s| s.slot.w > 0. && s.slot.h > 0.);
+    let shares = |n: &Node| places.get(&n.id).is_some_and(|p| !p.covering && p.open().is_some());
+    if !placed(node) || !shares(node) {
+        return vec![];
+    }
+    // A rail or covering panel still separates the blocks on either side.
+    neighbours(w, node, placed).into_iter().filter(|(_, n)| shares(n)).collect()
 }
 
 pub(super) fn neighbours<'a>(w: &'a Workspace, node: &Node, include: impl Fn(&Node) -> bool) -> Vec<(Side, &'a Node)> {

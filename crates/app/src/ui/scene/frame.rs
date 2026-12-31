@@ -104,7 +104,7 @@ pub(in crate::ui) fn build_at_scale(
     }
     dialogs(&mut s, w, look, fonts);
     super::super::tooltip::draw(&mut s, w, look, fonts);
-    if drawing.resize && s.layout_overlay.is_none() {
+    if drawing.resize && !w.live_layout_editor() {
         super::super::window_edges::add(&mut s, look.platform, drawing.kind.bar);
     }
     s

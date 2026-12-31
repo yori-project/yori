@@ -7,7 +7,7 @@ use yori_vt::KeyAction;
 
 impl App {
     pub(in crate::ui) fn layout_captures(&self) -> bool {
-        self.ui().scene.layout_overlay.is_some() || self.workspace.layout_overlay()
+        self.workspace.live_layout_editor()
     }
 
     pub(in crate::ui) fn press_layout(&mut self, hit: Hit, start: (f32, f32)) {

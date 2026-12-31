@@ -366,13 +366,13 @@ impl Workspace {
             .iter()
             .filter_map(|(&window, view)| {
                 let list = view.dropdown.as_ref()?;
-                let focused = self
-                    .settings_tab
-                    .is_some_and(|pane| self.layout.active_in(window).is_some_and(|t| t.root.contains(pane)));
-                let layouts = list.row == DropdownRow::Layout
-                    && self.settings_section == Section::Layouts
-                    && self.has_settings(window);
-                (self.is_stale(list) || !(focused || layouts)).then_some(window)
+                let visible = match list.row {
+                    DropdownRow::Layout => self.layout_picker_visible(window),
+                    _ => self
+                        .settings_tab
+                        .is_some_and(|pane| self.layout.active_in(window).is_some_and(|t| t.root.contains(pane))),
+                };
+                (self.is_stale(list) || !visible).then_some(window)
             })
             .collect();
         for window in stale {

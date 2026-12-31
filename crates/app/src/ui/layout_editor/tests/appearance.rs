@@ -324,8 +324,12 @@ fn browsing_agents_only_draws_a_picker_and_actions() {
     w.layouts.copies.editor.live = false;
     let s = paint(&w, (1280., 900.), None);
     for label in ["Layout: Agents", "Duplicate to edit", "Done"] {
-        button(&s, label);
+        let r = button(&s, label).rect;
+        assert!(s.layout_overlay.unwrap().bar.contains(r.x, r.y));
     }
+    let bar = s.layout_overlay.unwrap().bar;
+    assert_eq!(s.hit(bar.x + 10., bar.y + 10.).unwrap().target, target(&w, Press::Dismiss));
+    assert!(s.hit(100., 500.).is_none());
     assert!(!s.hits.iter().any(|h| matches!(h.label.text(), "Move inspector" | "All blocks" | "Layout actions")));
     assert!(!s.items.iter().any(|i| matches!(i,Item::Rect{rect,..} if rect.w==1280. && rect.h==900.)));
     w.layouts.copies.editor.live = true;
@@ -452,4 +456,22 @@ fn fixed_from_content_uses_the_measured_height() {
         button(&render(&w, 1280., 13.), "Fixed").target,
         target(&w, Press::Change("account".into(), Property::Fixed(px)))
     );
+}
+
+#[test]
+fn a_drop_above_a_partially_scrolled_piece_stays_in_view() {
+    let mut w = layout(r#"{"type":"panes"}"#, "panes");
+    w.layouts.copies.editor.pieces = true;
+    let size = (1280., 900.);
+    let s = paint(&w, size, None);
+    let row = target(&w, Press::Reorder("panes".into(), 0));
+    let zone = s.hits.iter().filter(|h| h.target == row).max_by_key(|h| h.rect.w as usize).unwrap().rect;
+    let view = s.layout_overlay.unwrap().body.view;
+    let editor = &mut w.layouts.copies.editor;
+    editor.scroll = zone.y - view.y + zone.h / 2.;
+    editor.reorder_from = Some(1);
+    editor.reorder_to = Some(0);
+    let scrolled = paint(&w, size, None);
+    assert_eq!(scrolled.layout_overlay.unwrap().body.offset, w.layouts.copies.editor.scroll);
+    assert_eq!(fill(&scrolled, Rect { y: view.y, h: 2., ..zone }), Theme::light().ui.accent);
 }

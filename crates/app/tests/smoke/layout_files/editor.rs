@@ -266,7 +266,7 @@ fn layout_editor_without_panes() {
     pick(&app, "Yori", "Focus");
     pick(&app, "Focus", "Agents");
     let state = app.until("over Agents", |s| button(s, "Done").is_some());
-    assert!(button(&state, "Select an agent").is_none());
+    assert!(button(&state, "Select an agent").is_some());
     assert!(button(&state, "All blocks").is_none());
     assert!(button(&state, "Move inspector").is_none());
     assert!(button(&state, "Window block: agents").is_none());
@@ -277,6 +277,7 @@ fn layout_editor_without_panes() {
     app.click("Duplicate to edit");
     app.key("escape");
     duplicate(&app);
+    assert!(button(&app.state(), "Select an agent").is_none());
     app.click("Window block: agents");
     app.keep_shot("agents");
     app.click("All blocks");

@@ -7,7 +7,16 @@ fn browse_then_edit_a_custom_layout() {
     let app = desk("browse-desk", json!({"type":"panes"}));
     pick(&app, "Yori", "Focus");
     pick(&app, "Focus", "Agents");
+    assert!(button(&app.state(), "Select an agent").is_some());
+    app.click("Select an agent");
+    assert!(app.state()["new_tab_menu"].is_object());
+    app.key("escape");
+    app.key("cmd-k");
+    app.type_text("switch layout");
+    assert_eq!(app.state()["jump"]["query"], "switch layout");
+    app.key("escape");
     pick(&app, "Agents", "Yori");
+    assert!(button(&app.state(), "Save as…").is_some());
     pick_desk(&app);
     assert!(button(&app.state(), "Edit in window").is_some());
     app.click("Edit in window");
@@ -15,6 +24,26 @@ fn browse_then_edit_a_custom_layout() {
     assert!(button(&app.state(), "Move inspector").is_some());
     app.click("Done");
     assert!(button(&app.state(), "Select an agent").is_some());
+}
+
+#[test]
+#[ignore = "needs a display server: just app-smoke"]
+fn a_picked_agent_takes_keys_and_scroll_behind_the_bar() {
+    let app = editor_window("browse-agent");
+    app.type_text("printf '\\033]7501;state=working:app=indexer\\033\\\\'\n");
+    app.until("one agent", |s| crate::agents::section(s).len() == 1);
+    open(&app);
+    pick(&app, "Yori", "Agents");
+    app.click("Select an agent");
+    app.key("enter");
+    app.until("agent focused", |s| focused(s).is_some_and(|p| p["tab"].is_null() && p["state"] == "running"));
+    app.type_text("seq 1 300\n");
+    let s = app.until("agent output", |s| focused(s).is_some_and(|p| drew_line(p, "300")));
+    let (x, y, w, h) = rect(&focused(&s).unwrap()["rect"]);
+    app.input(json!([{"type":"scroll","x":x+w/2.,"y":y+h/2.,"rows":-100}]));
+    app.until("agent scrolled", |s| focused(s).is_some_and(|p| p["scroll"]["at_bottom"] == false));
+    pick(&app, "Agents", "Yori");
+    assert!(button(&app.state(), "Save as…").is_some());
 }
 
 #[test]
@@ -55,8 +84,8 @@ fn no_panes_picker_can_close_or_start_editing() {
     open(&app);
     pick(&app, "Yori", "Agents");
     let (browsing, scale) = app.pixels_now("browsing");
-    app.key("escape");
-    app.until("Agents active", |s| button(s, "Select an agent").is_some());
+    app.click("Done");
+    app.until("Agents active", |s| button(s, "Select an agent").is_some() && button(s, "Done").is_none());
     let (closed, after) = app.pixels_now("closed");
     for (x, y) in [(80., 500.), (500., 720.), (1080., 610.)] {
         assert_eq!(pixel(&browsing, scale, x, y), pixel(&closed, after, x, y), "scrim at {x},{y}");

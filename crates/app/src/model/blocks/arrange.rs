@@ -42,7 +42,7 @@ impl Arranging<'_> {
         at
     }
 
-    fn place(&mut self, node: &Node, spot: Spot, parent: Option<usize>) {
+    fn place(&mut self, node: &Node, spot: Spot, parent: Option<usize>) -> usize {
         let spot = Spot { content: node.block().map_or(spot.content, |block| self.asks.cleared(block, spot)), ..spot };
         let at = self.draw(node, Some(spot), parent);
         if let Holds::Stack(stack) = &node.holds {
@@ -53,6 +53,7 @@ impl Arranging<'_> {
         for float in &node.floats {
             self.place_float(float, spot.content, at);
         }
+        at
     }
 
     /// Whether how long `parent`'s nodes are waits for a content not known yet.
@@ -105,7 +106,10 @@ impl Arranging<'_> {
                 Given::Folded(folded) => {
                     self.place_folded(node, Some(Spot { slot, within, content: inset(within, folded.inset) }), at)
                 }
-                _ => self.place(node, Spot { slot, within, content: inset(within, node.inset) }, Some(at)),
+                _ => {
+                    let child = self.place(node, Spot { slot, within, content: inset(within, node.inset) }, Some(at));
+                    self.places.drawn[child].covering = given.covers();
+                }
             }
         }
     }

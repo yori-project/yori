@@ -1,6 +1,5 @@
 use super::*;
-use crate::model::layouts::editor::prepare;
-use crate::model::layouts::editor::{Edit, Property};
+use crate::model::layouts::editor::{Edit, Property, prepare};
 
 fn send(w: &mut Workspace, edit: Edit) -> NewFile {
     w.edit_layout(edit);
@@ -253,6 +252,19 @@ fn paired_resize_writes_both_breakpoints_and_retires_only_matching_sizes() {
     commit(&mut w, Edit::Undo(original.into()));
     assert_eq!(&*w.win().layout.shown().unwrap().text, original);
     assert!(w.previous_layout().is_none());
+}
+
+#[test]
+fn a_duplicate_finishing_after_a_tab_switch_does_not_enter_live_editing() {
+    let mut w = window();
+    w.run(Command::Settings, &[]).unwrap();
+    w.show_section(crate::model::workspace::Section::Layouts);
+    w.copy_layout(Copying::ToEdit, "desk").unwrap();
+    w.run(Command::SelectTab(1), &[]).unwrap();
+    assert_ne!(w.layout.stored_focus(), w.settings_tab);
+    written(&mut w, &[]);
+    assert_eq!(w.win().layout.showing(), "desk");
+    assert!(!w.layouts.copies.editor.live);
 }
 
 #[test]

@@ -33,6 +33,8 @@ pub struct Place {
     pub spot: Option<Spot>,
     /// It is folded, or in a column that is.
     pub folded: bool,
+    /// The solver placed it over its siblings without taking any of their room.
+    pub(crate) covering: bool,
     /// What it is in, or floats over, in [`Places::drawn`].
     pub parent: Option<usize>,
     /// Which float it is, or is in: 0 for none. Each is drawn over those
@@ -71,6 +73,7 @@ impl Place {
             kind: node.kind(),
             spot,
             folded: false,
+            covering: false,
             parent: None,
             layer: 0,
             switcher: None,

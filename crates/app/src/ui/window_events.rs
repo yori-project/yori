@@ -347,7 +347,7 @@ impl App {
     /// The current window is now `size`: its surface, the model's window
     /// and the frame follow.
     pub(super) fn resized(&mut self, size: winit::dpi::PhysicalSize<u32>) {
-        if matches!(&self.ui().drag, Some(super::Drag::Layout(held)) if held.resize_side().is_some()) {
+        if matches!(self.ui().drag, Some(super::Drag::Layout(_))) {
             self.cancel_drag();
         }
         let cur = self.ui_current;

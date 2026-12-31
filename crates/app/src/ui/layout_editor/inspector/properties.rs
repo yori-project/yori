@@ -56,7 +56,7 @@ fn size(c: &mut Canvas, w: &Workspace, row: Rect, node: &Node, axis: Message) ->
     let size = w.inspected_size(node);
     let px = match size {
         Length::Fixed(px) => px,
-        _ => super::super::divider::fixed(w, node).unwrap_or(INITIAL),
+        _ => super::super::divider::fixed(w, &c.s.places, node).unwrap_or(INITIAL),
     };
     let r = labelled(c, row, axis, 260.);
     let can_cap = node.block().is_some_and(Block::has_content_height)

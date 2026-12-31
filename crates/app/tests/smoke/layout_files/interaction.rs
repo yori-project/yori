@@ -179,6 +179,21 @@ fn an_active_resize_is_cancelled_by_a_window_resize() {
 
 #[test]
 #[ignore = "needs a display server: just app-smoke"]
+fn a_window_resize_cancels_a_piece_drag() {
+    let app = editing("edit-cancel-piece");
+    select(&app, "panes");
+    app.click("Pieces");
+    pointer(&app, "down", point(&app, "icon"));
+    pointer(&app, "move", point(&app, "title: on"));
+    assert_eq!(app.state()["window"]["cursor"], "grabbing");
+    resize_window(&app, 1200, 840);
+    assert_ne!(app.state()["window"]["cursor"], "grabbing");
+    pointer(&app, "up", point(&app, "title: on"));
+    assert_eq!(text(&app), yori_app::model::layouts::YORIS_FILE);
+}
+
+#[test]
+#[ignore = "needs a display server: just app-smoke"]
 fn a_small_motion_does_not_preview_or_collapse() {
     let app = editing("edit-threshold");
     resize_window(&app, 700, 760);

@@ -96,3 +96,97 @@ fn preview_stays_visible_when_already_at_the_limit() {
     assert_eq!(preview.delta, 0.);
     assert_eq!(preview.pixels, 240.);
 }
+
+#[test]
+fn a_folded_sidebar_blocks_a_drag_even_with_an_open_sibling_beyond_it() {
+    let w = editor(
+        r#"{"type":"row","children":[
+        {"type":"empty","size":120},{"type":"machines","min":180,"size":240,"folded":true},{"type":"panes"}
+    ]}"#,
+    );
+    let places = w.places();
+    let nodes = tree(&w).nodes();
+    assert!(places.get("machines").unwrap().folded);
+    assert!(places.spot("machines").unwrap().within.w > 0.);
+    for (i, side) in [(0, Side::Right), (1, Side::Left), (1, Side::Right), (2, Side::Left)] {
+        assert!(Divider::at(&w, &places, &nodes[i], side).is_none(), "{i} {side:?}");
+        assert!(divider::visible(&w, &places, &nodes[i]).is_empty());
+    }
+}
+
+#[test]
+fn a_panel_has_a_divider_only_while_it_shares_space() {
+    use crate::model::blocks::{Asks, arrange};
+    let w = editor(
+        r#"{"type":"row","padding":0,"children":[
+        {"type":"panes"},{"type":"chat","gap":0,"size":360,"if-no-room":{"cover":760}}
+    ]}"#,
+    );
+    let nodes = tree(&w).nodes();
+    for width in [760., 700.] {
+        let places = arrange(tree(&w), (width, 700.), &Asks::default());
+        assert!(places.get("chat").unwrap().open().is_some());
+        for (i, side) in [(0, Side::Right), (1, Side::Left)] {
+            assert_eq!(Divider::at(&w, &places, &nodes[i], side).is_some(), width >= 760.);
+        }
+    }
+}
+
+#[test]
+fn fixed_on_a_folded_rest_block_uses_the_initial_size() {
+    let mut w = editor(
+        r#"{"type":"row","children":[
+        {"type":"machines","size":"rest","folded":true},{"type":"panes"}
+    ]}"#,
+    );
+    w.layouts.copies.editor.selected = Some("machines".into());
+    w.layouts.copies.editor.menu = None;
+    assert!(w.places().get("machines").unwrap().folded);
+    let s = render(&w, 1280., 13.);
+    assert_eq!(button(&s, "Fixed").target, target(&w, Press::Change("machines".into(), Property::Fixed(300.))));
+}
+
+fn rest_beside_drag_edge() -> T {
+    let mut root = row(json!(240), json!("rest"));
+    root["children"][0]["drag-edge"] = json!("right");
+    let w = editor(&root.to_string());
+    assert_eq!(tree(&w).nodes()[1].size_gap, 6.);
+    w
+}
+
+#[test]
+fn a_rest_preview_excludes_the_adjacent_handle_gap() {
+    let mut w = rest_beside_drag_edge();
+    w.set_window((1280., 900.), None);
+    let divider = Divider::at(&w, &w.places(), &tree(&w).nodes()[1], Side::Left).unwrap();
+    let (preview, _) = divider.drag(&w, (80., 0.)).unwrap();
+    assert_eq!(preview.pixels, 1280. - 24. - 320. - 6.);
+}
+
+#[test]
+fn the_file_maximum_does_not_include_the_handle_gap() {
+    use crate::model::layouts::editor::MAX_SIZE;
+    let mut w = rest_beside_drag_edge();
+    w.set_window((MAX_SIZE + 240. + 24. + 6., 900.), None);
+    let divider = Divider::at(&w, &w.places(), &tree(&w).nodes()[1], Side::Left).unwrap();
+    let (preview, _) = divider.drag(&w, (-50., 0.)).unwrap();
+    assert_eq!(preview.delta, 0.);
+    assert_eq!(preview.pixels, MAX_SIZE);
+}
+
+#[test]
+fn measuring_and_drawing_fixed_reuses_the_scene_placement() {
+    let mut w = rest_beside_drag_edge();
+    w.layouts.copies.editor.selected = Some("b".into());
+    with_look(None, |look, fonts| {
+        let mut s = Scene { places: w.places().into(), ..Scene::default() };
+        let mut canvas = Canvas { s: &mut s, look, fonts };
+        // The compact inspector omits the separate overview and footer hint.
+        let dock = Rect::new(20., 150., 364., 200.);
+        let costs = crate::model::counted::costs_of(|| {
+            inspector::draw(&mut canvas, &w, dock, selected(&w));
+        });
+        button(&s, "Fixed");
+        assert_eq!(costs.arranged, 0);
+    });
+}

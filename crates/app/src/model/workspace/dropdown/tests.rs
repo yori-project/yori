@@ -207,24 +207,47 @@ fn changing_the_layout_folders_invalidates_both_click_and_enter() {
 }
 
 #[test]
-fn layout_list_survives_another_group_taking_focus_and_losing_panes() {
+fn the_layout_list_closes_when_a_terminal_replaces_settings() {
+    let mut w = agents_and_sounds(&[], "");
+    w.show_section(Section::Layouts);
+    w.toggle_dropdown(DropdownRow::Layout);
+    w.run(Command::SelectTab(1), &[]).unwrap();
+    assert!(w.has_settings(w.layout.current()));
+    w.close_hidden_dropdowns();
+    assert_eq!(open(&w), None);
+}
+
+#[test]
+fn layout_list_survives_another_group_taking_focus() {
     let mut w = agents_and_sounds(&[], "");
     w.show_section(Section::Layouts);
     crate::model::workspace::layouts::tests::show(
         &mut w,
         r#"{"format":1,"root":{"type":"row","children":[{"type":"panes"},{"type":"panes","id":"other"}]}}"#,
     );
+    w.toggle_dropdown(DropdownRow::Layout);
     w.focus_group(&"other".into());
     w.run(Command::NewTab, &[]).unwrap();
-    for name in ["test", "agents"] {
-        if name == "agents" {
-            w.switch_layout(name).unwrap();
-        }
-        w.toggle_dropdown(DropdownRow::Layout);
-        w.close_hidden_dropdowns();
-        assert_eq!(w.dropdown_json()["row"], "layout", "{name}");
-        w.dropdown_pick(None);
-    }
+    assert_ne!(w.layout.stored_focus(), w.settings_tab);
+    assert!(w.placement().shown(w.settings_tab.unwrap()).is_some());
+    w.close_hidden_dropdowns();
+    assert_eq!(w.dropdown_json()["row"], "layout");
+}
+
+#[test]
+fn the_browsing_bar_keeps_its_list_in_its_own_window() {
+    let mut w = agents_and_sounds(&[], "");
+    let owner = w.layout.current();
+    let other = w.new_window().unwrap();
+    w.enter(owner);
+    w.show_section(Section::Layouts);
+    w.switch_layout("agents").unwrap();
+    assert!(w.layout_overlay());
+    w.toggle_dropdown(DropdownRow::Layout);
+    w.enter(other);
+    w.close_hidden_dropdowns();
+    w.enter(owner);
+    assert_eq!(w.dropdown_json()["row"], "layout");
 }
 
 #[test]

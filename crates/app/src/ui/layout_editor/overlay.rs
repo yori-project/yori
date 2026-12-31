@@ -52,17 +52,17 @@ pub(in crate::ui) fn draw(c: &mut Canvas, w: &Workspace) {
 pub(super) fn paint(c: &mut Canvas, w: &Workspace) {
     let (width, height) = c.s.size;
     let window = Rect::new(0., 0., width, height);
+    let node = selected(w);
+    let toolbar = toolbar::arrange(c, w, window, node);
+    if !w.layouts.copies.editor.live {
+        c.s.layout_overlay = Some(Overlay { bar: toolbar.bar, ..Overlay::default() });
+        toolbar::draw(c, w, toolbar);
+        return;
+    }
     c.s.hits.clear();
     c.s.dropdown_buttons.clear();
     c.s.cursor = None;
     c.s.unnamed_area(window, target(w, Press::Dismiss));
-    let node = selected(w);
-    let toolbar = toolbar::arrange(c, w, window, node);
-    if !w.layouts.copies.editor.live {
-        c.s.layout_overlay = Some(Overlay::default());
-        toolbar::draw(c, w, toolbar);
-        return;
-    }
     let desk = c.look.theme.chrome.as_ref().map_or(c.ui().window, |t| t.desk);
     c.s.rect(window, desk.with_alpha(0.39), 0.);
     let free = window.inset(toolbar.bar.bottom() + 12., 14., 14., 14.);
