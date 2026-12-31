@@ -6,12 +6,16 @@
 //! overlapping config writes and lifecycle actions never reorder, while live
 //! state snapshots flow exclusively through the single ordered `watch` stream.
 
-use super::Notify;
 use super::notice::Notice;
-use crate::model::sandbox::{SandboxEffect, SandboxNotice, SandboxState};
+use super::Notify;
+use crate::model::sandbox::{SandboxEffect, SandboxNotice, SandboxOperation, SandboxState};
 use std::sync::Arc;
+use std::time::Duration;
 use tokio::sync::mpsc;
-use yori_client::{Client, Error};
+use yori_client::{Client, ConnectionTold, Error};
+
+const WATCH_RETRY_DELAY: Duration = Duration::from_secs(3);
+const WATCH_UNBLOCK_FAILURES: u32 = 3;
 
 /// Serialized FIFO worker queue for sandbox mutations against the local daemon.
 pub(super) struct Queue {
@@ -38,10 +42,13 @@ impl Queue {
 
 /// Watch the local daemon's live sandbox state until the client closes.
 /// Follows `bridge/setup.rs::told`: distinguishes transient connection errors
-/// from an older daemon lacking `sandbox`, and retries on reconnect so daemon
-/// restarts or upgrades restore sandbox management without restarting the app.
+/// from an older daemon lacking `sandbox`, retries request-level failures on a
+/// short backoff without deadlocking on an already-connected socket, and
+/// retries on reconnect so daemon restarts or upgrades restore sandbox
+/// management without restarting the app.
 pub(super) async fn watch(client: Arc<Client>, notify: Notify) {
     let mut connection = client.connection();
+    let mut req_failures: u32 = 0;
     loop {
         match client.watch_sandbox().await {
             Ok(mut news) => {
@@ -50,25 +57,65 @@ pub(super) async fn watch(client: Arc<Client>, notify: Notify) {
                 }
                 return;
             }
-            Err(Error::Closed | Error::Refused(_) | Error::NotTrusted(_)) => {
-                notify
-                    .send(Notice::Sandbox(SandboxNotice::WatchStopped(
-                        "sandbox controls unavailable on this connection".into(),
-                    )))
-                    .await;
-                return;
-            }
-            Err(Error::Unsupported(why)) => {
-                notify.send(Notice::Sandbox(SandboxNotice::Unsupported(why))).await;
-            }
-            Err(why) => {
-                tracing::debug!("sandbox state isn't known yet: {why}");
-                notify.send(Notice::Sandbox(SandboxNotice::Unavailable(why.to_string()))).await;
+            Err(err) => {
+                if !handle_watch_error(err, &mut req_failures, &mut connection, &notify).await {
+                    return;
+                }
             }
         }
-        if connection.next().await.is_none() {
-            return;
+    }
+}
+
+async fn handle_watch_error(
+    err: Error,
+    req_failures: &mut u32,
+    connection: &mut ConnectionTold,
+    notify: &Notify,
+) -> bool {
+    match err {
+        Error::Closed | Error::Refused(_) | Error::NotTrusted(_) => {
+            notify
+                .send(Notice::Sandbox(SandboxNotice::WatchStopped(
+                    "sandbox controls unavailable on this connection".into(),
+                )))
+                .await;
+            false
         }
+        Error::Unsupported(why) => {
+            *req_failures = 0;
+            notify.send(Notice::Sandbox(SandboxNotice::Unsupported(why))).await;
+            connection.next().await.is_some()
+        }
+        Error::Disconnected => {
+            *req_failures = 0;
+            notify.send(Notice::Sandbox(SandboxNotice::Unavailable("disconnected from daemon".into()))).await;
+            connection.next().await.is_some()
+        }
+        why => {
+            *req_failures = req_failures.saturating_add(1);
+            tracing::debug!("sandbox state isn't known yet (attempt {}): {why}", *req_failures);
+            let notice = if *req_failures >= WATCH_UNBLOCK_FAILURES {
+                SandboxNotice::WatchStopped(why.to_string())
+            } else {
+                SandboxNotice::Unavailable(why.to_string())
+            };
+            notify.send(Notice::Sandbox(notice)).await;
+            match wait_retry_or_reconnect(connection, WATCH_RETRY_DELAY).await {
+                Some(true) => {
+                    *req_failures = 0;
+                    true
+                }
+                Some(false) => true,
+                None => false,
+            }
+        }
+    }
+}
+
+async fn wait_retry_or_reconnect(connection: &mut ConnectionTold, delay: Duration) -> Option<bool> {
+    tokio::select! {
+        conn = connection.next() => conn.map(|_| true),
+        () = tokio::time::sleep(delay) => Some(false),
     }
 }
 
@@ -84,6 +131,9 @@ async fn execute(effect: SandboxEffect, client: &Client) -> Option<SandboxNotice
     match effect {
         SandboxEffect::PatchConfig(patch) => settled_state(client.sandbox_patch_config(patch).await),
         SandboxEffect::Action(op) => settled_action(client.sandbox_action(op).await),
+        SandboxEffect::ResetDisk { expected_generation } => {
+            settled_action(client.sandbox_action_for_generation(SandboxOperation::ResetDisk, expected_generation).await)
+        }
         SandboxEffect::AddMount { host_path } => {
             let path = host_path.to_string_lossy().into_owned();
             Some(match client.sandbox_add_mount(path).await {

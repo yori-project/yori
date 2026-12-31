@@ -114,6 +114,7 @@ impl Workspace {
         }
         self.sandbox.feedback = Some(SandboxFeedback::Error(err));
         self.sync_sandbox_machine_state();
+        self.try_open_deferred_default_shell();
     }
 
     fn on_sandbox_cloned(&mut self, result: Result<super::super::sandbox::SandboxCloned, String>) {
@@ -148,6 +149,7 @@ impl Workspace {
         let was_loaded = self.sandbox.initial_loaded;
         self.sandbox.last_state_rev = self.sandbox.last_state_rev.max(state.state_rev);
         self.sandbox.snapshot_received = true;
+        self.sandbox.watch_stopped = false;
         self.sandbox.last_authoritative = Some(state.clone());
         self.sandbox.initial_loaded = true;
         // While local mutations are still unacknowledged in the FIFO bridge
@@ -191,6 +193,10 @@ impl Workspace {
     }
 
     fn apply_sandbox_snapshot_fields(&mut self, state: &SandboxState) {
+        if self.sandbox.generation != state.generation || state.busy {
+            self.sandbox.confirm_reset = false;
+        }
+        self.sandbox.generation = state.generation;
         self.sandbox.recipe = state.recipe;
         self.sandbox.supported = state.supported;
         self.sandbox.config = state.config.clone();

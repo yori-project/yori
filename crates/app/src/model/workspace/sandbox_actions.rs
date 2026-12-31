@@ -117,12 +117,13 @@ impl Workspace {
     }
 
     fn confirm_sandbox_reset(&mut self) {
+        let expected_generation = self.sandbox.generation;
         self.sandbox.confirm_reset = false;
         self.sandbox.config.enabled = false;
         self.sandbox.phase = SandboxPhase::Stopping;
         self.sandbox.progress = Some(SandboxModel::indeterminate(ProgressStage::Resetting, "Resetting sandbox disk…"));
         self.sync_sandbox_machine_state();
-        self.queue_sandbox_effect(SandboxEffect::Action(SandboxOperation::ResetDisk));
+        self.queue_sandbox_effect(SandboxEffect::ResetDisk { expected_generation });
     }
 
     fn repair_sandbox_image(&mut self) {

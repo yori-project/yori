@@ -91,8 +91,13 @@ pub enum SandboxEffect {
     /// Atomically apply a partial configuration patch on the local daemon.
     PatchConfig(SandboxConfigPatch),
     /// Trigger a long-running lifecycle action on the local daemon (the daemon
-    /// updates `enabled` atomically as part of `Start`/`Stop`/`ResetDisk`).
+    /// updates `enabled` atomically as part of `Start`/`Stop`).
     Action(SandboxOperation),
+    /// Trigger destructive disk reset bound to the generation the user confirmed.
+    ResetDisk {
+        /// Active sandbox generation shown when confirmation was opened.
+        expected_generation: Option<u64>,
+    },
     /// Ask the local daemon to validate and add an RW mount.
     AddMount {
         /// Host project folder path to mount read-write.
@@ -156,6 +161,8 @@ pub struct SandboxModel {
     pub visibility_explicit: bool,
     /// Live VM supervisor and base-image phase.
     pub phase: SandboxPhase,
+    /// Active monotonic sandbox instance generation reported by the daemon.
+    pub generation: Option<u64>,
     /// Live diagnostic detail from the daemon.
     pub detail: String,
     /// True when config changed a boot-time option requiring VM restart.
@@ -218,6 +225,7 @@ impl Default for SandboxModel {
             visibility: HostVisibility::Both,
             visibility_explicit: false,
             phase: if supported { SandboxPhase::Off } else { SandboxPhase::Unsupported },
+            generation: None,
             detail: String::new(),
             restart_needed: false,
             verified_id: None,

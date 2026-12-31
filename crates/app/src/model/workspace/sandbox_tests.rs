@@ -80,7 +80,7 @@ fn start_stop_follows_live_phase_and_requires_reset_confirmation() {
 
     w.press_sandbox(SandboxHit::ConfirmReset);
     assert!(!w.sandbox.confirm_reset);
-    assert!(matches!(w.effects.last(), Some(Effect::Sandbox(SandboxEffect::Action(SandboxOperation::ResetDisk)))));
+    assert!(matches!(w.effects.last(), Some(Effect::Sandbox(SandboxEffect::ResetDisk { expected_generation: None }))));
 }
 
 #[test]

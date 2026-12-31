@@ -139,4 +139,46 @@ fn deferred_default_shell_resolves_on_terminal_watch_failure_and_waits_for_sandb
     starting.phase = SandboxPhase::Starting;
     w4.on_sandbox(SandboxNotice::State(Box::new(starting)));
     assert!(w4.restored && w4.sandbox.deferred_default_shell && w4.panes.is_empty());
+
+    // Case 5: failed optimistic Start rollback under SandboxOnly retries deferred shell.
+    let mut w5 = sandbox_only_startup_workspace();
+    let mut off = tests::running_state("");
+    off.phase = SandboxPhase::Off;
+    off.config.enabled = false;
+    w5.on_sandbox(SandboxNotice::State(Box::new(off)));
+    w5.panes.clear();
+    w5.layout = crate::model::layout::Layout::new();
+    w5.sandbox.deferred_default_shell = true;
+    w5.press_sandbox(crate::model::sandbox::SandboxHit::StartOrStop);
+    assert_eq!(w5.sandbox.phase, SandboxPhase::Starting);
+    w5.on_sandbox(SandboxNotice::Failed("start refused".into()));
+    assert!(!w5.sandbox.deferred_default_shell);
+    assert!(!w5.panes.is_empty(), "rollback to Off must retry deferred default shell");
+}
+
+#[test]
+fn confirm_reset_clears_on_generation_change_and_binds_expected_generation() {
+    let mut w = tests::test_workspace();
+    let mut gen1 = tests::running_state("2222222222222222");
+    gen1.generation = Some(1);
+    w.on_sandbox(SandboxNotice::State(Box::new(gen1)));
+    w.press_sandbox(crate::model::sandbox::SandboxHit::AskReset);
+    assert!(w.sandbox.confirm_reset);
+
+    // An external generation change dismisses the stale confirmation prompt.
+    let mut gen2 = tests::running_state("3333333333333333");
+    gen2.generation = Some(2);
+    gen2.state_rev = 2;
+    w.on_sandbox(SandboxNotice::State(Box::new(gen2)));
+    assert!(!w.sandbox.confirm_reset, "generation change must clear confirm_reset");
+
+    // Re-opening and confirming binds ResetDisk to generation 2.
+    w.press_sandbox(crate::model::sandbox::SandboxHit::AskReset);
+    w.press_sandbox(crate::model::sandbox::SandboxHit::ConfirmReset);
+    assert!(matches!(
+        w.effects.last(),
+        Some(crate::model::workspace::Effect::Sandbox(crate::model::sandbox::SandboxEffect::ResetDisk {
+            expected_generation: Some(2)
+        }))
+    ));
 }
