@@ -42,10 +42,10 @@ impl Workspace {
                 quick_start_pending: self.quick_start_pending,
                 preferred_agent_asked: self.preferred_agent_asked,
                 setup_shown: self.machine_settings.setup.shown.clone(),
-                sandbox_visibility: self.sandbox.visibility_explicit.then(|| match self.sandbox.visibility {
-                    super::super::sandbox::HostVisibility::Both => "both".into(),
-                    super::super::sandbox::HostVisibility::SandboxOnly => "sandbox_only".into(),
-                }),
+                sandbox_visibility: self
+                    .sandbox
+                    .visibility_explicit
+                    .then_some(OrUnknown::Known(self.sandbox.visibility)),
                 sandbox_id: self.sandbox.verified_id.as_ref().map(|id| id.as_str().to_string()),
                 other: OtherKeys::default(),
             },

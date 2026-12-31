@@ -20,12 +20,12 @@ impl Machines {
 
     pub(super) fn apply_sandbox_flag(&mut self) {
         if self.sandbox_id.is_none()
-            && let Some(tagged) = self.list.iter().find(|m| m.is_sandbox)
+            && let Some(tagged) = self.list.iter().find(|m| m.daemon_is_sandbox)
         {
             self.sandbox_id = Some(tagged.id.clone());
         }
         for m in &mut self.list {
-            m.is_sandbox = m.is_sandbox || self.sandbox_id.as_ref().is_some_and(|sid| sid == &m.id);
+            m.is_sandbox = m.daemon_is_sandbox || self.sandbox_id.as_ref().is_some_and(|sid| sid == &m.id);
         }
     }
 }

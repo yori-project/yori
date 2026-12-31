@@ -172,6 +172,7 @@ fn carry_window(new: &mut SavedWindow, last: &SavedWindow, notes: &mut Vec<Strin
     new.other = last.other.clone();
     kept_unless_chosen(&mut new.diff_layout, &last.diff_layout, "the changes view's layout", notes);
     kept_unless_chosen(&mut new.agents_order, &last.agents_order, "the Agents view's order", notes);
+    kept_unless_chosen(&mut new.sandbox_visibility, &last.sandbox_visibility, "the sandbox sidebar visibility", notes);
 }
 
 /// A word this release can't read stays while `new` is the default (none),

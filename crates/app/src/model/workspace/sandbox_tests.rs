@@ -11,6 +11,7 @@ fn test_workspace() -> Workspace {
         Some(PathBuf::from("/Users/alice")),
     );
     w.sandbox.supported = true;
+    w.sandbox.snapshot_received = true;
     w
 }
 
@@ -187,4 +188,52 @@ fn sandbox_only_routes_new_tab_and_agent_menu_away_from_hidden_host_tab() {
     w.effects.clear();
     w.new_tab_in_session(crate::model::run::Run::Shell).unwrap();
     assert!(matches!(w.effects.last(), Some(Effect::Start { machine, .. }) if machine == &sb_id));
+}
+
+#[test]
+fn mutations_wait_for_authoritative_snapshot_and_rpc_failure_restores_state() {
+    let mut w = test_workspace();
+    w.sandbox.snapshot_received = false;
+    w.effects.clear();
+    w.press_sandbox(SandboxHit::StartOrStop);
+    assert!(w.effects.is_empty(), "must not mutate daemon config before initial snapshot arrives");
+
+    let mut off = running_state("");
+    off.phase = SandboxPhase::Off;
+    off.config.enabled = false;
+    off.config.network = NetworkMode::Offline;
+    w.on_sandbox(SandboxNotice::State(Box::new(off)));
+    assert!(w.sandbox.snapshot_received);
+
+    // Optimistic start rejected by RPC restores authoritative Off + Offline state.
+    w.press_sandbox(SandboxHit::StartOrStop);
+    assert_eq!(w.sandbox.phase, SandboxPhase::Starting);
+    assert!(w.sandbox.busy);
+    w.on_sandbox(SandboxNotice::Failed("disk full".into()));
+    assert_eq!(w.sandbox.phase, SandboxPhase::Off);
+    assert!(!w.sandbox.busy);
+    assert_eq!(w.sandbox.config.network, NetworkMode::Offline);
+    assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::Error("disk full".into())));
+}
+
+#[test]
+fn clearing_cached_sandbox_id_does_not_leave_ordinary_machine_flagged_as_sandbox() {
+    let mut w = test_workspace();
+    let ordinary = MachineId::new("1111111111111111");
+    w.on_machines(vec![yori_client::Machine {
+        name: "build".into(),
+        fingerprint: yori_client::Fingerprint::parse("1111111111111111").unwrap(),
+        addresses: vec!["10.0.0.2:4710".into()],
+        gives: yori_client::Gives::Owner,
+        ssh: None,
+        last_seen: None,
+        let_in: Vec::new(),
+        relay: None,
+        is_sandbox: false,
+    }]);
+    w.machines.set_sandbox_id(Some(ordinary.clone()));
+    assert!(w.machines.get(&ordinary).unwrap().is_sandbox);
+    w.machines.set_sandbox_id(None);
+    assert!(!w.machines.get(&ordinary).unwrap().is_sandbox);
+    assert!(w.machines.sandbox_id.is_none());
 }

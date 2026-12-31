@@ -89,6 +89,7 @@ struct Carrier {
     chatting: chat::Chatting,
     worktrees: worktrees::Refreshes,
     handovers: handover::Drafts,
+    sandbox: sandbox::Queue,
     pub(super) cdp: CdpTunnels,
     mic: ActiveMic,
 }
@@ -131,10 +132,11 @@ impl Carrier {
         let Start { options, svg_fonts } = start;
         let remote_only = crate::paths::remote_only_mode();
         let mic = ActiveMic::default();
-        let tasks = vec![
+        let mut tasks = vec![
             tokio::spawn(connect(options.clone(), remote_only, connected_tx.clone())),
             mic.spawn_forwarder(mic_audio_rx),
         ];
+        let sandbox = sandbox::Queue::start(notify.clone(), &mut tasks);
         Carrier {
             options,
             svg_fonts,
@@ -155,6 +157,7 @@ impl Carrier {
             chatting: chat::Chatting::default(),
             worktrees: worktrees::Refreshes::default(),
             handovers: handover::Drafts::default(),
+            sandbox,
             cdp: CdpTunnels::default(),
             mic,
         }
@@ -193,6 +196,7 @@ impl Carrier {
             chatting,
             worktrees: _,
             handovers: _,
+            sandbox: _,
             cdp: _,
             mic,
         } = self;
@@ -241,6 +245,11 @@ impl Carrier {
                 self.tasks.push(tokio::spawn(async move {
                     notify.send(Notice::Connected { this, daemonless }).await;
                     if daemonless {
+                        notify
+                            .send(Notice::Sandbox(crate::model::sandbox::SandboxNotice::Unsupported(
+                                "local sandbox is unavailable in daemonless mode".into(),
+                            )))
+                            .await;
                         tokio::join!(forwards::told(c.clone(), notify.clone()), machines_of(c, notify));
                     } else {
                         tokio::join!(
@@ -281,7 +290,7 @@ impl Carrier {
         }
         if let Effect::Sandbox(call) = effect {
             match &self.clients.client {
-                Some(here) => sandbox::run(call, here, &self.notify, &mut self.tasks),
+                Some(here) => self.sandbox.send(here.clone(), call),
                 None => sandbox::not_connected(&self.notify, &mut self.tasks),
             }
             return;

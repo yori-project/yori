@@ -77,6 +77,8 @@ pub struct MachineView {
     /// (blocks unsolicited OSC 52 clipboard writes and uses isolated browser
     /// profiles).
     pub is_sandbox: bool,
+    /// Authoritative `is_sandbox` flag last reported by the daemon's `MachineList`.
+    pub(crate) daemon_is_sandbox: bool,
 }
 
 impl MachineView {
@@ -101,6 +103,7 @@ impl MachineView {
             home_relay: None,
             last_seen: None,
             is_sandbox: false,
+            daemon_is_sandbox: false,
         }
     }
 

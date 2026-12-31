@@ -187,6 +187,7 @@ impl Machines {
                     v.ssh = m.ssh;
                     v.last_seen = m.last_seen;
                     v.relay = m.relay;
+                    v.daemon_is_sandbox = m.is_sandbox;
                     v.is_sandbox = m.is_sandbox;
                     v
                 }
@@ -195,6 +196,7 @@ impl Machines {
                     v.ssh = m.ssh;
                     v.last_seen = m.last_seen;
                     v.relay = m.relay;
+                    v.daemon_is_sandbox = m.is_sandbox;
                     v.is_sandbox = m.is_sandbox;
                     v
                 }

@@ -37,10 +37,19 @@ impl Workspace {
             self.sandbox.confirm_reset = false;
             return;
         }
-        if self.sandbox.busy {
+        if let SandboxHit::Visibility(vis) = hit {
+            self.sandbox.confirm_reset = false;
+            self.set_sandbox_visibility(vis);
+            return;
+        }
+        if !self.sandbox.snapshot_received || self.sandbox.busy {
             return;
         }
         self.sandbox.feedback = None;
+        self.dispatch_sandbox_action(hit);
+    }
+
+    fn dispatch_sandbox_action(&mut self, hit: SandboxHit) {
         match hit {
             SandboxHit::StartOrStop => self.toggle_sandbox_running(),
             SandboxHit::Restart => self.restart_sandbox(),
@@ -74,7 +83,7 @@ impl Workspace {
 
     /// Mount a host project folder read-write into `/workspace/<name>`.
     pub fn submit_sandbox_mount(&mut self, path: PathBuf) {
-        if path.as_os_str().is_empty() || self.sandbox.busy {
+        if path.as_os_str().is_empty() || !self.sandbox.snapshot_received || self.sandbox.busy {
             return;
         }
         self.sandbox.busy = true;
@@ -85,7 +94,7 @@ impl Workspace {
 
     /// Clone a host project folder into `/home/yori/projects/`.
     pub fn submit_sandbox_clone(&mut self, path: PathBuf) {
-        if path.as_os_str().is_empty() || self.sandbox.busy {
+        if path.as_os_str().is_empty() || !self.sandbox.snapshot_received || self.sandbox.busy {
             return;
         }
         self.sandbox.busy = true;
@@ -101,6 +110,7 @@ impl Workspace {
             SandboxNotice::State(state) => self.apply_daemon_sandbox_state(*state),
             SandboxNotice::Unsupported(why) => {
                 self.sandbox.supported = false;
+                self.sandbox.snapshot_received = false;
                 self.sandbox.phase = SandboxPhase::Unsupported;
                 self.sandbox.detail = why;
                 self.sandbox.busy = false;
@@ -110,9 +120,9 @@ impl Workspace {
                 self.restore_if_ready();
             }
             SandboxNotice::Failed(err) => {
-                self.sandbox.busy = false;
-                self.sandbox.progress = None;
+                self.restore_authoritative_sandbox_state();
                 self.sandbox.feedback = Some(SandboxFeedback::Error(err));
+                self.sync_sandbox_machine_state();
             }
             SandboxNotice::Cloned(result) => {
                 self.sandbox.busy = false;
@@ -125,8 +135,24 @@ impl Workspace {
         }
     }
 
+    fn restore_authoritative_sandbox_state(&mut self) {
+        if let Some(auth) = self.sandbox.last_authoritative.clone() {
+            self.sandbox.config = auth.config;
+            self.sandbox.phase = auth.phase;
+            self.sandbox.detail = if auth.detail.is_empty() { auth.unsupported_reason } else { auth.detail };
+            self.sandbox.restart_needed = auth.restart_needed;
+            self.sandbox.busy = auth.busy;
+            self.sandbox.progress = auth.progress;
+        } else {
+            self.sandbox.busy = false;
+            self.sandbox.progress = None;
+        }
+    }
+
     fn apply_daemon_sandbox_state(&mut self, state: SandboxState) {
         let was_loaded = self.sandbox.initial_loaded;
+        self.sandbox.snapshot_received = true;
+        self.sandbox.last_authoritative = Some(state.clone());
         self.sandbox.recipe = state.recipe;
         self.sandbox.supported = state.supported;
         self.sandbox.config = state.config;

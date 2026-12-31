@@ -279,9 +279,9 @@ pub struct SavedWindow {
     pub setup_shown: Vec<super::setup::StepId>,
     /// Sidebar host visibility preference (`"both"` or `"sandbox_only"`).
     /// `None` in pre-Phase-1 layouts triggers a one-time read of legacy
-    /// `YORI_CONFIG_HOME/sandbox.toml`.
+    /// `YORI_CONFIG_HOME/sandbox.toml`; unknown future values are preserved.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub sandbox_visibility: Option<String>,
+    pub sandbox_visibility: Option<OrUnknown<super::sandbox::HostVisibility>>,
     /// Last verified machine ID of the local sandbox VM, cached so restrictive
     /// sandbox guardrails stay active before the first `MachineList` arrives.
     #[serde(default, skip_serializing_if = "Option::is_none")]

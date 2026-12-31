@@ -3,6 +3,7 @@
 //! `yori_client::sandbox` types with no local VM supervision or toolkit calls.
 
 use crate::model::machines::MachineId;
+use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 pub use yori_client::SandboxCloned;
 pub use yori_client::sandbox::{
@@ -10,11 +11,13 @@ pub use yori_client::sandbox::{
     OperationKind as SandboxOperation, OperationOutcome, Phase as SandboxPhase, Progress as SandboxProgress,
     ProgressStage, Recipe as SandboxRecipe, State as SandboxState,
 };
+use yori_proto::keeping::OrUnknown;
 
 /// How `This machine` and the local sandbox appear in the sidebar.
 /// Kept as a device-local UI preference in `layout.json` (with one-time
 /// migration from legacy v0.2.x `YORI_CONFIG_HOME/sandbox.toml`).
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum HostVisibility {
     /// Show both `This machine` and the sandbox in the sidebar.
     #[default]
@@ -153,6 +156,12 @@ pub struct SandboxModel {
     pub progress: Option<SandboxProgress>,
     /// Last operation ID whose completion was already turned into feedback.
     pub seen_operation_id: u64,
+    /// True once at least one authoritative daemon sandbox snapshot has arrived
+    /// (mutations stay disabled until then so defaults never overwrite daemon config).
+    pub snapshot_received: bool,
+    /// Last authoritative snapshot pushed by the daemon, restored if an
+    /// optimistic mutation RPC is rejected.
+    pub last_authoritative: Option<SandboxState>,
     /// True once the initial daemon snapshot has been received (or when
     /// `SandboxOnly` is not set at startup so restore needs no wait).
     pub initial_loaded: bool,
@@ -176,6 +185,8 @@ impl Default for SandboxModel {
             feedback: None,
             progress: None,
             seen_operation_id: 0,
+            snapshot_received: false,
+            last_authoritative: None,
             initial_loaded: true,
         }
     }
@@ -188,20 +199,20 @@ impl SandboxModel {
     /// daemon/legacy persisted sandbox identity files when `saved_id` is absent
     /// so restrictive OSC 52 guardrails apply immediately even before the first
     /// `MachineList` or against an older daemon.
-    pub fn load_initial(saved_visibility: Option<&str>, saved_id: Option<MachineId>) -> Self {
+    pub fn load_initial(saved_visibility: Option<&OrUnknown<HostVisibility>>, saved_id: Option<MachineId>) -> Self {
         Self::load_initial_from(saved_visibility, saved_id, &crate::paths::Paths::from_env())
     }
 
     pub(crate) fn load_initial_from(
-        saved_visibility: Option<&str>,
+        saved_visibility: Option<&OrUnknown<HostVisibility>>,
         saved_id: Option<MachineId>,
         paths: &crate::paths::Paths,
     ) -> Self {
         let mut model = Self::default();
         let (visibility, explicit) = match saved_visibility {
-            Some("sandbox_only") => (HostVisibility::SandboxOnly, true),
-            Some("both") => (HostVisibility::Both, true),
-            _ => match read_legacy_visibility(paths) {
+            Some(OrUnknown::Known(vis)) => (*vis, true),
+            Some(OrUnknown::Unknown(_)) => (HostVisibility::Both, false),
+            None => match read_legacy_visibility(paths) {
                 Some(HostVisibility::SandboxOnly) => (HostVisibility::SandboxOnly, true),
                 Some(HostVisibility::Both) | None => (HostVisibility::Both, false),
             },
@@ -209,7 +220,8 @@ impl SandboxModel {
         model.visibility = visibility;
         model.visibility_explicit = explicit;
         model.verified_id = saved_id.or_else(|| read_persisted_sandbox_id(paths));
-        model.initial_loaded = !(model.supported && visibility == HostVisibility::SandboxOnly);
+        model.initial_loaded =
+            crate::paths::remote_only_mode() || !(model.supported && visibility == HostVisibility::SandboxOnly);
         model
     }
 

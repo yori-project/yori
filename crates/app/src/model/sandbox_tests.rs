@@ -43,9 +43,15 @@ fn migrates_legacy_visibility_and_reads_persisted_identity_for_immediate_guardra
     assert_eq!(m.verified_id, Some(MachineId::new("0123456789abcdef")));
 
     // Explicit "both" in layout.json is never overridden by legacy sandbox.toml.
-    let explicit_both = SandboxModel::load_initial_from(Some("both"), None, &paths);
+    let explicit_both = SandboxModel::load_initial_from(Some(&OrUnknown::Known(HostVisibility::Both)), None, &paths);
     assert_eq!(explicit_both.visibility, HostVisibility::Both);
     assert!(explicit_both.visibility_explicit);
+
+    // Unknown future value is NOT replaced by legacy sandbox.toml and stays
+    // non-explicit so `carry_window` preserves it verbatim across saves.
+    let unknown_vis = SandboxModel::load_initial_from(Some(&OrUnknown::Unknown("future_mode".into())), None, &paths);
+    assert_eq!(unknown_vis.visibility, HostVisibility::Both);
+    assert!(!unknown_vis.visibility_explicit);
 
     // Daemon active.json + gen-N/identity.json takes precedence over legacy state.json.
     std::fs::create_dir_all(paths.yori_home.join("sandbox/instances/default/gen-2")).unwrap();
@@ -56,7 +62,7 @@ fn migrates_legacy_visibility_and_reads_persisted_identity_for_immediate_guardra
         r#"{"generation":2,"fingerprint":"fedcba9876543210","public_key":"test"}"#,
     )
     .unwrap();
-    let daemon_id = SandboxModel::load_initial_from(Some("both"), None, &paths);
+    let daemon_id = SandboxModel::load_initial_from(Some(&OrUnknown::Known(HostVisibility::Both)), None, &paths);
     assert_eq!(daemon_id.verified_id, Some(MachineId::new("fedcba9876543210")));
 
     let _ = std::fs::remove_dir_all(&root);
