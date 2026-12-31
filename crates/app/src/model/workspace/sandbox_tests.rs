@@ -66,6 +66,7 @@ fn start_stop_follows_live_phase_and_requires_reset_confirmation() {
     assert_eq!(w.effects.len(), count);
 
     // Reset disk requires confirmation first
+    w.on_sandbox(SandboxNotice::Settled(None));
     w.sandbox.busy = false;
     w.press_sandbox(SandboxHit::AskReset);
     assert!(w.sandbox.confirm_reset);
@@ -97,6 +98,7 @@ fn first_start_from_image_missing_immediately_transitions_to_starting_and_stream
         downloaded_bytes: Some(750),
         total_bytes: Some(1500),
     });
+    w.on_sandbox(SandboxNotice::Settled(None));
     w.on_sandbox(SandboxNotice::State(Box::new(state)));
     assert!((progress_fraction(w.sandbox.progress.as_ref().unwrap()).unwrap() - 0.5).abs() < 0.001);
 }
@@ -154,6 +156,7 @@ fn failed_start_does_not_hide_local_and_visibility_toggle_preserves_star() {
     // Once running, SandboxOnly targets sandbox without overwriting user's saved star.
     let mut running = running_state("2222222222222222");
     running.last_operation = Some(OperationOutcome { id: 1, kind: SandboxOperation::Start, ok: true, error: None });
+    w.on_sandbox(SandboxNotice::Settled(None));
     w.on_sandbox(SandboxNotice::State(Box::new(running)));
     assert!(w.machines.local_hidden());
     assert_eq!(w.machines.starred().id, sb_id);
@@ -240,4 +243,61 @@ fn clearing_cached_sandbox_id_does_not_leave_ordinary_machine_flagged_as_sandbox
     w.machines.set_sandbox_id(None);
     assert!(!w.machines.get(&ordinary).unwrap().is_sandbox);
     assert!(w.machines.sandbox_id.is_none());
+}
+
+#[test]
+fn stale_watch_snapshot_during_pending_config_save_does_not_overwrite_edit() {
+    let mut w = test_workspace();
+    let initial = running_state("2222222222222222");
+    w.on_sandbox(SandboxNotice::State(Box::new(initial.clone())));
+    assert_eq!(w.sandbox.config.network, NetworkMode::Internet);
+
+    w.press_sandbox(SandboxHit::Network(NetworkMode::Offline));
+    assert_eq!(w.sandbox.config.network, NetworkMode::Offline);
+    assert!(w.sandbox.busy);
+
+    // Pre-save watch snapshot arrives before SaveConfig settles: must NOT revert UI.
+    w.on_sandbox(SandboxNotice::State(Box::new(initial)));
+    assert_eq!(w.sandbox.config.network, NetworkMode::Offline);
+    assert!(w.sandbox.busy);
+
+    // SaveConfig settles with the post-save authoritative state.
+    let mut updated = running_state("2222222222222222");
+    updated.config.network = NetworkMode::Offline;
+    updated.restart_needed = true;
+    w.on_sandbox(SandboxNotice::Settled(Some(Box::new(updated))));
+    assert_eq!(w.sandbox.config.network, NetworkMode::Offline);
+    assert!(w.sandbox.restart_needed);
+    assert!(!w.sandbox.busy);
+}
+
+#[test]
+fn problems_surface_even_when_last_operation_was_already_seen_and_on_machines_enforces_osc52() {
+    let mut w = test_workspace();
+    w.setup.clipboard_writes = true;
+    let mut state = running_state("2222222222222222");
+    state.last_operation = Some(OperationOutcome { id: 3, kind: SandboxOperation::Start, ok: true, error: None });
+    w.on_sandbox(SandboxNotice::State(Box::new(state.clone())));
+    assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::Running));
+
+    // Subsequent snapshot with the same seen operation ID but a new problem surfaces the problem.
+    state.problems = vec!["disk image needs recovery".into()];
+    w.on_sandbox(SandboxNotice::State(Box::new(state)));
+    assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::Error("disk image needs recovery".into())));
+
+    // A daemon-classified sandbox machine arriving via on_machines enforces OSC 52 guard.
+    let remote_sb = MachineId::new("3333333333333333");
+    assert!(w.screen_setup_for(&remote_sb).clipboard_writes);
+    w.on_machines(vec![yori_client::Machine {
+        name: "Remote Sandbox".into(),
+        fingerprint: yori_client::Fingerprint::parse("3333333333333333").unwrap(),
+        addresses: vec!["10.0.0.9:4710".into()],
+        gives: yori_client::Gives::Owner,
+        ssh: None,
+        last_seen: None,
+        let_in: Vec::new(),
+        relay: None,
+        is_sandbox: true,
+    }]);
+    assert!(!w.screen_setup_for(&remote_sb).clipboard_writes);
 }

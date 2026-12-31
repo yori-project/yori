@@ -74,8 +74,7 @@ impl Workspace {
                 self.save_sandbox_config();
             }
             SandboxHit::RemoveMount(guest_name) => {
-                self.sandbox.busy = true;
-                self.effects.push(Effect::Sandbox(SandboxEffect::RemoveMount { guest_name }));
+                self.queue_sandbox_effect(SandboxEffect::RemoveMount { guest_name });
             }
             _ => {}
         }
@@ -86,10 +85,9 @@ impl Workspace {
         if path.as_os_str().is_empty() || !self.sandbox.snapshot_received || self.sandbox.busy {
             return;
         }
-        self.sandbox.busy = true;
         self.sandbox.confirm_reset = false;
         self.sandbox.feedback = None;
-        self.effects.push(Effect::Sandbox(SandboxEffect::AddMount { host_path: path }));
+        self.queue_sandbox_effect(SandboxEffect::AddMount { host_path: path });
     }
 
     /// Clone a host project folder into `/home/yori/projects/`.
@@ -97,42 +95,78 @@ impl Workspace {
         if path.as_os_str().is_empty() || !self.sandbox.snapshot_received || self.sandbox.busy {
             return;
         }
-        self.sandbox.busy = true;
         self.sandbox.confirm_reset = false;
         self.sandbox.feedback = None;
         self.sandbox.progress = Some(indeterminate(ProgressStage::Cloning, "Cloning project into sandbox…"));
-        self.effects.push(Effect::Sandbox(SandboxEffect::CloneProject { host_path: path }));
+        self.queue_sandbox_effect(SandboxEffect::CloneProject { host_path: path });
     }
 
     /// Apply a notice from the bridge's daemon sandbox stream or RPC reply.
     pub fn on_sandbox(&mut self, notice: SandboxNotice) {
         match notice {
             SandboxNotice::State(state) => self.apply_daemon_sandbox_state(*state),
-            SandboxNotice::Unsupported(why) => {
-                self.sandbox.supported = false;
-                self.sandbox.snapshot_received = false;
-                self.sandbox.phase = SandboxPhase::Unsupported;
-                self.sandbox.detail = why;
+            SandboxNotice::Settled(state) => self.on_sandbox_settled(state),
+            SandboxNotice::Unsupported(why) => self.on_sandbox_unsupported(why),
+            SandboxNotice::Failed(err) => self.on_sandbox_failed(err),
+            SandboxNotice::Cloned(result) => self.on_sandbox_cloned(result),
+        }
+    }
+
+    fn on_sandbox_settled(&mut self, state: Option<Box<SandboxState>>) {
+        self.sandbox.pending_rpcs = self.sandbox.pending_rpcs.saturating_sub(1);
+        if self.sandbox.pending_rpcs > 0 {
+            return;
+        }
+        let buffered = self.sandbox.pending_watch_state.take();
+        if let Some(state) = state {
+            self.apply_daemon_sandbox_state(*state);
+            return;
+        }
+        if let Some(ws) = buffered
+            && (ws.busy || ws.last_operation.as_ref().is_some_and(|o| o.id > self.sandbox.seen_operation_id))
+        {
+            self.apply_daemon_sandbox_state(ws);
+        }
+    }
+
+    fn on_sandbox_unsupported(&mut self, why: String) {
+        self.sandbox.supported = false;
+        self.sandbox.snapshot_received = false;
+        self.sandbox.pending_rpcs = 0;
+        self.sandbox.pending_watch_state = None;
+        self.sandbox.phase = SandboxPhase::Unsupported;
+        self.sandbox.detail = why;
+        self.sandbox.busy = false;
+        self.sandbox.progress = None;
+        self.sandbox.initial_loaded = true;
+        self.sync_sandbox_machine_state();
+        self.restore_if_ready();
+    }
+
+    fn on_sandbox_failed(&mut self, err: String) {
+        self.sandbox.pending_rpcs = self.sandbox.pending_rpcs.saturating_sub(1);
+        if self.sandbox.pending_rpcs == 0 {
+            self.sandbox.pending_watch_state = None;
+            self.restore_authoritative_sandbox_state();
+        }
+        self.sandbox.feedback = Some(SandboxFeedback::Error(err));
+        self.sync_sandbox_machine_state();
+    }
+
+    fn on_sandbox_cloned(&mut self, result: Result<super::super::sandbox::SandboxCloned, String>) {
+        self.sandbox.pending_rpcs = self.sandbox.pending_rpcs.saturating_sub(1);
+        if self.sandbox.pending_rpcs == 0 {
+            if let Some(ws) = self.sandbox.pending_watch_state.take() {
+                self.apply_daemon_sandbox_state(ws);
+            } else {
                 self.sandbox.busy = false;
                 self.sandbox.progress = None;
-                self.sandbox.initial_loaded = true;
-                self.sync_sandbox_machine_state();
-                self.restore_if_ready();
-            }
-            SandboxNotice::Failed(err) => {
-                self.restore_authoritative_sandbox_state();
-                self.sandbox.feedback = Some(SandboxFeedback::Error(err));
-                self.sync_sandbox_machine_state();
-            }
-            SandboxNotice::Cloned(result) => {
-                self.sandbox.busy = false;
-                self.sandbox.progress = None;
-                self.sandbox.feedback = Some(match result {
-                    Ok(out) => SandboxFeedback::Cloned { guest_path: out.guest_path },
-                    Err(err) => SandboxFeedback::Error(err),
-                });
             }
         }
+        self.sandbox.feedback = Some(match result {
+            Ok(out) => SandboxFeedback::Cloned { guest_path: out.guest_path },
+            Err(err) => SandboxFeedback::Error(err),
+        });
     }
 
     fn restore_authoritative_sandbox_state(&mut self) {
@@ -156,40 +190,58 @@ impl Workspace {
         let was_loaded = self.sandbox.initial_loaded;
         self.sandbox.snapshot_received = true;
         self.sandbox.last_authoritative = Some(state.clone());
+        self.sandbox.initial_loaded = true;
+        // While local mutations are still unacknowledged in the FIFO bridge
+        // worker, buffer authoritative snapshots so earlier watch traffic
+        // cannot overwrite pending optimistic edits or re-enable controls.
+        if self.sandbox.pending_rpcs > 0 {
+            self.sandbox.pending_watch_state = Some(state);
+            if !was_loaded {
+                self.restore_if_ready();
+            }
+            return;
+        }
+        self.apply_sandbox_snapshot_fields(&state);
+        self.apply_sandbox_feedback(state.last_operation, state.problems);
+        self.sync_sandbox_machine_state();
+        if !was_loaded {
+            self.restore_if_ready();
+        }
+    }
+
+    fn apply_sandbox_snapshot_fields(&mut self, state: &SandboxState) {
         self.sandbox.recipe = state.recipe;
         self.sandbox.supported = state.supported;
-        self.sandbox.config = state.config;
+        self.sandbox.config = state.config.clone();
         self.sandbox.phase = state.phase;
-        self.sandbox.detail = if state.detail.is_empty() { state.unsupported_reason } else { state.detail };
+        self.sandbox.detail =
+            if state.detail.is_empty() { state.unsupported_reason.clone() } else { state.detail.clone() };
         self.sandbox.restart_needed = state.restart_needed;
         self.sandbox.busy = state.busy;
-        self.sandbox.progress = state.progress;
+        self.sandbox.progress = state.progress.clone();
         self.sandbox.effective_cpus = state.effective_cpus;
         self.sandbox.effective_memory_mib = state.effective_memory_mib;
         self.sandbox.target_memory_mib = state.target_memory_mib;
-        self.sandbox.initial_loaded = true;
 
         let prev_id = self.sandbox.verified_id.clone();
         if !state.verified_fingerprint.is_empty() {
-            self.sandbox.verified_id = Some(MachineId::new(state.verified_fingerprint));
+            self.sandbox.verified_id = Some(MachineId::new(state.verified_fingerprint.clone()));
         } else if state.phase == SandboxPhase::Off && state.generation.is_none() {
             self.sandbox.verified_id = None;
         }
         if prev_id != self.sandbox.verified_id {
             self.layout_changed = true;
         }
+    }
 
-        if let Some(outcome) = state.last_operation {
+    fn apply_sandbox_feedback(&mut self, outcome: Option<OperationOutcome>, problems: Vec<String>) {
+        if let Some(outcome) = outcome {
             self.apply_operation_outcome(outcome);
-        } else if let Some(first_problem) = state.problems.into_iter().next()
-            && self.sandbox.feedback.is_none()
+        }
+        if let Some(first_problem) = problems.into_iter().next()
+            && !matches!(self.sandbox.feedback, Some(SandboxFeedback::Error(_)))
         {
             self.sandbox.feedback = Some(SandboxFeedback::Error(first_problem));
-        }
-
-        self.sync_sandbox_machine_state();
-        if !was_loaded {
-            self.restore_if_ready();
         }
     }
 
@@ -214,7 +266,6 @@ impl Workspace {
 
     fn toggle_sandbox_running(&mut self) {
         self.sandbox.confirm_reset = false;
-        self.sandbox.busy = true;
         if self.sandbox.is_stoppable() {
             let mut cfg = self.sandbox.config.clone();
             cfg.enabled = false;
@@ -222,7 +273,7 @@ impl Workspace {
             self.sandbox.phase = SandboxPhase::Stopping;
             self.sandbox.progress = Some(indeterminate(ProgressStage::Stopping, "Stopping sandbox…"));
             self.sync_sandbox_machine_state();
-            self.effects.push(Effect::Sandbox(SandboxEffect::Stop(cfg)));
+            self.queue_sandbox_effect(SandboxEffect::Stop(cfg));
         } else {
             let mut cfg = self.sandbox.config.clone();
             cfg.enabled = true;
@@ -233,34 +284,31 @@ impl Workspace {
             };
             self.sandbox.phase = SandboxPhase::Starting;
             self.sandbox.progress = Some(indeterminate(ProgressStage::Booting, label));
-            self.effects.push(Effect::Sandbox(SandboxEffect::Start(cfg)));
+            self.queue_sandbox_effect(SandboxEffect::Start(cfg));
         }
     }
 
     fn restart_sandbox(&mut self) {
         self.sandbox.confirm_reset = false;
-        self.sandbox.busy = true;
         self.sandbox.phase = SandboxPhase::Starting;
         self.sandbox.progress = Some(indeterminate(ProgressStage::Booting, "Restarting sandbox…"));
-        self.effects.push(Effect::Sandbox(SandboxEffect::Action(SandboxOperation::Restart)));
+        self.queue_sandbox_effect(SandboxEffect::Action(SandboxOperation::Restart));
     }
 
     fn confirm_sandbox_reset(&mut self) {
         self.sandbox.confirm_reset = false;
-        self.sandbox.busy = true;
         self.sandbox.config.enabled = false;
         self.sandbox.phase = SandboxPhase::Stopping;
         self.sandbox.progress = Some(indeterminate(ProgressStage::Resetting, "Resetting sandbox disk…"));
         self.sync_sandbox_machine_state();
-        self.effects.push(Effect::Sandbox(SandboxEffect::Action(SandboxOperation::ResetDisk)));
+        self.queue_sandbox_effect(SandboxEffect::Action(SandboxOperation::ResetDisk));
     }
 
     fn repair_sandbox_image(&mut self) {
         self.sandbox.confirm_reset = false;
-        self.sandbox.busy = true;
         self.sandbox.phase = SandboxPhase::Starting;
         self.sandbox.progress = Some(indeterminate(ProgressStage::Checking, "Checking signed sandbox image…"));
-        self.effects.push(Effect::Sandbox(SandboxEffect::Action(SandboxOperation::RepairImage)));
+        self.queue_sandbox_effect(SandboxEffect::Action(SandboxOperation::RepairImage));
     }
 
     fn set_sandbox_visibility(&mut self, vis: HostVisibility) {
@@ -274,7 +322,13 @@ impl Workspace {
     }
 
     fn save_sandbox_config(&mut self) {
-        self.effects.push(Effect::Sandbox(SandboxEffect::SaveConfig(self.sandbox.config.clone())));
+        self.queue_sandbox_effect(SandboxEffect::SaveConfig(self.sandbox.config.clone()));
+    }
+
+    fn queue_sandbox_effect(&mut self, effect: SandboxEffect) {
+        self.sandbox.pending_rpcs += 1;
+        self.sandbox.busy = true;
+        self.effects.push(Effect::Sandbox(effect));
     }
 
     pub(super) fn sync_sandbox_machine_state(&mut self) {
@@ -289,7 +343,7 @@ impl Workspace {
         self.enforce_sandbox_clipboard_guard();
     }
 
-    fn enforce_sandbox_clipboard_guard(&mut self) {
+    pub(super) fn enforce_sandbox_clipboard_guard(&mut self) {
         let mut ids: Vec<MachineId> =
             self.machines.list.iter().filter(|m| m.is_sandbox).map(|m| m.id.clone()).collect();
         if let Some(sid) = &self.machines.sandbox_id

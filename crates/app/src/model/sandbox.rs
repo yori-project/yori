@@ -115,6 +115,9 @@ pub enum SandboxEffect {
 pub enum SandboxNotice {
     /// Live state pushed by the daemon's `WatchSandbox` stream or RPC reply.
     State(Box<SandboxState>),
+    /// A mutating RPC settled successfully on the FIFO bridge worker, carrying
+    /// the returned authoritative state when the RPC returns one.
+    Settled(Option<Box<SandboxState>>),
     /// Daemon does not advertise the `sandbox` capability (older daemon).
     Unsupported(String),
     /// A non-operation RPC (`SaveConfig`, `AddMount`, `RemoveMount`, `Action`) failed.
@@ -162,6 +165,12 @@ pub struct SandboxModel {
     /// Last authoritative snapshot pushed by the daemon, restored if an
     /// optimistic mutation RPC is rejected.
     pub last_authoritative: Option<SandboxState>,
+    /// Number of mutating sandbox RPCs currently in flight on the FIFO bridge
+    /// worker; while non-zero, watch snapshots are buffered instead of
+    /// overwriting pending optimistic edits.
+    pub pending_rpcs: usize,
+    /// Most recent `WatchSandbox` snapshot received while `pending_rpcs > 0`.
+    pub pending_watch_state: Option<SandboxState>,
     /// Effective CPU ceiling resolved by the daemon or running supervisor.
     pub effective_cpus: u32,
     /// Effective RAM ceiling in MiB resolved by the daemon or running supervisor.
@@ -193,6 +202,8 @@ impl Default for SandboxModel {
             seen_operation_id: 0,
             snapshot_received: false,
             last_authoritative: None,
+            pending_rpcs: 0,
+            pending_watch_state: None,
             effective_cpus: 0,
             effective_memory_mib: 0,
             target_memory_mib: None,
@@ -205,9 +216,9 @@ impl SandboxModel {
     /// Initialize sandbox UI state from `layout.json` (with one-time fallback
     /// read of legacy v0.2.x `YORI_CONFIG_HOME/sandbox.toml`'s `visibility`
     /// when `saved_visibility` is `None`). Also populates `verified_id` from
-    /// daemon/legacy persisted sandbox identity files when `saved_id` is absent
-    /// so restrictive OSC 52 guardrails apply immediately even before the first
-    /// `MachineList` or against an older daemon.
+    /// legacy `YORI_APP_HOME/sandbox/default/state.json` when `saved_id` is
+    /// absent so restrictive OSC 52 guardrails apply immediately even before
+    /// the first `MachineList` or `WatchSandbox` snapshot arrives.
     pub fn load_initial(saved_visibility: Option<&OrUnknown<HostVisibility>>, saved_id: Option<MachineId>) -> Self {
         Self::load_initial_from(saved_visibility, saved_id, &crate::paths::Paths::from_env())
     }
@@ -321,28 +332,11 @@ fn read_legacy_visibility(paths: &crate::paths::Paths) -> Option<HostVisibility>
     }
 }
 
-/// Synchronously read a persisted sandbox machine fingerprint from daemon
-/// `active.json`/`identity.json` or legacy `YORI_APP_HOME/sandbox/default/state.json`
-/// so OSC 52 clipboard protection is active immediately at startup.
+/// Synchronously read a persisted legacy v0.2.x sandbox machine fingerprint
+/// from `YORI_APP_HOME/sandbox/default/state.json` when `layout.json` has not
+/// cached one yet, so OSC 52 clipboard protection is active immediately at
+/// startup. Daemon-owned state always arrives via `WatchSandbox`/`MachineList`.
 fn read_persisted_sandbox_id(paths: &crate::paths::Paths) -> Option<MachineId> {
-    let active_path = paths.yori_home.join("sandbox/instances/default/active.json");
-    if let Ok(text) = std::fs::read_to_string(&active_path)
-        && let Ok(val) = serde_json::from_str::<serde_json::Value>(&text)
-    {
-        if let Some(legacy_dir) = val.get("legacy_dir").and_then(serde_json::Value::as_str)
-            && let Some(id) = read_fingerprint_file(&std::path::Path::new(legacy_dir).join("state.json"))
-                .or_else(|| read_fingerprint_file(&std::path::Path::new(legacy_dir).join("identity.json")))
-        {
-            return Some(id);
-        }
-        if let Some(gen_id) = val.get("active_generation").and_then(serde_json::Value::as_u64)
-            && let Some(id) = read_fingerprint_file(
-                &paths.yori_home.join(format!("sandbox/instances/default/gen-{gen_id}/identity.json")),
-            )
-        {
-            return Some(id);
-        }
-    }
     read_fingerprint_file(&paths.app_home.join("sandbox/default/state.json"))
 }
 

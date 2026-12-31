@@ -8,7 +8,7 @@
 
 use super::Notify;
 use super::notice::Notice;
-use crate::model::sandbox::{SandboxConfig, SandboxEffect, SandboxNotice, SandboxOperation};
+use crate::model::sandbox::{SandboxConfig, SandboxEffect, SandboxNotice, SandboxOperation, SandboxState};
 use std::sync::Arc;
 use tokio::sync::mpsc;
 use yori_client::{Client, Error};
@@ -68,14 +68,14 @@ pub(super) fn not_connected(notify: &Notify, tasks: &mut Vec<tokio::task::JoinHa
 
 async fn execute(effect: SandboxEffect, client: &Client) -> Option<SandboxNotice> {
     match effect {
-        SandboxEffect::SaveConfig(cfg) => err_notice(client.sandbox_save_config(cfg).await),
+        SandboxEffect::SaveConfig(cfg) => settled_state(client.sandbox_save_config(cfg).await),
         SandboxEffect::Start(cfg) => save_and_start(client, cfg).await,
         SandboxEffect::Stop(cfg) => save_and_stop(client, cfg).await,
-        SandboxEffect::Action(op) => err_notice(client.sandbox_action(op).await),
+        SandboxEffect::Action(op) => settled_action(client.sandbox_action(op).await),
         SandboxEffect::AddMount { host_path } => {
-            err_notice(client.sandbox_add_mount(host_path.to_string_lossy().into_owned()).await)
+            settled_state(client.sandbox_add_mount(host_path.to_string_lossy().into_owned()).await)
         }
-        SandboxEffect::RemoveMount { guest_name } => err_notice(client.sandbox_remove_mount(guest_name).await),
+        SandboxEffect::RemoveMount { guest_name } => settled_state(client.sandbox_remove_mount(guest_name).await),
         SandboxEffect::CloneProject { host_path } => {
             let path = host_path.to_string_lossy().into_owned();
             Some(SandboxNotice::Cloned(client.sandbox_clone_project(path, None).await.map_err(|e| e.to_string())))
@@ -87,7 +87,7 @@ async fn save_and_start(client: &Client, cfg: SandboxConfig) -> Option<SandboxNo
     if let Err(err) = client.sandbox_save_config(cfg).await {
         return Some(SandboxNotice::Failed(err.to_string()));
     }
-    err_notice(client.sandbox_action(SandboxOperation::Start).await)
+    settled_action(client.sandbox_action(SandboxOperation::Start).await)
 }
 
 /// Always attempt to shut down a running sandbox even if persisting `enabled = false`
@@ -97,9 +97,22 @@ async fn save_and_stop(client: &Client, cfg: SandboxConfig) -> Option<SandboxNot
     if let Err(stop_err) = client.sandbox_action(SandboxOperation::Stop).await {
         return Some(SandboxNotice::Failed(stop_err.to_string()));
     }
-    save_err.map(|e| SandboxNotice::Failed(format!("stopping sandbox, but saving settings failed: {e}")))
+    match save_err {
+        Some(e) => Some(SandboxNotice::Failed(format!("stopping sandbox, but saving settings failed: {e}"))),
+        None => Some(SandboxNotice::Settled(None)),
+    }
 }
 
-fn err_notice<T>(res: Result<T, Error>) -> Option<SandboxNotice> {
-    res.err().map(|err| SandboxNotice::Failed(err.to_string()))
+fn settled_state(res: Result<SandboxState, Error>) -> Option<SandboxNotice> {
+    Some(match res {
+        Ok(state) => SandboxNotice::Settled(Some(Box::new(state))),
+        Err(err) => SandboxNotice::Failed(err.to_string()),
+    })
+}
+
+fn settled_action<T>(res: Result<T, Error>) -> Option<SandboxNotice> {
+    Some(match res {
+        Ok(_) => SandboxNotice::Settled(None),
+        Err(err) => SandboxNotice::Failed(err.to_string()),
+    })
 }

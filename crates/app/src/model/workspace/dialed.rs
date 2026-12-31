@@ -34,6 +34,7 @@ impl Workspace {
             self.machines.list.iter().map(|m| (m.id.clone(), m.name.clone())).collect();
         let had_none = self.machines.listed && self.machines.visible_owned().next().is_none();
         self.machines.set_dialed(dialed);
+        self.enforce_sandbox_clipboard_guard();
         if had_none {
             self.machine_settings.setup.first_paired = self.machines.visible_owned().next().map(|m| m.id.clone());
         }

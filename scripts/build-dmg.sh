@@ -110,7 +110,7 @@ stage_bundle() {
   if unzip -Z1 "$checked/Yori-macos-aarch64.zip" | grep -qx YoriBrowser; then
     has_browser=1
   fi
-  if [ -f "$checked/yori-vm-macos-aarch64" ] && [ -f "$contents/MacOS/yori-vm" ]; then
+  if [ -f "$checked/yori-vm-macos-aarch64" ]; then
     has_vm=1
   fi
   if [ -f "$checked/yori-browser-tools-macos-aarch64.tar.zst" ] && [ -f "$contents/Resources/yori-browser-tools-macos-aarch64.tar.zst" ]; then

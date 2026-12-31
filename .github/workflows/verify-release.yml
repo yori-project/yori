@@ -136,6 +136,11 @@ jobs:
           export YORI_HOME="$RUNNER_TEMP/home" YORI_CONFIG_HOME="$RUNNER_TEMP/config" YORI_APP_HOME="$RUNNER_TEMP/app"
           "$RUNNER_TEMP/mac/yori-app-install" bundle "$RUNNER_TEMP/mac/yori-app" held/files/yori-macos-aarch64 stage
           mkdir -p rehearsal/checked
+          if [ -f held/files/yori-vm-macos-aarch64 ]; then
+            cp held/files/yori-vm-macos-aarch64 stage/Yori.app/Contents/MacOS/yori-vm
+            chmod 755 stage/Yori.app/Contents/MacOS/yori-vm
+            cp held/files/yori-vm-macos-aarch64 rehearsal/checked/
+          fi
           mv stage/Yori.app/Contents rehearsal/contents
           cp held/files/yori-macos-aarch64 held/files/Yori-macos-aarch64.zip rehearsal/checked/
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

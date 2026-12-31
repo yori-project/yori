@@ -291,14 +291,7 @@ fn status_label(w: &Workspace, look: &Look) -> Shown {
         return look.show(Theirs::typed(prog.label.as_str()));
     }
     match w.sandbox.phase {
-        SandboxPhase::Running => {
-            let base = look.show(msg::running());
-            if let Some(res) = format_resources(w) {
-                look.show(Theirs::typed(format!("{} · {res}", base.text())))
-            } else {
-                base
-            }
-        }
+        SandboxPhase::Running => running_status_label(w, look),
         SandboxPhase::Starting | SandboxPhase::Authenticating => look.show(msg::starting()),
         SandboxPhase::Stopping => look.show(msg::stopping()),
         SandboxPhase::ImageMissing => look.show(msg::image_missing()),
@@ -313,22 +306,28 @@ fn status_label(w: &Workspace, look: &Look) -> Shown {
     }
 }
 
-fn format_resources(w: &Workspace) -> Option<String> {
+fn running_status_label(w: &Workspace, look: &Look) -> Shown {
     let cpus = w.sandbox.effective_cpus;
     let max_mib = w.sandbox.effective_memory_mib;
     if cpus == 0 || max_mib == 0 {
-        return None;
+        return look.show(msg::running());
     }
+    let cpus_s = cpus.to_string();
     let max_gb = format_gib(max_mib);
     if w.sandbox.config.resource_mode == crate::model::sandbox::ResourceMode::Auto {
         if let Some(target_mib) = w.sandbox.target_memory_mib
             && target_mib < max_mib
         {
-            return Some(format!("Auto ({cpus} cores · {} / {max_gb})", format_gib(target_mib)));
+            let cur_gb = format_gib(target_mib);
+            return look.show(msg::running_auto_scaled(
+                Theirs::typed(&cpus_s),
+                Theirs::typed(&cur_gb),
+                Theirs::typed(&max_gb),
+            ));
         }
-        return Some(format!("Auto (up to {cpus} cores · {max_gb})"));
+        return look.show(msg::running_auto(Theirs::typed(&cpus_s), Theirs::typed(&max_gb)));
     }
-    Some(format!("{cpus} cores · {max_gb}"))
+    look.show(msg::running_manual(Theirs::typed(&cpus_s), Theirs::typed(&max_gb)))
 }
 
 fn format_gib(mib: u64) -> String {

@@ -53,7 +53,9 @@ fn migrates_legacy_visibility_and_reads_persisted_identity_for_immediate_guardra
     assert_eq!(unknown_vis.visibility, HostVisibility::Both);
     assert!(!unknown_vis.visibility_explicit);
 
-    // Daemon active.json + gen-N/identity.json takes precedence over legacy state.json.
+    // Daemon-private active.json is NOT parsed directly by yori-app; legacy
+    // app-owned state.json remains the only startup fallback when layout.json
+    // has not cached a verified ID yet.
     std::fs::create_dir_all(paths.yori_home.join("sandbox/instances/default/gen-2")).unwrap();
     std::fs::write(paths.yori_home.join("sandbox/instances/default/active.json"), r#"{"active_generation":2}"#)
         .unwrap();
@@ -62,8 +64,8 @@ fn migrates_legacy_visibility_and_reads_persisted_identity_for_immediate_guardra
         r#"{"generation":2,"fingerprint":"fedcba9876543210","public_key":"test"}"#,
     )
     .unwrap();
-    let daemon_id = SandboxModel::load_initial_from(Some(&OrUnknown::Known(HostVisibility::Both)), None, &paths);
-    assert_eq!(daemon_id.verified_id, Some(MachineId::new("fedcba9876543210")));
+    let from_legacy_only = SandboxModel::load_initial_from(Some(&OrUnknown::Known(HostVisibility::Both)), None, &paths);
+    assert_eq!(from_legacy_only.verified_id, Some(MachineId::new("0123456789abcdef")));
 
     let _ = std::fs::remove_dir_all(&root);
 }
