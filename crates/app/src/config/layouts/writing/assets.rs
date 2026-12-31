@@ -13,6 +13,10 @@ pub(super) struct Pending {
 }
 
 impl Pending {
+    pub(super) fn is_new(&self) -> bool {
+        self.root.is_some()
+    }
+
     pub(super) fn destination(&mut self, parent: &Folder, name: &str) -> io::Result<Folder> {
         match parent.existing(name) {
             Err(e) if e.kind() == ErrorKind::NotFound => {}

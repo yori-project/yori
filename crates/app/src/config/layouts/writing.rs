@@ -120,11 +120,37 @@ fn stage(folder: &Folder, text: impl AsRef<[u8]>) -> io::Result<Stage> {
     Ok(temp)
 }
 
-/// Supply a complete reference without replacing any existing entry.
+/// Supply or refresh a regular reference file without ever following or
+/// replacing a symlink or directory.
 pub(super) fn supply(config: &Path, name: &str, text: &str) -> io::Result<()> {
     let dir = Folder::layouts(config)?;
-    match stage(&dir, text)?.install(name) {
-        Err(e) if e.kind() == ErrorKind::AlreadyExists => Ok(()),
+    match stage(&dir, text)?.overwrite(name) {
+        Err(e) if e.kind() == ErrorKind::InvalidInput => Ok(()),
         result => result,
     }
+}
+
+/// Atomically create or replace `<layouts>/<name>/layout.json` without
+/// following symlinks. New folders become visible only once their JSON file
+/// is staged and synced; existing folders overwrite atomically even if the
+/// prior file was corrupt or unreadable.
+pub(super) fn save_text(config: &Path, name: &str, text: &str) -> Result<(), Said> {
+    let path = Theirs::path(format!("{FOLDER}/{name}/{FILE}"));
+    let cant = |e: Error| Said::from(config_says::cant_write(path.clone(), Theirs::error(e)));
+    let root = Folder::layouts(config).map_err(cant)?;
+    let mut pending = assets::Pending::default();
+    let dir = pending.destination(&root, name).map_err(cant)?;
+    let temp = stage(&dir, text.as_bytes()).map_err(cant)?;
+    if pending.is_new() {
+        pending.create(temp, name).map_err(cant)?;
+        pending.commit();
+        return Ok(());
+    }
+    #[cfg(unix)]
+    if let Ok(old) = dir.read(FILE)
+        && old.metadata().is_ok_and(|m| m.is_file())
+    {
+        let _ = preserve_permissions(&old, &temp.file);
+    }
+    temp.overwrite(FILE).map_err(cant)
 }

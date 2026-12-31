@@ -51,7 +51,6 @@ pub const MAX_THEME_NAME: usize = 64;
 pub const SETTLE: Duration = Duration::from_millis(40);
 /// The folders in the config folder that hold files of the person's.
 const FOLDERS: [&str; 4] = ["themes", languages::FOLDER, icon_file::FOLDER, layouts::FOLDER];
-/// The most writes waiting for the thread.
 const QUEUE: usize = 16;
 
 /// A theme file in `themes/`.
@@ -145,6 +144,8 @@ pub enum Notice {
     LanguageFile(Result<PathBuf, Said>),
     /// The result for one [`Config::write_layout`] request, before reloading.
     LayoutWritten(u64, Result<CopyResult, Said>),
+    /// Completion callback fired after a config-thread layout write and reload.
+    LayoutWriteDone(layouts::LayoutWriteDone),
     /// The change to the quick actions asked of
     /// [`Config::change_quick_actions`], likewise.
     QuickActionsChanged(Result<(), String>),
@@ -161,6 +162,7 @@ enum Request {
     AddIcon(PathBuf),
     UseLayouts(Vec<String>),
     WriteLayout(NewLayout),
+    RunLayoutWrite(layouts::LayoutWriteWork),
     Set { id: u64, key: String, value: toml::Value },
     Reload,
 }
@@ -381,7 +383,6 @@ pub(crate) use files::{NewFile, write_atomic};
 pub use languages::LanguageFile;
 pub use layouts::read_in_use;
 pub use watch::Waker;
-
 mod action_icons;
 mod confirming;
 mod files;
@@ -393,8 +394,7 @@ mod quick_actions;
 mod settings_file;
 mod snippets;
 
-/// The OS's file notifications, and a way to wake the thread.
-mod watch;
-
 #[cfg(test)]
 mod tests;
+/// The OS's file notifications, and a way to wake the thread.
+mod watch;

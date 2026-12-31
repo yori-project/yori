@@ -107,6 +107,7 @@ notices! {
     GitRead { .. } => "notice: a git read's answer", Window;
     ShellRead { .. } => "notice: a shell log read", Window;
     UsageFacts { .. } => "notice: a machine's usage facts", Window;
+    AppBridgeAsk(..) => "notice: an app-bridge call", Window;
     BrowserAsk { .. } => "notice: a browser agent call", Feature;
     BrowserCdpOpen { .. } => "notice: a browser CDP stream open", Feature;
     BrowserCdpClosed { .. } => "notice: a browser CDP stream closed", Feature;

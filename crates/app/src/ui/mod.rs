@@ -17,6 +17,7 @@
 mod about_to_wait;
 mod agent_picker;
 pub mod agents_view;
+mod app_bridge;
 mod automation_answer;
 mod automation_files;
 mod automation_input;
@@ -394,6 +395,6 @@ pub struct App {
     /// The windows brought forward for second starts: how often, and the last.
     raises: u64,
     raised: Option<crate::model::layout::WindowId>,
-    /// Viewer image/SVG surface texture IDs currently uploaded to `Gpu::surfaces`.
     viewer_surfaces: HashSet<u64>,
+    bridge_switches: Vec<app_bridge::PendingSwitch>,
 }

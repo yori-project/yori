@@ -104,6 +104,11 @@ impl Workspace {
         origin
     }
 
+    /// Window currently displaying `(machine, id)`, if any.
+    pub fn window_of_terminal(&self, machine: &MachineId, id: &TerminalId) -> Option<WindowId> {
+        self.open_host(machine, id).and_then(|pane| self.layout.window_of_pane(pane))
+    }
+
     fn open_host(&self, machine: &MachineId, id: &TerminalId) -> Option<PaneId> {
         let shown = self.shown_panes();
         self.layout

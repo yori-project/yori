@@ -89,6 +89,7 @@ impl<N: Fn(Notice)> Follower<N> {
                 self.reload();
                 *reloaded = true;
             }
+            Request::RunLayoutWrite(work) => self.run_layout_write(work, reloaded),
             Request::UseLayouts(names) => {
                 self.last.layouts.use_only(names);
                 self.reload();
@@ -100,6 +101,15 @@ impl<N: Fn(Notice)> Follower<N> {
             }
             Request::Reload => {}
         }
+    }
+
+    fn run_layout_write(&mut self, work: layouts::LayoutWriteWork, reloaded: &mut bool) {
+        let (saved, finish) = work(&self.paths.config);
+        if saved {
+            self.reload();
+            *reloaded = true;
+        }
+        (self.notify)(Notice::LayoutWriteDone(finish));
     }
 
     fn show_after(&mut self, notice: Notice, reloaded: &mut bool) {
@@ -129,5 +139,17 @@ impl<N: Fn(Notice)> Follower<N> {
         self.last = loaded.last();
         self.watcher.watch_files(&self.paths.config, &loaded);
         (self.notify)(Notice::Loaded(Box::new(loaded)));
+    }
+}
+
+impl super::Config {
+    /// Run a validated layout write on the config worker thread, reloading
+    /// before invoking the returned completion callback on the UI thread.
+    pub(crate) fn run_layout_write(&self, work: layouts::LayoutWriteWork) -> Result<(), crate::language::Said> {
+        self.requests
+            .try_send(Request::RunLayoutWrite(work))
+            .map_err(|_| crate::language::Said::from(crate::language::messages::config::too_many_changes()))?;
+        self.waker.wake();
+        Ok(())
     }
 }

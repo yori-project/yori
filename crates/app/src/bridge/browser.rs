@@ -5,10 +5,10 @@ use super::Notify;
 use super::cdp::{AttachSpec, CdpTunnels};
 use super::cdp_http::{self, HttpSpec};
 use super::notice::Notice;
+use crate::model::browser::agent::sanitize_cdp_path;
 use crate::model::browser::tailremote::{self, RemoteDesktopStatus};
 use crate::model::layout::PaneId;
 use crate::model::machines::MachineId;
-use serde_json::Value;
 use std::sync::Arc;
 use yori_client::{BrowserHostEvent, BrowserReply, Client};
 
@@ -25,7 +25,7 @@ pub(super) async fn host(client: Arc<Client>, machine: MachineId, tunnels: CdpTu
         match ev {
             BrowserHostEvent::Ask(ask) if ask.action == "cdp_http" => {
                 if let Some(port) = tunnels.allowed_port(&machine, ask.session) {
-                    let path = parse_json_path(&ask.params_json);
+                    let path = sanitize_cdp_path(&ask.params_json);
                     let spec = HttpSpec { call_id: ask.call_id, port, path, open_url: None };
                     cdp_http::http_get(Some(client.clone()), spec, &mut fast_tasks);
                 } else {
@@ -55,15 +55,7 @@ pub(super) async fn host(client: Arc<Client>, machine: MachineId, tunnels: CdpTu
     }
 }
 
-fn parse_json_path(params_json: &str) -> String {
-    serde_json::from_str::<Value>(params_json)
-        .ok()
-        .and_then(|v| v.get("path").and_then(Value::as_str).map(str::to_string))
-        .filter(|p| p.starts_with("/json"))
-        .unwrap_or_else(|| "/json/version".into())
-}
-
-/// Send one control reply back to the calling daemon.
+/// Send one control reply back to the calling daemon (over `app-bridge` when supported).
 pub(super) fn respond(
     client: Option<Arc<Client>>,
     call_id: u64,
@@ -72,7 +64,7 @@ pub(super) fn respond(
 ) {
     let Some(client) = client else { return };
     tasks.push(tokio::spawn(async move {
-        let _ = client.respond_browser_ask(call_id, reply).await;
+        super::app_bridge::send_browser_reply(&client, call_id, reply).await;
     }));
 }
 

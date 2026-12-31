@@ -122,6 +122,23 @@ impl Stage {
         Ok(())
     }
 
+    pub(super) fn overwrite(self, name: &str) -> io::Result<()> {
+        let old = match self.folder.read(name) {
+            Ok(old) => old,
+            Err(e) if e.kind() == ErrorKind::NotFound => return self.install(name),
+            Err(e) => return Err(e),
+        };
+        let backup = super::super::super::files::temporary_name()?;
+        let dir = Folder(self.folder.0.try_clone()?);
+        dir.rename(&old, &backup)?;
+        if let Err(error) = self.install(name) {
+            let _ = dir.rename(&old, name);
+            return Err(error);
+        }
+        let _ = remove(&old);
+        Ok(())
+    }
+
     pub(super) fn replace(
         self,
         old: File,

@@ -51,8 +51,7 @@ pub fn run() -> Result<(), String> {
 /// Run the app, which `lock` gives the state's folder.
 fn run_with(paths: Paths, lock: persist::StateLock) -> Result<(), String> {
     let platform = Platform::current();
-    // The config folder, read once before the window opens; from then on
-    // its own thread watches it (`config.rs`).
+    // The config folder, read once before the window opens (`config.rs`).
     let mut loaded = config::load(&paths, platform, &config::Last::default());
     let settings = loaded.settings.clone();
     let (theme, theme_problems) = chosen_theme::resolve(&settings.theme, None, &loaded.themes);
@@ -216,6 +215,7 @@ fn run_with(paths: Paths, lock: persist::StateLock) -> Result<(), String> {
         titled: None,
         browser_pointer: super::browser_input::BrowserPointerState::default(),
         viewer_surfaces: HashSet::new(),
+        bridge_switches: Vec::new(),
     };
     // Every pane's screen gets the theme's look, the cursor's default and
     // the answers to programs' queries.

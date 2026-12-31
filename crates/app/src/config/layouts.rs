@@ -12,7 +12,7 @@ mod writing;
 
 use crate::language::messages::{config as config_says, layouts as says};
 use crate::language::{Said, Theirs};
-use crate::model::layouts::names::{NameRefused, allowed, same};
+use crate::model::layouts::names::{NameRefused, allowed, new_name, same};
 use crate::model::layouts::{FileRead, Found, MAX_FILE, Wrong, read, shown_word};
 use std::fs::File;
 use std::io::Read as _;
@@ -45,6 +45,11 @@ pub(super) fn supply_references(config: &Path) {
     }
 }
 
+/// Callback fired on the UI thread after a config-thread layout write and reload.
+pub(crate) type LayoutWriteDone = Box<dyn FnOnce() + Send>;
+/// Work unit run on the config thread to validate and save a layout.
+pub(crate) type LayoutWriteWork = Box<dyn FnOnce(&Path) -> (bool, LayoutWriteDone) + Send>;
+
 /// The folder, in the config folder.
 pub(crate) const FOLDER: &str = "layouts";
 /// The most layouts listed.
@@ -61,6 +66,35 @@ pub(crate) fn text_for_check(config: &Path, name: &str) -> Result<(String, Strin
     let path = format!("{folder}/{}", crate::model::layouts::FILE);
     let text = read_text(open_in(&root, &path)?)?;
     Ok((folder, text))
+}
+
+/// Atomically save validated layout JSON for `name`, refusing built-ins,
+/// non-portable folder names, symlinked folders, and creation past
+/// [`MAX_LAYOUTS`]. Resolves existing folders case-insensitively against the
+/// picker's namespace and returns the canonical folder spelling written.
+pub(crate) fn save_text(config: &Path, name: &str, text: &str) -> Result<String, Said> {
+    let valid = new_name(name).map_err(|why| match why {
+        NameRefused::Yoris => Said::from(says::yoris_name()),
+        NameRefused::NotAName => Said::from(says::bad_name()),
+    })?;
+    let dir = config.join(FOLDER);
+    let picker = names(&dir, &mut Vec::new(), Listing::Picker);
+    let real = names(&dir, &mut Vec::new(), Listing::Check);
+    let canonical = match picker.iter().find(|folder| same(folder, valid.as_str())) {
+        Some(folder) => {
+            if !real.iter().any(|r| r == folder) {
+                return Err(Said::AsSent(format!("`{folder}` is a linked layout folder and cannot be overwritten")));
+            }
+            folder.clone()
+        }
+        None if picker.len() >= MAX_LAYOUTS => {
+            let too_many = config_says::too_many_files(Theirs::number(MAX_LAYOUTS));
+            return Err(config_says::of_file(Theirs::path("layouts/"), too_many).into());
+        }
+        None => valid.as_str().to_owned(),
+    };
+    writing::save_text(config, &canonical, text)?;
+    Ok(canonical)
 }
 
 /// The layouts of the config folder `config`: the files of those `last` had

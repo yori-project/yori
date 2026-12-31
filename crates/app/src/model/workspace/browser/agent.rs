@@ -10,13 +10,12 @@
 //!   tunnels and the daemon's session loopback listener.
 
 use super::agent_open::{requested_open_port, requested_open_url, validate_open_params};
-use crate::model::browser::agent::{AgentConsent, NewPageRequest, PendingAsk, err_reply};
+use crate::model::browser::agent::{AgentConsent, NewPageRequest, PendingAsk, err_reply, sanitize_cdp_path};
 use crate::model::browser::state::BrowserEffect;
 use crate::model::browser::{BrowserMode, BrowserPane, normalise_address};
 use crate::model::layout::PaneId;
 use crate::model::machines::MachineId;
 use crate::model::workspace::{Effect, Workspace};
-use serde_json::Value;
 use yori_client::{BrowserAsk, BrowserCdpOpen, BrowserReply, SessionId};
 
 impl Workspace {
@@ -252,11 +251,7 @@ impl Workspace {
             self.reply_browser_agent(machine, ask.call_id, err_reply("isolated Agent browser is not running"));
             return;
         };
-        let path = serde_json::from_str::<Value>(&ask.params_json)
-            .ok()
-            .and_then(|v| v.get("path").and_then(Value::as_str).map(str::to_string))
-            .filter(|p| p.starts_with("/json"))
-            .unwrap_or_else(|| "/json/version".into());
+        let path = sanitize_cdp_path(&ask.params_json);
         self.effects.push(Effect::Browser(BrowserEffect::CdpHttp {
             machine,
             call_id: ask.call_id,

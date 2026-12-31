@@ -70,6 +70,7 @@ impl App {
                 self.reporting.answered(&machine, facts);
                 false
             }
+            Notice::AppBridgeAsk(machine, ask, reply) => self.handle_app_bridge(machine, ask, reply),
             Notice::Sessions(list) => {
                 self.workspace.on_sessions(list);
                 self.check_build();

@@ -44,6 +44,22 @@ impl Folder {
         self.open(name, libc::O_RDONLY)
     }
 
+    pub(super) fn check_regular_or_missing(&self, name: &str) -> io::Result<()> {
+        let component = CString::new(name)?;
+        let mut stat = std::mem::MaybeUninit::<libc::stat>::uninit();
+        // SAFETY: live directory descriptor, NUL-terminated single component, valid out pointer.
+        let rc = unsafe {
+            libc::fstatat(self.0.as_raw_fd(), component.as_ptr(), stat.as_mut_ptr(), libc::AT_SYMLINK_NOFOLLOW)
+        };
+        if rc < 0 {
+            let err = Error::last_os_error();
+            return if err.kind() == ErrorKind::NotFound { Ok(()) } else { Err(err) };
+        }
+        // SAFETY: initialized by successful fstatat above.
+        let mode = unsafe { stat.assume_init() }.st_mode & libc::S_IFMT;
+        if mode == libc::S_IFREG { Ok(()) } else { Err(ErrorKind::InvalidInput.into()) }
+    }
+
     fn open(&self, name: &str, flags: i32) -> io::Result<File> {
         let name = CString::new(name)?;
         let flags = flags | libc::O_CLOEXEC | libc::O_NOFOLLOW | libc::O_NONBLOCK | libc::O_NOCTTY;
@@ -78,8 +94,16 @@ fn same_file(a: &File, b: &File) -> io::Result<bool> {
 }
 
 impl Stage {
+    #[cfg(test)]
     pub(super) fn install(mut self, name: &str) -> io::Result<()> {
         self.publish(name)?;
+        self.cleanup = false;
+        Ok(())
+    }
+
+    pub(super) fn overwrite(mut self, name: &str) -> io::Result<()> {
+        self.folder.check_regular_or_missing(name)?;
+        self.rename(name, Mode::Overwrite)?;
         self.cleanup = false;
         Ok(())
     }
@@ -117,25 +141,7 @@ impl Stage {
         }
         let dir = self.folder.0.as_raw_fd();
         let (from, to) = (CString::new(self.name.as_str())?, CString::new(name)?);
-        #[cfg(target_os = "linux")]
-        let result = {
-            let flags = match mode {
-                Mode::Create => libc::RENAME_NOREPLACE,
-                Mode::Exchange => libc::RENAME_EXCHANGE,
-            };
-            // SAFETY: both components are terminated, both descriptors live.
-            unsafe { libc::renameat2(dir, from.as_ptr(), dir, to.as_ptr(), flags) }
-        };
-        #[cfg(target_os = "macos")]
-        let result = {
-            let flags = match mode {
-                Mode::Create => libc::RENAME_EXCL,
-                Mode::Exchange => libc::RENAME_SWAP,
-            };
-            // SAFETY: as above, both components are relative to the pinned folder.
-            unsafe { libc::renameatx_np(dir, from.as_ptr(), dir, to.as_ptr(), flags) }
-        };
-        if result < 0 {
+        if rename_raw(dir, &from, &to, mode) < 0 {
             return Err(Error::last_os_error());
         }
         self.cleanup = false;
@@ -145,9 +151,32 @@ impl Stage {
     }
 }
 
+fn rename_raw(dir: libc::c_int, from: &CString, to: &CString, mode: Mode) -> libc::c_int {
+    #[cfg(target_os = "linux")]
+    {
+        let flags = match mode {
+            Mode::Create => libc::RENAME_NOREPLACE,
+            Mode::Exchange => libc::RENAME_EXCHANGE,
+            Mode::Overwrite => 0,
+        };
+        // SAFETY: both components are terminated, both descriptors live.
+        unsafe { libc::renameat2(dir, from.as_ptr(), dir, to.as_ptr(), flags) }
+    }
+    #[cfg(target_os = "macos")]
+    {
+        // SAFETY: both components are relative to the pinned folder.
+        match mode {
+            Mode::Overwrite => unsafe { libc::renameat(dir, from.as_ptr(), dir, to.as_ptr()) },
+            Mode::Create => unsafe { libc::renameatx_np(dir, from.as_ptr(), dir, to.as_ptr(), libc::RENAME_EXCL) },
+            Mode::Exchange => unsafe { libc::renameatx_np(dir, from.as_ptr(), dir, to.as_ptr(), libc::RENAME_SWAP) },
+        }
+    }
+}
+
 enum Mode {
     Create,
     Exchange,
+    Overwrite,
 }
 
 impl Drop for Stage {

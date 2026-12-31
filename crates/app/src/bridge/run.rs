@@ -259,6 +259,7 @@ impl Carrier {
                             updates::latest_release_of(c.clone(), notify.clone()),
                             updates::this_machine_s_relay(c.clone(), notify.clone()),
                             forwards::told(c.clone(), notify.clone()),
+                            super::app_bridge::host(c.clone(), id.clone(), cdp.clone(), notify.clone()),
                             browser::host(c.clone(), id.clone(), cdp, notify.clone()),
                             machines_of(c.clone(), notify)
                         );

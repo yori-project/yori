@@ -51,6 +51,10 @@ impl App {
                 self.workspace.on_layout_copied(id, result);
                 self.redraw_all();
             }
+            config::Notice::LayoutWriteDone(finish) => {
+                finish();
+                self.redraw_all();
+            }
             config::Notice::LanguageFile(file) => {
                 self.workspace.open_language_file(file);
                 self.redraw_all();
@@ -71,6 +75,7 @@ impl App {
         self.workspace.themes = themes;
         self.use_languages(loaded.languages);
         self.workspace.layouts_read(loaded.layouts);
+        self.finish_bridge_switches();
         // Window titles, which only follow the model's version, say it too.
         self.workspace.version += 1;
         let old = std::mem::replace(&mut self.settings, loaded.settings);

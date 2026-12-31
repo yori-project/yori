@@ -26,7 +26,7 @@ pub struct Layouts {
     pub(super) yoris_layout: Arc<Layout>,
     look: LookNumbers,
     /// The person's, as last read.
-    pub(super) found: Found,
+    pub(crate) found: Found,
     /// The copies being made.
     pub copies: Copies,
     /// Layout names already warned about, across windows and launches.
@@ -72,7 +72,7 @@ pub struct Picked {
     /// The pick as last read well; none while Yori's own shows.
     pub(crate) shown: Option<Arc<Layout>>,
     /// One asked for, whose file is being read.
-    asked: Option<String>,
+    pub(crate) asked: Option<String>,
     /// The numbers used to lower the last good file for this window.
     measured: Option<LookNumbers>,
     /// What the person was last told is wrong with the pick's file.
