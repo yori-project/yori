@@ -291,7 +291,7 @@ impl Carrier {
         }
         if let Effect::Sandbox { epoch, effect: call } = effect {
             match &self.clients.client {
-                Some(here) => self.sandbox.send(here.clone(), epoch, call),
+                Some(_) => self.sandbox.send(epoch, call),
                 None => sandbox::not_connected(&self.notify, &mut self.tasks),
             }
             return;

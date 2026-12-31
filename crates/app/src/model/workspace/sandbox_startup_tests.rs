@@ -316,4 +316,17 @@ fn watch_stopped_restores_host_routing_and_newer_problem_replaces_stale_op_error
     r.on_sandbox(SandboxNotice::State(Box::new(restarting)));
     assert!(r.should_defer_default_shell(), "Restart Stopping transition must keep startup shell deferred");
     assert!(r.sandbox.deferred_default_shell);
+
+    // A Running snapshot on a new generation with empty verified_fingerprint must NOT
+    // hide local or route to the previous generation's cached verified_id.
+    let mut g = tests::test_workspace();
+    g.sandbox.visibility = HostVisibility::SandboxOnly;
+    g.on_sandbox(SandboxNotice::State(Box::new(tests::running_state("3333333333333333"))));
+    assert!(g.sandbox.hides_local());
+    let mut unverified_gen2 = tests::running_state("");
+    unverified_gen2.generation = Some(2);
+    unverified_gen2.state_rev = 2;
+    g.on_sandbox(SandboxNotice::State(Box::new(unverified_gen2)));
+    assert!(!g.sandbox.hides_local(), "empty verified_fingerprint must not reuse old generation for routing");
+    assert_eq!(g.sandbox.verified_id, Some(MachineId::new("3333333333333333")));
 }

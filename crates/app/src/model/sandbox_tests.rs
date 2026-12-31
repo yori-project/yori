@@ -12,6 +12,8 @@ fn hides_local_only_when_supported_enabled_running_verified_and_sandbox_only() {
     assert!(!m.hides_local());
     m.phase = SandboxPhase::Running;
     m.verified_id = Some(MachineId::new("2222222222222222"));
+    assert!(!m.hides_local(), "cached verified_id alone must not hide local without live_verified_id");
+    m.live_verified_id = Some(MachineId::new("2222222222222222"));
     assert!(m.hides_local());
     m.config.enabled = false;
     assert!(!m.hides_local());

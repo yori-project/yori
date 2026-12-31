@@ -1,13 +1,32 @@
 //! User-triggered sandbox control actions from Settings → Machines.
 
+use super::super::machines::MachineId;
 use super::super::sandbox::{
     HostVisibility, ProgressStage, SandboxConfigPatch, SandboxEffect, SandboxHit, SandboxModel, SandboxOperation,
     SandboxPhase,
 };
+use super::machine_settings::Section;
 use super::{Effect, Workspace};
 use std::path::PathBuf;
 
 impl Workspace {
+    /// True when Settings → Machines is open and the sandbox section needs an
+    /// active spinner / indeterminate bar tick.
+    pub fn sandbox_spins(&self) -> bool {
+        if !self.sandbox.supported || !self.sandbox.is_working() {
+            return false;
+        }
+        self.settings_section == Section::Machines && self.settings_tab.is_some()
+    }
+
+    /// True when `machine` is a daemon-hosted sandbox VM (checked both via the
+    /// daemon's `Machine::is_sandbox` flag and the cached local `sandbox_id`
+    /// fallback before `MachineList` arrives).
+    pub fn is_sandbox_machine(&self, machine: &MachineId) -> bool {
+        self.machines.sandbox_id.as_ref().is_some_and(|id| id == machine)
+            || self.machines.get(machine).is_some_and(|m| m.is_sandbox)
+    }
+
     /// Handle a click on a control in the Settings → Machines sandbox card.
     pub fn press_sandbox(&mut self, hit: SandboxHit) {
         if !self.sandbox.supported {

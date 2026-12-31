@@ -180,8 +180,11 @@ pub struct SandboxModel {
     pub detail: String,
     /// True when config changed a boot-time option requiring VM restart.
     pub restart_needed: bool,
-    /// Host-verified [`MachineId`] of the local sandbox VM.
+    /// Host-verified [`MachineId`] of the local sandbox VM (cached for OSC 52).
     pub verified_id: Option<MachineId>,
+    /// Verified [`MachineId`] reported by the daemon for the current live
+    /// generation; required for `SandboxOnly` host hiding and shell routing.
+    pub live_verified_id: Option<MachineId>,
     /// True once `verified_id` (including explicit `None`) is authoritative,
     /// preventing cleared IDs from re-importing legacy `state.json`.
     pub id_authoritative: bool,
@@ -253,6 +256,7 @@ impl Default for SandboxModel {
             detail: String::new(),
             restart_needed: false,
             verified_id: None,
+            live_verified_id: None,
             id_authoritative: false,
             busy: false,
             confirm_reset: false,
@@ -310,15 +314,14 @@ impl SandboxModel {
         self.verified_id.clone()
     }
 
-    /// True when the sandbox is running, verified, and configured to hide
-    /// `This machine`. Keeping `This machine` visible when the VM is off
-    /// prevents a crash or reboot from leaving the user stranded.
+    /// True when the sandbox is running, verified on its current generation,
+    /// and configured to hide `This machine`.
     pub fn hides_local(&self) -> bool {
         self.supported
             && self.config.enabled
             && self.visibility == HostVisibility::SandboxOnly
             && self.is_running()
-            && self.verified_id.is_some()
+            && self.live_verified_id.is_some()
     }
 
     /// True when the inline Trust protection section inside `This machine`

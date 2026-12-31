@@ -4,27 +4,9 @@
 use super::super::machines::MachineId;
 use super::super::sandbox::{OperationOutcome, SandboxFeedback, SandboxNotice, SandboxPhase, SandboxState};
 use super::Workspace;
-use super::machine_settings::Section;
 use std::path::PathBuf;
 
 impl Workspace {
-    /// True when Settings → Machines is open and the sandbox section needs an
-    /// active spinner / indeterminate bar tick.
-    pub fn sandbox_spins(&self) -> bool {
-        if !self.sandbox.supported || !self.sandbox.is_working() {
-            return false;
-        }
-        self.settings_section == Section::Machines && self.settings_tab.is_some()
-    }
-
-    /// True when `machine` is a daemon-hosted sandbox VM (checked both via the
-    /// daemon's `Machine::is_sandbox` flag and the cached local `sandbox_id`
-    /// fallback before `MachineList` arrives).
-    pub fn is_sandbox_machine(&self, machine: &MachineId) -> bool {
-        self.machines.sandbox_id.as_ref().is_some_and(|id| id == machine)
-            || self.machines.get(machine).is_some_and(|m| m.is_sandbox)
-    }
-
     /// Apply a notice from the bridge's daemon sandbox stream or RPC reply.
     pub fn on_sandbox(&mut self, notice: SandboxNotice) {
         match notice {
@@ -162,6 +144,7 @@ impl Workspace {
         self.sandbox.supported = false;
         self.sandbox.last_authoritative = None;
         self.sandbox.active_operation = None;
+        self.sandbox.live_verified_id = None;
         self.reset_sandbox_connection_state();
         self.sandbox.phase = SandboxPhase::Unsupported;
         self.sandbox.detail = why;
@@ -321,11 +304,16 @@ impl Workspace {
         let prev_id = self.sandbox.verified_id.clone();
         let prev_auth = self.sandbox.id_authoritative;
         if !state.verified_fingerprint.is_empty() {
-            self.sandbox.verified_id = Some(MachineId::new(state.verified_fingerprint.clone()));
+            let id = MachineId::new(state.verified_fingerprint.clone());
+            self.sandbox.live_verified_id = Some(id.clone());
+            self.sandbox.verified_id = Some(id);
             self.sandbox.id_authoritative = true;
-        } else if state.phase == SandboxPhase::Off && state.generation.is_none() {
-            self.sandbox.verified_id = None;
-            self.sandbox.id_authoritative = true;
+        } else {
+            self.sandbox.live_verified_id = None;
+            if state.phase == SandboxPhase::Off && state.generation.is_none() {
+                self.sandbox.verified_id = None;
+                self.sandbox.id_authoritative = true;
+            }
         }
         if prev_id != self.sandbox.verified_id || prev_auth != self.sandbox.id_authoritative {
             self.layout_changed = true;
