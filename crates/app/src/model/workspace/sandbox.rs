@@ -55,10 +55,12 @@ impl Workspace {
     }
 
     fn on_sandbox_mounted(&mut self, state: SandboxState, host_path: PathBuf) {
+        let reply_gen = state.generation;
         if !self.on_sandbox_settled(Some(Box::new(state))) {
             return;
         }
         if self.sandbox.pending_rpcs == 0
+            && self.sandbox.generation == reply_gen
             && !matches!(self.sandbox.feedback, Some(SandboxFeedback::Error(_)))
             && let Some(m) = self.sandbox.config.mounts.iter().find(|m| std::path::Path::new(&m.host_path) == host_path)
         {

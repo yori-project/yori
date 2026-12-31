@@ -223,3 +223,40 @@ fn obsolete_mount_and_clone_feedback_clears_on_external_watch_updates() {
     w.on_sandbox(SandboxNotice::State(Box::new(gen2)));
     assert_eq!(w.sandbox.feedback, None, "clone feedback must clear when sandbox generation is replaced");
 }
+
+#[test]
+fn stale_mount_reply_from_prior_generation_does_not_overwrite_replacement_feedback() {
+    let mut w = super::super::sandbox::tests::test_workspace();
+    let running = |fp: &str| super::super::sandbox::tests::running_state(fp);
+    w.on_sandbox(SandboxNotice::Connected(1, 1));
+    let mut gen1 = running("1111111111111111");
+    gen1.generation = Some(1);
+    gen1.state_rev = 1;
+    w.on_sandbox(SandboxNotice::State(Box::new(gen1.clone())));
+
+    let target = w.sandbox_mount_target().unwrap();
+    w.submit_sandbox_mount_for("/tmp/proj".into(), target);
+
+    // A newer watch snapshot for replacement gen 2 arrives while the gen 1 mount RPC is still in flight,
+    // retaining `/tmp/proj` in config.mounts and carrying replacement feedback.
+    let mut gen2 = running("2222222222222222");
+    gen2.generation = Some(2);
+    gen2.config.mounts =
+        vec![crate::model::sandbox::SandboxMount { host_path: "/tmp/proj".into(), guest_name: "proj".into() }];
+    gen2.state_rev = 3;
+    w.on_sandbox(SandboxNotice::State(Box::new(gen2)));
+    w.sandbox.feedback = Some(SandboxFeedback::DiskReset);
+
+    // Now the stale gen 1 AddMount reply arrives.
+    let mut stale_reply = gen1;
+    stale_reply.config.mounts =
+        vec![crate::model::sandbox::SandboxMount { host_path: "/tmp/proj".into(), guest_name: "proj".into() }];
+    stale_reply.state_rev = 2;
+    w.on_sandbox(SandboxNotice::Mounted { state: Box::new(stale_reply), host_path: "/tmp/proj".into() });
+    assert_eq!(w.sandbox.generation, Some(2));
+    assert_eq!(
+        w.sandbox.feedback,
+        Some(SandboxFeedback::DiskReset),
+        "stale mount reply from gen 1 must not overwrite gen 2 feedback"
+    );
+}
