@@ -8,8 +8,8 @@
 //! controls.
 
 use super::relay::draw_switch;
-use super::sandbox_folders::{draw_clone_section, draw_feedback, draw_mounts_section};
-use super::{BUTTON, Ink, LABEL, LINE, ROW, WIDE, button, text};
+use super::sandbox_folders::{draw_action_button, draw_clone_section, draw_feedback, draw_mounts_section};
+use super::{BUTTON, Ink, LABEL, LINE, ROW, WIDE, text};
 use crate::language::messages::sandbox as msg;
 use crate::language::{Shown, Theirs};
 use crate::model::layout::Rect;
@@ -182,44 +182,34 @@ fn draw_status_and_actions(ctx: &mut CardCtx, y: f32) -> f32 {
     y + 26.0
 }
 
+fn is_editable(w: &Workspace) -> bool {
+    w.sandbox.snapshot_received && !w.sandbox.busy
+}
+
 fn draw_action_buttons(ctx: &mut CardCtx, y: f32) -> f32 {
     if !ctx.ink.w.sandbox.snapshot_received {
         return ctx.right;
     }
+    let editable = is_editable(ctx.ink.w);
     let mut bx = ctx.right;
-
     if matches!(
         ctx.ink.w.sandbox.phase,
         SandboxPhase::Error | SandboxPhase::IdentityMismatch | SandboxPhase::RecoveryRequired
     ) {
         let repair = ctx.ink.look.show(msg::repair_image());
-        let rb = button(
-            ctx.ink.s,
-            ctx.ink.look,
-            ctx.ink.fonts,
-            bx,
-            y,
-            repair.clone(),
-            Target::Sandbox(SandboxHit::RepairImage),
+        let rb = draw_action_button(
+            ctx,
+            (bx, y),
             repair,
+            editable.then_some(Target::Sandbox(SandboxHit::RepairImage)),
             false,
         );
         bx = rb.x - PILL_GAP;
     }
-
     if ctx.ink.w.sandbox.restart_needed && ctx.ink.w.sandbox.is_running() {
         let restart = ctx.ink.look.show(msg::restart());
-        let rb = button(
-            ctx.ink.s,
-            ctx.ink.look,
-            ctx.ink.fonts,
-            bx,
-            y,
-            restart.clone(),
-            Target::Sandbox(SandboxHit::Restart),
-            restart,
-            false,
-        );
+        let rb =
+            draw_action_button(ctx, (bx, y), restart, editable.then_some(Target::Sandbox(SandboxHit::Restart)), false);
         bx = rb.x - PILL_GAP;
     }
     bx
@@ -231,17 +221,8 @@ fn draw_reset_footer(ctx: &mut CardCtx, y: f32) {
         return;
     }
     let reset = ctx.ink.look.show(msg::reset());
-    let _ = button(
-        ctx.ink.s,
-        ctx.ink.look,
-        ctx.ink.fonts,
-        ctx.right,
-        y + 8.0,
-        reset.clone(),
-        Target::Sandbox(SandboxHit::AskReset),
-        reset,
-        false,
-    );
+    let target = is_editable(ctx.ink.w).then_some(Target::Sandbox(SandboxHit::AskReset));
+    let _ = draw_action_button(ctx, (ctx.right, y + 8.0), reset, target, false);
 }
 
 fn draw_reset_confirm(ctx: &mut CardCtx, y: f32) -> f32 {
@@ -255,29 +236,16 @@ fn draw_reset_confirm(ctx: &mut CardCtx, y: f32) -> f32 {
     }
     let row_y = y + 2.0 * LINE;
     let cancel = ctx.ink.look.show(msg::cancel());
-    let cancel_btn = button(
-        ctx.ink.s,
-        ctx.ink.look,
-        ctx.ink.fonts,
-        ctx.right,
-        row_y + 1.0,
-        cancel.clone(),
-        Target::Sandbox(SandboxHit::CancelReset),
+    let cancel_btn = draw_action_button(
+        ctx,
+        (ctx.right, row_y + 1.0),
         cancel,
+        Some(Target::Sandbox(SandboxHit::CancelReset)),
         false,
     );
     let confirm = ctx.ink.look.show(msg::confirm_reset());
-    let _ = button(
-        ctx.ink.s,
-        ctx.ink.look,
-        ctx.ink.fonts,
-        cancel_btn.x - PILL_GAP,
-        row_y + 1.0,
-        confirm.clone(),
-        Target::Sandbox(SandboxHit::ConfirmReset),
-        confirm,
-        true,
-    );
+    let confirm_target = is_editable(ctx.ink.w).then_some(Target::Sandbox(SandboxHit::ConfirmReset));
+    let _ = draw_action_button(ctx, (cancel_btn.x - PILL_GAP, row_y + 1.0), confirm, confirm_target, true);
     row_y + ROW
 }
 
@@ -353,13 +321,14 @@ fn draw_visibility_row(ctx: &mut CardCtx, y: f32) -> f32 {
     {
         let active = ctx.ink.w.sandbox.visibility == vis;
         let shown = ctx.ink.look.show(label);
-        cx = draw_pill(ctx, (cx, row_y + 1.0), shown, active, Target::Sandbox(SandboxHit::Visibility(vis)));
+        cx = draw_pill(ctx, (cx, row_y + 1.0), shown, active, Some(Target::Sandbox(SandboxHit::Visibility(vis))));
     }
     row_y + ROW + 6.0
 }
 
 fn draw_network_row(ctx: &mut CardCtx, y: f32) -> f32 {
     let row_y = draw_row_label(ctx, y, ctx.ink.look.show(msg::network()));
+    let editable = is_editable(ctx.ink.w);
     let mut cx = ctx.value_x;
     for (mode, label) in [
         (NetworkMode::Internet, msg::network_internet()),
@@ -368,7 +337,8 @@ fn draw_network_row(ctx: &mut CardCtx, y: f32) -> f32 {
     ] {
         let active = ctx.ink.w.sandbox.config.network == mode;
         let shown = ctx.ink.look.show(label);
-        cx = draw_pill(ctx, (cx, row_y + 1.0), shown, active, Target::Sandbox(SandboxHit::Network(mode)));
+        let target = editable.then_some(Target::Sandbox(SandboxHit::Network(mode)));
+        cx = draw_pill(ctx, (cx, row_y + 1.0), shown, active, target);
     }
     row_y + ROW + 6.0
 }
@@ -377,16 +347,19 @@ fn draw_rosetta_row(ctx: &mut CardCtx, y: f32) -> f32 {
     let row_y = draw_row_label(ctx, y, ctx.ink.look.show(msg::rosetta()));
     let on = ctx.ink.w.sandbox.config.rosetta;
     let shown = ctx.ink.look.show(if on { msg::on() } else { msg::off() });
-    let _ = draw_pill(ctx, (ctx.value_x, row_y + 1.0), shown, on, Target::Sandbox(SandboxHit::SetRosetta(!on)));
+    let target = is_editable(ctx.ink.w).then_some(Target::Sandbox(SandboxHit::SetRosetta(!on)));
+    let _ = draw_pill(ctx, (ctx.value_x, row_y + 1.0), shown, on, target);
     row_y + ROW + 6.0
 }
 
-fn draw_pill(ctx: &mut CardCtx, (x, y): (f32, f32), label: Shown, active: bool, target: Target) -> f32 {
+fn draw_pill(ctx: &mut CardCtx, (x, y): (f32, f32), label: Shown, active: bool, target: Option<Target>) -> f32 {
     let ui = &ctx.ink.look.theme.ui;
     let w = ctx.ink.fonts.measure(Face::UiMedium, ctx.small, label.text()) + 18.0;
     let r = Rect::new(x, y, w, BUTTON);
-    let hovered = ctx.ink.look.hover.as_ref() == Some(&target);
-    let (fill, colour) = if active {
+    let hovered = target.is_some() && ctx.ink.look.hover.as_ref() == target.as_ref();
+    let (fill, colour) = if target.is_none() {
+        (if active { ui.accent.with_alpha(0.12) } else { ui.selected.with_alpha(0.45) }, ui.muted)
+    } else if active {
         (ui.accent.with_alpha(0.22), ui.text)
     } else if hovered {
         (ui.selected, ui.text)
@@ -395,6 +368,8 @@ fn draw_pill(ctx: &mut CardCtx, (x, y): (f32, f32), label: Shown, active: bool, 
     };
     ctx.ink.s.rect(r, fill, r.h / 2.0);
     text(ctx.ink.s, ctx.ink.fonts, Face::UiMedium, ctx.small, r.x + 9.0, r.y, r.h, colour, label.clone());
-    ctx.ink.s.hit_area(r, target, label);
+    if let Some(target) = target {
+        ctx.ink.s.hit_area(r, target, label);
+    }
     r.right() + PILL_GAP
 }

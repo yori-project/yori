@@ -12,21 +12,8 @@ use crate::ui::text::Face;
 pub(super) fn draw_mounts_section(ctx: &mut CardCtx, mut y: f32) -> f32 {
     let heading = ctx.ink.look.show(msg::mounts());
     let add_label = ctx.ink.look.show(msg::add_folder());
-    let btn = if ctx.ink.w.sandbox_mount_epoch().is_some() {
-        button(
-            ctx.ink.s,
-            ctx.ink.look,
-            ctx.ink.fonts,
-            ctx.right,
-            y,
-            add_label.clone(),
-            Target::Sandbox(SandboxHit::PickMount),
-            add_label,
-            false,
-        )
-    } else {
-        disabled_clone_button(ctx, y, add_label)
-    };
+    let target = ctx.ink.w.sandbox_mount_epoch().map(|_| Target::Sandbox(SandboxHit::PickMount));
+    let btn = draw_action_button(ctx, (ctx.right, y), add_label, target, false);
     let label_colour = ctx.ink.look.theme.ui.label;
     let fit = ctx.ink.fonts.fit(Face::UiMedium, ctx.small, heading.text(), (btn.x - ctx.left - 8.0).max(40.0));
     let shown = ctx.ink.look.show(Theirs::typed(fit));
@@ -39,21 +26,8 @@ pub(super) fn draw_mounts_section(ctx: &mut CardCtx, mut y: f32) -> f32 {
 pub(super) fn draw_clone_section(ctx: &mut CardCtx, mut y: f32) -> f32 {
     let heading = ctx.ink.look.show(msg::clone_title());
     let clone_label = ctx.ink.look.show(msg::clone_folder());
-    let btn = if ctx.ink.w.sandbox_clone_target().is_some() {
-        button(
-            ctx.ink.s,
-            ctx.ink.look,
-            ctx.ink.fonts,
-            ctx.right,
-            y,
-            clone_label.clone(),
-            Target::Sandbox(SandboxHit::PickClone),
-            clone_label,
-            false,
-        )
-    } else {
-        disabled_clone_button(ctx, y, clone_label)
-    };
+    let target = ctx.ink.w.sandbox_clone_target().map(|_| Target::Sandbox(SandboxHit::PickClone));
+    let btn = draw_action_button(ctx, (ctx.right, y), clone_label, target, false);
     let label_colour = ctx.ink.look.theme.ui.label;
     let fit = ctx.ink.fonts.fit(Face::UiMedium, ctx.small, heading.text(), (btn.x - ctx.left - 8.0).max(40.0));
     let shown = ctx.ink.look.show(Theirs::typed(fit));
@@ -65,10 +39,19 @@ pub(super) fn draw_clone_section(ctx: &mut CardCtx, mut y: f32) -> f32 {
     y + LINE + 6.0
 }
 
-fn disabled_clone_button(ctx: &mut CardCtx, y: f32, label: Shown) -> crate::model::layout::Rect {
+pub(super) fn draw_action_button(
+    ctx: &mut CardCtx,
+    (right_x, y): (f32, f32),
+    label: Shown,
+    target: Option<Target>,
+    primary: bool,
+) -> crate::model::layout::Rect {
+    if let Some(target) = target {
+        return button(ctx.ink.s, ctx.ink.look, ctx.ink.fonts, right_x, y, label.clone(), target, label, primary);
+    }
     let size = ctx.ink.look.ui_size * 12.0 / 13.0;
     let w = ctx.ink.fonts.measure(Face::UiMedium, size, label.text()) + 20.0;
-    let rect = crate::model::layout::Rect::new(ctx.right - w, y, w, BUTTON);
+    let rect = crate::model::layout::Rect::new(right_x - w, y, w, BUTTON);
     let ui = &ctx.ink.look.theme.ui;
     ctx.ink.s.rect(rect, ui.selected.with_alpha(0.5), rect.h / 2.0);
     text(ctx.ink.s, ctx.ink.fonts, Face::UiMedium, size, rect.x + 10.0, rect.y, rect.h, ui.muted, label);
@@ -82,24 +65,16 @@ fn draw_mount_list(ctx: &mut CardCtx, mut y: f32) -> f32 {
         text(ctx.ink.s, ctx.ink.fonts, Face::Ui, ctx.small, ctx.left, y, ROW, muted, none);
         return y + ROW;
     }
+    let editable = ctx.ink.w.sandbox.snapshot_received && !ctx.ink.w.sandbox.busy;
     let mounts = ctx.ink.w.sandbox.config.mounts.clone();
     let text_colour = ctx.ink.look.theme.ui.text;
     for mount in &mounts {
         let rm_label = ctx.ink.look.show(msg::remove());
-        let rm = button(
-            ctx.ink.s,
-            ctx.ink.look,
-            ctx.ink.fonts,
-            ctx.right,
-            y + 1.0,
-            rm_label.clone(),
-            Target::Sandbox(SandboxHit::RemoveMount {
-                guest_name: mount.guest_name.clone(),
-                host_path: mount.host_path.clone(),
-            }),
-            rm_label,
-            false,
-        );
+        let rm_target = editable.then_some(Target::Sandbox(SandboxHit::RemoveMount {
+            guest_name: mount.guest_name.clone(),
+            host_path: mount.host_path.clone(),
+        }));
+        let rm = draw_action_button(ctx, (ctx.right, y + 1.0), rm_label, rm_target, false);
         let line = format!("/workspace/{}  ←  {}", mount.guest_name, mount.host_path);
         let fit = ctx.ink.fonts.fit(Face::Mono, ctx.small, &line, (rm.x - ctx.left - 8.0).max(0.0));
         let shown = ctx.ink.look.show(Theirs::path(fit));
