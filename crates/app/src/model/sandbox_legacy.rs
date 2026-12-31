@@ -3,6 +3,32 @@
 
 use super::{HostVisibility, NetworkMode, ResourceMode, SandboxConfig};
 use crate::model::machines::MachineId;
+use yori_proto::keeping::OrUnknown;
+
+pub(super) fn resolve_initial_visibility(
+    saved: Option<&OrUnknown<HostVisibility>>,
+    paths: &crate::paths::Paths,
+) -> (HostVisibility, bool) {
+    match saved {
+        Some(OrUnknown::Known(vis)) => (*vis, true),
+        Some(OrUnknown::Unknown(_)) => (HostVisibility::Both, false),
+        None => match read_legacy_visibility(paths) {
+            Some(HostVisibility::SandboxOnly) => (HostVisibility::SandboxOnly, true),
+            Some(HostVisibility::Both) | None => (HostVisibility::Both, false),
+        },
+    }
+}
+
+pub(super) fn resolve_initial_sandbox_id(
+    saved_id: Option<&str>,
+    paths: &crate::paths::Paths,
+) -> (Option<MachineId>, bool) {
+    match saved_id {
+        Some("") => (None, true),
+        Some(id) => (Some(MachineId::new(id)), true),
+        None => (read_persisted_sandbox_id(paths), false),
+    }
+}
 
 pub(super) fn default_config() -> SandboxConfig {
     SandboxConfig {

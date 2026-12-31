@@ -173,6 +173,10 @@ pub struct SandboxModel {
     /// Host-verified [`MachineId`] of the local sandbox VM (cached from
     /// `layout.json` at startup until the daemon's first snapshot arrives).
     pub verified_id: Option<MachineId>,
+    /// True once `verified_id` (including explicit `None` after reset) came
+    /// from an authoritative daemon snapshot or a post-migration `layout.json`,
+    /// preventing cleared IDs from re-importing legacy `state.json`.
+    pub id_authoritative: bool,
     /// True while a lifecycle or mount/clone operation is running.
     pub busy: bool,
     /// True while the inline destructive disk-reset confirmation is open.
@@ -244,6 +248,7 @@ impl Default for SandboxModel {
             detail: String::new(),
             restart_needed: false,
             verified_id: None,
+            id_authoritative: false,
             busy: false,
             confirm_reset: false,
             confirm_reset_generation: None,
@@ -276,27 +281,22 @@ impl SandboxModel {
     /// legacy `YORI_APP_HOME/sandbox/default/state.json` when `saved_id` is
     /// absent so restrictive OSC 52 guardrails apply immediately even before
     /// the first `MachineList` or `WatchSandbox` snapshot arrives.
-    pub fn load_initial(saved_visibility: Option<&OrUnknown<HostVisibility>>, saved_id: Option<MachineId>) -> Self {
+    pub fn load_initial(saved_visibility: Option<&OrUnknown<HostVisibility>>, saved_id: Option<&str>) -> Self {
         Self::load_initial_from(saved_visibility, saved_id, &crate::paths::Paths::from_env())
     }
 
     pub(crate) fn load_initial_from(
         saved_visibility: Option<&OrUnknown<HostVisibility>>,
-        saved_id: Option<MachineId>,
+        saved_id: Option<&str>,
         paths: &crate::paths::Paths,
     ) -> Self {
         let mut model = Self::default();
-        let (visibility, explicit) = match saved_visibility {
-            Some(OrUnknown::Known(vis)) => (*vis, true),
-            Some(OrUnknown::Unknown(_)) => (HostVisibility::Both, false),
-            None => match legacy::read_legacy_visibility(paths) {
-                Some(HostVisibility::SandboxOnly) => (HostVisibility::SandboxOnly, true),
-                Some(HostVisibility::Both) | None => (HostVisibility::Both, false),
-            },
-        };
+        let (visibility, explicit) = legacy::resolve_initial_visibility(saved_visibility, paths);
+        let (verified_id, id_authoritative) = legacy::resolve_initial_sandbox_id(saved_id, paths);
         model.visibility = visibility;
         model.visibility_explicit = explicit;
-        model.verified_id = saved_id.or_else(|| legacy::read_persisted_sandbox_id(paths));
+        model.verified_id = verified_id;
+        model.id_authoritative = id_authoritative;
         model.initial_loaded =
             crate::paths::remote_only_mode() || !(model.supported && visibility == HostVisibility::SandboxOnly);
         model

@@ -144,7 +144,7 @@ fn initial_machines_and_sandbox(
     saved: Option<&Saved>,
 ) -> (Machines, super::super::sandbox::SandboxModel) {
     let saved_vis = saved.and_then(|s| s.window.sandbox_visibility.as_ref());
-    let saved_id = saved.and_then(|s| s.window.sandbox_id.clone()).map(MachineId::new);
+    let saved_id = saved.and_then(|s| s.window.sandbox_id.as_deref());
     let sandbox = super::super::sandbox::SandboxModel::load_initial(saved_vis, saved_id);
     let mut machines = initial_machines(machine, saved);
     machines.sandbox_hides_local = sandbox.hides_local();

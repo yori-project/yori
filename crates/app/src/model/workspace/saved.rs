@@ -46,7 +46,12 @@ impl Workspace {
                     .sandbox
                     .visibility_explicit
                     .then_some(OrUnknown::Known(self.sandbox.visibility)),
-                sandbox_id: self.sandbox.verified_id.as_ref().map(|id| id.as_str().to_string()),
+                sandbox_id: self
+                    .sandbox
+                    .verified_id
+                    .as_ref()
+                    .map(|id| id.as_str().to_string())
+                    .or_else(|| self.sandbox.id_authoritative.then(String::new)),
                 other: OtherKeys::default(),
             },
             groups,

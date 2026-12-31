@@ -242,6 +242,7 @@ impl Carrier {
                 // never waits for the window.
                 let answers = self.answers.clone();
                 let cdp = self.cdp.clone();
+                let sandbox_active = self.sandbox.active_connection();
                 self.tasks.push(tokio::spawn(async move {
                     notify.send(Notice::Connected { this, daemonless }).await;
                     if daemonless {
@@ -262,7 +263,7 @@ impl Carrier {
                             updates::this_machine_s_relay(c.clone(), notify.clone()),
                             forwards::told(c.clone(), notify.clone()),
                             browser::host(c.clone(), id.clone(), cdp, notify.clone()),
-                            sandbox::watch(c.clone(), notify.clone()),
+                            sandbox::watch(c.clone(), notify.clone(), sandbox_active),
                             machines_of(c.clone(), notify)
                         );
                     }

@@ -290,12 +290,15 @@ impl Workspace {
         self.sandbox.target_memory_mib = state.target_memory_mib;
 
         let prev_id = self.sandbox.verified_id.clone();
+        let prev_auth = self.sandbox.id_authoritative;
         if !state.verified_fingerprint.is_empty() {
             self.sandbox.verified_id = Some(MachineId::new(state.verified_fingerprint.clone()));
+            self.sandbox.id_authoritative = true;
         } else if state.phase == SandboxPhase::Off && state.generation.is_none() {
             self.sandbox.verified_id = None;
+            self.sandbox.id_authoritative = true;
         }
-        if prev_id != self.sandbox.verified_id {
+        if prev_id != self.sandbox.verified_id || prev_auth != self.sandbox.id_authoritative {
             self.layout_changed = true;
         }
     }
@@ -329,12 +332,12 @@ impl Workspace {
     pub(super) fn sync_sandbox_machine_state(&mut self) {
         let hide = self.sandbox.hides_local();
         let id = self.sandbox.machine_id();
-        let changed = self.machines.sandbox_hides_local != hide || self.machines.sandbox_id != id;
+        if self.machines.sandbox_hides_local == hide && self.machines.sandbox_id == id {
+            return;
+        }
         self.machines.sandbox_hides_local = hide;
         self.machines.set_sandbox_id(id);
-        if changed {
-            self.keep_machines();
-        }
+        self.keep_machines();
         self.enforce_sandbox_clipboard_guard();
     }
 

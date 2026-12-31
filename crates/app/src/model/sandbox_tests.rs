@@ -67,5 +67,11 @@ fn migrates_legacy_visibility_and_reads_persisted_identity_for_immediate_guardra
     let from_legacy_only = SandboxModel::load_initial_from(Some(&OrUnknown::Known(HostVisibility::Both)), None, &paths);
     assert_eq!(from_legacy_only.verified_id, Some(MachineId::new("0123456789abcdef")));
 
+    // Explicit empty saved_id ("") marks an authoritative cleared sandbox and
+    // must NOT re-import the old legacy state.json fingerprint.
+    let cleared = SandboxModel::load_initial_from(Some(&OrUnknown::Known(HostVisibility::Both)), Some(""), &paths);
+    assert_eq!(cleared.verified_id, None);
+    assert!(cleared.id_authoritative);
+
     let _ = std::fs::remove_dir_all(&root);
 }
