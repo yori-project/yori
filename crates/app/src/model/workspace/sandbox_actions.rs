@@ -112,6 +112,9 @@ impl Workspace {
     }
 
     fn toggle_sandbox_running(&mut self) {
+        if self.sandbox.phase == SandboxPhase::Unknown {
+            return;
+        }
         self.sandbox.confirm_reset = false;
         if self.sandbox.is_stoppable() {
             self.sandbox.config.enabled = false;
@@ -132,6 +135,9 @@ impl Workspace {
     }
 
     fn restart_sandbox(&mut self) {
+        if self.sandbox.phase == SandboxPhase::Unknown {
+            return;
+        }
         self.sandbox.confirm_reset = false;
         self.sandbox.phase = SandboxPhase::Starting;
         self.sandbox.progress = Some(SandboxModel::indeterminate(ProgressStage::Booting, "Restarting sandbox…"));

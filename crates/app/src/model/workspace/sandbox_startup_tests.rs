@@ -353,4 +353,14 @@ fn restart_and_unverified_running_defer_startup_and_watch_stopped_clears_rollbac
     o.on_sandbox(SandboxNotice::State(Box::new(tests::running_state("3333333333333333"))));
     o.press_sandbox(crate::model::sandbox::SandboxHit::StartOrStop);
     assert!(o.should_defer_default_shell(), "in-flight optimistic Stop must not open a host shell prematurely");
+
+    // Unknown daemon phase refuses phase-dependent StartOrStop and Restart actions.
+    let mut u = tests::test_workspace();
+    let mut unk = tests::running_state("3333333333333333");
+    unk.phase = SandboxPhase::Unknown;
+    u.on_sandbox(SandboxNotice::State(Box::new(unk)));
+    let before_effects = u.effects.len();
+    u.press_sandbox(crate::model::sandbox::SandboxHit::StartOrStop);
+    u.press_sandbox(crate::model::sandbox::SandboxHit::Restart);
+    assert_eq!(u.effects.len(), before_effects);
 }

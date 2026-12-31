@@ -136,7 +136,9 @@ fn draw_toggle_header(ctx: &mut CardCtx, mut y: f32, inner: f32) -> f32 {
     text(ctx.ink.s, ctx.ink.fonts, Face::UiSemibold, title_size, ctx.left + 22.0, y, TITLE_H, text_colour, title);
 
     let sw_rect = Rect::new(ctx.right - SWITCH.0, y + 2.0, SWITCH.0, SWITCH.1);
-    let enabled = ctx.ink.w.sandbox.snapshot_received && !ctx.ink.w.sandbox.busy;
+    let enabled = ctx.ink.w.sandbox.snapshot_received
+        && !ctx.ink.w.sandbox.busy
+        && ctx.ink.w.sandbox.phase != SandboxPhase::Unknown;
     draw_switch(ctx.ink.s, ctx.ink.look, sw_rect, switch_on, enabled);
     if enabled {
         let hit_label = ctx.ink.look.show(msg::enabled());
@@ -312,7 +314,8 @@ fn status_label(w: &Workspace, look: &Look) -> Shown {
             let text = if w.sandbox.detail.is_empty() { "error" } else { w.sandbox.detail.as_str() };
             look.show(Theirs::typed(text))
         }
-        SandboxPhase::Off | SandboxPhase::Unsupported | SandboxPhase::Unknown => look.show(msg::off()),
+        SandboxPhase::Off | SandboxPhase::Unsupported => look.show(msg::off()),
+        SandboxPhase::Unknown => look.show(msg::phase_unknown()),
     }
 }
 

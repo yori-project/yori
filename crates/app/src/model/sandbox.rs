@@ -341,6 +341,7 @@ impl SandboxModel {
                     | SandboxPhase::SupervisorUnreachable
                     | SandboxPhase::RecoveryRequired
                     | SandboxPhase::Error
+                    | SandboxPhase::Unknown
             )
     }
 

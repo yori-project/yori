@@ -82,13 +82,13 @@ pub(super) async fn watch(client: Arc<Client>, notify: Notify, active: ActiveCon
         let Some(before) = wait_until_serving(&mut connection, &notify, &active).await else {
             return;
         };
-        match client.watch_sandbox().await {
+        let res = client.watch_sandbox().await;
+        if !matches!(res, Err(Error::Closed)) && connection.now() != before {
+            *active.lock().unwrap() = None;
+            continue;
+        }
+        match res {
             Ok(mut news) => {
-                if connection.now() != before {
-                    *active.lock().unwrap() = None;
-                    notify.send(Notice::Sandbox(SandboxNotice::Disconnected)).await;
-                    continue;
-                }
                 let epoch = NEXT_WATCH_EPOCH.fetch_add(1, Ordering::SeqCst);
                 let session = news.session();
                 let mut stream = WatchStream {

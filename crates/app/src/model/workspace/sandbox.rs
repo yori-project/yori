@@ -191,6 +191,9 @@ impl Workspace {
             }
             Err(err) => self.sandbox.feedback = Some(SandboxFeedback::Error(err)),
         }
+        if self.sandbox.pending_rpcs == 0 {
+            self.try_open_deferred_default_shell();
+        }
     }
 
     fn finish_pending_rpc(&mut self) -> bool {
