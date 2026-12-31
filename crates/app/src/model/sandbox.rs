@@ -92,6 +92,8 @@ pub enum SandboxFeedback {
     WatchStopped,
     /// Sandbox changed while the OS clone folder picker was open.
     CloneTargetChanged,
+    /// Sandbox was busy or disconnected while the OS mount folder picker was open.
+    MountTargetChanged,
     /// Operation failed with an underlying diagnostic message.
     Error(String),
 }
@@ -303,14 +305,10 @@ impl SandboxModel {
         paths: &crate::paths::Paths,
     ) -> Self {
         let mut model = Self::default();
-        let (visibility, explicit) = legacy::resolve_initial_visibility(saved_visibility, paths);
-        let (verified_id, id_authoritative) = legacy::resolve_initial_sandbox_id(saved_id, paths);
-        model.visibility = visibility;
-        model.visibility_explicit = explicit;
-        model.verified_id = verified_id;
-        model.id_authoritative = id_authoritative;
+        (model.visibility, model.visibility_explicit) = legacy::resolve_initial_visibility(saved_visibility, paths);
+        (model.verified_id, model.id_authoritative) = legacy::resolve_initial_sandbox_id(saved_id, paths);
         model.initial_loaded =
-            crate::paths::remote_only_mode() || !(model.supported && visibility == HostVisibility::SandboxOnly);
+            crate::paths::remote_only_mode() || !(model.supported && model.visibility == HostVisibility::SandboxOnly);
         model
     }
 
@@ -394,7 +392,6 @@ pub fn progress_fraction(progress: &SandboxProgress) -> Option<f32> {
     let (done, total) = (progress.downloaded_bytes?, progress.total_bytes.filter(|&t| t > 0)?);
     Some((done as f64 / total as f64).clamp(0.0, 1.0) as f32)
 }
-
 #[cfg(test)]
 #[path = "sandbox_tests.rs"]
 mod tests;

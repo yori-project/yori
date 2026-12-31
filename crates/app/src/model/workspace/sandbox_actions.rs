@@ -110,7 +110,11 @@ impl Workspace {
 
     /// Mount a host project folder read-write into `/workspace/<name>`.
     pub fn submit_sandbox_mount(&mut self, path: PathBuf) {
-        if path.as_os_str().is_empty() || !self.sandbox.snapshot_received || self.sandbox.busy {
+        if path.as_os_str().is_empty() {
+            return;
+        }
+        if !self.sandbox.snapshot_received || self.sandbox.busy {
+            self.sandbox.feedback = Some(SandboxFeedback::MountTargetChanged);
             return;
         }
         self.sandbox.confirm_reset = false;
@@ -364,8 +368,10 @@ mod tests {
         assert!(!w.sandbox.snapshot_received && w.sandbox.live_verified_id.is_none());
         w.on_sandbox(SandboxNotice::Disconnected);
         assert!(!w.sandbox.snapshot_received && w.sandbox.live_verified_id.is_none());
-        // Clone submitted while disconnected/restarting must explain refusal instead of silently dropping.
+        // Clone and mount submitted while disconnected/restarting must explain refusal instead of silently dropping.
         w.submit_sandbox_clone_for("/tmp/proj".into(), clone_target);
         assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::CloneTargetChanged));
+        w.submit_sandbox_mount("/tmp/proj".into());
+        assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::MountTargetChanged));
     }
 }

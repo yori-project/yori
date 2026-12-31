@@ -108,7 +108,10 @@ fn draw_mount_list(ctx: &mut CardCtx, mut y: f32) -> f32 {
 pub(super) fn draw_feedback(ctx: &mut CardCtx, y: f32) -> f32 {
     let ui = &ctx.ink.look.theme.ui;
     if let Some(
-        fb @ (SandboxFeedback::Error(_) | SandboxFeedback::CloneTargetChanged | SandboxFeedback::WatchStopped),
+        fb @ (SandboxFeedback::Error(_)
+        | SandboxFeedback::CloneTargetChanged
+        | SandboxFeedback::MountTargetChanged
+        | SandboxFeedback::WatchStopped),
     ) = &ctx.ink.w.sandbox.feedback
     {
         let (colour, shown) = feedback_shown(fb, ctx.ink.look);
@@ -138,6 +141,7 @@ fn feedback_shown(fb: &SandboxFeedback, look: &Look) -> (crate::model::theme::Rg
         SandboxFeedback::Reconnecting => (ui.accent, look.show(msg::feedback_reconnecting())),
         SandboxFeedback::WatchStopped => (ui.needs_you_text, look.show(msg::feedback_watch_stopped())),
         SandboxFeedback::CloneTargetChanged => (ui.needs_you_text, look.show(msg::clone_target_changed())),
+        SandboxFeedback::MountTargetChanged => (ui.needs_you_text, look.show(msg::mount_target_changed())),
         SandboxFeedback::Error(err) => (ui.needs_you_text, look.show(Theirs::typed(err))),
         _ => (ui.running, look.show(msg::feedback_running())),
     }
