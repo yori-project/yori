@@ -12,15 +12,14 @@ on:
       tag:
         description: Release tag for the signed sandbox base image
         required: true
-        default: sandbox-image-v2
+        default: sandbox-image-v3
       yori_release:
-        description: Joint Yori release tag providing yori-linux-aarch64
+        description: Joint Yori release tag providing yori-linux-aarch64 (e.g. v0.2.7)
         required: true
-        default: latest
       daemon_ref:
-        description: yori-daemon ref providing crates/sandbox/guest/build-image.sh
-        required: true
-        default: main
+        description: Optional yori-daemon tag or commit SHA (defaults to yori_release tag)
+        required: false
+        default: ''
 
 permissions:
   contents: read
@@ -33,7 +32,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: yori-project/yori-daemon
-          ref: ${{ inputs.daemon_ref }}
+          ref: ${{ inputs.daemon_ref != '' && inputs.daemon_ref || inputs.yori_release }}
           persist-credentials: false
 
       - name: fetch static yori-linux-aarch64 daemon binary from joint release
@@ -42,11 +41,7 @@ jobs:
           YORI_RELEASE: ${{ inputs.yori_release }}
         run: |
           mkdir -p dist-bin
-          if [ "$YORI_RELEASE" = "latest" ]; then
-            gh release download --repo yori-project/yori -p 'yori-linux-aarch64' -O dist-bin/yori-linux-aarch64
-          else
-            gh release download "$YORI_RELEASE" --repo yori-project/yori -p 'yori-linux-aarch64' -O dist-bin/yori-linux-aarch64
-          fi
+          gh release download "$YORI_RELEASE" --repo yori-project/yori -p 'yori-linux-aarch64' -O dist-bin/yori-linux-aarch64
           chmod 0755 dist-bin/yori-linux-aarch64
 
       - name: build Debian Bookworm ARM64 sandbox base image
