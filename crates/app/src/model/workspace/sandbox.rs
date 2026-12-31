@@ -29,22 +29,30 @@ impl Workspace {
     pub fn on_sandbox(&mut self, notice: SandboxNotice) {
         match notice {
             SandboxNotice::State(state) => self.apply_daemon_sandbox_state(*state),
-            SandboxNotice::Settled(state) => self.on_sandbox_settled(state),
+            SandboxNotice::Settled(state) => _ = self.on_sandbox_settled(state),
             SandboxNotice::Accepted(op_id) => self.on_sandbox_accepted(op_id),
             SandboxNotice::Mounted { state, host_path } => self.on_sandbox_mounted(*state, host_path),
-            SandboxNotice::Unsupported(why) => self.on_sandbox_unsupported(why),
-            SandboxNotice::Unavailable(why) => self.on_sandbox_unavailable(why, false),
-            SandboxNotice::WatchStopped(why) => self.on_sandbox_unavailable(why, true),
             SandboxNotice::Failed(err) => self.on_sandbox_failed(err),
             SandboxNotice::Cloned(result) => self.on_sandbox_cloned(result),
+            other => self.on_sandbox_connection_notice(other),
+        }
+    }
+
+    fn on_sandbox_connection_notice(&mut self, notice: SandboxNotice) {
+        match notice {
+            SandboxNotice::Connected(epoch) => self.sandbox.connection_epoch = epoch,
+            SandboxNotice::Unsupported(why) => self.on_sandbox_unsupported(why),
+            SandboxNotice::Disconnected => self.on_sandbox_unavailable(None, false),
+            SandboxNotice::Unavailable(why) => self.on_sandbox_unavailable(Some(why), false),
+            SandboxNotice::WatchStopped(why) => self.on_sandbox_unavailable(why, true),
+            _ => {}
         }
     }
 
     fn on_sandbox_mounted(&mut self, state: SandboxState, host_path: PathBuf) {
-        if self.discard_stale_pending_rpc() {
+        if !self.on_sandbox_settled(Some(Box::new(state))) {
             return;
         }
-        self.on_sandbox_settled(Some(Box::new(state)));
         if self.sandbox.pending_rpcs == 0
             && !matches!(self.sandbox.feedback, Some(SandboxFeedback::Error(_)))
             && let Some(guest_name) = find_mount_for_path(&self.sandbox.config.mounts, &host_path)
@@ -53,8 +61,35 @@ impl Workspace {
         }
     }
 
-    fn on_sandbox_unavailable(&mut self, why: String, terminal: bool) {
+    fn on_sandbox_unavailable(&mut self, why: Option<String>, terminal: bool) {
         let was_loaded = self.sandbox.initial_loaded;
+        self.reset_sandbox_connection_state();
+        if !terminal && self.sandbox.last_authoritative.is_some() {
+            // Roll back any interrupted optimistic Start/Stop/Reset fields to
+            // the last authoritative snapshot while keeping SandboxOnly intact.
+            self.restore_authoritative_sandbox_state();
+            self.sandbox.busy = false;
+            self.sandbox.progress = None;
+        }
+        if terminal {
+            self.sandbox.watch_stopped = true;
+            self.sandbox.phase = SandboxPhase::Error;
+        } else if self.sandbox.last_authoritative.is_none() {
+            self.sandbox.phase = SandboxPhase::Error;
+        }
+        self.apply_unavailable_feedback(why, terminal);
+        self.sandbox.initial_loaded = true;
+        self.sync_sandbox_machine_state();
+        if !was_loaded {
+            self.restore_if_ready();
+        }
+        if terminal {
+            self.try_open_deferred_default_shell();
+        }
+    }
+
+    fn reset_sandbox_connection_state(&mut self) {
+        self.sandbox.connection_epoch = 0;
         self.sandbox.snapshot_received = false;
         self.sandbox.last_state_rev = 0;
         self.sandbox.seen_operation_id = 0;
@@ -66,33 +101,28 @@ impl Workspace {
         self.sandbox.pending_rpcs = 0;
         self.sandbox.busy = false;
         self.sandbox.progress = None;
-        if terminal {
-            self.sandbox.watch_stopped = true;
-            self.sandbox.phase = SandboxPhase::Error;
-        }
-        if !why.is_empty() {
-            if terminal || self.sandbox.last_authoritative.is_none() {
-                self.sandbox.phase = SandboxPhase::Error;
+    }
+
+    fn apply_unavailable_feedback(&mut self, why: Option<String>, terminal: bool) {
+        match why.filter(|s| !s.is_empty()) {
+            Some(msg) => {
+                self.sandbox.detail = msg.clone();
+                self.sandbox.feedback = Some(SandboxFeedback::Error(msg.clone()));
+                self.sandbox.last_problem = Some(msg);
             }
-            self.sandbox.detail = why.clone();
-            self.sandbox.feedback = Some(SandboxFeedback::Error(why.clone()));
-            self.sandbox.last_problem = Some(why);
-        }
-        self.sandbox.initial_loaded = true;
-        self.sync_sandbox_machine_state();
-        if !was_loaded {
-            self.restore_if_ready();
-        }
-        if terminal {
-            self.try_open_deferred_default_shell();
+            None => {
+                self.sandbox.detail.clear();
+                self.sandbox.last_problem = None;
+                self.sandbox.feedback =
+                    Some(if terminal { SandboxFeedback::WatchStopped } else { SandboxFeedback::Reconnecting });
+            }
         }
     }
 
     fn on_sandbox_accepted(&mut self, op_id: u64) {
-        if self.discard_stale_pending_rpc() {
+        if !self.finish_pending_rpc() {
             return;
         }
-        self.sandbox.pending_rpcs = self.sandbox.pending_rpcs.saturating_sub(1);
         self.sandbox.pending_operation_id = Some(op_id);
         if self.sandbox.pending_rpcs > 0 {
             return;
@@ -105,13 +135,12 @@ impl Workspace {
         }
     }
 
-    fn on_sandbox_settled(&mut self, state: Option<Box<SandboxState>>) {
-        if self.discard_stale_pending_rpc() {
-            return;
+    fn on_sandbox_settled(&mut self, state: Option<Box<SandboxState>>) -> bool {
+        if !self.finish_pending_rpc() {
+            return false;
         }
-        self.sandbox.pending_rpcs = self.sandbox.pending_rpcs.saturating_sub(1);
         if self.sandbox.pending_rpcs > 0 {
-            return;
+            return true;
         }
         let buffered = self.sandbox.pending_watch_state.take();
         if let Some(reply) = state {
@@ -120,28 +149,21 @@ impl Workspace {
                 _ => *reply,
             };
             self.apply_daemon_sandbox_state(newest);
-            return;
+            return true;
         }
         if let Some(ws) = buffered
             && (ws.busy || ws.last_operation.as_ref().is_some_and(|o| o.id > self.sandbox.seen_operation_id))
         {
             self.apply_daemon_sandbox_state(ws);
         }
+        true
     }
 
     fn on_sandbox_unsupported(&mut self, why: String) {
         self.sandbox.supported = false;
-        self.sandbox.snapshot_received = false;
-        self.sandbox.last_state_rev = 0;
-        self.sandbox.seen_operation_id = 0;
-        self.sandbox.pending_operation_id = None;
-        self.sandbox.stale_pending_rpcs += self.sandbox.pending_rpcs;
-        self.sandbox.pending_rpcs = 0;
-        self.sandbox.pending_watch_state = None;
+        self.reset_sandbox_connection_state();
         self.sandbox.phase = SandboxPhase::Unsupported;
         self.sandbox.detail = why;
-        self.sandbox.busy = false;
-        self.sandbox.progress = None;
         self.sandbox.initial_loaded = true;
         self.sync_sandbox_machine_state();
         self.restore_if_ready();
@@ -149,24 +171,23 @@ impl Workspace {
     }
 
     fn on_sandbox_failed(&mut self, err: String) {
-        if self.discard_stale_pending_rpc() {
+        if !self.finish_pending_rpc() {
             return;
         }
-        self.sandbox.pending_rpcs = self.sandbox.pending_rpcs.saturating_sub(1);
         if self.sandbox.pending_rpcs == 0 {
             self.sandbox.pending_watch_state = None;
             self.restore_authoritative_sandbox_state();
         }
-        self.sandbox.feedback = Some(SandboxFeedback::Error(err));
+        self.sandbox.feedback =
+            Some(if err.is_empty() { SandboxFeedback::Reconnecting } else { SandboxFeedback::Error(err) });
         self.sync_sandbox_machine_state();
         self.try_open_deferred_default_shell();
     }
 
     fn on_sandbox_cloned(&mut self, result: Result<super::super::sandbox::SandboxCloned, String>) {
-        if self.discard_stale_pending_rpc() {
+        if !self.finish_pending_rpc() {
             return;
         }
-        self.sandbox.pending_rpcs = self.sandbox.pending_rpcs.saturating_sub(1);
         if self.sandbox.pending_rpcs == 0 {
             if let Some(ws) = self.sandbox.pending_watch_state.take() {
                 self.apply_daemon_sandbox_state(ws);
@@ -175,17 +196,22 @@ impl Workspace {
                 self.sandbox.progress = None;
             }
         }
-        self.sandbox.feedback = Some(match result {
-            Ok(out) => SandboxFeedback::Cloned { guest_path: out.guest_path },
-            Err(err) => SandboxFeedback::Error(err),
-        });
+        match result {
+            Ok(out) => {
+                if self.sandbox.pending_rpcs == 0 && !matches!(self.sandbox.feedback, Some(SandboxFeedback::Error(_))) {
+                    self.sandbox.feedback = Some(SandboxFeedback::Cloned { guest_path: out.guest_path });
+                }
+            }
+            Err(err) => self.sandbox.feedback = Some(SandboxFeedback::Error(err)),
+        }
     }
 
-    fn discard_stale_pending_rpc(&mut self) -> bool {
-        if self.sandbox.stale_pending_rpcs == 0 {
+    fn finish_pending_rpc(&mut self) -> bool {
+        if self.sandbox.stale_pending_rpcs > 0 {
+            self.sandbox.stale_pending_rpcs -= 1;
             return false;
         }
-        self.sandbox.stale_pending_rpcs -= 1;
+        self.sandbox.pending_rpcs = self.sandbox.pending_rpcs.saturating_sub(1);
         true
     }
 
@@ -239,6 +265,9 @@ impl Workspace {
     }
 
     fn reconcile_reconnected_operation_baseline(&mut self, state: &SandboxState) {
+        if matches!(self.sandbox.feedback, Some(SandboxFeedback::Reconnecting | SandboxFeedback::WatchStopped)) {
+            self.sandbox.feedback = None;
+        }
         match (&state.last_operation, &self.sandbox.last_seen_operation) {
             (Some(incoming), Some(prev)) if incoming == prev => {
                 self.sandbox.seen_operation_id = incoming.id;

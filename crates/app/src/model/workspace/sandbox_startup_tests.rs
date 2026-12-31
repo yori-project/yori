@@ -94,7 +94,7 @@ fn sandbox_only_startup_workspace() -> super::super::tests::T {
 fn deferred_default_shell_resolves_on_terminal_watch_failure_and_waits_for_sandbox_reach() {
     // Case 1: terminal WatchStopped unblocks default shell on host instead of staying empty.
     let mut w1 = sandbox_only_startup_workspace();
-    w1.on_sandbox(SandboxNotice::WatchStopped("refused".into()));
+    w1.on_sandbox(SandboxNotice::WatchStopped(Some("refused".into())));
     assert!(w1.restored);
     assert!(!w1.sandbox.deferred_default_shell);
     assert!(!w1.panes.is_empty(), "terminal watch failure must open fallback shell");
@@ -193,9 +193,10 @@ fn confirm_reset_clears_on_generation_change_and_rejects_stale_clicks() {
     w.press_sandbox(crate::model::sandbox::SandboxHit::ConfirmReset);
     assert!(matches!(
         w.effects.last(),
-        Some(crate::model::workspace::Effect::Sandbox(crate::model::sandbox::SandboxEffect::ResetDisk {
-            expected_generation: Some(2)
-        }))
+        Some(crate::model::workspace::Effect::Sandbox {
+            effect: crate::model::sandbox::SandboxEffect::ResetDisk { expected_generation: Some(2) },
+            ..
+        })
     ));
 }
 
@@ -224,10 +225,14 @@ fn disconnect_discards_stale_rpc_replies_and_watch_stopped_restores_host_routing
     assert!(w.sandbox.snapshot_received);
     assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::Running));
 
-    // Equal-ID different operation outcome after daemon restart updates feedback.
-    w.on_sandbox(SandboxNotice::Unavailable("disconnected from daemon".into()));
+    // Equal-ID different operation outcome after daemon restart updates feedback,
+    // and interrupted optimistic Stopping rolls back to last authoritative phase on disconnect.
+    w.press_sandbox(crate::model::sandbox::SandboxHit::StartOrStop);
+    assert_eq!(w.sandbox.phase, SandboxPhase::Stopping);
+    w.on_sandbox(SandboxNotice::Disconnected);
+    assert_eq!(w.sandbox.phase, SandboxPhase::Running, "transient disconnect must roll back optimistic Stopping");
     assert!(!w.sandbox.busy && w.sandbox.progress.is_none(), "disconnect clears stale busy/progress");
-    assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::Error("disconnected from daemon".into())));
+    assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::Reconnecting));
     let mut restarted = tests::running_state("3333333333333333");
     restarted.phase = SandboxPhase::Off;
     restarted.config.enabled = false;
@@ -235,6 +240,9 @@ fn disconnect_discards_stale_rpc_replies_and_watch_stopped_restores_host_routing
     restarted.last_operation =
         Some(OperationOutcome { id: 1, kind: crate::model::sandbox::SandboxOperation::Stop, ok: true, error: None });
     w.on_sandbox(SandboxNotice::State(Box::new(restarted)));
+    assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::Stopped));
+    // Stale pre-disconnect StartOrStop dropped by the FIFO bridge worker is discarded silently.
+    w.on_sandbox(SandboxNotice::Failed(String::new()));
     assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::Stopped));
 
     // Accepted lifecycle action ignores an earlier idle snapshot until watch catches up to op_id.
@@ -265,8 +273,9 @@ fn watch_stopped_restores_host_routing_and_newer_problem_replaces_stale_op_error
     s3.state_rev = 5;
     w.on_sandbox(SandboxNotice::State(Box::new(s3)));
     assert!(w.sandbox.hides_local());
-    w.on_sandbox(SandboxNotice::WatchStopped("refused".into()));
+    w.on_sandbox(SandboxNotice::WatchStopped(None));
     assert!(!w.sandbox.hides_local(), "terminal watch failure must release SandboxOnly host hiding");
+    assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::WatchStopped));
     assert_eq!(w.sandbox.verified_id, Some(MachineId::new("3333333333333333")));
 
     // Newer daemon problem replaces an obsolete operation Error in feedback.

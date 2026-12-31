@@ -17,8 +17,7 @@ use yori_proto::keeping::OrUnknown;
 mod legacy;
 
 /// How `This machine` and the local sandbox appear in the sidebar.
-/// Kept as a device-local UI preference in `layout.json` (with one-time
-/// migration from legacy v0.2.x `YORI_CONFIG_HOME/sandbox.toml`).
+/// Device-local preference in `layout.json` (migrated from v0.2.x `sandbox.toml`).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum HostVisibility {
@@ -81,6 +80,10 @@ pub enum SandboxFeedback {
         /// Destination path inside the guest VM.
         guest_path: String,
     },
+    /// Local daemon connection was temporarily lost and is reconnecting.
+    Reconnecting,
+    /// Sandbox watch stopped permanently on this connection.
+    WatchStopped,
     /// Operation failed with an underlying diagnostic message.
     Error(String),
 }
@@ -118,6 +121,9 @@ pub enum SandboxEffect {
 /// Results sent from the bridge back to the workspace.
 #[derive(Debug, Clone)]
 pub enum SandboxNotice {
+    /// Marks the monotonic connection epoch of the active `WatchSandbox` stream
+    /// so queued mutations are bound to the exact snapshot/connection that enabled them.
+    Connected(u64),
     /// Live state pushed by the daemon's `WatchSandbox` stream or RPC reply.
     State(Box<SandboxState>),
     /// A mutating RPC settled successfully on the FIFO bridge worker, carrying
@@ -136,12 +142,14 @@ pub enum SandboxNotice {
     },
     /// Daemon does not advertise the `sandbox` capability (older daemon).
     Unsupported(String),
+    /// Local daemon connection dropped transiently while watching sandbox state.
+    Disconnected,
     /// Initial or active sandbox watch could not attach transiently; unblocks
     /// startup restoration while reconnect recovery stays active.
     Unavailable(String),
-    /// Sandbox watch exited permanently (`Closed`, `Refused`, `NotTrusted`)
-    /// and will not reconnect on this client.
-    WatchStopped(String),
+    /// Sandbox watch exited permanently (`Closed`, `Refused`, `NotTrusted`, or
+    /// ended stream) and will not reconnect on this client.
+    WatchStopped(Option<String>),
     /// A non-operation RPC (`PatchConfig`, `AddMount`, `RemoveMount`, `Action`) failed.
     Failed(String),
     /// Result of cloning a host project folder into the VM's isolated disk.
@@ -170,11 +178,9 @@ pub struct SandboxModel {
     pub detail: String,
     /// True when config changed a boot-time option requiring VM restart.
     pub restart_needed: bool,
-    /// Host-verified [`MachineId`] of the local sandbox VM (cached from
-    /// `layout.json` at startup until the daemon's first snapshot arrives).
+    /// Host-verified [`MachineId`] of the local sandbox VM.
     pub verified_id: Option<MachineId>,
-    /// True once `verified_id` (including explicit `None` after reset) came
-    /// from an authoritative daemon snapshot or a post-migration `layout.json`,
+    /// True once `verified_id` (including explicit `None`) is authoritative,
     /// preventing cleared IDs from re-importing legacy `state.json`.
     pub id_authoritative: bool,
     /// True while a lifecycle or mount/clone operation is running.
@@ -199,23 +205,19 @@ pub struct SandboxModel {
     /// Lifecycle operation ID accepted by the daemon that the watch stream has
     /// not yet acknowledged; suppresses pre-action idle snapshots until caught up.
     pub pending_operation_id: Option<u64>,
-    /// True once at least one authoritative daemon sandbox snapshot has arrived
-    /// (mutations stay disabled until then so defaults never overwrite daemon config).
+    /// True once at least one authoritative daemon sandbox snapshot has arrived.
     pub snapshot_received: bool,
-    /// Last authoritative snapshot pushed by the daemon, restored if an
-    /// optimistic mutation RPC is rejected.
+    /// Last authoritative snapshot pushed by the daemon.
     pub last_authoritative: Option<SandboxState>,
-    /// Number of mutating sandbox RPCs currently in flight on the FIFO bridge
-    /// worker; while non-zero, watch snapshots are buffered instead of
-    /// overwriting pending optimistic edits.
+    /// Active watch stream epoch (0 when disconnected or not yet attached).
+    pub connection_epoch: u64,
+    /// In-flight mutating sandbox RPCs on the FIFO bridge worker.
     pub pending_rpcs: usize,
-    /// Number of in-flight RPCs queued before a daemon disconnect whose late
-    /// replies must be discarded instead of re-enabling controls.
+    /// In-flight RPCs queued before a disconnect whose replies are discarded.
     pub stale_pending_rpcs: usize,
-    /// Most recent `WatchSandbox` snapshot received while `pending_rpcs > 0`.
+    /// Latest `WatchSandbox` snapshot received while `pending_rpcs > 0`.
     pub pending_watch_state: Option<SandboxState>,
-    /// Highest daemon-assigned `state_rev` seen so far (guards against older
-    /// RPC replies overwriting newer watch snapshots).
+    /// Highest daemon-assigned `state_rev` seen so far.
     pub last_state_rev: u64,
     /// Effective CPU ceiling resolved by the daemon or running supervisor.
     pub effective_cpus: u32,
@@ -260,6 +262,7 @@ impl Default for SandboxModel {
             pending_operation_id: None,
             snapshot_received: false,
             last_authoritative: None,
+            connection_epoch: 0,
             pending_rpcs: 0,
             stale_pending_rpcs: 0,
             pending_watch_state: None,
@@ -275,12 +278,9 @@ impl Default for SandboxModel {
 }
 
 impl SandboxModel {
-    /// Initialize sandbox UI state from `layout.json` (with one-time fallback
-    /// read of legacy v0.2.x `YORI_CONFIG_HOME/sandbox.toml`'s `visibility`
-    /// when `saved_visibility` is `None`). Also populates `verified_id` from
-    /// legacy `YORI_APP_HOME/sandbox/default/state.json` when `saved_id` is
-    /// absent so restrictive OSC 52 guardrails apply immediately even before
-    /// the first `MachineList` or `WatchSandbox` snapshot arrives.
+    /// Initialize sandbox UI state from `layout.json` with one-time fallback
+    /// reads of legacy v0.2.x `sandbox.toml` and `state.json` before the first
+    /// daemon snapshot arrives.
     pub fn load_initial(saved_visibility: Option<&OrUnknown<HostVisibility>>, saved_id: Option<&str>) -> Self {
         Self::load_initial_from(saved_visibility, saved_id, &crate::paths::Paths::from_env())
     }

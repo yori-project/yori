@@ -62,7 +62,10 @@ fn start_stop_follows_live_phase_and_requires_reset_confirmation() {
     w.effects.clear();
     w.sandbox.config.enabled = true;
     w.press_sandbox(SandboxHit::StartOrStop);
-    assert!(matches!(w.effects.last(), Some(Effect::Sandbox(SandboxEffect::Action(SandboxOperation::Start)))));
+    assert!(matches!(
+        w.effects.last(),
+        Some(Effect::Sandbox { effect: SandboxEffect::Action(SandboxOperation::Start), .. })
+    ));
     assert_eq!(w.sandbox.phase, SandboxPhase::Starting);
     assert!(w.sandbox.progress.is_some());
 
@@ -80,7 +83,10 @@ fn start_stop_follows_live_phase_and_requires_reset_confirmation() {
 
     w.press_sandbox(SandboxHit::ConfirmReset);
     assert!(!w.sandbox.confirm_reset);
-    assert!(matches!(w.effects.last(), Some(Effect::Sandbox(SandboxEffect::ResetDisk { expected_generation: None }))));
+    assert!(matches!(
+        w.effects.last(),
+        Some(Effect::Sandbox { effect: SandboxEffect::ResetDisk { expected_generation: None }, .. })
+    ));
 }
 
 #[test]

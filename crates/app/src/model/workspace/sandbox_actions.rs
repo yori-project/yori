@@ -160,6 +160,6 @@ impl Workspace {
     fn queue_sandbox_effect(&mut self, effect: SandboxEffect) {
         self.sandbox.pending_rpcs += 1;
         self.sandbox.busy = true;
-        self.effects.push(Effect::Sandbox(effect));
+        self.effects.push(Effect::Sandbox { epoch: self.sandbox.connection_epoch, effect });
     }
 }

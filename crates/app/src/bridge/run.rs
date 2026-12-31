@@ -289,9 +289,9 @@ impl Carrier {
             self.handover(call).await;
             return;
         }
-        if let Effect::Sandbox(call) = effect {
+        if let Effect::Sandbox { epoch, effect: call } = effect {
             match &self.clients.client {
-                Some(here) => self.sandbox.send(here.clone(), call),
+                Some(here) => self.sandbox.send(here.clone(), epoch, call),
                 None => sandbox::not_connected(&self.notify, &mut self.tasks),
             }
             return;
@@ -361,7 +361,7 @@ impl Carrier {
             Effect::Forwards(effect) => forwards::run(effect, here, &self.notify, &mut self.tasks),
             Effect::Browser(effect) if effect.is_bridge_effect() => self.browser_cdp_effect(effect),
             Effect::Mic(effect) => self.mic_effect(effect).await,
-            Effect::SystemOpen(_) | Effect::Handover(_) | Effect::Browser(_) | Effect::Sandbox(_) => {
+            Effect::SystemOpen(_) | Effect::Handover(_) | Effect::Browser(_) | Effect::Sandbox { .. } => {
                 unreachable!("system-open, handover, browser, and sandbox effects are routed before connected dispatch")
             }
         }

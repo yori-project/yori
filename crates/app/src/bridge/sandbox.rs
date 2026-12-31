@@ -9,38 +9,37 @@
 use super::Notify;
 use super::notice::Notice;
 use crate::model::sandbox::{SandboxEffect, SandboxNotice, SandboxOperation, SandboxState};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tokio::sync::mpsc;
 use yori_client::{Client, Connection, ConnectionTold, Error, SandboxNews};
 
 const WATCH_RETRY_DELAY: Duration = Duration::from_secs(3);
+static NEXT_WATCH_EPOCH: AtomicU64 = AtomicU64::new(1);
 
-/// Shared active connection tracked by `watch` so queued mutations only execute
-/// against the exact daemon connection whose authoritative snapshot enabled them.
-pub(super) type ActiveConnection = Arc<Mutex<Option<Connection>>>;
+/// Shared active connection + epoch tracked by `watch` so queued mutations
+/// only execute against the exact connection/snapshot epoch that enabled them.
+pub(super) type ActiveConnection = Arc<Mutex<Option<(Connection, u64)>>>;
 
 /// Serialized FIFO worker queue for sandbox mutations against the local daemon.
 pub(super) struct Queue {
-    tx: mpsc::UnboundedSender<(Arc<Client>, SandboxEffect, Option<Connection>)>,
+    tx: mpsc::UnboundedSender<(Arc<Client>, u64, SandboxEffect)>,
     active: ActiveConnection,
 }
 
 impl Queue {
     pub(super) fn start(notify: Notify, tasks: &mut Vec<tokio::task::JoinHandle<()>>) -> Self {
-        let (tx, mut rx) = mpsc::unbounded_channel::<(Arc<Client>, SandboxEffect, Option<Connection>)>();
+        let (tx, mut rx) = mpsc::unbounded_channel::<(Arc<Client>, u64, SandboxEffect)>();
         let active: ActiveConnection = Arc::new(Mutex::new(None));
         let worker_active = active.clone();
         tasks.push(tokio::spawn(async move {
-            while let Some((client, effect, origin)) = rx.recv().await {
-                let current = *worker_active.lock().unwrap();
-                let still_valid = origin.is_some() && current == origin && Some(client.connection().now()) == origin;
+            while let Some((client, origin_epoch, effect)) = rx.recv().await {
+                let live = *worker_active.lock().unwrap();
+                let still_valid = origin_epoch != 0
+                    && live.is_some_and(|(conn, ep)| ep == origin_epoch && conn == client.connection().now());
                 if !still_valid {
-                    notify
-                        .send(Notice::Sandbox(SandboxNotice::Failed(
-                            "daemon reconnected before sandbox action ran".into(),
-                        )))
-                        .await;
+                    notify.send(Notice::Sandbox(SandboxNotice::Failed(String::new()))).await;
                     continue;
                 }
                 if let Some(notice) = execute(effect, &client).await {
@@ -55,10 +54,16 @@ impl Queue {
         self.active.clone()
     }
 
-    pub(super) fn send(&self, client: Arc<Client>, effect: SandboxEffect) {
-        let origin = *self.active.lock().unwrap();
-        let _ = self.tx.send((client, effect, origin));
+    pub(super) fn send(&self, client: Arc<Client>, epoch: u64, effect: SandboxEffect) {
+        let _ = self.tx.send((client, epoch, effect));
     }
+}
+
+struct WatchStream<'a> {
+    attached: (Connection, u64),
+    announced: bool,
+    notify: &'a Notify,
+    active: &'a ActiveConnection,
 }
 
 /// Watch the local daemon's live sandbox state until the client closes.
@@ -70,15 +75,20 @@ impl Queue {
 pub(super) async fn watch(client: Arc<Client>, notify: Notify, active: ActiveConnection) {
     let mut connection = client.connection();
     loop {
-        let before = connection.now();
+        let Some(before) = wait_until_serving(&mut connection, &notify, &active).await else {
+            return;
+        };
         match client.watch_sandbox().await {
             Ok(mut news) => {
-                if !matches!(before, Connection::Serving { .. }) || connection.now() != before {
+                if connection.now() != before {
                     *active.lock().unwrap() = None;
-                    notify.send(Notice::Sandbox(SandboxNotice::Unavailable("reconnecting to daemon".into()))).await;
+                    notify.send(Notice::Sandbox(SandboxNotice::Disconnected)).await;
                     continue;
                 }
-                if !stream_until_reconnect(&mut news, &mut connection, before, &notify, &active).await {
+                let epoch = NEXT_WATCH_EPOCH.fetch_add(1, Ordering::SeqCst);
+                let mut stream =
+                    WatchStream { attached: (before, epoch), announced: false, notify: &notify, active: &active };
+                if !stream_until_reconnect(&mut news, &mut connection, &mut stream).await {
                     *active.lock().unwrap() = None;
                     return;
                 }
@@ -93,23 +103,41 @@ pub(super) async fn watch(client: Arc<Client>, notify: Notify, active: ActiveCon
     }
 }
 
+async fn wait_until_serving(
+    connection: &mut ConnectionTold,
+    notify: &Notify,
+    active: &ActiveConnection,
+) -> Option<Connection> {
+    loop {
+        match connection.now() {
+            c @ Connection::Serving { .. } => return Some(c),
+            Connection::Lost => {
+                *active.lock().unwrap() = None;
+                notify.send(Notice::Sandbox(SandboxNotice::Disconnected)).await;
+                if connection.next().await.is_none() {
+                    notify.send(Notice::Sandbox(SandboxNotice::WatchStopped(None))).await;
+                    return None;
+                }
+            }
+        }
+    }
+}
+
 async fn stream_until_reconnect(
     news: &mut SandboxNews,
     connection: &mut ConnectionTold,
-    attached: Connection,
-    notify: &Notify,
-    active: &ActiveConnection,
+    stream: &mut WatchStream<'_>,
 ) -> bool {
     loop {
         tokio::select! {
             biased;
             conn = connection.next() => {
-                if let Some(keep_watching) = handle_stream_conn_change(conn, attached, notify, active).await {
+                if let Some(keep_watching) = handle_stream_conn_change(conn, stream).await {
                     return keep_watching;
                 }
             }
             state = news.next() => {
-                if let Some(keep_watching) = handle_stream_snapshot(state, connection, attached, notify, active).await {
+                if let Some(keep_watching) = handle_stream_snapshot(state, connection, stream).await {
                     return keep_watching;
                 }
             }
@@ -117,27 +145,17 @@ async fn stream_until_reconnect(
     }
 }
 
-async fn handle_stream_conn_change(
-    conn: Option<Connection>,
-    attached: Connection,
-    notify: &Notify,
-    active: &ActiveConnection,
-) -> Option<bool> {
+async fn handle_stream_conn_change(conn: Option<Connection>, stream: &WatchStream<'_>) -> Option<bool> {
     match conn {
         None => {
-            *active.lock().unwrap() = None;
-            notify.send(Notice::Sandbox(SandboxNotice::WatchStopped("daemon connection closed".into()))).await;
+            *stream.active.lock().unwrap() = None;
+            stream.notify.send(Notice::Sandbox(SandboxNotice::WatchStopped(None))).await;
             Some(false)
         }
-        Some(c) if c == attached => None,
-        Some(Connection::Lost) => {
-            *active.lock().unwrap() = None;
-            notify.send(Notice::Sandbox(SandboxNotice::Unavailable("disconnected from daemon".into()))).await;
-            Some(true)
-        }
+        Some(c) if c == stream.attached.0 => None,
         Some(_) => {
-            *active.lock().unwrap() = None;
-            notify.send(Notice::Sandbox(SandboxNotice::Unavailable("reconnecting to daemon".into()))).await;
+            *stream.active.lock().unwrap() = None;
+            stream.notify.send(Notice::Sandbox(SandboxNotice::Disconnected)).await;
             Some(true)
         }
     }
@@ -146,33 +164,31 @@ async fn handle_stream_conn_change(
 async fn handle_stream_snapshot(
     state: Option<Arc<SandboxState>>,
     connection: &ConnectionTold,
-    attached: Connection,
-    notify: &Notify,
-    active: &ActiveConnection,
+    stream: &mut WatchStream<'_>,
 ) -> Option<bool> {
     let Some(s) = state else {
-        *active.lock().unwrap() = None;
-        notify.send(Notice::Sandbox(SandboxNotice::WatchStopped("sandbox watch stream closed".into()))).await;
+        *stream.active.lock().unwrap() = None;
+        stream.notify.send(Notice::Sandbox(SandboxNotice::WatchStopped(None))).await;
         return Some(false);
     };
-    if connection.now() != attached {
-        *active.lock().unwrap() = None;
-        notify.send(Notice::Sandbox(SandboxNotice::Unavailable("reconnecting to daemon".into()))).await;
+    if connection.now() != stream.attached.0 {
+        *stream.active.lock().unwrap() = None;
+        stream.notify.send(Notice::Sandbox(SandboxNotice::Disconnected)).await;
         return Some(true);
     }
-    *active.lock().unwrap() = Some(attached);
-    notify.send(Notice::Sandbox(SandboxNotice::State(Box::new((*s).clone())))).await;
+    *stream.active.lock().unwrap() = Some(stream.attached);
+    if !stream.announced {
+        stream.announced = true;
+        stream.notify.send(Notice::Sandbox(SandboxNotice::Connected(stream.attached.1))).await;
+    }
+    stream.notify.send(Notice::Sandbox(SandboxNotice::State(Box::new((*s).clone())))).await;
     None
 }
 
 async fn handle_watch_error(err: Error, connection: &mut ConnectionTold, notify: &Notify) -> bool {
     match err {
         Error::Closed | Error::Refused(_) | Error::NotTrusted(_) => {
-            notify
-                .send(Notice::Sandbox(SandboxNotice::WatchStopped(
-                    "sandbox controls unavailable on this connection".into(),
-                )))
-                .await;
+            notify.send(Notice::Sandbox(SandboxNotice::WatchStopped(None))).await;
             false
         }
         Error::Unsupported(why) => {
@@ -180,7 +196,7 @@ async fn handle_watch_error(err: Error, connection: &mut ConnectionTold, notify:
             wait_for_reconnect_or_stop(connection, notify).await
         }
         Error::Disconnected => {
-            notify.send(Notice::Sandbox(SandboxNotice::Unavailable("disconnected from daemon".into()))).await;
+            notify.send(Notice::Sandbox(SandboxNotice::Disconnected)).await;
             wait_for_reconnect_or_stop(connection, notify).await
         }
         why => {
@@ -189,7 +205,7 @@ async fn handle_watch_error(err: Error, connection: &mut ConnectionTold, notify:
             if wait_retry_or_reconnect(connection, WATCH_RETRY_DELAY).await {
                 true
             } else {
-                notify.send(Notice::Sandbox(SandboxNotice::WatchStopped("daemon connection closed".into()))).await;
+                notify.send(Notice::Sandbox(SandboxNotice::WatchStopped(None))).await;
                 false
             }
         }
@@ -200,7 +216,7 @@ async fn wait_for_reconnect_or_stop(connection: &mut ConnectionTold, notify: &No
     if connection.next().await.is_some() {
         true
     } else {
-        notify.send(Notice::Sandbox(SandboxNotice::WatchStopped("daemon connection closed".into()))).await;
+        notify.send(Notice::Sandbox(SandboxNotice::WatchStopped(None))).await;
         false
     }
 }

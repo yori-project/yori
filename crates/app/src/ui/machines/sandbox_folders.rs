@@ -121,6 +121,8 @@ fn feedback_shown(fb: &SandboxFeedback, look: &Look) -> (crate::model::theme::Rg
         SandboxFeedback::Cloned { guest_path } => {
             (ui.running, look.show(msg::feedback_cloned(Theirs::path(guest_path))))
         }
+        SandboxFeedback::Reconnecting => (ui.accent, look.show(msg::feedback_reconnecting())),
+        SandboxFeedback::WatchStopped => (ui.needs_you_text, look.show(msg::feedback_watch_stopped())),
         SandboxFeedback::Error(err) => (ui.needs_you_text, look.show(Theirs::typed(err))),
     }
 }

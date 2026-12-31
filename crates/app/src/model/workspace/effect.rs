@@ -390,6 +390,11 @@ pub enum Effect {
     Mic(super::super::mic::MicEffect),
     /// Filesystem mutations, dropped OS uploads, and terminal file probes (M5w).
     FileOp(super::files::FileOpEffect),
-    /// Local sandbox VM lifecycle, mounts, and project cloning (M10j).
-    Sandbox(super::super::sandbox::SandboxEffect),
+    /// Local sandbox VM lifecycle, mounts, and cloning (M10j).
+    Sandbox {
+        /// Active watch stream epoch that authorized this mutation.
+        epoch: u64,
+        /// Daemon sandbox RPC to execute on the FIFO worker.
+        effect: super::super::sandbox::SandboxEffect,
+    },
 }
