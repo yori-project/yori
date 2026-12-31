@@ -26,9 +26,9 @@ pub struct SandboxCloneTarget {
     /// Active `WatchSandbox` connection epoch when the picker opened.
     pub epoch: u64,
     /// Confirmed sandbox generation when the picker opened.
-    pub generation: Option<u64>,
+    pub generation: u64,
     /// Confirmed guest public key when the picker opened.
-    pub verified_key: Option<String>,
+    pub verified_key: String,
 }
 
 impl Workspace {
@@ -164,7 +164,8 @@ impl Workspace {
     }
 
     /// Capture the currently verified running sandbox target before opening the
-    /// OS folder picker for cloning.
+    /// OS folder picker for cloning, requiring an authoritative generation and
+    /// verified public key so the daemon can enforce identity binding.
     pub fn sandbox_clone_target(&self) -> Option<SandboxCloneTarget> {
         if !self.sandbox.snapshot_received
             || self.sandbox.busy
@@ -173,13 +174,14 @@ impl Workspace {
         {
             return None;
         }
-        let verified_key =
-            self.sandbox.last_authoritative.as_ref().map(|s| s.verified_public_key.clone()).filter(|k| !k.is_empty());
-        Some(SandboxCloneTarget {
-            epoch: self.sandbox.connection_epoch,
-            generation: self.sandbox.generation,
-            verified_key,
-        })
+        let generation = self.sandbox.generation?;
+        let verified_key = self
+            .sandbox
+            .last_authoritative
+            .as_ref()
+            .map(|s| s.verified_public_key.clone())
+            .filter(|k| !k.is_empty())?;
+        Some(SandboxCloneTarget { epoch: self.sandbox.connection_epoch, generation, verified_key })
     }
 
     /// Clone a host project folder into `/home/yori/projects/`, rejecting the
@@ -193,17 +195,16 @@ impl Workspace {
             self.sandbox.feedback = Some(SandboxFeedback::CloneTargetChanged);
             return;
         }
-        self.queue_sandbox_clone(path, target.generation, target.verified_key);
+        self.queue_sandbox_clone(path, Some(target.generation), Some(target.verified_key));
     }
 
     /// Clone a host project folder into `/home/yori/projects/` using the current snapshot target.
     pub fn submit_sandbox_clone(&mut self, path: PathBuf) {
-        if path.as_os_str().is_empty() || !self.sandbox.snapshot_received || self.sandbox.busy {
+        if path.as_os_str().is_empty() {
             return;
         }
-        let verified_key =
-            self.sandbox.last_authoritative.as_ref().map(|s| s.verified_public_key.clone()).filter(|k| !k.is_empty());
-        self.queue_sandbox_clone(path, self.sandbox.generation, verified_key);
+        let Some(target) = self.sandbox_clone_target() else { return };
+        self.queue_sandbox_clone(path, Some(target.generation), Some(target.verified_key));
     }
 
     pub(super) fn clear_stale_phase_feedback(&mut self) {
@@ -211,7 +212,14 @@ impl Workspace {
             Some(SandboxFeedback::Running) => self.sandbox.phase != SandboxPhase::Running,
             Some(SandboxFeedback::Stopped) => self.sandbox.phase != SandboxPhase::Off,
             Some(SandboxFeedback::Mounted { guest_name }) => {
-                !self.sandbox.config.mounts.iter().any(|m| m.guest_name == *guest_name)
+                let want_host = self.sandbox.feedback_target.as_ref().and_then(|(_, h)| h.as_deref());
+                let still_mounted = self
+                    .sandbox
+                    .config
+                    .mounts
+                    .iter()
+                    .any(|m| m.guest_name == *guest_name && want_host.is_none_or(|h| m.host_path == h));
+                !still_mounted
                     || self.sandbox.feedback_target.as_ref().is_some_and(|(g, _)| *g != self.sandbox.generation)
             }
             Some(SandboxFeedback::Cloned { .. }) => {
@@ -235,11 +243,14 @@ impl Workspace {
         expected_generation: Option<u64>,
         expected_verified_key: Option<&str>,
     ) -> bool {
+        let (Some(want_gen), Some(want_key)) = (expected_generation, expected_verified_key) else {
+            return false;
+        };
         let live_key =
             self.sandbox.last_authoritative.as_ref().map(|s| s.verified_public_key.as_str()).filter(|k| !k.is_empty());
         self.sandbox.phase == SandboxPhase::Running
-            && expected_generation == self.sandbox.generation
-            && expected_verified_key == live_key
+            && self.sandbox.generation == Some(want_gen)
+            && live_key == Some(want_key)
     }
 
     fn queue_sandbox_clone(

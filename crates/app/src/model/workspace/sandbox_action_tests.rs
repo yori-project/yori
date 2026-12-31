@@ -152,8 +152,8 @@ fn clone_success_feedback_is_suppressed_when_sandbox_was_replaced_mid_clone() {
             guest_path: "/home/yori/projects/proj".into(),
             method: "git".into(),
         }),
-        target.generation,
-        target.verified_key,
+        Some(target.generation),
+        Some(target.verified_key),
     ));
     assert_eq!(w.sandbox.generation, Some(2));
     assert!(!matches!(w.sandbox.feedback, Some(SandboxFeedback::Cloned { .. })));
@@ -170,7 +170,8 @@ fn obsolete_mount_and_clone_feedback_clears_on_external_watch_updates() {
     gen1.state_rev = 1;
     w.on_sandbox(SandboxNotice::State(Box::new(gen1.clone())));
 
-    // Mount succeeds, then another client removes the mount; feedback must clear.
+    // Mount succeeds for `/tmp/proj`, then another client replaces `/tmp/proj` with
+    // `/tmp/other` under the same guest name `proj`; stale mount feedback must clear.
     let target = w.sandbox_mount_target().unwrap();
     w.submit_sandbox_mount_for("/tmp/proj".into(), target);
     let mut mounted = gen1.clone();
@@ -180,12 +181,29 @@ fn obsolete_mount_and_clone_feedback_clears_on_external_watch_updates() {
     w.on_sandbox(SandboxNotice::Mounted { state: Box::new(mounted), host_path: "/tmp/proj".into() });
     assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::Mounted { guest_name: "proj".into() }));
 
-    let mut unmounted = gen1.clone();
-    unmounted.state_rev = 3;
-    w.on_sandbox(SandboxNotice::State(Box::new(unmounted)));
-    assert_eq!(w.sandbox.feedback, None, "mount feedback must clear when mount is removed externally");
+    let mut remapped = gen1.clone();
+    remapped.config.mounts =
+        vec![crate::model::sandbox::SandboxMount { host_path: "/tmp/other".into(), guest_name: "proj".into() }];
+    remapped.state_rev = 3;
+    w.on_sandbox(SandboxNotice::State(Box::new(remapped)));
+    assert_eq!(w.sandbox.feedback, None, "mount feedback must clear when host mapping changes for same guest name");
 
-    // Clone succeeds on gen 1, then a replacement watch snapshot arrives for gen 2; feedback must clear.
+    // Clone picker must stay disabled when running snapshot omits verified public key or generation.
+    let mut missing_key = gen1.clone();
+    missing_key.verified_public_key.clear();
+    missing_key.state_rev = 4;
+    w.on_sandbox(SandboxNotice::State(Box::new(missing_key)));
+    assert!(w.sandbox_clone_target().is_none(), "clone target must require verified public key");
+    let mut missing_gen = gen1.clone();
+    missing_gen.generation = None;
+    missing_gen.state_rev = 5;
+    w.on_sandbox(SandboxNotice::State(Box::new(missing_gen)));
+    assert!(w.sandbox_clone_target().is_none(), "clone target must require generation");
+
+    // Restore valid gen 1 target, clone succeeds, then gen 2 replacement clears clone feedback.
+    let mut valid = gen1.clone();
+    valid.state_rev = 6;
+    w.on_sandbox(SandboxNotice::State(Box::new(valid)));
     let clone_target = w.sandbox_clone_target().unwrap();
     w.submit_sandbox_clone_for("/tmp/proj".into(), clone_target.clone());
     w.on_sandbox(SandboxNotice::Cloned(
@@ -193,15 +211,15 @@ fn obsolete_mount_and_clone_feedback_clears_on_external_watch_updates() {
             guest_path: "/home/yori/projects/proj".into(),
             method: "git".into(),
         }),
-        clone_target.generation,
-        clone_target.verified_key,
+        Some(clone_target.generation),
+        Some(clone_target.verified_key),
     ));
     assert!(matches!(w.sandbox.feedback, Some(SandboxFeedback::Cloned { .. })));
 
     let mut gen2 = running("2222222222222222");
     gen2.generation = Some(2);
     gen2.verified_public_key = "yori-key-gen2".into();
-    gen2.state_rev = 4;
+    gen2.state_rev = 7;
     w.on_sandbox(SandboxNotice::State(Box::new(gen2)));
     assert_eq!(w.sandbox.feedback, None, "clone feedback must clear when sandbox generation is replaced");
 }

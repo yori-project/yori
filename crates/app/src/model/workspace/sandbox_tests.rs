@@ -352,18 +352,24 @@ fn sandbox_restart_keeps_manual_launches_off_host_and_revalidates_stale_clicks()
     assert!(w.machines.starred_now().is_err(), "optimistic Stop must keep host launches blocked until settled");
     assert!(w.win().new_tab_menu.is_none(), "routing change must close stale new-tab menu");
 
-    // Settling Stop to Off then failing a clone without a watch snapshot unlocks host routing.
+    // Settling Stop to Off rejects stale mount removal, and a clone RPC started while
+    // running that fails without a watch snapshot restores routing on completion.
     let mut off = SandboxState { phase: SandboxPhase::Off, state_rev: 9, ..running_state("") };
     off.config.enabled = false;
     off.config.mounts =
         vec![crate::model::sandbox::SandboxMount { host_path: "/tmp/proj-b".into(), guest_name: "proj".into() }];
-    w.on_sandbox(SandboxNotice::Settled(Some(Box::new(off))));
-    w.on_sandbox(SandboxNotice::State(Box::new(w.sandbox.last_authoritative.clone().unwrap())));
+    w.on_sandbox(SandboxNotice::Settled(Some(Box::new(off.clone()))));
+    w.on_sandbox(SandboxNotice::State(Box::new(off.clone())));
     let before = w.effects.len();
     w.press_sandbox(SandboxHit::RemoveMount { guest_name: "proj".into(), host_path: "/tmp/proj-a".into() });
     assert_eq!(w.effects.len(), before);
+    let mut running_again = running_state("3333333333333333");
+    running_again.state_rev = 10;
+    w.on_sandbox(SandboxNotice::State(Box::new(running_again)));
     w.submit_sandbox_clone("/tmp/proj-b".into());
     assert!(w.machines.starred_now().is_err());
+    off.state_rev = 11;
+    w.on_sandbox(SandboxNotice::State(Box::new(off)));
     w.on_sandbox(SandboxNotice::Cloned(Err("sandbox not running".into()), None, None));
     assert_eq!(w.machines.starred_now().unwrap().id, *w.machines.local_id());
 }

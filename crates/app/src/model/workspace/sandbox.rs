@@ -63,7 +63,7 @@ impl Workspace {
             && let Some(m) = self.sandbox.config.mounts.iter().find(|m| std::path::Path::new(&m.host_path) == host_path)
         {
             self.sandbox.feedback = Some(SandboxFeedback::Mounted { guest_name: m.guest_name.clone() });
-            self.sandbox.feedback_target = Some((self.sandbox.generation, None));
+            self.sandbox.feedback_target = Some((self.sandbox.generation, Some(m.host_path.clone())));
         }
     }
 
