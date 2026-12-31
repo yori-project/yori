@@ -54,7 +54,8 @@ this one, builds what else can be put in it.
 - **T5x.4 Inside the blocks.** Which pieces the pane bar, the sidebar and the
   tab strip show, and in what order.
 - **T5x.5 Settings → Layouts.** Pick, duplicate, edit and reset a layout,
-  writing the same file a person would.
+  writing the same file a person would. Agents can [list and check layouts](../designs/layout-editor.md#agent-requests)
+  over the local automation socket.
 
 ## Explicitly out
 
@@ -248,14 +249,13 @@ Yori's other config files are TOML.
 
 ### Q14. Which layouts ship?
 
-- **Proposal:** Four. **Yori**: the owner's own view, today's window, and the
-  default. **Focus**: one tab's splits and nothing else. **Agents**: the
-  agents, and the one picked. **Scene**: a background image, its own font and
-  see-through terminals, to show how far the look goes. Shipped layouts are
-  duplicated to edit, so an update never overwrites a person's work.
-- **Alternatives:** A) Ship only the default (nobody discovers layouts).
-- **Owner's answer:** The default is the owner's own view, and limits nobody;
-  the others as proposed (2026-12-28).
+- **Owner's answer** (updated 2026-12-31). **Yori** is the default.
+  **Focus** shows the current tab's splits. **Agents** pairs the list with
+  the picked agent. **Scene** puts translucent panes over hills.
+  **Zen Cockpit** has agents on the right and a floating terminal.
+  **Command Deck** has two pane groups and a switchable sidebar.
+  **Glass** requests desktop blur behind a frameless window.
+  Each is read-only. Use **Duplicate to edit** to make a personal copy.
 - **Proven by:** the owner's demo.
 
 ### Q15. What can change inside a block?
@@ -271,12 +271,10 @@ Yori's other config files are TOML.
 
 ### Q16. How far does the Settings editor go?
 
-- **Proposal:** A small picture of the window: drag blocks between places,
-  set sizes, hide blocks, choose pieces, undo. Each change applies at once to
-  the person's copy. Everything it can do, the file can too.
-- **Alternatives:** A) A picker only, with editing in the file (leaves out
-  people who don't edit files).
-- **Owner's answer:** As proposed (2026-12-28).
+- **Owner's answer** (updated 2026-12-30). Browse in Settings and edit
+  over the live window. Move and resize blocks, hide them, choose pieces
+  and undo. Each change applies at once to the person's copy. Everything
+  the editor can do, the file can too.
 - **Proven by:** S-248: build the Agents layout from Yori's in Settings
   alone, and compare the files.
   The [editor scenario](../designs/layout-editor.md) checks the numbered
@@ -326,7 +324,7 @@ a file, settings, a chat or a new terminal.
 - [ ] Docs updated: `product.md` (vocabulary), `client.md`, `decisions.md`
       (D15), `roadmap.md`, M10i's changed answer, and a guide to writing a
       layout
-- [ ] Owner demo: switch between the four layouts with agents running, edit
+- [ ] Owner demo: switch between the seven layouts with agents running, edit
       one in Settings, break its file, and reset
 
 ## Open during build
@@ -353,3 +351,5 @@ a file, settings, a chat or a new terminal.
 |---|---|---|---|---|
 | Open 2 | Both groups initially show the same tab | Only the first inherits the selected tab. Other groups start empty and stay empty on close until explicitly filled. | 2026-12-29 | Owner testing showed a new tab appeared twice. |
 | Open 4 | Choose a terminal opens Jump anywhere | Empty blocks offer an inline menu. Chosen also offers Jump anywhere. | 2026-12-29 | The owner wants to pick directly in the block. |
+| Q16 | Edit in a small picture | Select in the miniature and edit over the live window. | 2026-12-30 | See the result at full size while editing. |
+| Q14 | Yori, Focus, Agents and Scene | Also ship Zen Cockpit, Command Deck and Glass. | 2026-12-31 | The owner requested examples of floating terminals, two pane groups and desktop blur. |

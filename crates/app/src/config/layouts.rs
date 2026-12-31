@@ -46,9 +46,22 @@ pub(super) fn supply_references(config: &Path) {
 }
 
 /// The folder, in the config folder.
-pub(super) const FOLDER: &str = "layouts";
+pub(crate) const FOLDER: &str = "layouts";
 /// The most layouts listed.
 const MAX_LAYOUTS: usize = 256;
+
+/// Resolve the picker's spelling afresh. Unlike a layout picked by the person,
+/// a socket request may not read through a link even to the layout folder.
+pub(crate) fn text_for_check(config: &Path, name: &str) -> Result<String, Wrong> {
+    if allowed(name) != Ok(true) {
+        return Err(Wrong::gone());
+    }
+    let root = open_in(&open_folder(config)?, FOLDER)?;
+    let folders = names(&config.join(FOLDER), &mut Vec::new());
+    let folder = folders.iter().find(|folder| same(folder, name)).ok_or_else(Wrong::gone)?;
+    let path = format!("{folder}/{}", crate::model::layouts::FILE);
+    read_text(open_in(&root, &path)?)
+}
 
 /// The layouts of the config folder `config`: the files of those `last` had
 /// are read again, and one that says what it did isn't gone through again.

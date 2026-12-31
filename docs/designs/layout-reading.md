@@ -27,7 +27,8 @@ character's simple lower case and nothing else. Nothing is made of accents
 written in two ways: a name is always taken from the folder's listing, so it
 is as the system gives it. Of two folders that compare the same, the first in
 byte order is used and the other named in the problems. `yori`, `focus`,
-`agents` and `scene` are Yori's own, and such a folder is left out and named.
+`agents`, `scene`, `zen-cockpit`, `command-deck` and `glass` are reserved.
+A folder with one of these names is left out and named in the problems.
 
 **The schema and the guide** are written into `layouts/` when Yori starts, as
 `layout-schema-<n>.json` and `guide-<n>.md`. `<n>` goes up when either changes.

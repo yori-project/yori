@@ -4,8 +4,9 @@ Gate [M5x](../gates/M5x.md) · Status **Built** (2026-12-30)
 
 ## Promises
 
-1. Both pickers show Yori, Focus, Agents, Scene and the detected folder
-   names. The same language pack supplies the shipped names in both.
+1. The pickers show Yori, Focus, Agents, Scene, Zen Cockpit, Command Deck,
+   Glass and the detected folder names. The same language pack supplies
+   the shipped names in each.
 2. The pick changes only this window, through [Switching](layout-files.md#switching).
    It never writes a setting or changes how a running terminal is attached.
 3. Jump anywhere offers one **Switch layout** command. Every matching

@@ -11,6 +11,9 @@ pub(crate) fn display(name: &str) -> Said {
         "focus" => layouts::focus().into(),
         "agents" => layouts::agents().into(),
         scene::NAME => layouts::scene().into(),
+        "zen-cockpit" => layouts::zen_cockpit().into(),
+        "command-deck" => layouts::command_deck().into(),
+        "glass" => layouts::glass().into(),
         _ => Theirs::name(name).into(),
     }
 }

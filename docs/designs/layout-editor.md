@@ -6,9 +6,9 @@ Gate [M5x](../gates/M5x.md) Q8, Q11, Q14–17 · Status **Reviewed** (2026-12-30
 
 1. Layouts follows Appearance. Both offer the same per-window layout list.
    Duplicate to edit forks a shipped layout. No editor operation writes one.
-2. The picture uses the window's solved slots. A list reaches even the
-   invisible nodes. A click selects, a drop moves, and each completed
-   edit applies to the file and the window without another Save.
+2. Select blocks in the miniature using the window's solved slots. The
+   **All blocks** list includes hidden nodes. Drag in the live window or
+   list to move a block. Each edit updates the file and window immediately.
 3. Save to layout explicitly includes window changes. Ordinary edits leave
    unrelated window changes alone. Undo writes back the preceding verified
    text. Reset runs the existing window reset without changing a file.
@@ -24,9 +24,9 @@ picker, a solved miniature and copy actions. Edit in window and a successful
 Duplicate to edit enter the overlay. Keep the Settings pane quiet while
 editing. Draw the live blocks once, then a theme scrim, block targets,
 a toolbar, a movable inspector and its menus. Use the same solved slots
-for the miniature and the direct targets. All blocks includes groups and
-unplaced nodes. Hovering a group highlights its subtree. Pieces has its own
-sample, ordered switches, arrows and chooser.
+for the miniature and the direct targets. The **All blocks** list includes
+groups and unplaced nodes. Hovering a group highlights its subtree. The
+**Pieces** menu has a sample, ordered switches, arrows and a chooser.
 
 Only the window with the active Layouts tab or its continuation owns the
 overlay. Switching layouts clears history and selection and keeps the
@@ -97,14 +97,39 @@ identity, and for an in-place save the exact expected bytes and operation.
 Only one editor write is outstanding. Reuse the config thread's verified
 write and completion path. In-place edits leave assets where they are.
 
+## Agent requests
+
+1. `layouts` reads the addressed window's `showing` and the picker's current
+   ordered names as `built_in` and `custom`. Return `dir`, `guide` and
+   `schema` under the app's config folder. Use the same seven reserved
+   names as the picker, independent of language.
+2. `check-layout` takes exactly one string, `text` or a custom folder
+   `name`. On the socket connection thread, validate the name before
+   opening each component under the config folder without following links.
+   Even a linked layout folder accepted by the picker is refused here.
+   Read the file afresh so a just-written layout can be checked before
+   the watcher sees it. Use the layout reader for either source.
+3. Return `ok` with English `notices` and a positive `more_notices` when
+   truncated. On failure return `ok: false` and English `error`, with
+   `path` and one-based `line` and `column` wherever the reader gives a
+   location. No guessing positions for missing or oversized files.
+
+The reader limits text to 4 MiB. Allow twice that plus 1 KiB on the wire
+for JSON quoting and the request envelope, retaining 1 MiB for other
+commands. Discard longer lines through the newline. Validation opens no
+assets and neither command writes, switches layouts or retains state.
+A concurrent edit can change the next result. Lost replies can be retried.
+Older apps report an unknown command. The daemon has no role in these reads.
+
 ## Transitions
 
 - Pick through the existing drop-down. Duplicate uses the file as written,
   Save as uses the window, both through the existing naming field and
   replacement confirmation. Q17 still governs opening Settings.
-- When the Layouts tab in this window loses its visible panes, draw its
-  controls once above the live layout. Keep Done and any Undo in reach while
-  scrolling. During editing, restoring Panes enables **Back to Settings** again.
+- When the Layouts tab loses its visible panes, browsing continues in the
+  floating picker and editing continues in the overlay. Keep **Done** and
+  any **Undo** in reach while scrolling. Restoring Panes during editing
+  enables **Back to Settings** again.
 - Scale the window placement into the picture, including groups, stacks,
   floats and folded slots. Label the nodes and distinguish the selection.
   Hidden, inactive and closed blocks remain selectable in the list.
@@ -161,3 +186,7 @@ edit could redirect a selection or override. Preserve unknown siblings.
 Recognize a watcher echo before the reply without recording it twice.
 Retire only saved changes that still match, leaving newer drags alone.
 Exercise these races and invalid moves in tests.
+
+Independent agent review, 2026-12-31. Keep the reserved names and case
+rules in sync. Test links at every level, bound large requests before
+building arbitrary JSON trees and keep the connection usable after errors.

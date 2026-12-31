@@ -4272,14 +4272,16 @@ the tabs, and the lists on the right:
 
 - **Pick a layout** in Settings → Layouts or Appearance, or choose **Switch layout** in Jump anywhere.
   The searchable list marks the current layout and keeps every match. All three lists offer
-  Yori, Focus, Agents, Scene and your layouts by folder name. The window remembers its own
-  pick, sizes and folds across launches. Editing a size in the file overrides a drag.
+  Yori, Focus, Agents, Scene, Zen Cockpit, Command Deck and Glass, followed by your
+  layouts by folder name. Each window remembers its pick, sizes and folds across
+  launches. Editing a size in the file overrides a drag.
 - **[Edit in window](designs/layout-editor.md)** starts editing in Settings → Layouts.
   Use **Duplicate to edit** for a built-in layout. Browsing a layout without
   `panes` leaves a floating picker. Choose a layout with panes to return to Settings.
   Select blocks directly, through **All blocks** or in the miniature. Click a parent
   in the inspector heading to select it. The inspector moves aside until you drag it.
-  Drag a block to move it, a double arrow to resize, or click **+** to add a neighbor.
+  Drag a block in the live window or the list to move it. Drag a double arrow to
+  resize adjacent open blocks or click **+** to add a neighbor.
   **Pieces** marks where a drop will go. Edits save immediately. **Undo** restores
   the previous file. **Save to layout** includes window changes. **Back to Settings**
   exits. With no panes, **Done** closes Settings. Escape cancels a drag or menu first.
@@ -4288,8 +4290,9 @@ the tabs, and the lists on the right:
 - **"Save as layout…"** in Jump anywhere makes what the window shows, sizes
   dragged and all, a layout of your own under the name you type, and shows it.
   **"Duplicate layout…"** copies its file as it is, to edit. Both work from Yori's
-  own layout. A name you have already asks before its file is replaced; `yori`,
-  `focus`, `agents` and `scene` are Yori's.
+  own layout. Replacing an existing file asks for confirmation. The read-only
+  names `yori`, `focus`, `agents`, `scene`, `zen-cockpit`, `command-deck` and
+  `glass` are reserved regardless of case.
 - **Ctrl+Alt+Shift+Escape** shows Yori's own layout again, whatever is open or
   has the keyboard. Jump anywhere and the card have "Reset layout" too.
 - **A terminal is typed into only while some of it can be seen.** One that a
@@ -5580,16 +5583,29 @@ mode 0600 in a 0700 folder; `input` reaches the same code the OS's events
 reach, never through the OS, so a test never needs focus.
 
 Status: **Built**. One JSON request a line, one JSON reply a line,
-each with `"ok"` (and `"error"` when false); requests run on the window's
-event loop, in order; a `shot` is drawn there, then read back, encoded
-and written on a thread of its own. A line longer than 1 MiB gets one
-error reply (the rest of it is read and dropped), as does one that isn't
-UTF-8 or JSON, and the connection carries on. At most 16 connections at
+each with `"ok"` (and `"error"` when false). Each connection processes requests
+in order. Layout checks run on its thread. Other requests run on the window's
+event loop. A `shot` is drawn there, then read back, encoded and written on a
+thread of its own. Lines can hold 1 MiB, or 8 MiB plus 1 KiB for a quoted
+layout text check. The app discards oversized lines through the newline.
+Oversized lines, invalid UTF-8 and malformed JSON each get one error reply
+and the connection carries on. At most 16 connections at
 once; one more is told so and closed. A second app with the same
 `YORI_APP_HOME` asks over it for the window and ends ("Opening Yori while it
 runs"); a socket nothing answers on is replaced. An app that is closing answers
 `"closing": true` with its error.
 
+- `{"cmd":"layouts"}` returns the layouts folder (`dir`), paths to the
+  `guide` and `schema`, the layout actually `showing` in this window, and
+  the picker’s `built_in` and `custom` names in order. Use these names with
+  `{"cmd":"do","command":"layout.switch","args":["focus"]}`.
+- `{"cmd":"check-layout","name":"work"}` checks the custom file on disk.
+  Links under the config folder are refused. Alternatively send
+  `{"cmd":"check-layout","text":"…"}` with up to 4 MiB of UTF-8 layout text.
+  Neither changes the window. Success includes English `notices` and, when
+  truncated, a `more_notices` count. A mistake includes an English `error`
+  and, when located, `path`, `line` and `column` (both numbers start at 1).
+  A JSON syntax error has an empty path. Checking reads no fonts or images.
 - `{"cmd": "state"}`: the `language` (`chosen`, `name`, and `own_file`:
   whether a file of the person's changes it), the window (size, scale, focus, the sidebar's
   width, and `buttons`: where macOS draws its window buttons over it, as

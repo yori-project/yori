@@ -98,6 +98,7 @@ impl App {
     fn answer(&mut self, body: &Value) -> Value {
         match body["cmd"].as_str() {
             Some("state") => self.state_answer(body),
+            Some("layouts") => super::automation_layouts::list(&self.paths.config, &self.workspace),
             Some("do") => self.answer_do(body),
             Some("input") => {
                 let Some(events) = body["events"].as_array() else {
@@ -287,13 +288,7 @@ impl App {
                 }
             }
         };
-        let path = match body["path"].as_str() {
-            Some(p) => std::path::PathBuf::from(p),
-            None => {
-                self.shots += 1;
-                self.paths.app_home.join("shots").join(format!("shot-{}.png", self.shots))
-            }
-        };
+        let path = self.shot_path(body);
         let scale = self.ui().scale;
         let Some(gpu) = &mut self.gpu else {
             let _ = reply.send(automation::error("the window isn't open yet"));
@@ -325,5 +320,13 @@ impl App {
         if let Ok(thread) = spawned {
             self.shooting.push(thread);
         }
+    }
+
+    fn shot_path(&mut self, body: &Value) -> std::path::PathBuf {
+        if let Some(path) = body["path"].as_str() {
+            return path.into();
+        }
+        self.shots += 1;
+        self.paths.app_home.join("shots").join(format!("shot-{}.png", self.shots))
     }
 }

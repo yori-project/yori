@@ -48,10 +48,13 @@ pub const MAX_FILE: u64 = 4 << 20;
 /// The name of Yori's own layout.
 pub const YORI: &str = "yori";
 /// Other shipped layouts, available without a config folder.
-pub const SHIPPED: [(&str, &str); 3] = [
+pub const SHIPPED: [(&str, &str); 6] = [
     ("focus", include_str!("../../layouts/focus/layout.json")),
     ("agents", include_str!("../../layouts/agents/layout.json")),
     (scene::NAME, include_str!("../../layouts/scene/layout.json")),
+    ("zen-cockpit", include_str!("../../layouts/zen-cockpit/layout.json")),
+    ("command-deck", include_str!("../../layouts/command-deck/layout.json")),
+    ("glass", include_str!("../../layouts/glass/layout.json")),
 ];
 
 /// The shipped layout called `name`, in its own spelling, and its file.
@@ -68,6 +71,11 @@ pub const GUIDE: &str = "guide-1.md";
 
 /// Yori's own layout, as a file: every window's until a person picks another.
 pub const YORIS_FILE: &str = include_str!("../../layouts/yori/layout.json");
+
+/// Every built-in file in picker order, including the default.
+pub(crate) fn built_ins() -> impl Iterator<Item = (&'static str, &'static str)> {
+    std::iter::once((YORI, YORIS_FILE)).chain(SHIPPED)
+}
 
 /// The tree of Yori's own layout, in a look of `look`.
 #[cfg(test)]

@@ -76,11 +76,12 @@ fn the_inspector_follows_narrow_rules_and_clears_only_the_edited_override() {
 fn shipped_layouts_and_late_replies_never_replace_the_current_choice() {
     let mut w = dragged();
     let request = send(&mut w, Edit::Save);
-    for name in ["yori", "focus", "scene", "agents"] {
+    for (name, _) in crate::model::layouts::built_ins() {
         w.switch_layout(name).unwrap();
         w.edit_layout(Edit::Remove("window".into()));
         assert!(w.layouts.copies.take_asked().is_empty());
     }
+    w.switch_layout("agents").unwrap();
     w.on_layout_copied(request.id, Ok(CopyResult::Written(prepare(&request).unwrap())));
     assert_eq!(w.win().layout.showing(), "agents");
     w.edit_layout(Edit::Save);
@@ -288,5 +289,21 @@ fn browsing_returns_to_landing_even_after_a_layout_without_panes() {
         hear(&mut w, &[("work", WORK)]);
         assert!(!w.layouts.copies.editor.live, "{name}");
         assert_eq!(w.layout_overlay(), name == "agents", "{name}");
+    }
+}
+
+#[test]
+fn every_builtin_is_reserved_and_can_be_duplicated_to_edit() {
+    for (name, text) in crate::model::layouts::built_ins() {
+        let mut w = window();
+        w.run(Command::Settings, &[]).unwrap();
+        w.show_section(crate::model::workspace::Section::Layouts);
+        w.switch_layout(name).unwrap();
+        assert_eq!(w.win().layout.showing(), name);
+        assert!(!w.editable_layout());
+        assert!(w.copy_layout(Copying::ToEdit, &name.to_uppercase()).is_err());
+        w.copy_layout(Copying::ToEdit, "desk").unwrap();
+        assert_eq!(&*written(&mut w, &[]).text, text);
+        assert!(w.editable_layout() && w.live_layout_editor(), "{name}");
     }
 }

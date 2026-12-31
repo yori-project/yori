@@ -323,8 +323,14 @@ fn start_automation(
     proxy: &Arc<Mutex<EventLoopProxy<UserEvent>>>,
 ) -> Result<automation::Server, String> {
     let deliver = proxy.clone();
-    automation::serve(&paths.socket(), move |request| send(&deliver, UserEvent::Automation(request)))
-        .map_err(|e| e.to_string())
+    let config = paths.config.clone();
+    automation::serve(&paths.socket(), move |request| {
+        if request.body["cmd"] == "check-layout" {
+            return request.reply.send(super::automation_layouts::check(&config, &request.body)).is_ok();
+        }
+        send(&deliver, UserEvent::Automation(request))
+    })
+    .map_err(|e| e.to_string())
 }
 
 fn start_config(

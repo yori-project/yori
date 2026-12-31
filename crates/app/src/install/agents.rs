@@ -1,6 +1,6 @@
 //! Updating installed agents' global instructions on `just install` so they
 //! know about Yori's Agent Kit (`yori open`/`yori diff`), helper shells
-//! (`yori run`), and embedded browser (`yori-browser` MCP) when running inside
+//! (`yori run`), embedded browser (`yori-browser` MCP) and layout tools inside
 //! a Yori terminal.
 //!
 //! Reads the shipped catalog (`model::catalog::SHIPPED`) for agent instruction
@@ -41,7 +41,11 @@ Inside a Yori terminal (`YORI_TERMINAL_TOKEN` set), use Yori's built-in tools:
   Use its address with `yori read <terminal>` for its screen and `yori wait <terminal>` for its turn.
 - Prefer the `yori-browser` MCP server (Yori's embedded browser pane) over external browser MCP
   servers or extensions when opening, previewing, or inspecting web pages. If `yori-browser`
-  tools are unavailable, run `yori browser open [url|port]`.";
+  tools are unavailable, run `yori browser open [url|port]`.
+- To inspect, create, validate, or switch Yori window layouts, use `yori layout list|guide|check|switch`
+  (or `yori` MCP `list_layouts`, `layout_guide`, `check_layout`, `switch_layout`). Read `guide-1.md`
+  and `layout-schema-1.json` in the layouts folder before writing `<name>/layout.json`; Yori
+  hot-reloads valid layouts immediately and built-in names are read-only.";
 
 /// Updates every catalog agent whose configuration directory already exists
 /// under `home` (or its environment override from `var`), returning the display
@@ -104,7 +108,7 @@ pub(super) fn resolve_config_dir(
     default_dir.strip_prefix("~/").map(|rel| home.join(rel))
 }
 
-/// Replaces any existing Yori helper-shell section in `existing`, or appends it
+/// Replaces any existing Yori tools section in `existing`, or appends it
 /// cleanly while preserving all other content. Refuses markers that don't pair
 /// up.
 pub fn with_section(existing: &str) -> Result<String, String> {
@@ -191,6 +195,7 @@ mod tests {
         assert!(agy.contains("# Existing"));
         assert!(agy.contains("yori run --name"));
         assert!(agy.contains("yori-browser"));
+        assert!(agy.contains("yori layout list|guide|check|switch"));
 
         let custom = std::fs::read_to_string(custom_dir.join("CLAUDE.md")).unwrap();
         assert!(custom.contains(BEGIN));

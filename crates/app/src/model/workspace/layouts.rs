@@ -8,7 +8,7 @@ use super::super::blocks::{LookNumbers, Node, NodeId};
 use super::super::layout::WindowId;
 use super::super::layout_card::{CardAbout, LayoutCard};
 use super::super::layouts::{
-    FileRead, Found, Kept, Layout, MOST_CHANGES, Mistake, SHIPPED, YORI, names, read, shipped, yoris,
+    FileRead, Found, Kept, Layout, MOST_CHANGES, Mistake, YORI, built_ins, names, read, shipped, yoris,
 };
 use super::Workspace;
 use super::layout_copies::Copies;
@@ -210,9 +210,11 @@ impl Workspace {
 
     /// The names of the layouts a window can show, Yori's own first.
     pub fn layout_names(&self) -> impl Iterator<Item = &str> {
-        std::iter::once(YORI)
-            .chain(SHIPPED.map(|(id, _)| id))
-            .chain(self.layouts.found.names.iter().map(String::as_str))
+        built_ins().map(|(name, _)| name).chain(self.custom_layouts().iter().map(String::as_str))
+    }
+
+    pub(crate) fn custom_layouts(&self) -> &[String] {
+        &self.layouts.found.names
     }
 
     /// The config folder's layouts were read: each window goes by its own.

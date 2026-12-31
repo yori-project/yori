@@ -1,5 +1,7 @@
 {
+  "$schema": "../layout-schema-1.json",
   "format": 1,
+  "note": "Agents — pick an agent from the list to see its terminal.",
   "root": {
     "type": "row",
     "children": [

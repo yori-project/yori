@@ -1,5 +1,7 @@
 {
+  "$schema": "../layout-schema-1.json",
   "format": 1,
+  "note": "Scene — translucent panes over hills that change with the light and dark themes.",
   "root": {
     "type": "row", "id": "window", "padding": 16,
     "look": {

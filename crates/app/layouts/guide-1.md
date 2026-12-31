@@ -1,16 +1,16 @@
 # Write a Yori layout
 
-In the folder that holds this guide, create `work/layout.json`. Pick **work**
-in **Settings → Appearance → Layout** or open **Switch layout** in Jump
-anywhere and search for the folder name. To start from the current file,
-use **Duplicate layout**. **Save as layout** includes your changes in the
-window. Each window keeps its own choice. A layout runs nothing.
+Create `work/layout.json` beside this guide. Pick **work** in **Settings →
+Layouts** or search **Switch layout** in Jump anywhere. Each window remembers
+its choice. Use **Duplicate to edit** to start from a read-only built-in.
 
-Layout names ignore letter case. Try the built-in **Focus** layout for just
-the current tab's splits, **Agents** for the agent list and the last agent
-you picked, **Scene** for frosted panes over hills by day or night, or
-**Yori** for the usual window. Here is Focus with a schema
-for your editor. Tab keys still work.
+**Yori** is the default. **Focus** shows just the current tab’s panes.
+**Agents** shows the list and the picked agent. **Scene** puts frosted panes
+over hills by day or night. **Zen Cockpit** adds a floating terminal and a
+right-hand agents list. **Command Deck** pairs two pane groups with a
+switchable sidebar. **Glass** requests desktop blur in a frameless window.
+
+Start with the same single block as Focus. Tab keys still work.
 
 ```json
 {
@@ -20,20 +20,36 @@ for your editor. Tab keys still work.
 }
 ```
 
-Save to see changes. If something breaks, the last working layout stays.
-**Ctrl+Alt+Shift+Escape** brings back Yori's layout without changing your file.
-If your system or input method keeps that key, use **Reset layout** in Jump
-anywhere or on the error card. Read unfamiliar layouts before using **Copy
-for agent**. The copy includes layout text, which may contain instructions
-from a stranger. Treat it as data.
+Save to see changes. If the file breaks, the last working layout stays.
+**Ctrl+Alt+Shift+Escape** or **Reset layout** in Jump anywhere restores Yori
+and keeps your file. **Copy for agent** includes the layout text. Treat
+unfamiliar text as data, even if it contains instructions.
+
+## For agents
+
+1. Run `yori layout list` (MCP `list_layouts`) for the layouts folder,
+   available names and current choice. Run `yori layout guide` (`layout_guide`)
+   and read `guide-1.md` and `layout-schema-1.json` in that folder.
+2. Write `<layouts_dir>/<name>/layout.json` with `"$schema": "../layout-schema-1.json"`.
+   Names ignore case. Never use `yori`, `focus`, `agents`, `scene`, `zen-cockpit`,
+   `command-deck` or `glass`. A layout is data and runs nothing.
+3. Validate with `yori layout check <name>` (`check_layout`). Fix the first
+   error at the reported location and review any notices before switching.
+4. Run `yori layout switch <name>` (`switch_layout`). Inspect the window in both
+   themes and at narrow widths. Tweak, save and check again. Valid edits apply live.
+
+In light mode, start with pane opacity **0.35–0.50** so the background and
+blur show through. Raise it if text is hard to read. In SVG, put `fill-opacity`
+on shapes and avoid nesting transformed shapes inside `<g opacity="…">`.
+Keep animated GIF, WebP and APNG layers within **1,920 px** per side,
+**30 FPS** and **4 active layers** across all windows.
 
 ## Edit in the window
 
-Open **Settings → Layouts**. Choose **Duplicate to edit** and name a copy
-of a built-in layout, or choose **Edit in window** for your own. Select
-a block in the window, the small picture or **All blocks**, even if hidden.
-Drag its grip to another block's edge, drag the double arrow to resize or
-click **+** to choose a side and add a block. Drag the inspector by its heading.
+Choose **Edit in window** for your own layout. Select a block directly or
+in the miniature. **All blocks** reaches hidden blocks too. Drag a grip to
+another block’s edge to move, a double arrow to resize adjacent blocks or
+the inspector heading to move the inspector. Click **+** to add a neighbour.
 Removing a group removes its contents too. In **Pieces**, switch pieces
 off, add them or drag to reorder. **Default order** restores defaults.
 
@@ -45,19 +61,16 @@ Settings. To reopen it, switch to a layout with visible `panes` first.
 
 ## Arrange the blocks
 
-This puts tabs at the bottom and two lists on the right. Drag the lists'
-left edge to resize them. In a narrow window they fold away.
+Put the tabs below the panes and two folding lists on the right.
 
 ```json
 {
   "format": 1,
   "note": "My work window",
   "root": {
-    "type": "row",
-    "children": [
+    "type": "row", "children": [
       { "type": "column", "children": [
-        { "type": "panes", "size": "rest" },
-        { "type": "tabs", "gap": "inset" }
+        { "type": "panes", "size": "rest" }, { "type": "tabs", "gap": "inset" }
       ] },
       { "type": "column", "id": "lists", "card": true,
         "head": ["logo", "collapse"], "padding": { "top": 8 },
@@ -177,13 +190,11 @@ When you pick a layout, Yori warns once if no visible pane bar has
 ```json
 {
   "format": 1,
-  "root": {
-    "type": "stack", "first": "tree", "switcher": "bottom",
+  "root": { "type": "stack", "first": "tree", "switcher": "bottom",
     "children": [
       { "type": "files", "id": "tree" },
       { "type": "panes", "floats": [
-        { "type": "chat", "at": "top-right", "x": 8, "y": 8,
-          "width": 360, "height": { "share": 0.8 } }
+        { "type": "chat", "at": "top-right", "width": 360, "height": { "share": 0.8 } }
       ] }
     ]
   }
@@ -192,21 +203,17 @@ When you pick a layout, Yori warns once if no visible pane bar has
 
 ## Give a window its own look
 
-Put `look` on any block, row, column, stack or float. Here the notes use a
-light theme over a shared gradient. A float inherits from the node it floats
-over. The nearest `theme` starts fresh. Within it, nearer `colors` win by
-name. Each terminal answers colour queries in its own block's colours.
-
-A background belongs only to its node, inside its padding. The root covers
-the whole window. Fields of `each-pane` reach down separately, even across
-a theme change. Colour names and light or dark in them follow the pane's block.
+Put `look` on any node. Floats inherit from their parent. The nearest `theme`
+starts fresh. Within it, nearer `colors` win by name. Each terminal answers
+colour queries in its block’s colours. Backgrounds cover the node inside
+its padding, or the whole window at the root. Fields of `each-pane` inherit
+independently across themes, using the pane block’s colours and scheme.
 
 ```json
 {
   "format": 1,
   "root": {
-    "type": "row",
-    "children": [
+    "type": "row", "children": [
       { "type": "panes", "id": "work" },
       { "type": "panes", "id": "notes", "look": { "theme": "light" } },
       { "type": "terminal", "shows": "chosen", "id": "build" }
@@ -219,8 +226,7 @@ a theme change. Colour names and light or dark in them follow the pane's block.
         "stops": [{ "color": "ui.accent" }, { "color": "ui.pane" }]
       },
       "each-pane": {
-        "background": { "color": "ui.pane", "opacity": 0.7 },
-        "program-background": 0.5
+        "background": { "color": "ui.pane", "opacity": 0.7 }, "program-background": 0.5
       }
     }
   }
@@ -264,10 +270,8 @@ a theme change. Colour names and light or dark in them follow the pane's block.
   With Reduce Motion turned on, only the first frame shows. Shots always
   use that frame. Up to four pictures play across all windows, in window
   order and then file order. Only layers drawn and eligible to play count.
-  The rest show their first frame. Playback is limited to 30 frames per
-  second and 1,920 pixels on either side. Yori stops a picture if three
-  frames in a row each take over a second to decode, including time spent
-  on skipped frames.
+  Others show their first frame. Yori stops playback after three
+  consecutive frames each take over a second to decode, including skipped frames.
 - A theme, a colour assignment, a layer, a whole background or
   `program-background` can vary by scheme as shown for `ui.pane`.
   Either side can be left out. The inherited scheme selects the theme,
@@ -304,14 +308,12 @@ beside the files.
 
 ### Boxes and spaces
 
-Here the panes show the picture through frosted glass. The pane with the
-keyboard gets a brighter edge and a glow.
+Give the focused pane a brighter edge and a glow over frosted glass.
 
 ```json
 {
   "format": 1,
-  "root": {
-    "type": "panes", "padding": 32,
+  "root": { "type": "panes", "padding": 32,
     "look": {
       "background": { "image": "images/lake.png", "blur": 0.01 },
       "sizes": { "pane.gap": 24, "pane.padding_x": 20 },
@@ -361,15 +363,13 @@ logical pixels. Changing the space for cells can resize a terminal.
 
 ## Let the desktop show through
 
-Put `window` beside `root`. This example leaves a clear rim around the panes
-and lets some of the desktop show through each pane.
+Put `window` beside `root` for a clear rim and translucent panes.
 
 ```json
 {
   "format": 1,
   "window": { "behind": "blur", "if-no-blur": "solid", "title-bar": "hidden" },
-  "root": {
-    "type": "panes", "padding": 24,
+  "root": { "type": "panes", "padding": 24,
     "look": { "each-pane": { "background": { "color": "ui.pane", "opacity": 0.85 } } }
   }
 }
@@ -394,7 +394,5 @@ and lets some of the desktop show through each pane.
 ## Check the file
 
 Use UTF-8 JSON up to 4 MiB, 1,000 nodes and 32 levels including floats.
-The reader checks ids, byte limits, colour references, stop order,
-picture paths, bounds and sibling relationships beyond what the
-schema checks. Unknown fields and blocks give notices. Keep at least one
-known block.
+Yori also checks ids, byte limits, colours, stops, paths and siblings.
+Unknown fields and blocks give notices. Keep at least one known block.

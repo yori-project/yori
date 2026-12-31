@@ -21,8 +21,3 @@ fn tree(root: &str) -> Node {
 fn mistake(root: &str) -> Mistake {
     read(&file(root)).expect_err("a mistake in it")
 }
-
-#[test]
-fn yoris_own_file_has_no_mistake_and_nothing_passed_over() {
-    assert_eq!(read(YORIS_FILE).expect("Yori's own file").notices, []);
-}

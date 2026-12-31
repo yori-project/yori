@@ -174,17 +174,21 @@ fn appearance_lists_layouts_and_picks_only_for_this_window() {
     hear(&mut w, &files);
     let row = DropdownRow::Layout;
     assert_eq!(row.name().in_english(), "Layout");
-    assert_eq!(names(&w.dropdown_choices(row)), ["Yori", "Focus", "Agents", "Scene", "vapor"]);
+    assert_eq!(
+        names(&w.dropdown_choices(row)),
+        ["Yori", "Focus", "Agents", "Scene", "Zen Cockpit", "Command Deck", "Glass", "vapor"]
+    );
     assert_eq!(w.dropdown_shows(row).in_english(), "Yori");
     w.toggle_dropdown(row);
     assert_eq!(w.dropdown_json()["row"], "layout");
-    let (picked, name) = w.dropdown_pick(Some(4)).unwrap();
+    let custom = w.layout_names().position(|name| name == "vapor").unwrap();
+    let (picked, name) = w.dropdown_pick(Some(custom)).unwrap();
     assert_eq!((picked, name.as_str()), (row, "vapor"));
     w.switch_layout(&name).unwrap();
     hear(&mut w, &files);
     assert_eq!(w.dropdown_set(row), "vapor");
     w.toggle_dropdown(row);
-    assert_eq!(open(&w), Some((row, 4, 0)));
+    assert_eq!(open(&w), Some((row, custom, 0)));
     w.enter(first);
     assert_eq!(w.dropdown_set(row), "yori");
 }
@@ -195,10 +199,11 @@ fn changing_the_layout_folders_invalidates_both_click_and_enter() {
     let (mut w, _) = connected_one();
     w.run(Command::Settings, &[]).unwrap();
     w.show_section(Section::Appearance);
-    for index in [Some(4), None] {
+    let custom = w.layout_names().count();
+    for index in [Some(custom), None] {
         hear(&mut w, &[("vapor", "")]);
         w.toggle_dropdown(DropdownRow::Layout);
-        w.dropdown_step(4);
+        w.dropdown_step(custom as isize);
         hear(&mut w, &[("other", "")]);
         assert_eq!(w.dropdown_pick(index), None);
         assert_eq!(open(&w), None);
@@ -254,7 +259,7 @@ fn the_browsing_bar_keeps_its_list_in_its_own_window() {
 fn switching_outside_layouts_never_opens_an_editor() {
     let mut w = agents_and_sounds(&[], "");
     w.show_section(Section::Appearance);
-    for name in ["focus", "agents", "yori", "scene"] {
+    for (name, _) in crate::model::layouts::built_ins() {
         w.run(Command::SwitchLayout, &[name.into()]).unwrap();
         assert!(!w.layout_overlay() && !w.layouts.copies.editor.live);
     }

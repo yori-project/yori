@@ -411,7 +411,7 @@ fn layout_window_survives_compositor_changes() {
     app.until("the window has the keyboard", |s| s["window"]["focused"] == true);
     app.type_text("echo preserved-$((40");
     app.until("half typed", |s| focused(s).is_some_and(|p| shows(p, "$ echo preserved-")));
-    let state = choose_glass(&app);
+    let state = choose_clear_window(&app);
     assert_eq!(state["window"]["requested"]["behind"], "see-through");
     assert_eq!(state["window"]["granted"]["behind"], "solid");
     assert_eq!(state["window"]["reason"], "no-compositor");
@@ -458,16 +458,18 @@ fn layout_window_survives_compositor_changes() {
 }
 
 #[cfg(target_os = "linux")]
-fn choose_glass(app: &Smoke) -> Value {
-    let folder = app.config.join("layouts/glass");
+fn choose_clear_window(app: &Smoke) -> Value {
+    let folder = app.config.join("layouts/clear-window");
     std::fs::create_dir_all(&folder).unwrap();
     let file = folder.join("layout.json");
     let layout =
         r#"{"format":1,"window":{"behind":"see-through","title-bar":"hidden"},"root":{"type":"panes","padding":24}}"#;
     std::fs::write(&file, layout).unwrap();
-    app.until("glass listed", |s| s["window"]["layout"]["names"].as_array().unwrap().contains(&json!("glass")));
-    assert_eq!(app.try_run("layout.switch", &["glass"])["ok"], true);
-    app.until("glass picked", |s| shows_layout(s, "glass"))
+    app.until("clear window listed", |s| {
+        s["window"]["layout"]["names"].as_array().unwrap().contains(&json!("clear-window"))
+    });
+    assert_eq!(app.try_run("layout.switch", &["clear-window"])["ok"], true);
+    app.until("clear window picked", |s| shows_layout(s, "clear-window"))
 }
 
 #[cfg(target_os = "linux")]
@@ -475,7 +477,7 @@ fn wayland_window() {
     let app = Smoke::new("layout-window");
     let before = app.until_ready();
     let terminal = focused(&before).unwrap()["terminal"].clone();
-    let state = choose_glass(&app);
+    let state = choose_clear_window(&app);
     assert_eq!(state["window"]["granted"]["behind"], "see-through");
     assert_eq!(state["window"]["granted"]["title-bar"], "hidden");
     assert_eq!(focused(&state).unwrap()["terminal"], terminal);
@@ -486,6 +488,8 @@ fn wayland_window() {
     assert_eq!(focused(&reset).unwrap()["terminal"], terminal);
 }
 
+#[path = "layout_files/automation.rs"]
+mod automation;
 #[path = "layout_files/editor.rs"]
 mod editor;
 #[cfg(target_os = "linux")]
@@ -496,13 +500,16 @@ mod native;
 #[ignore = "needs a display server: just app-smoke"]
 fn layout_pickers() {
     let app = Smoke::new("layout-pickers");
-    app.until_ready();
-    for i in 0..12 {
+    let ready = app.until_ready();
+    let built_in = ready["window"]["layout"]["names"].as_array().unwrap().len();
+    let custom = 12;
+    let total = built_in + custom;
+    for i in 0..custom {
         let folder = app.config.join(format!("layouts/desk-{i:02}"));
         std::fs::create_dir_all(&folder).unwrap();
         std::fs::write(folder.join("layout.json"), WORK).unwrap();
     }
-    app.until("all folders detected", |s| s["window"]["layout"]["names"].as_array().unwrap().len() == 16);
+    app.until("all folders detected", |s| s["window"]["layout"]["names"].as_array().unwrap().len() == total);
     app.run("settings.open");
     app.click("Settings: Appearance");
     let before = app.settings_file();
@@ -515,13 +522,13 @@ fn layout_pickers() {
     app.key("cmd-k");
     app.type_text("switch layout");
     app.click("Switch layout");
-    let s = app.until("fresh layout search", |s| s["jump"]["query"] == "" && jump_items(s).len() == 16);
+    let s = app.until("fresh layout search", |s| s["jump"]["query"] == "" && jump_items(s).len() == total);
     assert!(jump_items(&s).iter().all(|item| item["kind"] == "layout"));
-    assert_eq!(jump_items(&s)[4]["detail"], "current");
-    assert!(jump_items(&s)[15]["rect"].is_null());
+    assert_eq!(jump_items(&s)[built_in]["detail"], "current");
+    assert!(jump_items(&s)[total - 1]["rect"].is_null());
     app.input(json!([{"type":"scroll","x":400,"y":300,"rows":20}]));
-    let s = app.until("last layout visible", |s| s["jump"]["items"][15]["rect"].is_object());
-    app.click_rect(&s["jump"]["items"][15]["rect"]);
+    let s = app.until("last layout visible", |s| s["jump"]["items"][total - 1]["rect"].is_object());
+    app.click_rect(&s["jump"]["items"][total - 1]["rect"]);
     app.until("clicked layout", |s| shows_layout(s, "desk-11") && s["jump"].is_null());
 
     app.key("cmd-k");

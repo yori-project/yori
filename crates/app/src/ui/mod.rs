@@ -20,6 +20,7 @@ pub mod agents_view;
 mod automation_answer;
 mod automation_files;
 mod automation_input;
+mod automation_layouts;
 mod automation_pointer;
 mod automation_rects;
 mod back_button;

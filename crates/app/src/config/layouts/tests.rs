@@ -218,3 +218,24 @@ fn accepted_pictures_stay_in_the_open_folder_when_its_name_is_replaced() {
     assert_ne!(again.file("work").unwrap().folder.as_ref().unwrap(), root);
     std::fs::remove_dir_all(dir).unwrap();
 }
+
+#[test]
+fn checking_a_named_layout_never_follows_a_link_under_config() {
+    let config = scratch("layout-check");
+    let dir = config.join(FOLDER);
+    let folder = write(&config, "desk", PANES);
+    assert_eq!(text_for_check(&config, "DESK").unwrap(), PANES);
+    for name in ["", "..", ".private", "../desk", "/desk", "desk/other", "glass"] {
+        assert!(text_for_check(&config, name).is_err(), "{name}");
+    }
+    symlink(&folder, dir.join("linked")).unwrap();
+    assert!(text_for_check(&config, "linked").is_err());
+    std::fs::rename(folder.join(FILE), folder.join("target")).unwrap();
+    symlink("target", folder.join(FILE)).unwrap();
+    assert!(text_for_check(&config, "desk").is_err());
+    write(&config, "other", PANES);
+    std::fs::rename(&dir, config.join("moved")).unwrap();
+    symlink("moved", dir).unwrap();
+    assert!(text_for_check(&config, "other").is_err());
+    std::fs::remove_dir_all(config).unwrap();
+}

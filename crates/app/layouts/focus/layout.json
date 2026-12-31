@@ -1,1 +1,6 @@
-{ "format": 1, "root": { "type": "panes" } }
+{
+  "$schema": "../layout-schema-1.json",
+  "format": 1,
+  "note": "Focus — just the current tab’s panes.",
+  "root": { "type": "panes" }
+}

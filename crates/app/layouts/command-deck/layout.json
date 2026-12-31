@@ -1,0 +1,176 @@
+{
+  "$schema": "../layout-schema-1.json",
+  "format": 1,
+  "note": "Command Deck — two pane groups, cyan focus borders and a switchable sidebar.",
+  "root": {
+    "type": "row",
+    "id": "window",
+    "padding": 14,
+    "look": {
+      "sizes": {
+        "pane.gap": 14,
+        "pane.radius": 14,
+        "chrome.inset": 12
+      },
+      "colors": {
+        "ui.accent": { "dark": "#38BDF8", "light": "#0284C7" },
+        "ui.focus": { "dark": "#38BDF8CC", "light": "#0284C7CC" },
+        "ui.text_on_accent": { "dark": "#041624", "light": "#FFFFFF" },
+        "ui.current": { "dark": "#38BDF8", "light": "#0284C7" },
+        "ui.current_text": { "dark": "#041624", "light": "#FFFFFF" },
+        "ui.current_label": { "dark": "#0C3650", "light": "#E0F2FE" },
+        "ui.window": { "dark": "#0D1524AD", "light": "#F8FAFC8C" },
+        "ui.border": { "dark": "#38BDF82A", "light": "#0F172A1E" },
+        "look.cursor": "ui.accent"
+      },
+      "background": {
+        "dark": [
+          {
+            "gradient": "linear",
+            "angle": 145,
+            "stops": [
+              { "color": "#071324" },
+              { "color": "#0B1120", "at": 0.52 },
+              { "color": "#111827" }
+            ]
+          },
+          {
+            "gradient": "radial",
+            "from": [0.85, 0.12],
+            "radius": 0.72,
+            "stops": [
+              { "color": "#38BDF82E" },
+              { "color": "#38BDF800" }
+            ]
+          }
+        ],
+        "light": [
+          {
+            "gradient": "linear",
+            "angle": 145,
+            "stops": [
+              { "color": "#8FD0FA" },
+              { "color": "#D7E8F8", "at": 0.52 },
+              { "color": "#A8C6E8" }
+            ]
+          },
+          {
+            "gradient": "radial",
+            "from": [0.85, 0.14],
+            "radius": 0.72,
+            "stops": [
+              { "color": "#0284C744" },
+              { "color": "#0284C700" }
+            ]
+          }
+        ]
+      },
+      "each-pane": {
+        "background": {
+          "dark": { "color": "#0B1220", "opacity": 0.72 },
+          "light": { "color": "#FFFFFF", "opacity": 0.46 }
+        },
+        "blur-behind": 18,
+        "border": {
+          "width": 1,
+          "color": { "dark": "#38BDF828", "light": "#FFFFFFB8" }
+        },
+        "shadow": {
+          "y": 8,
+          "blur": 24,
+          "color": { "dark": "#00000066", "light": "#0F172A24" }
+        },
+        "focused": {
+          "border": {
+            "width": 2,
+            "color": { "dark": "#38BDF8", "light": "#0284C7" }
+          },
+          "shadow": [
+            { "blur": 22, "color": { "dark": "#38BDF848", "light": "#0284C72E" } },
+            { "y": 10, "blur": 30, "color": { "dark": "#00000078", "light": "#0F172A2E" } }
+          ]
+        },
+        "program-background": 0.88
+      }
+    },
+    "children": [
+      {
+        "type": "column",
+        "id": "sidebar",
+        "size": 255,
+        "min": 200,
+        "max": 400,
+        "drag-edge": "right",
+        "if-no-room": "fold",
+        "head": ["logo", "collapse"],
+        "card": true,
+        "narrow": [{ "below": 960, "folded": true }],
+        "look": {
+          "background": {
+            "dark": { "color": "#0D1524", "opacity": 0.62 },
+            "light": { "color": "#F8FAFC", "opacity": 0.42 }
+          },
+          "blur-behind": 20,
+          "corners": 16,
+          "border": {
+            "width": 1,
+            "color": { "dark": "#38BDF826", "light": "#FFFFFFB8" }
+          },
+          "shadow": {
+            "y": 8,
+            "blur": 24,
+            "color": { "dark": "#00000060", "light": "#0F172A20" }
+          }
+        },
+        "children": [
+          {
+            "type": "stack",
+            "id": "nav",
+            "first": "machines",
+            "switcher": "top",
+            "size": "rest",
+            "children": [
+              { "type": "machines", "id": "machines", "folders": false },
+              { "type": "files", "id": "files" },
+              { "type": "agents", "id": "agents", "lists": "all" }
+            ]
+          },
+          { "type": "account", "id": "account", "gap": 0 }
+        ]
+      },
+      {
+        "type": "column",
+        "id": "stage",
+        "gap": 14,
+        "min": 360,
+        "children": [
+          { "type": "tabs", "id": "tabs" },
+          {
+            "type": "row",
+            "id": "dual",
+            "min": 0,
+            "children": [
+              {
+                "type": "panes",
+                "id": "left-panes",
+                "size": { "rest": 1 },
+                "min": 300,
+                "drag-edge": "right"
+              },
+              {
+                "type": "panes",
+                "id": "right-panes",
+                "size": { "rest": 1 },
+                "min": 300,
+                "priority": 40,
+                "narrow": [{ "below": 820, "hidden": true }]
+              },
+              { "type": "chat", "id": "chat", "min": 320 },
+              { "type": "shells", "id": "shells", "min": 320 }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

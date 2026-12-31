@@ -33,9 +33,13 @@ impl<'t> Reader<'t> {
             }
             Within::Window | Within::Over => return Ok(Along::default()),
         };
+        self.sibling(node, within, among)
+    }
+
+    fn sibling(&self, node: &mut NodeFields<'t>, within: Within, among: Among) -> Read<Along> {
         let (least, most) = bounds(node)?;
         Ok(Along {
-            size: self.size(node, "size", within)?,
+            size: self.size(node, within)?,
             least,
             most,
             gap: gap(node, among)?,
@@ -47,20 +51,19 @@ impl<'t> Reader<'t> {
     }
 
     /// A `size`: its content's only where that has a length.
-    fn size(&self, node: &mut NodeFields<'t>, field: &'static str, within: Within) -> Read<Option<Length>> {
+    fn size(&self, node: &mut NodeFields<'t>, within: Within) -> Read<Option<Length>> {
         let has_rows = matches!(within, Within::Column(_)) && node.kind().is_some_and(Block::has_content_height);
         let allowed = |size: &Length| has_rows || !matches!(size, Length::Content { .. });
-        node.read(field, says::takes_size, |value| fields::size(value).filter(allowed))
+        node.read("size", says::takes_size, |value| fields::size(value).filter(allowed))
     }
 
     /// The side of `node` that is dragged: one with a sibling beside it.
     fn edge(&self, node: &mut NodeFields<'t>, within: Within, among: Among) -> Read<Option<Side>> {
         let words = if matches!(within, Within::Row(_)) { fields::ACROSS } else { fields::DOWN };
         let Some(value) = node.take("drag-edge") else { return Ok(None) };
-        let is_one = value.word().is_some_and(|word| words.contains(&word.as_str()));
-        let edge = fields::edge(value).filter(|_| is_one);
+        let edge = value.word().filter(|word| words.contains(&word.as_str())).and_then(|word| fields::edge(&word));
         let edge = edge.ok_or_else(|| node.wrong("drag-edge", value, one_of(words)))?;
-        let at_start = value.word().as_deref() == words.first().copied();
+        let at_start = matches!(edge, Side::Left | Side::Top);
         if (at_start && among.is_first) || (!at_start && among.is_last) {
             return Err(self.at(value, node.path_of("drag-edge"), Wrong::nothing_beside(&node.name())));
         }
@@ -95,7 +98,7 @@ impl<'t> Reader<'t> {
                 narrow.height = entry.read("height", says::takes_extent, fields::extent)?;
             }
             Within::Row(_) | Within::Column(_) => {
-                narrow.size = self.size(entry, "size", within)?;
+                narrow.size = self.size(entry, within)?;
                 narrow.folded = entry.read("folded", says::takes_switch, Value::switch)?;
             }
             Within::Window | Within::Stack => {}

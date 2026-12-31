@@ -109,7 +109,7 @@ fn failed_first_frame_keeps_the_old_window_and_input() {
         let (_conn, _) = display(&app);
         app.on_x("xdotool", &["windowfocus", "--sync", &original]);
         app.until("focused", |s| s["window"]["focused"] == true);
-        let state = choose_glass(&app);
+        let state = choose_clear_window(&app);
         assert_eq!(state["window"]["reason"], "window-failed");
         assert_eq!(state["window"]["granted"]["behind"], "solid");
         assert_eq!(native(&app), original);
@@ -128,7 +128,7 @@ fn external_fullscreen_draws_solid_and_disables_handles() {
     let app = Smoke::on_own_x11("external-fullscreen");
     app.until_ready();
     let (conn, _) = display(&app);
-    choose_glass(&app);
+    choose_clear_window(&app);
     let id = native(&app).parse::<u32>().unwrap();
     let atom = |name: &[u8]| conn.intern_atom(false, name).unwrap().reply().unwrap().atom;
     let state = atom(b"_NET_WM_STATE");
@@ -181,7 +181,7 @@ fn a_failed_live_change_restores_or_recreates_before_drawing() {
     for fault in ["configure", "restore"] {
         let app = Smoke::with_settings("live-restore", None, (960., 640.), &[("YORI_TEST_SURFACE_FAILURE", fault)]);
         app.until_ready();
-        let state = choose_glass(&app);
+        let state = choose_clear_window(&app);
         assert_eq!(state["window"]["reason"], "window-failed");
         assert_eq!(state["window"]["granted"]["behind"], "solid");
         app.type_text("echo $((31+11))\n");
@@ -218,7 +218,7 @@ fn managed_activation_follows_mapping() {
     let original = native(&app);
     app.on_x("xdotool", &["windowfocus", "--sync", &original]);
     app.until("focused", |s| s["window"]["focused"] == true);
-    choose_glass(&app);
+    choose_clear_window(&app);
     let mut mapped = None;
     wait_until(WAIT, "activation request after MapNotify", || {
         while let Some(event) = conn.poll_for_event().unwrap() {
@@ -257,7 +257,7 @@ fn migration_keeps_both_windows_on_one_working_device() {
         app.run("window.new");
         app.until("new current window", |s| s["window"]["id"] != first && s["windows"].as_array().unwrap().len() == 2);
         let before = native(&app);
-        let state = choose_glass(&app);
+        let state = choose_clear_window(&app);
         let expected = match fault {
             "none" => Value::Null,
             "present" | "secondary" => json!("window-failed"),
@@ -345,7 +345,7 @@ fn managed_geometry_and_real_pointer_gestures() {
         .unwrap()
         .check()
         .unwrap();
-    choose_glass(&app);
+    choose_clear_window(&app);
     let state = app.until("maximized replacement", |s| {
         s["window"]["width"].as_f64() == Some(1280.) && s["window"]["resize_handles"] == false
     });

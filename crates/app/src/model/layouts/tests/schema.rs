@@ -61,7 +61,6 @@ fn a_file_with_a_mistake_is_wrong_by_the_schema_too_but_for_what_it_cant_say() {
         (r#"{ "format": 2, "root": { "type": "panes" } }"#, false),
         (r#"{ "format": 1, "root": { "type": "panes" }, "glow": 1 }"#, false),
         (r#"{ "format": 1, "$schema": "a", "note": "b", "root": { "type": "panes" } }"#, true),
-        (YORIS_FILE, true),
     ] {
         assert_eq!(validator.is_valid(&serde_json::from_str(text).unwrap()), valid, "{text}");
         assert_eq!(reads(text).is_ok(), valid, "{text}");
@@ -198,12 +197,21 @@ fn numeric_bounds_are_checked_before_rounding() {
 }
 
 #[test]
-fn shipped_layouts_and_root_looks_agree_with_the_reader() {
+fn every_builtin_passes_the_schema_and_reader_without_notices() {
     let validator = validator();
-    for (_, text) in super::super::SHIPPED {
-        reads(text).unwrap();
-        assert!(validator.is_valid(&serde_json::from_str(text).unwrap()));
+    for (name, text) in built_ins() {
+        let file: Value = serde_json::from_str(text).unwrap();
+        assert_eq!(file["$schema"], format!("../{SCHEMA}"), "{name}");
+        assert!(validator.is_valid(&file), "{name}");
+        let layout = read(text).unwrap_or_else(|why| panic!("{name}: {why:?}"));
+        assert_eq!(layout.notices, [], "{name}");
+        assert_eq!(layout.more_notices, 0, "{name}");
     }
+}
+
+#[test]
+fn root_looks_agree_with_the_reader() {
+    let validator = validator();
     let root =
         json!({"type":"row","children":[{"type":"panes"},{"type":"panes"},{"type":"terminal","shows":"chosen"}]});
     let check = |look: Value, expected| {

@@ -51,8 +51,9 @@ struct Snapshot {
 impl Workspace {
     pub(in crate::model::workspace) fn reset_layout_editor(&mut self, window: WindowId) {
         let owner = self.layouts.copies.editor.current.map(|(id, _)| id);
-        if self.has_settings(window) || owner == Some(window) {
-            let live = self.has_settings(window) && self.layouts.copies.editor.live;
+        let has_settings = self.has_settings(window);
+        if has_settings || owner == Some(window) {
+            let live = has_settings && self.layouts.copies.editor.live;
             self.layouts.copies.editor = Editor { live, ..Editor::default() };
         }
     }

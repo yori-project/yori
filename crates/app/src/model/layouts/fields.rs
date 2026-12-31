@@ -115,8 +115,8 @@ pub(super) fn priority(value: Value) -> Option<u8> {
     value.number().filter(whole).map(|n| n as u8)
 }
 
-pub(super) fn edge(value: Value) -> Option<Side> {
-    match value.word()?.as_str() {
+pub(super) fn edge(word: &str) -> Option<Side> {
+    match word {
         "left" => Some(Side::Left),
         "top" => Some(Side::Top),
         "right" => Some(Side::Right),

@@ -1,0 +1,51 @@
+{
+  "$schema": "../layout-schema-1.json",
+  "format": 1,
+  "note": "Glass — frameless blurred-desktop minimal terminal with relaxed IBM Plex Mono.",
+  "window": {
+    "behind": "blur",
+    "if-no-blur": "see-through",
+    "title-bar": "hidden"
+  },
+  "root": {
+    "type": "column",
+    "id": "window",
+    "padding": 14,
+    "look": {
+      "terminal-font": {
+        "family": "IBM Plex Mono",
+        "size": 15,
+        "line-height": 1.5
+      },
+      "sizes": {
+        "pane.gap": 14,
+        "pane.radius": 18,
+        "pane.padding_x": 18,
+        "pane.padding_y": 14
+      },
+      "background": {
+        "dark": { "color": "#090B12", "opacity": 0.28 },
+        "light": { "color": "#F4F8FC", "opacity": 0.10 }
+      },
+      "each-pane": {
+        "background": {
+          "dark": { "color": "#0D1018", "opacity": 0.56 },
+          "light": { "color": "#FFFFFF", "opacity": 0.34 }
+        },
+        "border": {
+          "width": 1,
+          "color": { "dark": "#FFFFFF26", "light": "#0F172A22" }
+        },
+        "shadow": {
+          "y": 12,
+          "blur": 32,
+          "color": { "dark": "#00000058", "light": "#0F172A28" }
+        },
+        "program-background": 0.74
+      }
+    },
+    "children": [
+      { "type": "panes", "id": "panes", "min": 280 }
+    ]
+  }
+}

@@ -229,7 +229,7 @@ fn switch_layout_opens_a_searchable_list_in_jump_anywhere() {
     assert_eq!(jump.query, "");
     assert_eq!(jump.hint().in_english(), "Search layouts…");
     let rows: Vec<_> = (0..jump.results.len()).map(|i| jump.result(i).unwrap().title.text()).collect();
-    assert_eq!(rows, ["Yori", "Focus", "Agents", "Scene", "work", "home"]);
+    assert_eq!(rows, ["Yori", "Focus", "Agents", "Scene", "Zen Cockpit", "Command Deck", "Glass", "work", "home"]);
     assert_eq!(jump.result(0).unwrap().detail.as_ref().unwrap().text(), "current");
     assert!(jump.result(1).unwrap().detail.is_none());
     jump.type_text("WRK", &[]);
@@ -331,6 +331,7 @@ fn a_late_contrast_notice_is_saved_only_for_a_pick() {
 fn the_layout_search_scrolls_through_every_match_and_refreshes_in_place() {
     use crate::model::jump::{SHOWN, VISIBLE};
     let mut w = window();
+    let built_in = w.layout_names().count();
     let count = SHOWN + 5;
     let names = (0..count).map(|i| format!("custom-{i:02}")).collect();
     w.layouts_read(Found { names, files: vec![] });
@@ -339,7 +340,7 @@ fn the_layout_search_scrolls_through_every_match_and_refreshes_in_place() {
     let jump = w.win_mut().jump.as_mut().unwrap();
     assert_eq!(jump.result(3).unwrap().detail.as_ref().unwrap().text(), "current");
     jump.scroll(isize::MAX);
-    assert_eq!(jump.top, count + 4 - VISIBLE);
+    assert_eq!(jump.top, count + built_in - VISIBLE);
     jump.type_text("custom", &[]);
     assert_eq!((jump.top, jump.results.len()), (0, count));
     jump.step(-1);
