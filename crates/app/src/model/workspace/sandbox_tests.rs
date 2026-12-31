@@ -364,6 +364,6 @@ fn sandbox_restart_keeps_manual_launches_off_host_and_revalidates_stale_clicks()
     assert_eq!(w.effects.len(), before);
     w.submit_sandbox_clone("/tmp/proj-b".into());
     assert!(w.machines.starred_now().is_err());
-    w.on_sandbox(SandboxNotice::Cloned(Err("sandbox not running".into())));
+    w.on_sandbox(SandboxNotice::Cloned(Err("sandbox not running".into()), None, None));
     assert_eq!(w.machines.starred_now().unwrap().id, *w.machines.local_id());
 }

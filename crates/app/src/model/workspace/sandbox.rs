@@ -1,5 +1,4 @@
-//! Workspace state transitions for the daemon-owned local sandbox machine
-//! (Phase 1).
+//! Workspace state transitions for the daemon-owned local sandbox machine.
 
 use super::super::machines::MachineId;
 use super::super::sandbox::{OperationOutcome, SandboxFeedback, SandboxNotice, SandboxPhase, SandboxState};
@@ -15,7 +14,7 @@ impl Workspace {
             SandboxNotice::Accepted(op_id) => self.on_sandbox_accepted(op_id),
             SandboxNotice::Mounted { state, host_path } => self.on_sandbox_mounted(*state, host_path),
             SandboxNotice::Failed(err) => self.on_sandbox_failed(err),
-            SandboxNotice::Cloned(result) => self.on_sandbox_cloned(result),
+            SandboxNotice::Cloned(result, gen_id, key) => self.on_sandbox_cloned(result, (gen_id, key)),
             other => self.on_sandbox_connection_notice(other),
         }
     }
@@ -163,15 +162,11 @@ impl Workspace {
 
     fn on_sandbox_unsupported(&mut self, why: String) {
         self.sandbox.restore_supported |= self.sandbox.supported;
-        self.sandbox.supported = false;
-        self.sandbox.watch_stopped = true;
-        self.sandbox.last_authoritative = None;
-        self.sandbox.active_operation = None;
-        self.sandbox.live_verified_id = None;
+        (self.sandbox.supported, self.sandbox.watch_stopped, self.sandbox.initial_loaded) = (false, true, true);
+        (self.sandbox.last_authoritative, self.sandbox.active_operation, self.sandbox.live_verified_id) =
+            (None, None, None);
         self.reset_sandbox_connection_state();
-        self.sandbox.phase = SandboxPhase::Unsupported;
-        self.sandbox.detail = why;
-        self.sandbox.initial_loaded = true;
+        (self.sandbox.phase, self.sandbox.detail) = (SandboxPhase::Unsupported, why);
         self.sync_sandbox_machine_state();
         self.restore_if_ready();
         self.try_open_deferred_default_shell();
@@ -194,7 +189,11 @@ impl Workspace {
         self.try_open_deferred_default_shell();
     }
 
-    fn on_sandbox_cloned(&mut self, result: Result<super::super::sandbox::SandboxCloned, String>) {
+    fn on_sandbox_cloned(
+        &mut self,
+        result: Result<super::super::sandbox::SandboxCloned, String>,
+        target: (Option<u64>, Option<String>),
+    ) {
         if !self.finish_pending_rpc() {
             return;
         }
@@ -202,16 +201,18 @@ impl Workspace {
             if let Some(ws) = self.sandbox.pending_watch_state.take() {
                 self.apply_daemon_sandbox_state(ws);
             } else {
-                self.sandbox.busy = false;
-                self.sandbox.progress = None;
+                (self.sandbox.busy, self.sandbox.progress) = (false, None);
             }
         }
         match result {
-            Ok(out) => {
-                if self.sandbox.pending_rpcs == 0 && !matches!(self.sandbox.feedback, Some(SandboxFeedback::Error(_))) {
-                    self.sandbox.feedback = Some(SandboxFeedback::Cloned { guest_path: out.guest_path });
-                }
+            Ok(out)
+                if self.sandbox.pending_rpcs == 0
+                    && !matches!(self.sandbox.feedback, Some(SandboxFeedback::Error(_)))
+                    && self.clone_target_matches(target.0, target.1.as_deref()) =>
+            {
+                self.sandbox.feedback = Some(SandboxFeedback::Cloned { guest_path: out.guest_path });
             }
+            Ok(_) => {}
             Err(err) => self.sandbox.feedback = Some(SandboxFeedback::Error(err)),
         }
         if self.sandbox.pending_rpcs == 0 {
@@ -233,8 +234,7 @@ impl Workspace {
         if let Some(auth) = self.sandbox.last_authoritative.clone() {
             self.apply_sandbox_snapshot_fields(&auth);
         } else {
-            self.sandbox.busy = false;
-            self.sandbox.progress = None;
+            (self.sandbox.busy, self.sandbox.progress) = (false, None);
         }
     }
 

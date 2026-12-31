@@ -125,3 +125,36 @@ fn choosing_fallback_both_visibility_replaces_unknown_saved_preference() {
     assert!(w.sandbox.visibility_explicit, "clicking Show both must mark visibility explicit");
     assert!(w.layout_changed, "clicking Show both must mark layout dirty so unknown saved value is overwritten");
 }
+
+#[test]
+fn clone_success_feedback_is_suppressed_when_sandbox_was_replaced_mid_clone() {
+    let mut w = super::super::sandbox::tests::test_workspace();
+    let running = |fp: &str| super::super::sandbox::tests::running_state(fp);
+    w.on_sandbox(SandboxNotice::Connected(1, 1));
+    let mut gen1 = running("1111111111111111");
+    gen1.generation = Some(1);
+    gen1.verified_public_key = "yori-key-gen1".into();
+    gen1.state_rev = 1;
+    w.on_sandbox(SandboxNotice::State(Box::new(gen1)));
+    let target = w.sandbox_clone_target().expect("gen 1 clone target");
+    w.submit_sandbox_clone_for("/tmp/proj".into(), target.clone());
+
+    // Replacement snapshot arrives while clone RPC is outstanding and gets buffered.
+    let mut gen2 = running("2222222222222222");
+    gen2.generation = Some(2);
+    gen2.verified_public_key = "yori-key-gen2".into();
+    gen2.state_rev = 2;
+    w.on_sandbox(SandboxNotice::State(Box::new(gen2)));
+
+    // Stale gen-1 clone completion must NOT claim the project was cloned into gen 2.
+    w.on_sandbox(SandboxNotice::Cloned(
+        Ok(crate::model::sandbox::SandboxCloned {
+            guest_path: "/home/yori/projects/proj".into(),
+            method: "git".into(),
+        }),
+        target.generation,
+        target.verified_key,
+    ));
+    assert_eq!(w.sandbox.generation, Some(2));
+    assert!(!matches!(w.sandbox.feedback, Some(SandboxFeedback::Cloned { .. })));
+}

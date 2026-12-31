@@ -308,7 +308,10 @@ async fn execute(effect: SandboxEffect, session: &SandboxSession) -> Option<Sand
             settled_action(session.action_for_generation(SandboxOperation::ResetDisk, expected_generation).await)
         }
         SandboxEffect::AddMount { host_path, expected_generation } => {
-            let path = host_path.to_string_lossy().into_owned();
+            let path = match utf8_host_path(&host_path) {
+                Ok(p) => p,
+                Err(err) => return Some(SandboxNotice::Failed(err)),
+            };
             Some(match session.add_mount_for_generation(path, expected_generation).await {
                 Ok(state) => SandboxNotice::Mounted { state: Box::new(state), host_path },
                 Err(Error::Disconnected) => SandboxNotice::Failed(String::new()),
@@ -319,14 +322,26 @@ async fn execute(effect: SandboxEffect, session: &SandboxSession) -> Option<Sand
             settled_state(session.remove_mount(guest_name, Some(expected_host_path)).await)
         }
         SandboxEffect::CloneProject { host_path, expected_generation, expected_verified_key } => {
-            let path = host_path.to_string_lossy().into_owned();
-            Some(match session.clone_project_for_target(path, None, expected_generation, expected_verified_key).await {
-                Ok(cloned) => SandboxNotice::Cloned(Ok(cloned)),
-                Err(Error::Disconnected) => SandboxNotice::Failed(String::new()),
-                Err(err) => SandboxNotice::Cloned(Err(err.to_string())),
-            })
+            let path = match utf8_host_path(&host_path) {
+                Ok(p) => p,
+                Err(err) => return Some(SandboxNotice::Cloned(Err(err), expected_generation, expected_verified_key)),
+            };
+            Some(
+                match session
+                    .clone_project_for_target(path, None, expected_generation, expected_verified_key.clone())
+                    .await
+                {
+                    Ok(cloned) => SandboxNotice::Cloned(Ok(cloned), expected_generation, expected_verified_key),
+                    Err(Error::Disconnected) => SandboxNotice::Failed(String::new()),
+                    Err(err) => SandboxNotice::Cloned(Err(err.to_string()), expected_generation, expected_verified_key),
+                },
+            )
         }
     }
+}
+
+fn utf8_host_path(path: &std::path::Path) -> Result<String, String> {
+    path.to_str().map(str::to_owned).ok_or_else(|| "selected folder path must be valid UTF-8".into())
 }
 
 fn conn_nth(connection: Connection) -> u64 {
@@ -350,4 +365,19 @@ fn settled_action(res: Result<u64, Error>) -> Option<SandboxNotice> {
         Err(Error::Disconnected) => SandboxNotice::Failed(String::new()),
         Err(err) => SandboxNotice::Failed(err.to_string()),
     })
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::utf8_host_path;
+    use std::ffi::OsStr;
+    use std::os::unix::ffi::OsStrExt;
+    use std::path::Path;
+
+    #[test]
+    fn utf8_host_path_rejects_non_utf8_bytes_instead_of_sending_lossy_path() {
+        let bad = Path::new(OsStr::from_bytes(b"/tmp/proj-\xff"));
+        assert!(utf8_host_path(bad).is_err(), "non-UTF-8 host path must be rejected");
+        assert_eq!(utf8_host_path(Path::new("/tmp/proj")).as_deref(), Ok("/tmp/proj"));
+    }
 }

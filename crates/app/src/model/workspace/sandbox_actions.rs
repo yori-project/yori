@@ -206,6 +206,18 @@ impl Workspace {
         self.queue_sandbox_clone(path, self.sandbox.generation, verified_key);
     }
 
+    pub(super) fn clone_target_matches(
+        &self,
+        expected_generation: Option<u64>,
+        expected_verified_key: Option<&str>,
+    ) -> bool {
+        let live_key =
+            self.sandbox.last_authoritative.as_ref().map(|s| s.verified_public_key.as_str()).filter(|k| !k.is_empty());
+        self.sandbox.phase == SandboxPhase::Running
+            && expected_generation == self.sandbox.generation
+            && expected_verified_key == live_key
+    }
+
     fn queue_sandbox_clone(
         &mut self,
         host_path: PathBuf,

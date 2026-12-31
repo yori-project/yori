@@ -164,8 +164,8 @@ pub enum SandboxNotice {
     WatchStopped(Option<String>),
     /// A non-operation RPC (`PatchConfig`, `AddMount`, `RemoveMount`, `Action`) failed.
     Failed(String),
-    /// Result of cloning a host project folder into the VM's isolated disk.
-    Cloned(Result<SandboxCloned, String>),
+    /// Result of cloning a host project folder, paired with its originating `(generation, verified_key)`.
+    Cloned(Result<SandboxCloned, String>, Option<u64>, Option<String>),
 }
 
 /// Live sandbox state held by [`crate::model::workspace::Workspace`].

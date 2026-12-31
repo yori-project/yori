@@ -225,7 +225,7 @@ fn disconnect_discards_stale_rpc_replies_and_watch_stopped_restores_host_routing
     assert!(w.sandbox.snapshot_received, "restarted daemon's state_rev=1 snapshot must restore readiness");
     assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::Running));
     // Stale pre-disconnect Cloned reply arriving after reconnect is discarded silently.
-    w.on_sandbox(SandboxNotice::Cloned(Err("disconnected".into())));
+    w.on_sandbox(SandboxNotice::Cloned(Err("disconnected".into()), None, None));
     assert!(w.sandbox.snapshot_received);
     assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::Running));
 
