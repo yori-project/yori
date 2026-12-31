@@ -110,7 +110,7 @@ stage_bundle() {
   if unzip -Z1 "$checked/Yori-macos-aarch64.zip" | grep -qx YoriBrowser; then
     has_browser=1
   fi
-  if unzip -Z1 "$checked/Yori-macos-aarch64.zip" | grep -qx yori-vm; then
+  if [ -f "$checked/yori-vm-macos-aarch64" ] && [ -f "$contents/MacOS/yori-vm" ]; then
     has_vm=1
   fi
   if [ -f "$checked/yori-browser-tools-macos-aarch64.tar.zst" ] && [ -f "$contents/Resources/yori-browser-tools-macos-aarch64.tar.zst" ]; then
@@ -139,7 +139,7 @@ stage_bundle() {
   if [ "$has_vm" -eq 1 ]; then
     cp "$contents/MacOS/yori-vm" "$dest/MacOS/yori-vm"
     chmod 755 "$dest/MacOS/yori-vm"
-    unzip -p "$checked/Yori-macos-aarch64.zip" yori-vm | cmp - "$dest/MacOS/yori-vm"
+    cmp "$checked/yori-vm-macos-aarch64" "$dest/MacOS/yori-vm"
   fi
   if [ "$has_tools" -eq 1 ]; then
     cp "$contents/Resources/yori-browser-tools-macos-aarch64.tar.zst" "$dest/Resources/yori-browser-tools-macos-aarch64.tar.zst"
@@ -176,7 +176,7 @@ sign_bundle() {
   local bundle="$1" flags=() repo_root entitlements vm_entitlements
   repo_root="$(cd "$(dirname "$0")/.." && pwd)"
   entitlements="$repo_root/crates/app/assets/entitlements.plist"
-  vm_entitlements="$repo_root/crates/sandbox/macos/yori-vm.entitlements"
+  vm_entitlements="$repo_root/crates/app/assets/yori-vm.entitlements"
   if [ "$signing" = developer-id ]; then
     flags=(--pem-file "$signer" --code-signature-flags runtime)
   fi

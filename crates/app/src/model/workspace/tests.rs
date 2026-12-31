@@ -1817,7 +1817,6 @@ fn at_most_128_tabs_are_open_on_this_device() {
 }
 
 // ---- many machines ----
-
 fn fp(n: u8) -> yori_client::Fingerprint {
     super::super::machines::tests_support::fingerprint(n)
 }
@@ -1832,6 +1831,7 @@ pub(super) fn dialed(name: &str, n: u8, gives: yori_client::Gives) -> yori_clien
         last_seen: None,
         let_in: vec![],
         relay: None,
+        is_sandbox: false,
     }
 }
 

@@ -28,6 +28,7 @@ fn with_build(w: &mut Workspace, ssh: Option<yori_client::SshAddress>) -> Machin
         last_seen: None,
         let_in: vec![],
         relay: None,
+        is_sandbox: false,
     }]);
     w.take_effects();
     MachineId::of(&fp)

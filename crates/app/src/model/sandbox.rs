@@ -1,12 +1,27 @@
-//! Model state, effects, notices, and UI hit targets for the local sandbox
-//! machine (M10j). Pure decision logic with no UI toolkit references.
+//! Model state, effects, notices, and UI hit targets for the daemon-hosted
+//! local sandbox machine (Phase 1). Pure decision logic backed by
+//! `yori_client::sandbox` types with no local VM supervision or toolkit calls.
 
 use crate::model::machines::MachineId;
 use std::path::PathBuf;
-use yori_sandbox::{
-    CloneOutcome, HostVisibility, NetworkMode, RecipeKind, SandboxConfig, SandboxPaths, SandboxPhase, SandboxProgress,
-    SandboxStatus, host_recipe, load_persisted_identity,
+pub use yori_client::SandboxCloned;
+pub use yori_client::sandbox::{
+    Config as SandboxConfig, Format as SandboxFormat, Mount as SandboxMount, NetworkMode,
+    OperationKind as SandboxOperation, OperationOutcome, Phase as SandboxPhase, Progress as SandboxProgress,
+    ProgressStage, Recipe as SandboxRecipe, State as SandboxState,
 };
+
+/// How `This machine` and the local sandbox appear in the sidebar.
+/// Kept as a device-local UI preference in `layout.json` (with one-time
+/// migration from legacy v0.2.x `YORI_CONFIG_HOME/sandbox.toml`).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum HostVisibility {
+    /// Show both `This machine` and the sandbox in the sidebar.
+    #[default]
+    Both,
+    /// Hide `This machine` while the sandbox is running; sandbox is the default.
+    SandboxOnly,
+}
 
 /// Interactive controls inside the Settings → Machines sandbox card.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -64,31 +79,28 @@ pub enum SandboxFeedback {
     Error(String),
 }
 
-/// Bridge effects emitted by the workspace for sandbox lifecycle operations.
+/// Bridge effects emitted by the workspace for daemon-owned sandbox RPCs.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SandboxEffect {
-    /// Load `sandbox.toml` and inspect live supervisor/image status.
-    Refresh,
-    /// Persist `sandbox.toml` without changing running state.
+    /// Persist desired sandbox configuration on the local daemon.
     SaveConfig(SandboxConfig),
-    /// Persist config and start (or reconnect to) the sandbox VM.
+    /// Persist config (when `enabled` changed) and start the sandbox VM.
     Start(SandboxConfig),
-    /// Persist config and gracefully stop the sandbox VM.
+    /// Persist config (when `enabled` changed) and stop the sandbox VM.
     Stop(SandboxConfig),
-    /// Stop the VM, then start again with the latest config.
-    Restart(SandboxConfig),
-    /// Stop the VM and wipe its mutable disk back to a fresh base clone.
-    ResetDisk,
-    /// Re-download and verify the signed base image without touching `disk.img`.
-    RepairImage,
-    /// Validate, add an RW mount to `sandbox.toml`, and report status.
+    /// Trigger a long-running lifecycle action on the local daemon.
+    Action(SandboxOperation),
+    /// Ask the local daemon to validate and add an RW mount.
     AddMount {
-        /// Current sandbox configuration to update.
-        config: SandboxConfig,
         /// Host project folder path to mount read-write.
         host_path: PathBuf,
     },
-    /// Clone a host project folder into `/home/yori/projects/<name>`.
+    /// Ask the local daemon to remove a mount by guest name.
+    RemoveMount {
+        /// Guest folder name to unmount.
+        guest_name: String,
+    },
+    /// Ask the local daemon to clone a host project folder into the VM disk.
     CloneProject {
         /// Host project folder path to clone into the isolated VM disk.
         host_path: PathBuf,
@@ -98,58 +110,40 @@ pub enum SandboxEffect {
 /// Results sent from the bridge back to the workspace.
 #[derive(Debug, Clone)]
 pub enum SandboxNotice {
-    /// Initial load / refresh of `sandbox.toml` and live VM status.
-    Loaded {
-        /// Loaded sandbox configuration.
-        config: SandboxConfig,
-        /// Live supervisor/base-image status.
-        status: SandboxStatus,
-        /// Host-verified fingerprint of the paired sandbox machine, if known.
-        verified_id: Option<MachineId>,
-        /// Non-fatal parse diagnostics from `sandbox.toml`.
-        problems: Vec<String>,
-    },
-    /// Status transition (starting, running with endpoint, stopped, error).
-    Status {
-        /// Updated persisted config when lifecycle transitions change `enabled`.
-        config: Option<SandboxConfig>,
-        /// Updated live sandbox status.
-        status: SandboxStatus,
-        /// Host-verified fingerprint of the paired sandbox machine, if known.
-        verified_id: Option<MachineId>,
-        /// Optional structured feedback.
-        feedback: Option<SandboxFeedback>,
-    },
-    /// Updated config saved (e.g., after validating and adding an RW mount).
-    ConfigUpdated {
-        /// Persisted sandbox configuration.
-        config: SandboxConfig,
-        /// Current supervisor status (including `restart_needed`).
-        status: SandboxStatus,
-        /// Optional structured feedback.
-        feedback: Option<SandboxFeedback>,
-    },
+    /// Live state pushed by the daemon's `WatchSandbox` stream or RPC reply.
+    State(Box<SandboxState>),
+    /// Daemon does not advertise the `sandbox` capability (older daemon).
+    Unsupported(String),
+    /// A non-operation RPC (`SaveConfig`, `AddMount`, `RemoveMount`, `Action`) failed.
+    Failed(String),
     /// Result of cloning a host project folder into the VM's isolated disk.
-    Cloned(Result<CloneOutcome, String>),
-    /// Live progress update streamed during long-running sandbox operations.
-    Progress(SandboxProgress),
+    Cloned(Result<SandboxCloned, String>),
 }
 
 /// Live sandbox state held by [`crate::model::workspace::Workspace`].
 #[derive(Debug, Clone)]
 pub struct SandboxModel {
-    /// Platform VM recipe for this host OS.
-    pub recipe: RecipeKind,
-    /// Whether this host recipe is implemented and runnable.
+    /// Platform VM recipe reported by the local daemon.
+    pub recipe: SandboxRecipe,
+    /// Whether the local daemon's host recipe supports running sandbox VMs.
     pub supported: bool,
-    /// Current persisted/edited sandbox configuration.
+    /// Current persisted/edited sandbox configuration from the daemon.
     pub config: SandboxConfig,
-    /// Live VM supervisor and base-image status.
-    pub status: SandboxStatus,
-    /// Host-verified [`MachineId`] of the local sandbox VM (never trusted
-    /// solely from guest assertions).
+    /// Device-local sidebar visibility choice (`Both` or `SandboxOnly`).
+    pub visibility: HostVisibility,
+    /// True once `visibility` was explicitly saved in `layout.json` or
+    /// migrated as `SandboxOnly` from legacy `sandbox.toml`.
+    pub visibility_explicit: bool,
+    /// Live VM supervisor and base-image phase.
+    pub phase: SandboxPhase,
+    /// Live diagnostic detail from the daemon.
+    pub detail: String,
+    /// True when config changed a boot-time option requiring VM restart.
+    pub restart_needed: bool,
+    /// Host-verified [`MachineId`] of the local sandbox VM (cached from
+    /// `layout.json` at startup until the daemon's first snapshot arrives).
     pub verified_id: Option<MachineId>,
-    /// True while a start, stop, reset, mount, or clone operation is running.
+    /// True while a lifecycle or mount/clone operation is running.
     pub busy: bool,
     /// True while the inline destructive disk-reset confirmation is open.
     pub confirm_reset: bool,
@@ -157,55 +151,65 @@ pub struct SandboxModel {
     pub feedback: Option<SandboxFeedback>,
     /// Live progress while starting, downloading, verifying, stopping, or resetting.
     pub progress: Option<SandboxProgress>,
-    /// True once the initial live supervisor status has been checked (or when
-    /// `SandboxOnly` is not saved at startup so initial restore needs no wait).
+    /// Last operation ID whose completion was already turned into feedback.
+    pub seen_operation_id: u64,
+    /// True once the initial daemon snapshot has been received (or when
+    /// `SandboxOnly` is not set at startup so restore needs no wait).
     pub initial_loaded: bool,
 }
 
 impl Default for SandboxModel {
     fn default() -> Self {
-        let recipe = host_recipe();
-        let supported = matches!(recipe, RecipeKind::MacOsVirtualization);
+        let supported = cfg!(all(target_os = "macos", target_arch = "aarch64"));
         Self {
-            recipe,
+            recipe: if supported { SandboxRecipe::MacOsVirtualization } else { SandboxRecipe::Unsupported },
             supported,
-            config: SandboxConfig::default(),
-            status: if supported { SandboxStatus::off() } else { SandboxStatus::unsupported(recipe.label()) },
+            config: default_config(),
+            visibility: HostVisibility::Both,
+            visibility_explicit: false,
+            phase: if supported { SandboxPhase::Off } else { SandboxPhase::Unsupported },
+            detail: String::new(),
+            restart_needed: false,
             verified_id: None,
             busy: false,
             confirm_reset: false,
             feedback: None,
             progress: None,
+            seen_operation_id: 0,
             initial_loaded: true,
         }
     }
 }
 
 impl SandboxModel {
-    /// Load persisted `sandbox.toml` and host-verified sandbox identity
-    /// synchronously at startup so `SandboxOnly` visibility and OSC 52
-    /// guardrails apply BEFORE restoring sessions or starting terminals.
-    pub fn load_initial() -> Self {
+    /// Initialize sandbox UI state from `layout.json` (with one-time fallback
+    /// read of legacy v0.2.x `YORI_CONFIG_HOME/sandbox.toml`'s `visibility`
+    /// when `saved_visibility` is `None`). Also populates `verified_id` from
+    /// daemon/legacy persisted sandbox identity files when `saved_id` is absent
+    /// so restrictive OSC 52 guardrails apply immediately even before the first
+    /// `MachineList` or against an older daemon.
+    pub fn load_initial(saved_visibility: Option<&str>, saved_id: Option<MachineId>) -> Self {
+        Self::load_initial_from(saved_visibility, saved_id, &crate::paths::Paths::from_env())
+    }
+
+    pub(crate) fn load_initial_from(
+        saved_visibility: Option<&str>,
+        saved_id: Option<MachineId>,
+        paths: &crate::paths::Paths,
+    ) -> Self {
         let mut model = Self::default();
-        if !model.supported {
-            return model;
-        }
-        let app = crate::paths::Paths::from_env();
-        let paths = SandboxPaths {
-            yori_home: app.yori_home,
-            app_home: app.app_home,
-            config_home: app.config,
-            user_home: app.home,
+        let (visibility, explicit) = match saved_visibility {
+            Some("sandbox_only") => (HostVisibility::SandboxOnly, true),
+            Some("both") => (HostVisibility::Both, true),
+            _ => match read_legacy_visibility(paths) {
+                Some(HostVisibility::SandboxOnly) => (HostVisibility::SandboxOnly, true),
+                Some(HostVisibility::Both) | None => (HostVisibility::Both, false),
+            },
         };
-        let (config, problems) = SandboxConfig::load(&paths.config_file());
-        model.config = config;
-        if let Some(first) = problems.first() {
-            model.feedback = Some(SandboxFeedback::Error(first.clone()));
-        }
-        if let Some(id) = load_persisted_identity(&paths) {
-            model.verified_id = Some(MachineId::new(id.fingerprint));
-        }
-        model.initial_loaded = !(model.config.enabled && model.config.visibility == HostVisibility::SandboxOnly);
+        model.visibility = visibility;
+        model.visibility_explicit = explicit;
+        model.verified_id = saved_id.or_else(|| read_persisted_sandbox_id(paths));
+        model.initial_loaded = !(model.supported && visibility == HostVisibility::SandboxOnly);
         model
     }
 
@@ -215,12 +219,12 @@ impl SandboxModel {
     }
 
     /// True when the sandbox is running, verified, and configured to hide
-    /// `This Mac`. Keeping `This Mac` visible when the VM is off prevents a
-    /// crash or reboot from leaving the user with no usable local target.
+    /// `This machine`. Keeping `This machine` visible when the VM is off
+    /// prevents a crash or reboot from leaving the user stranded.
     pub fn hides_local(&self) -> bool {
         self.supported
             && self.config.enabled
-            && self.config.visibility == HostVisibility::SandboxOnly
+            && self.visibility == HostVisibility::SandboxOnly
             && self.is_running()
             && self.verified_id.is_some()
     }
@@ -233,54 +237,100 @@ impl SandboxModel {
             || self.confirm_reset
             || self.feedback.is_some()
             || matches!(
-                self.status.phase,
-                SandboxPhase::Starting | SandboxPhase::Running | SandboxPhase::Stopping | SandboxPhase::Error
+                self.phase,
+                SandboxPhase::Starting
+                    | SandboxPhase::Authenticating
+                    | SandboxPhase::Running
+                    | SandboxPhase::Stopping
+                    | SandboxPhase::IdentityMismatch
+                    | SandboxPhase::SupervisorUnreachable
+                    | SandboxPhase::RecoveryRequired
+                    | SandboxPhase::Error
             )
     }
 
     /// True when the sandbox VM is currently running.
     pub fn is_running(&self) -> bool {
-        self.status.phase == SandboxPhase::Running
+        self.phase == SandboxPhase::Running
     }
 
     /// True when a supervisor VM is running or starting and can be stopped.
     pub fn is_stoppable(&self) -> bool {
-        matches!(self.status.phase, SandboxPhase::Running | SandboxPhase::Starting)
+        matches!(self.phase, SandboxPhase::Running | SandboxPhase::Starting | SandboxPhase::Authenticating)
     }
 
     /// True while a lifecycle operation or download is actively in progress.
     pub fn is_working(&self) -> bool {
-        self.busy || matches!(self.status.phase, SandboxPhase::Starting | SandboxPhase::Stopping)
+        self.busy
+            || matches!(self.phase, SandboxPhase::Starting | SandboxPhase::Authenticating | SandboxPhase::Stopping)
     }
+}
+
+/// Progress fraction in `0.0..=1.0` when `total_bytes` is known and non-zero.
+pub fn progress_fraction(progress: &SandboxProgress) -> Option<f32> {
+    let done = progress.downloaded_bytes?;
+    let total = progress.total_bytes.filter(|&t| t > 0)?;
+    Some((done as f64 / total as f64).clamp(0.0, 1.0) as f32)
+}
+
+fn default_config() -> SandboxConfig {
+    SandboxConfig {
+        enabled: false,
+        name: "Mac Sandbox".into(),
+        network: NetworkMode::Internet,
+        cpus: 4,
+        memory_mib: 4096,
+        disk_gib: 32,
+        rosetta: true,
+        mounts: Vec::new(),
+    }
+}
+
+/// One-time read of legacy v0.2.x `YORI_CONFIG_HOME/sandbox.toml`'s sidebar
+/// `visibility` preference so upgrading users keep `SandboxOnly`.
+fn read_legacy_visibility(paths: &crate::paths::Paths) -> Option<HostVisibility> {
+    let legacy = paths.config.join("sandbox.toml");
+    let text = std::fs::read_to_string(legacy).ok()?;
+    let table = text.parse::<toml::Table>().ok()?;
+    match table.get("visibility").and_then(toml::Value::as_str) {
+        Some("sandbox_only") => Some(HostVisibility::SandboxOnly),
+        Some("both") => Some(HostVisibility::Both),
+        _ => None,
+    }
+}
+
+/// Synchronously read a persisted sandbox machine fingerprint from daemon
+/// `active.json`/`identity.json` or legacy `YORI_APP_HOME/sandbox/default/state.json`
+/// so OSC 52 clipboard protection is active immediately at startup.
+fn read_persisted_sandbox_id(paths: &crate::paths::Paths) -> Option<MachineId> {
+    let active_path = paths.yori_home.join("sandbox/instances/default/active.json");
+    if let Ok(text) = std::fs::read_to_string(&active_path)
+        && let Ok(val) = serde_json::from_str::<serde_json::Value>(&text)
+    {
+        if let Some(legacy_dir) = val.get("legacy_dir").and_then(serde_json::Value::as_str)
+            && let Some(id) = read_fingerprint_file(&std::path::Path::new(legacy_dir).join("state.json"))
+                .or_else(|| read_fingerprint_file(&std::path::Path::new(legacy_dir).join("identity.json")))
+        {
+            return Some(id);
+        }
+        if let Some(gen_id) = val.get("active_generation").and_then(serde_json::Value::as_u64)
+            && let Some(id) = read_fingerprint_file(
+                &paths.yori_home.join(format!("sandbox/instances/default/gen-{gen_id}/identity.json")),
+            )
+        {
+            return Some(id);
+        }
+    }
+    read_fingerprint_file(&paths.app_home.join("sandbox/default/state.json"))
+}
+
+fn read_fingerprint_file(path: &std::path::Path) -> Option<MachineId> {
+    let text = std::fs::read_to_string(path).ok()?;
+    let val = serde_json::from_str::<serde_json::Value>(&text).ok()?;
+    let fp = val.get("fingerprint").and_then(serde_json::Value::as_str)?.trim().to_ascii_lowercase();
+    (fp.len() == 16 && fp.bytes().all(|b| b.is_ascii_hexdigit())).then(|| MachineId::new(fp))
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use yori_sandbox::{NetworkMode, SandboxEndpoint};
-
-    #[test]
-    fn hides_local_only_when_supported_enabled_running_verified_and_sandbox_only() {
-        let mut m = SandboxModel { supported: true, ..SandboxModel::default() };
-        assert!(!m.hides_local());
-        assert!(!m.is_expanded());
-        m.config.enabled = true;
-        assert!(m.is_expanded());
-        assert!(!m.hides_local());
-        m.config.visibility = HostVisibility::SandboxOnly;
-        // Off VM does not strand the user with This Mac hidden.
-        assert!(!m.hides_local());
-        let ep = SandboxEndpoint {
-            public_key: "a".repeat(52),
-            fingerprint: "2222222222222222".into(),
-            udp_addr: "127.0.0.1:41234".into(),
-            network: NetworkMode::Internet,
-            pid: 42,
-        };
-        m.status = SandboxStatus::running(ep, false);
-        m.verified_id = Some(MachineId::new("2222222222222222"));
-        assert!(m.hides_local());
-        m.config.enabled = false;
-        assert!(!m.hides_local());
-    }
-}
+#[path = "sandbox_tests.rs"]
+mod tests;

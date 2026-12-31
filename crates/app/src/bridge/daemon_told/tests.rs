@@ -158,6 +158,7 @@ fn only_an_owned_machine_is_eligible_for_app_actions() {
         last_seen: None,
         let_in: vec![],
         relay: None,
+        is_sandbox: false,
     };
     let shared = Machine { fingerprint: fingerprint(2), gives: Gives::Sessions(vec![]), ..owner.clone() };
     let machines = [owner, shared];

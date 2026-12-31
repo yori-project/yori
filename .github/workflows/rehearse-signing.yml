@@ -28,7 +28,7 @@ jobs:
           sparse-checkout: |
             .github/actions/mac-image-tools/
             crates/app/assets/entitlements.plist
-            crates/sandbox/macos/yori-vm.entitlements
+            crates/app/assets/yori-vm.entitlements
             scripts/build-dmg.sh
           sparse-checkout-cone-mode: false
       - uses: ./.github/actions/mac-image-tools

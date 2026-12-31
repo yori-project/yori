@@ -15,6 +15,7 @@ fn machine(name: &str, fp: u8, gives: Gives) -> Machine {
         last_seen: None,
         let_in: vec![],
         relay: None,
+        is_sandbox: false,
     }
 }
 

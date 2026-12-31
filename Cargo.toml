@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/app-scenarios", "crates/app", "crates/automation", "crates/release-prep", "crates/sandbox"]
+members = ["crates/app-scenarios", "crates/app", "crates/automation", "crates/release-prep"]
 
 [workspace.package]
 version = "0.2.6"
@@ -17,7 +17,6 @@ yori-install-folders = { version = "0.2.0" }
 yori-vt = { version = "0.2.0" }
 yori-client = { version = "0.2.0" }
 yori-automation = { path = "crates/automation" }
-yori-sandbox = { path = "crates/sandbox" }
 yori-app = { path = "crates/app" }
 yori-scenario = { version = "0.2.0" }
 anyhow = "1"

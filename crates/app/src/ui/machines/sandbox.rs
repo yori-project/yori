@@ -8,19 +8,18 @@
 //! controls.
 
 use super::relay::draw_switch;
-use super::sandbox_folders::{draw_clone_section, draw_mounts_section};
+use super::sandbox_folders::{draw_clone_section, draw_feedback, draw_mounts_section};
 use super::{BUTTON, Ink, LABEL, LINE, ROW, WIDE, button, text};
 use crate::language::messages::sandbox as msg;
 use crate::language::{Shown, Theirs};
 use crate::model::layout::Rect;
-use crate::model::sandbox::{SandboxFeedback, SandboxHit};
+use crate::model::sandbox::{HostVisibility, NetworkMode, SandboxHit, SandboxPhase, progress_fraction};
 use crate::model::workspace::Workspace;
 use crate::ui::progress::draw_progress_bar;
 use crate::ui::scene::{Look, Target, over};
 use crate::ui::sidebar::icons::{secure_computer_icon, spinner};
 use crate::ui::text::{Face, Fonts};
 use std::time::Instant;
-use yori_sandbox::{HostVisibility, NetworkMode, SandboxPhase};
 
 const PILL_GAP: f32 = 6.0;
 const SWITCH: (f32, f32) = (42.0, 24.0);
@@ -59,7 +58,7 @@ pub(super) fn sandbox_section_height(w: &Workspace, look: &Look, fonts: &mut Fon
     let extra_label = if narrow { LINE } else { 0.0 };
     let mounts_rows = w.sandbox.config.mounts.len().max(1) as f32 * ROW;
     let footer_h = if w.sandbox.confirm_reset { 2.0 * LINE + ROW + 12.0 } else { BUTTON + 10.0 };
-    let has_note = w.sandbox.feedback.is_some() || w.sandbox.status.restart_needed;
+    let has_note = w.sandbox.feedback.is_some() || w.sandbox.restart_needed;
     let feedback_h = if has_note { LINE + 4.0 } else { 0.0 };
     let progress_h = if w.sandbox.is_working() { 14.0 } else { 0.0 };
     header_h
@@ -169,7 +168,7 @@ fn draw_status_and_actions(ctx: &mut CardCtx, y: f32) -> f32 {
     text(ctx.ink.s, ctx.ink.fonts, Face::Ui, ctx.small, text_x, y, 26.0, label_colour, shown);
     if working {
         let bar = Rect::new(ctx.left, y + 26.0, (ctx.right - ctx.left).max(40.0), 6.0);
-        let frac = ctx.ink.w.sandbox.progress.as_ref().and_then(|p| p.fraction());
+        let frac = ctx.ink.w.sandbox.progress.as_ref().and_then(progress_fraction);
         draw_progress_bar(ctx.ink.s, bar, &ctx.ink.look.theme.ui, frac, now);
         return y + 26.0 + 14.0;
     }
@@ -179,7 +178,10 @@ fn draw_status_and_actions(ctx: &mut CardCtx, y: f32) -> f32 {
 fn draw_action_buttons(ctx: &mut CardCtx, y: f32) -> f32 {
     let mut bx = ctx.right;
 
-    if ctx.ink.w.sandbox.status.phase == SandboxPhase::Error {
+    if matches!(
+        ctx.ink.w.sandbox.phase,
+        SandboxPhase::Error | SandboxPhase::IdentityMismatch | SandboxPhase::RecoveryRequired
+    ) {
         let repair = ctx.ink.look.show(msg::repair_image());
         let rb = button(
             ctx.ink.s,
@@ -195,7 +197,7 @@ fn draw_action_buttons(ctx: &mut CardCtx, y: f32) -> f32 {
         bx = rb.x - PILL_GAP;
     }
 
-    if ctx.ink.w.sandbox.status.restart_needed && ctx.ink.w.sandbox.is_running() {
+    if ctx.ink.w.sandbox.restart_needed && ctx.ink.w.sandbox.is_running() {
         let restart = ctx.ink.look.show(msg::restart());
         let rb = button(
             ctx.ink.s,
@@ -271,11 +273,16 @@ fn draw_reset_confirm(ctx: &mut CardCtx, y: f32) -> f32 {
 
 fn status_dot_colour(w: &Workspace, look: &Look) -> crate::model::theme::Rgba {
     let ui = &look.theme.ui;
-    match w.sandbox.status.phase {
+    match w.sandbox.phase {
         SandboxPhase::Running => ui.running,
-        SandboxPhase::Starting | SandboxPhase::Stopping | SandboxPhase::ImageMissing => ui.accent,
-        SandboxPhase::Error => ui.needs_you,
-        SandboxPhase::Off | SandboxPhase::Unsupported => ui.muted,
+        SandboxPhase::Starting | SandboxPhase::Authenticating | SandboxPhase::Stopping | SandboxPhase::ImageMissing => {
+            ui.accent
+        }
+        SandboxPhase::Error
+        | SandboxPhase::IdentityMismatch
+        | SandboxPhase::SupervisorUnreachable
+        | SandboxPhase::RecoveryRequired => ui.needs_you,
+        SandboxPhase::Off | SandboxPhase::Unsupported | SandboxPhase::Unknown => ui.muted,
     }
 }
 
@@ -283,13 +290,19 @@ fn status_label(w: &Workspace, look: &Look) -> Shown {
     if let Some(prog) = &w.sandbox.progress {
         return look.show(Theirs::typed(prog.label.as_str()));
     }
-    match w.sandbox.status.phase {
+    match w.sandbox.phase {
         SandboxPhase::Running => look.show(msg::running()),
-        SandboxPhase::Starting => look.show(msg::starting()),
+        SandboxPhase::Starting | SandboxPhase::Authenticating => look.show(msg::starting()),
         SandboxPhase::Stopping => look.show(msg::stopping()),
         SandboxPhase::ImageMissing => look.show(msg::image_missing()),
-        SandboxPhase::Error => look.show(Theirs::typed(w.sandbox.status.detail.as_deref().unwrap_or("error"))),
-        SandboxPhase::Off | SandboxPhase::Unsupported => look.show(msg::off()),
+        SandboxPhase::Error
+        | SandboxPhase::IdentityMismatch
+        | SandboxPhase::SupervisorUnreachable
+        | SandboxPhase::RecoveryRequired => {
+            let text = if w.sandbox.detail.is_empty() { "error" } else { w.sandbox.detail.as_str() };
+            look.show(Theirs::typed(text))
+        }
+        SandboxPhase::Off | SandboxPhase::Unsupported | SandboxPhase::Unknown => look.show(msg::off()),
     }
 }
 
@@ -306,7 +319,7 @@ fn draw_visibility_row(ctx: &mut CardCtx, y: f32) -> f32 {
     for (vis, label) in
         [(HostVisibility::Both, msg::visibility_both()), (HostVisibility::SandboxOnly, msg::visibility_sandbox_only())]
     {
-        let active = ctx.ink.w.sandbox.config.visibility == vis;
+        let active = ctx.ink.w.sandbox.visibility == vis;
         let shown = ctx.ink.look.show(label);
         cx = draw_pill(ctx, (cx, row_y + 1.0), shown, active, Target::Sandbox(SandboxHit::Visibility(vis)));
     }
@@ -334,43 +347,6 @@ fn draw_rosetta_row(ctx: &mut CardCtx, y: f32) -> f32 {
     let shown = ctx.ink.look.show(if on { msg::on() } else { msg::off() });
     let _ = draw_pill(ctx, (ctx.value_x, row_y + 1.0), shown, on, Target::Sandbox(SandboxHit::ToggleRosetta));
     row_y + ROW + 6.0
-}
-
-fn draw_feedback(ctx: &mut CardCtx, y: f32) -> f32 {
-    let ui = &ctx.ink.look.theme.ui;
-    if let Some(SandboxFeedback::Error(err)) = &ctx.ink.w.sandbox.feedback {
-        let shown = ctx.ink.look.show(Theirs::typed(err));
-        text(ctx.ink.s, ctx.ink.fonts, Face::Ui, ctx.small, ctx.left, y, LINE, ui.needs_you_text, shown);
-        y + LINE + 4.0
-    } else if ctx.ink.w.sandbox.status.restart_needed && ctx.ink.w.sandbox.is_running() {
-        let shown = ctx.ink.look.show(msg::restart_needed());
-        text(ctx.ink.s, ctx.ink.fonts, Face::Ui, ctx.small, ctx.left, y, LINE, ui.accent, shown);
-        y + LINE + 4.0
-    } else if let Some(fb) = &ctx.ink.w.sandbox.feedback {
-        let (colour, shown) = feedback_shown(fb, ctx.ink.look);
-        text(ctx.ink.s, ctx.ink.fonts, Face::Ui, ctx.small, ctx.left, y, LINE, colour, shown);
-        y + LINE + 4.0
-    } else {
-        y
-    }
-}
-
-fn feedback_shown(fb: &SandboxFeedback, look: &Look) -> (crate::model::theme::Rgba, Shown) {
-    let ui = &look.theme.ui;
-    match fb {
-        SandboxFeedback::Running => (ui.running, look.show(msg::feedback_running())),
-        SandboxFeedback::Stopped => (ui.running, look.show(msg::feedback_stopped())),
-        SandboxFeedback::DiskReset => (ui.running, look.show(msg::feedback_disk_reset())),
-        SandboxFeedback::ImageRepaired => (ui.running, look.show(msg::feedback_image_repaired())),
-        SandboxFeedback::RestartToApply => (ui.accent, look.show(msg::feedback_restart())),
-        SandboxFeedback::Mounted { guest_name } => {
-            (ui.running, look.show(msg::feedback_mounted(Theirs::name(guest_name))))
-        }
-        SandboxFeedback::Cloned { guest_path } => {
-            (ui.running, look.show(msg::feedback_cloned(Theirs::path(guest_path))))
-        }
-        SandboxFeedback::Error(err) => (ui.needs_you_text, look.show(Theirs::typed(err))),
-    }
 }
 
 fn draw_pill(ctx: &mut CardCtx, (x, y): (f32, f32), label: Shown, active: bool, target: Target) -> f32 {

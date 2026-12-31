@@ -1,6 +1,7 @@
 use super::*;
 use crate::model::keymap::Keymap;
-use yori_sandbox::{NetworkMode, SandboxConfig, SandboxEndpoint, SandboxStatus};
+use crate::model::sandbox::{SandboxConfig, SandboxRecipe, progress_fraction};
+use yori_client::sandbox::NetworkMode;
 
 fn test_workspace() -> Workspace {
     let mut w = Workspace::new(
@@ -13,15 +14,45 @@ fn test_workspace() -> Workspace {
     w
 }
 
+fn running_state(fp: &str) -> SandboxState {
+    SandboxState {
+        recipe: SandboxRecipe::MacOsVirtualization,
+        supported: true,
+        unsupported_reason: String::new(),
+        phase: SandboxPhase::Running,
+        format: crate::model::sandbox::SandboxFormat::LegacyDirectBoot,
+        generation: Some(1),
+        config: SandboxConfig {
+            enabled: true,
+            name: "Mac Sandbox".into(),
+            network: NetworkMode::Internet,
+            cpus: 4,
+            memory_mib: 4096,
+            disk_gib: 32,
+            rosetta: true,
+            mounts: Vec::new(),
+        },
+        effective_network: Some(NetworkMode::Internet),
+        restart_needed: false,
+        verified_public_key: "yori-key-test".into(),
+        verified_fingerprint: fp.into(),
+        udp_addr: "127.0.0.1:41234".into(),
+        busy: false,
+        progress: None,
+        last_operation: None,
+        detail: String::new(),
+        problems: Vec::new(),
+    }
+}
+
 #[test]
 fn start_stop_follows_live_phase_and_requires_reset_confirmation() {
     let mut w = test_workspace();
     w.effects.clear();
-    // Start when stopped (even if enabled was previously true after a crash/reboot)
     w.sandbox.config.enabled = true;
     w.press_sandbox(SandboxHit::StartOrStop);
     assert!(matches!(w.effects.last(), Some(Effect::Sandbox(SandboxEffect::Start(_)))));
-    assert_eq!(w.sandbox.status.phase, SandboxPhase::Starting);
+    assert_eq!(w.sandbox.phase, SandboxPhase::Starting);
     assert!(w.sandbox.progress.is_some());
 
     // Busy ignores overlapping clicks
@@ -37,45 +68,41 @@ fn start_stop_follows_live_phase_and_requires_reset_confirmation() {
 
     w.press_sandbox(SandboxHit::ConfirmReset);
     assert!(!w.sandbox.confirm_reset);
-    assert!(matches!(w.effects.last(), Some(Effect::Sandbox(SandboxEffect::ResetDisk))));
+    assert!(matches!(w.effects.last(), Some(Effect::Sandbox(SandboxEffect::Action(SandboxOperation::ResetDisk)))));
 }
 
 #[test]
 fn first_start_from_image_missing_immediately_transitions_to_starting_and_streams_progress() {
     let mut w = test_workspace();
-    w.sandbox.status = SandboxStatus::image_missing("not downloaded yet");
+    w.sandbox.phase = SandboxPhase::ImageMissing;
     w.press_sandbox(SandboxHit::StartOrStop);
 
-    assert_eq!(w.sandbox.status.phase, SandboxPhase::Starting);
+    assert_eq!(w.sandbox.phase, SandboxPhase::Starting);
     assert!(w.sandbox.busy);
     assert!(w.sandbox.is_expanded());
     assert!(w.sandbox.is_stoppable());
     assert!(w.sandbox.progress.as_ref().is_some_and(|p| p.label.contains("first-time")));
 
-    let step = SandboxProgress::transfer("Downloading Linux system image (750 MB / 1.50 GB · 50%)…", 750, Some(1500));
-    w.on_sandbox(SandboxNotice::Progress(step.clone()));
-    assert_eq!(w.sandbox.progress, Some(step));
-    assert!((w.sandbox.progress.as_ref().unwrap().fraction().unwrap() - 0.5).abs() < 0.001);
+    let mut state = running_state("");
+    state.phase = SandboxPhase::Starting;
+    state.busy = true;
+    state.progress = Some(SandboxProgress {
+        stage: ProgressStage::DownloadingImage,
+        label: "Downloading Linux system image (750 MB / 1.50 GB · 50%)…".into(),
+        downloaded_bytes: Some(750),
+        total_bytes: Some(1500),
+    });
+    w.on_sandbox(SandboxNotice::State(Box::new(state)));
+    assert!((progress_fraction(w.sandbox.progress.as_ref().unwrap()).unwrap() - 0.5).abs() < 0.001);
 }
 
 #[test]
 fn sandbox_only_mode_never_falls_back_to_unrelated_server_and_blocks_osc52() {
     let mut w = test_workspace();
     w.setup.clipboard_writes = true;
-    let ep = SandboxEndpoint {
-        public_key: "yori-key-test".into(),
-        fingerprint: "0123456789abcdef".into(),
-        udp_addr: "127.0.0.1:41234".into(),
-        network: NetworkMode::Internet,
-        pid: 42,
-    };
+    w.sandbox.visibility = HostVisibility::SandboxOnly;
     let sb_id = MachineId::new("0123456789abcdef");
-    w.on_sandbox(SandboxNotice::Loaded {
-        config: SandboxConfig { enabled: true, visibility: HostVisibility::SandboxOnly, ..SandboxConfig::default() },
-        status: SandboxStatus::running(ep, false),
-        verified_id: Some(sb_id.clone()),
-        problems: Vec::new(),
-    });
+    w.on_sandbox(SandboxNotice::State(Box::new(running_state("0123456789abcdef"))));
     assert!(w.machines.local_hidden());
     assert!(w.machines.starred_now().is_err());
     assert!(!w.screen_setup_for(&sb_id).clipboard_writes);
@@ -97,6 +124,7 @@ fn failed_start_does_not_hide_local_and_visibility_toggle_preserves_star() {
             last_seen: None,
             let_in: Vec::new(),
             relay: None,
+            is_sandbox: false,
         },
         yori_client::Machine {
             name: "Mac Sandbox".into(),
@@ -107,10 +135,11 @@ fn failed_start_does_not_hide_local_and_visibility_toggle_preserves_star() {
             last_seen: None,
             let_in: Vec::new(),
             relay: None,
+            is_sandbox: true,
         },
     ]);
     w.machines.set_star(&remote);
-    w.sandbox.config.visibility = HostVisibility::SandboxOnly;
+    w.sandbox.visibility = HostVisibility::SandboxOnly;
     w.sandbox.config.enabled = false;
     w.press_sandbox(SandboxHit::StartOrStop);
     // Pressing Start must NOT hide This Mac before the VM actually starts.
@@ -118,26 +147,13 @@ fn failed_start_does_not_hide_local_and_visibility_toggle_preserves_star() {
     assert!(!w.sandbox.config.enabled);
 
     // Once running, SandboxOnly targets sandbox without overwriting user's saved star.
-    let ep = SandboxEndpoint {
-        public_key: "a".repeat(52),
-        fingerprint: "2222222222222222".into(),
-        udp_addr: "127.0.0.1:41234".into(),
-        network: NetworkMode::Internet,
-        pid: 42,
-    };
-    w.on_sandbox(SandboxNotice::Status {
-        config: Some(SandboxConfig {
-            enabled: true,
-            visibility: HostVisibility::SandboxOnly,
-            ..SandboxConfig::default()
-        }),
-        status: SandboxStatus::running(ep, false),
-        verified_id: Some(sb_id.clone()),
-        feedback: Some(SandboxFeedback::Running),
-    });
+    let mut running = running_state("2222222222222222");
+    running.last_operation = Some(OperationOutcome { id: 1, kind: SandboxOperation::Start, ok: true, error: None });
+    w.on_sandbox(SandboxNotice::State(Box::new(running)));
     assert!(w.machines.local_hidden());
     assert_eq!(w.machines.starred().id, sb_id);
     assert_eq!(w.machines.star.as_ref(), Some(&remote));
+    assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::Running));
 
     // Switching back to Show both restores the user's saved star.
     w.press_sandbox(SandboxHit::Visibility(HostVisibility::Both));
@@ -149,6 +165,7 @@ fn failed_start_does_not_hide_local_and_visibility_toggle_preserves_star() {
 fn sandbox_only_routes_new_tab_and_agent_menu_away_from_hidden_host_tab() {
     let mut w = super::super::tests::connected(None, vec![]);
     w.sandbox.supported = true;
+    w.sandbox.visibility = HostVisibility::SandboxOnly;
     let sb_id = MachineId::new("2222222222222222");
     w.on_machines(vec![yori_client::Machine {
         name: "Mac Sandbox".into(),
@@ -159,25 +176,13 @@ fn sandbox_only_routes_new_tab_and_agent_menu_away_from_hidden_host_tab() {
         last_seen: None,
         let_in: Vec::new(),
         relay: None,
+        is_sandbox: true,
     }]);
     let sb = w.machines.get_mut(&sb_id).unwrap();
     sb.reach = crate::model::machines::Reach::Local;
     sb.listed = true;
-    // Open a host tab while Both is active.
     w.new_session(crate::model::run::Run::Shell).unwrap();
-    let ep = SandboxEndpoint {
-        public_key: "a".repeat(52),
-        fingerprint: "2222222222222222".into(),
-        udp_addr: "127.0.0.1:41234".into(),
-        network: NetworkMode::Internet,
-        pid: 42,
-    };
-    w.on_sandbox(SandboxNotice::Loaded {
-        config: SandboxConfig { enabled: true, visibility: HostVisibility::SandboxOnly, ..SandboxConfig::default() },
-        status: SandboxStatus::running(ep, false),
-        verified_id: Some(sb_id.clone()),
-        problems: Vec::new(),
-    });
+    w.on_sandbox(SandboxNotice::State(Box::new(running_state("2222222222222222"))));
     assert_eq!(w.new_tab_machine(), Some(sb_id.clone()));
     w.effects.clear();
     w.new_tab_in_session(crate::model::run::Run::Shell).unwrap();

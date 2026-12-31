@@ -187,6 +187,7 @@ impl Machines {
                     v.ssh = m.ssh;
                     v.last_seen = m.last_seen;
                     v.relay = m.relay;
+                    v.is_sandbox = m.is_sandbox;
                     v
                 }
                 None => {
@@ -194,6 +195,7 @@ impl Machines {
                     v.ssh = m.ssh;
                     v.last_seen = m.last_seen;
                     v.relay = m.relay;
+                    v.is_sandbox = m.is_sandbox;
                     v
                 }
             };

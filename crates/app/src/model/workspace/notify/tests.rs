@@ -495,16 +495,7 @@ fn another_machines_agent_notifies_on_its_name_and_goes_when_that_machine_is_let
     let mut w = window();
     let fp = crate::model::machines::tests_support::fingerprint(3);
     let build = MachineId::of(&fp);
-    let machine = || yori_client::Machine {
-        name: "build".into(),
-        fingerprint: fp,
-        addresses: vec!["10.0.0.3:4710".into()],
-        gives: yori_client::Gives::Owner,
-        ssh: None,
-        last_seen: None,
-        let_in: vec![],
-        relay: None,
-    };
+    let machine = || super::super::tests::dialed("build", 3, yori_client::Gives::Owner);
     w.on_machines(vec![machine()]);
     w.take_effects();
     let mut bot = Bot::mine();

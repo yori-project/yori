@@ -61,28 +61,18 @@ fn workspace() -> Workspace {
     let mut w = Workspace::new(Keymap::defaults(Platform::Mac), None, "laptop".into(), None);
     w.catalog = super::super::catalog::Catalog::of(super::super::catalog::parse(STAND_IN).unwrap()).0;
     w.on_this_machine(MachineId::of(&fingerprint(1)), "laptop".into());
-    w.on_machines(vec![
-        Machine {
-            name: "build".into(),
-            fingerprint: fingerprint(3),
-            addresses: vec![],
-            gives: Gives::Owner,
-            ssh: None,
-            last_seen: None,
-            let_in: vec![],
-            relay: None,
-        },
-        Machine {
-            name: "kai-box".into(),
-            fingerprint: fingerprint(4),
-            addresses: vec![],
-            gives: Gives::Sessions(Vec::new()),
-            ssh: None,
-            last_seen: None,
-            let_in: vec![],
-            relay: None,
-        },
-    ]);
+    let dialed = |name: &str, fp, gives| Machine {
+        name: name.into(),
+        fingerprint: fingerprint(fp),
+        addresses: vec![],
+        gives,
+        ssh: None,
+        last_seen: None,
+        let_in: vec![],
+        relay: None,
+        is_sandbox: false,
+    };
+    w.on_machines(vec![dialed("build", 3, Gives::Owner), dialed("kai-box", 4, Gives::Sessions(Vec::new()))]);
     w.on_sessions(vec![session("api", &[("api/1", TerminalState::Running)])]);
     let build = MachineId::of(&fingerprint(3));
     // The agent ran, then exited: still listed, as that agent.

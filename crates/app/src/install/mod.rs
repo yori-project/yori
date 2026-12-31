@@ -50,7 +50,7 @@ pub const BINARY: &str = "yori-app";
 pub const BROWSER_HELPER: &str = "YoriBrowser";
 /// Out-of-process macOS Apple Virtualization.framework sandbox helper binary.
 pub const SANDBOX_HELPER: &str = "yori-vm";
-const SANDBOX_ENTITLEMENTS: &str = include_str!("../../../sandbox/macos/yori-vm.entitlements");
+const SANDBOX_ENTITLEMENTS: &str = include_str!("../../assets/yori-vm.entitlements");
 
 /// The bundle's name in `~/Applications`.
 pub const BUNDLE: &str = "Yori.app";

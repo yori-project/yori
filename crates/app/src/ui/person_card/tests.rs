@@ -35,6 +35,7 @@ async fn asking_on_build() -> (Workspace, MachineId) {
         last_seen: None,
         let_in: vec![],
         relay: None,
+        is_sandbox: false,
     }]);
     let build = MachineId::of(&fingerprint(3));
     w.on_machine_reach(&build, Reach::online(Duration::from_millis(3)));

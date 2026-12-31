@@ -23,6 +23,7 @@ fn with_old_laptop_offline(width: f32) -> (Workspace, MachineId) {
         last_seen: Some(SystemTime::now() - Duration::from_secs(180)),
         let_in: vec![],
         relay: None,
+        is_sandbox: false,
     }]);
     let id = MachineId::of(&fingerprint(3));
     w.on_machine_reach(&id, Reach::Offline { why: "no answer".into(), silent: true, last_seen: None });

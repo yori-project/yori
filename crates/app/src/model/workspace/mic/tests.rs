@@ -50,6 +50,7 @@ fn setup_remote_workspace() -> (Workspace, MachineId) {
         relay: None,
         let_in: Vec::new(),
         last_seen: None,
+        is_sandbox: false,
     }]);
     w.on_machine_reach(
         &studio,

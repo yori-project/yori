@@ -3,10 +3,10 @@
 
 use super::sandbox::CardCtx;
 use super::{BUTTON, LINE, ROW, button, text};
-use crate::language::Theirs;
 use crate::language::messages::sandbox as msg;
-use crate::model::sandbox::SandboxHit;
-use crate::ui::scene::Target;
+use crate::language::{Shown, Theirs};
+use crate::model::sandbox::{SandboxFeedback, SandboxHit};
+use crate::ui::scene::{Look, Target};
 use crate::ui::text::Face;
 
 pub(super) fn draw_mounts_section(ctx: &mut CardCtx, mut y: f32) -> f32 {
@@ -79,11 +79,48 @@ fn draw_mount_list(ctx: &mut CardCtx, mut y: f32) -> f32 {
             rm_label,
             false,
         );
-        let line = format!("/workspace/{}  ←  {}", mount.guest_name, mount.host_path.display());
+        let line = format!("/workspace/{}  ←  {}", mount.guest_name, mount.host_path);
         let fit = ctx.ink.fonts.fit(Face::Mono, ctx.small, &line, (rm.x - ctx.left - 8.0).max(0.0));
         let shown = ctx.ink.look.show(Theirs::path(fit));
         text(ctx.ink.s, ctx.ink.fonts, Face::Mono, ctx.small, ctx.left, y, ROW, text_colour, shown);
         y += ROW;
     }
     y
+}
+
+pub(super) fn draw_feedback(ctx: &mut CardCtx, y: f32) -> f32 {
+    let ui = &ctx.ink.look.theme.ui;
+    if let Some(SandboxFeedback::Error(err)) = &ctx.ink.w.sandbox.feedback {
+        let shown = ctx.ink.look.show(Theirs::typed(err));
+        text(ctx.ink.s, ctx.ink.fonts, Face::Ui, ctx.small, ctx.left, y, LINE, ui.needs_you_text, shown);
+        y + LINE + 4.0
+    } else if ctx.ink.w.sandbox.restart_needed && ctx.ink.w.sandbox.is_running() {
+        let shown = ctx.ink.look.show(msg::restart_needed());
+        text(ctx.ink.s, ctx.ink.fonts, Face::Ui, ctx.small, ctx.left, y, LINE, ui.accent, shown);
+        y + LINE + 4.0
+    } else if let Some(fb) = &ctx.ink.w.sandbox.feedback {
+        let (colour, shown) = feedback_shown(fb, ctx.ink.look);
+        text(ctx.ink.s, ctx.ink.fonts, Face::Ui, ctx.small, ctx.left, y, LINE, colour, shown);
+        y + LINE + 4.0
+    } else {
+        y
+    }
+}
+
+fn feedback_shown(fb: &SandboxFeedback, look: &Look) -> (crate::model::theme::Rgba, Shown) {
+    let ui = &look.theme.ui;
+    match fb {
+        SandboxFeedback::Running => (ui.running, look.show(msg::feedback_running())),
+        SandboxFeedback::Stopped => (ui.running, look.show(msg::feedback_stopped())),
+        SandboxFeedback::DiskReset => (ui.running, look.show(msg::feedback_disk_reset())),
+        SandboxFeedback::ImageRepaired => (ui.running, look.show(msg::feedback_image_repaired())),
+        SandboxFeedback::RestartToApply => (ui.accent, look.show(msg::feedback_restart())),
+        SandboxFeedback::Mounted { guest_name } => {
+            (ui.running, look.show(msg::feedback_mounted(Theirs::name(guest_name))))
+        }
+        SandboxFeedback::Cloned { guest_path } => {
+            (ui.running, look.show(msg::feedback_cloned(Theirs::path(guest_path))))
+        }
+        SandboxFeedback::Error(err) => (ui.needs_you_text, look.show(Theirs::typed(err))),
+    }
 }

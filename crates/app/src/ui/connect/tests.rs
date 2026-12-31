@@ -110,6 +110,7 @@ fn a_machine_this_home_paired_is_listed_after_the_others_saying_paired_with_no_a
         last_seen: None,
         let_in: vec![],
         relay: None,
+        is_sandbox: false,
     }]);
     w.connect.nearby.found = Some(Ok(vec![near("studio", 2), near("build", 3)]));
     let s = card(&w, WINDOW);

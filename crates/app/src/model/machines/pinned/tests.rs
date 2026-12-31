@@ -16,6 +16,7 @@ fn machines(dialed: &[(&str, u8, bool)]) -> Machines {
         last_seen: None,
         let_in: vec![],
         relay: None,
+        is_sandbox: false,
     };
     machines.set_dialed(dialed.iter().map(machine).collect());
     machines

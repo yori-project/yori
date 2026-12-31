@@ -91,7 +91,6 @@ struct Carrier {
     handovers: handover::Drafts,
     pub(super) cdp: CdpTunnels,
     mic: ActiveMic,
-    sandbox: sandbox::SandboxWorker,
 }
 
 /// The clients effects go to: this machine's, and each kept machine's.
@@ -132,8 +131,6 @@ impl Carrier {
         let Start { options, svg_fonts } = start;
         let remote_only = crate::paths::remote_only_mode();
         let mic = ActiveMic::default();
-        let sandbox = sandbox::SandboxWorker::spawn(notify.clone());
-        sandbox.send(crate::model::sandbox::SandboxEffect::Refresh, None, options.clone());
         let tasks = vec![
             tokio::spawn(connect(options.clone(), remote_only, connected_tx.clone())),
             mic.spawn_forwarder(mic_audio_rx),
@@ -160,7 +157,6 @@ impl Carrier {
             handovers: handover::Drafts::default(),
             cdp: CdpTunnels::default(),
             mic,
-            sandbox,
         }
     }
 
@@ -199,9 +195,7 @@ impl Carrier {
             handovers: _,
             cdp: _,
             mic,
-            sandbox,
         } = self;
-        sandbox.shutdown();
         mic.clear_all();
         drop(panes);
         drop(machines);
@@ -244,7 +238,6 @@ impl Carrier {
                 // never waits for the window.
                 let answers = self.answers.clone();
                 let cdp = self.cdp.clone();
-                self.sandbox.send(crate::model::sandbox::SandboxEffect::Refresh, Some(c.clone()), self.options.clone());
                 self.tasks.push(tokio::spawn(async move {
                     notify.send(Notice::Connected { this, daemonless }).await;
                     if daemonless {
@@ -260,6 +253,7 @@ impl Carrier {
                             updates::this_machine_s_relay(c.clone(), notify.clone()),
                             forwards::told(c.clone(), notify.clone()),
                             browser::host(c.clone(), id.clone(), cdp, notify.clone()),
+                            sandbox::watch(c.clone(), notify.clone()),
                             machines_of(c.clone(), notify)
                         );
                     }
@@ -286,7 +280,10 @@ impl Carrier {
             return;
         }
         if let Effect::Sandbox(call) = effect {
-            self.sandbox.send(call, self.clients.client.clone(), self.options.clone());
+            match &self.clients.client {
+                Some(here) => sandbox::run(call, here, &self.notify, &mut self.tasks),
+                None => sandbox::not_connected(&self.notify, &mut self.tasks),
+            }
             return;
         }
         let Some(here) = self.clients.client.clone() else {

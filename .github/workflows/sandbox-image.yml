@@ -17,6 +17,10 @@ on:
         description: Joint Yori release tag providing yori-linux-aarch64
         required: true
         default: latest
+      daemon_ref:
+        description: yori-daemon ref providing crates/sandbox/guest/build-image.sh
+        required: true
+        default: main
 
 permissions:
   contents: read
@@ -28,6 +32,8 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          repository: yori-project/yori-daemon
+          ref: ${{ inputs.daemon_ref }}
           persist-credentials: false
 
       - name: fetch static yori-linux-aarch64 daemon binary from joint release
