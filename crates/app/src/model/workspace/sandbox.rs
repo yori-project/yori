@@ -212,15 +212,8 @@ impl Workspace {
                 (self.sandbox.busy, self.sandbox.progress) = (false, None);
             }
         }
-        match result {
-            Ok(out) if self.sandbox.pending_rpcs == 0 && self.clone_target_matches(target.0, target.1.as_deref()) => {
-                self.sandbox.record_live_clone_success(out.guest_path, target);
-            }
-            Ok(_) => {}
-            Err(err) => {
-                self.sandbox.set_feedback(Some(super::super::sandbox::SandboxModel::rpc_error_feedback(err)), None)
-            }
-        }
+        let target_matches = self.clone_target_matches(target.0, target.1.as_deref());
+        self.sandbox.record_live_clone_outcome(result, target, target_matches);
         if self.sandbox.pending_rpcs == 0 {
             self.sync_sandbox_machine_state();
             self.try_open_deferred_default_shell();

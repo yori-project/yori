@@ -69,12 +69,41 @@ impl SandboxModel {
         true
     }
 
+    /// Apply a live (current-connection) clone outcome, preserving replacement VM
+    /// diagnostics when the clone's originating target no longer matches.
+    pub fn record_live_clone_outcome(
+        &mut self,
+        result: Result<SandboxCloned, String>,
+        target: (Option<u64>, Option<String>),
+        target_matches: bool,
+    ) {
+        if self.pending_rpcs > 0 {
+            return;
+        }
+        match result {
+            Ok(out) if target_matches => self.record_live_clone_success(out.guest_path, target),
+            Ok(_) => {}
+            Err(err) => {
+                let target_changed = target.0.is_some() && !target_matches;
+                if !target_changed || self.feedback.is_none() {
+                    self.set_feedback(Some(Self::rpc_error_feedback(err)), None);
+                }
+            }
+        }
+    }
+
     /// Show or defer a matching live clone success behind any active diagnostic.
     pub fn record_live_clone_success(&mut self, guest_path: String, target: (Option<u64>, Option<String>)) {
         let fb = SandboxFeedback::Cloned { guest_path };
         if self.feedback.as_ref().is_some_and(SandboxFeedback::is_error) {
             (self.pending_discarded_feedback, self.pending_discarded_target) = (Some(fb), Some(target));
         } else {
+            if matches!(
+                self.pending_discarded_feedback,
+                Some(SandboxFeedback::CloneOutcomeUnknown | SandboxFeedback::Cloned { .. })
+            ) {
+                (self.pending_discarded_feedback, self.pending_discarded_target) = (None, None);
+            }
             self.set_feedback(Some(fb), Some(target));
         }
     }
@@ -170,6 +199,7 @@ impl SandboxModel {
         target_matches: bool,
     ) -> Option<StaleCloneAction> {
         match result {
+            Ok(_) if self.pending_rpcs > 0 => None,
             Ok(out) if self.snapshot_received && target_matches => Some(StaleCloneAction {
                 feedback: SandboxFeedback::Cloned { guest_path: out.guest_path },
                 target: Some(target),
@@ -188,4 +218,39 @@ struct StaleCloneAction {
     feedback: SandboxFeedback,
     target: Option<(Option<u64>, Option<String>)>,
     defer: bool,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn stale_clone_failure_preserves_replacement_vm_diagnostics_and_superseded_ok_never_resurfaces() {
+        let mut sb = SandboxModel::default();
+        sb.snapshot_received = true;
+        sb.generation = Some(2);
+        let repl_err = SandboxFeedback::Error("replacement VM boot failed".into());
+        sb.set_feedback(Some(repl_err.clone()), None);
+        // Live clone refusal from replaced gen 1 must not erase gen 2's diagnostic.
+        sb.record_live_clone_outcome(Err("gen 1 refused".into()), (Some(1), Some("k1".into())), false);
+        assert_eq!(sb.feedback, Some(repl_err));
+
+        // Stale clone A success after reconnect while clone B is pending must not defer CloneOutcomeUnknown.
+        sb.set_feedback(None, None);
+        sb.pending_rpcs = 1;
+        let ok_a = Ok(SandboxCloned { guest_path: "/home/yori/projects/a".into(), method: "git".into() });
+        sb.record_stale_clone_outcome(ok_a, (Some(1), Some("k1".into())), false);
+        assert_eq!(sb.pending_discarded_feedback, None);
+
+        // Even if a prior CloneOutcomeUnknown was already deferred before retry B, B's live success clears it.
+        sb.pending_rpcs = 0;
+        sb.pending_discarded_feedback = Some(SandboxFeedback::CloneOutcomeUnknown);
+        sb.record_live_clone_outcome(
+            Ok(SandboxCloned { guest_path: "/home/yori/projects/b".into(), method: "git".into() }),
+            (Some(2), Some("k2".into())),
+            true,
+        );
+        assert_eq!(sb.feedback, Some(SandboxFeedback::Cloned { guest_path: "/home/yori/projects/b".into() }));
+        assert_eq!(sb.pending_discarded_feedback, None);
+    }
 }
