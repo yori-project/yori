@@ -1279,6 +1279,7 @@ fn new_terminal_respects_sandbox_only_routing_from_focused_host_pane() {
     (starting.config.enabled, starting.phase, starting.verified_fingerprint, starting.verified_public_key) =
         (true, SandboxPhase::Starting, String::new(), String::new());
     w.on_sandbox(SandboxNotice::State(Box::new(starting)));
+    w.focus(host_pane);
     let btn = w
         .quick_buttons(Surface::PaneBar, &PressedAt::PaneBar(host_pane))
         .into_iter()
@@ -2211,4 +2212,48 @@ fn late_disconnected_warnings_survive_watch_stopped_until_reconnect() {
     assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::RequestOutcomeUnknown));
     w.sandbox.dismiss_feedback();
     assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::CloneOutcomeUnknown));
+}
+
+#[test]
+fn hidden_tab_pane_bar_is_rejected_and_clone_preserves_unrelated_lifecycle_failures() {
+    use crate::model::commands::Command;
+    use crate::model::quick_actions::{Builtin, Placed};
+    use crate::model::sandbox::{OperationOutcome, SandboxEffect, SandboxFeedback, SandboxNotice, SandboxOperation};
+    use crate::model::workspace::quick_actions::PressedAt;
+
+    // 1. Pane on an inactive tab must be rejected by PaneBar quick-action dispatch.
+    let (mut w, tab1_pane) = crate::model::workspace::tests::connected_one();
+    w.run(Command::NewSession, &[]).unwrap();
+    let tab2_pane = w.keyboard_pane().unwrap();
+    assert_ne!(tab1_pane, tab2_pane);
+    assert!(w.run_quick_action(&Placed::Builtin(Builtin::SplitDown), &PressedAt::PaneBar(tab1_pane)).is_err());
+
+    // 2. Queuing a clone after a failed Stop preserves both the failed lifecycle operation and
+    //    any deferred unscoped lifecycle refusal behind an active diagnostic.
+    w.on_sandbox(SandboxNotice::Connected(1, 1));
+    let mut stop_err = running_state(1, 1, "k1", vec![], vec![]);
+    stop_err.last_operation =
+        Some(OperationOutcome { id: 5, kind: SandboxOperation::Stop, ok: false, error: Some("stop failed".into()) });
+    w.on_sandbox(SandboxNotice::State(Box::new(stop_err)));
+    assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::Error("stop failed".into())));
+    w.sandbox.record_live_rpc_failure("restart refused".into(), false, None);
+    assert_eq!(w.sandbox.pending_discarded_feedback, Some(SandboxFeedback::Error("restart refused".into())));
+    w.sandbox.prepare_queued_effect(&SandboxEffect::CloneProject {
+        host_path: std::path::PathBuf::from("/tmp/repo"),
+        expected_generation: Some(1),
+        expected_verified_key: Some("k1".into()),
+    });
+    assert_eq!(w.sandbox.deferred_operation_error, Some((5, SandboxFeedback::Error("stop failed".into()))));
+    assert_eq!(w.sandbox.pending_discarded_feedback, Some(SandboxFeedback::Error("restart refused".into())));
+    w.on_sandbox(SandboxNotice::Cloned(
+        Ok(yori_client::SandboxCloned { guest_path: "/home/yori/projects/repo".into(), method: "git".into() }),
+        Some(1),
+        Some("k1".into()),
+    ));
+    w.on_sandbox(SandboxNotice::State(Box::new(running_state(2, 1, "k1", vec![], vec![]))));
+    assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::Error("stop failed".into())));
+    w.sandbox.dismiss_feedback();
+    assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::Error("restart refused".into())));
+    w.sandbox.dismiss_feedback();
+    assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::Cloned { guest_path: "/home/yori/projects/repo".into() }));
 }
