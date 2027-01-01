@@ -243,7 +243,7 @@ impl Workspace {
         }
     }
 
-    fn apply_daemon_sandbox_state(&mut self, state: SandboxState) {
+    pub(super) fn apply_daemon_sandbox_state(&mut self, state: SandboxState) {
         if self.sandbox.awaiting_connection_epoch
             || (state.state_rev > 0 && state.state_rev < self.sandbox.last_state_rev)
         {

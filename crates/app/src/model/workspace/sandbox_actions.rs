@@ -349,8 +349,11 @@ impl Workspace {
     pub(super) fn on_sandbox_discarded(&mut self, feedback: SandboxFeedback) {
         let was_current = self.finish_pending_rpc();
         if was_current && self.sandbox.pending_rpcs == 0 {
-            self.sandbox.pending_watch_state = None;
-            self.restore_authoritative_sandbox_state();
+            if let Some(ws) = self.sandbox.pending_watch_state.take() {
+                self.apply_daemon_sandbox_state(ws);
+            } else {
+                self.restore_authoritative_sandbox_state();
+            }
         }
         if !self.sandbox.watch_stopped {
             if self.sandbox.feedback.as_ref().is_some_and(SandboxFeedback::is_error) {

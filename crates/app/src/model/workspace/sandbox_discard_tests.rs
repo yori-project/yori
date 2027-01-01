@@ -200,3 +200,31 @@ fn failed_rpc_reconciles_buffered_operation_outcome_and_tracks_effective_network
         "subsequent watch repeating buffered operation must not overwrite newer RPC error"
     );
 }
+
+#[test]
+fn discarded_current_rpc_reconciles_buffered_watch_problem_and_operation_outcome() {
+    let mut w = super::super::sandbox::tests::test_workspace();
+    w.on_sandbox(SandboxNotice::Connected(1, 1));
+    w.on_sandbox(SandboxNotice::State(Box::new(running_gen1())));
+
+    let target = w.sandbox_mount_target().unwrap();
+    w.submit_sandbox_mount_for("/tmp/proj".into(), target);
+    let mut buffered = running_gen1();
+    buffered.state_rev = 2;
+    buffered.problems = vec!["disk image corrupt".into()];
+    buffered.last_operation = Some(crate::model::sandbox::OperationOutcome {
+        id: 2,
+        kind: SandboxOperation::Start,
+        ok: false,
+        error: Some("vm start failed".into()),
+    });
+    w.on_sandbox(SandboxNotice::State(Box::new(buffered)));
+    w.on_sandbox(SandboxNotice::Discarded(SandboxFeedback::InvalidFolderPath));
+    assert_eq!(w.sandbox.seen_operation_id, 2);
+    assert_eq!(
+        w.sandbox.feedback,
+        Some(SandboxFeedback::Error("disk image corrupt".into())),
+        "discarding a current RPC must reconcile buffered watch problems/outcomes"
+    );
+    assert_eq!(w.sandbox.pending_discarded_feedback, Some(SandboxFeedback::InvalidFolderPath));
+}
