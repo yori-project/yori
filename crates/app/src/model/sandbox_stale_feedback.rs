@@ -65,10 +65,10 @@ impl SandboxModel {
     }
 
     /// Route a deferred notice to the clone or general slot without erasing a
-    /// concrete deferred RPC refusal with a non-error notice.
+    /// concrete deferred RPC refusal or dispatched clone outcome.
     pub fn store_deferred_notice(&mut self, feedback: SandboxFeedback) {
         if is_clone_feedback(&feedback) {
-            if feedback.is_error() || !self.pending_clone_feedback.as_ref().is_some_and(SandboxFeedback::is_error) {
+            if self.can_store_deferred_clone(&feedback) {
                 (self.pending_clone_feedback, self.pending_clone_target) = (Some(feedback), None);
             }
         } else if feedback.is_error()
@@ -77,6 +77,19 @@ impl SandboxModel {
         {
             self.pending_discarded_feedback = Some(feedback);
         }
+    }
+
+    fn can_store_deferred_clone(&self, incoming: &SandboxFeedback) -> bool {
+        let Some(existing) = self.pending_clone_feedback.as_ref() else {
+            return true;
+        };
+        if existing.is_error() {
+            return incoming.is_error();
+        }
+        if matches!(incoming, SandboxFeedback::CloneTargetChanged) {
+            return !matches!(existing, SandboxFeedback::Cloned { .. } | SandboxFeedback::CloneOutcomeUnknown);
+        }
+        true
     }
 
     /// Retain a pre-interruption RPC refusal unless a superseding mutation or

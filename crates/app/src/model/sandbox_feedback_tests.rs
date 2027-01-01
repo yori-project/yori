@@ -682,6 +682,54 @@ fn consecutive_unrelated_edit_failures_behind_problem_are_preserved_independentl
 }
 
 #[test]
+fn buffered_clear_lifecycle_queue_and_picker_notices_preserve_deferred_outcomes() {
+    use crate::model::sandbox::{SandboxConfigPatch, SandboxEffect, SandboxNotice};
+    let mut w = crate::model::workspace::Workspace::new(
+        crate::model::keymap::Keymap::defaults(crate::model::keymap::Platform::Mac),
+        None,
+        "mac".into(),
+        None,
+    );
+    w.on_sandbox(SandboxNotice::Connected(1, 1));
+    w.on_sandbox(SandboxNotice::State(Box::new(running_state(1, 2, "k2", vec!["broken mount".into()], vec![]))));
+    let net_patch = SandboxConfigPatch { network: Some(super::super::NetworkMode::Offline), ..Default::default() };
+    let rosetta_patch = SandboxConfigPatch { rosetta: Some(false), ..Default::default() };
+    let net_scope = ConfigMutationScope::Patch(super::super::patch_field_mask(&net_patch));
+
+    // 1. Stale CloneTargetChanged picker notice must not overwrite deferred Cloned / CloneOutcomeUnknown.
+    w.sandbox.record_live_clone_success("/home/yori/projects/app".into(), (Some(2), Some("k2".into())));
+    w.sandbox.record_client_notice(SandboxFeedback::CloneTargetChanged);
+    assert_eq!(
+        w.sandbox.pending_clone_feedback,
+        Some(SandboxFeedback::Cloned { guest_path: "/home/yori/projects/app".into() })
+    );
+    assert_eq!(w.sandbox.pending_clone_target, Some((Some(2), Some("k2".into()))));
+    (w.sandbox.pending_clone_feedback, w.sandbox.pending_clone_target) =
+        (Some(SandboxFeedback::CloneOutcomeUnknown), Some((Some(2), Some("k2".into()))));
+    w.sandbox.record_client_notice(SandboxFeedback::CloneTargetChanged);
+    assert_eq!(w.sandbox.pending_clone_feedback, Some(SandboxFeedback::CloneOutcomeUnknown));
+    assert_eq!(w.sandbox.pending_clone_target, Some((Some(2), Some("k2".into()))));
+
+    // 2. Queuing a lifecycle action (Restart) retains unrelated deferred scoped config refusals.
+    w.sandbox.record_live_rpc_failure("network refused".into(), false, Some(net_scope.clone()));
+    w.sandbox.prepare_queued_effect(&SandboxEffect::Action(SandboxOperation::Restart));
+    assert_eq!(
+        w.sandbox.pending_scoped_refusals,
+        vec![(net_scope.clone(), SandboxFeedback::Error("network refused".into()))]
+    );
+    (w.sandbox.pending_rpcs, w.sandbox.busy) = (0, false);
+    w.sandbox.pending_rpc_kinds.clear();
+
+    // 3. When a buffered snapshot clears the problem before an unrelated Rosetta RPC fails,
+    //    the deferred Network refusal stays preserved instead of being overwritten.
+    w.sandbox.prepare_queued_effect(&SandboxEffect::PatchConfig(rosetta_patch));
+    w.on_sandbox(SandboxNotice::State(Box::new(running_state(2, 2, "k2", vec![], vec![]))));
+    w.on_sandbox(SandboxNotice::Failed("rosetta refused".into()));
+    assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::Error("rosetta refused".into())));
+    assert_eq!(w.sandbox.pending_scoped_refusals, vec![(net_scope, SandboxFeedback::Error("network refused".into()))]);
+}
+
+#[test]
 fn remote_sandbox_flag_does_not_jump_ahead_of_ordered_servers() {
     let mut machines = crate::model::machines::Machines::new("mac".into());
     let srv_id = crate::model::machines::MachineId::new("1111111111111111");

@@ -91,11 +91,7 @@ impl SandboxModel {
 
     fn prune_deferred_refusals(&mut self, kind: &PendingRpcKind) {
         match kind {
-            PendingRpcKind::Lifecycle => {
-                self.pending_scoped_refusals.clear();
-                self.pending_discarded_feedback = None;
-            }
-            PendingRpcKind::Clone => self.pending_discarded_feedback = None,
+            PendingRpcKind::Lifecycle | PendingRpcKind::Clone => self.pending_discarded_feedback = None,
             PendingRpcKind::Config(scope) => {
                 self.pending_scoped_refusals.retain(|(prev, _)| !prev.overlaps(scope));
                 if !self.pending_discarded_feedback.as_ref().is_some_and(SandboxFeedback::is_error) {
