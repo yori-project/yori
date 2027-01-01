@@ -359,7 +359,7 @@ impl Workspace {
             if self.sandbox.feedback.as_ref().is_some_and(SandboxFeedback::is_error) {
                 self.sandbox.pending_discarded_feedback = Some(feedback);
             } else {
-                if !self.sandbox.snapshot_received {
+                if !self.sandbox.snapshot_received || feedback == SandboxFeedback::CloneOutcomeUnknown {
                     self.sandbox.pending_discarded_feedback = Some(feedback.clone());
                 }
                 (self.sandbox.feedback, self.sandbox.feedback_target) = (Some(feedback), None);

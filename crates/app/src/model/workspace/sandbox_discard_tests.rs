@@ -228,3 +228,44 @@ fn discarded_current_rpc_reconciles_buffered_watch_problem_and_operation_outcome
     );
     assert_eq!(w.sandbox.pending_discarded_feedback, Some(SandboxFeedback::InvalidFolderPath));
 }
+
+#[test]
+fn clone_disconnect_preserves_unknown_outcome_and_pending_rpc_refreshes_effective_network() {
+    use crate::model::sandbox::NetworkMode;
+    let mut w = super::super::sandbox::tests::test_workspace();
+    w.on_sandbox(SandboxNotice::Connected(1, 1));
+    let mut gen1 = running_gen1();
+    gen1.effective_network = Some(NetworkMode::Offline);
+    gen1.config.network = NetworkMode::Offline;
+    w.on_sandbox(SandboxNotice::State(Box::new(gen1.clone())));
+
+    let clone_target = w.sandbox_clone_target().unwrap();
+    w.submit_sandbox_clone_for("/tmp/repo".into(), clone_target);
+    assert_eq!(w.sandbox.pending_rpcs, 1);
+
+    let mut replaced = gen1.clone();
+    replaced.state_rev = 2;
+    replaced.effective_network = Some(NetworkMode::Full);
+    w.on_sandbox(SandboxNotice::State(Box::new(replaced)));
+    assert_eq!(
+        w.sandbox.effective_network,
+        Some(NetworkMode::Full),
+        "live effective_network must update immediately even while a clone RPC is pending"
+    );
+    assert!(w.sandbox.has_effective_network_note());
+
+    // Dispatched clone returns CloneOutcomeUnknown before Disconnected arrives.
+    w.on_sandbox(SandboxNotice::Discarded(SandboxFeedback::CloneOutcomeUnknown));
+    w.on_sandbox(SandboxNotice::Disconnected);
+    assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::Reconnecting));
+
+    w.on_sandbox(SandboxNotice::Connected(2, 2));
+    let mut after = gen1;
+    after.state_rev = 3;
+    w.on_sandbox(SandboxNotice::State(Box::new(after)));
+    assert_eq!(
+        w.sandbox.feedback,
+        Some(SandboxFeedback::CloneOutcomeUnknown),
+        "unknown clone outcome must survive disconnect and reconnect"
+    );
+}

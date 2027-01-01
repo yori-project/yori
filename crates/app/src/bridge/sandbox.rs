@@ -340,7 +340,7 @@ async fn execute(effect: SandboxEffect, session: &SandboxSession) -> Option<Sand
                     .await
                 {
                     Ok(cloned) => SandboxNotice::Cloned(Ok(cloned), expected_generation, expected_verified_key),
-                    Err(Error::Disconnected) => SandboxNotice::Failed(String::new()),
+                    Err(Error::Disconnected) => SandboxNotice::Discarded(SandboxFeedback::CloneOutcomeUnknown),
                     Err(err) => SandboxNotice::Cloned(Err(err.to_string()), expected_generation, expected_verified_key),
                 },
             )

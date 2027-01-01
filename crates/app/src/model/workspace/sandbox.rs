@@ -286,6 +286,7 @@ impl Workspace {
     }
 
     fn suspend_stale_live_routing(&mut self, incoming: &SandboxState) {
+        self.sandbox.effective_network = incoming.effective_network;
         let same_live = incoming.phase == SandboxPhase::Running
             && self.sandbox.live_verified_id.as_ref().is_some_and(|id| id.as_str() == incoming.verified_fingerprint);
         if self.sandbox.live_verified_id.is_some() && !same_live {

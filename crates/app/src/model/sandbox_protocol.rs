@@ -90,6 +90,8 @@ pub enum SandboxFeedback {
     WatchStopped,
     /// Sandbox changed while the OS clone folder picker was open.
     CloneTargetChanged,
+    /// Daemon connection dropped after a clone request was dispatched; outcome unknown.
+    CloneOutcomeUnknown,
     /// Sandbox was busy or disconnected while the OS mount folder picker was open.
     MountTargetChanged,
     /// A queued sandbox request was discarded before dispatch due to a connection change.

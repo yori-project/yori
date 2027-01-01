@@ -2180,6 +2180,7 @@ choose_clone_title = "Mac サンドボックスに複製するプロジェクト
 choose_mount_title = "マウントするプロジェクトフォルダを選択"
 clone_folder = "フォルダを複製…"
 clone_hint = "ローカルのプロジェクトフォルダをVMの隔離ディスクに複製します。"
+clone_outcome_unknown = "複製中に接続が切れました。再試行する前にサンドボックス内の ~/projects を確認してください。"
 clone_target_changed = "フォルダの選択中にサンドボックスが変更されました。もう一度複製を試してください。"
 invalid_folder_path = "選択したフォルダのパスは有効なUTF-8である必要があります。"
 mount_target_changed = "フォルダの選択中にサンドボックスが処理中または切断されました。もう一度マウントを試してください。"
