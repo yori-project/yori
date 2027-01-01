@@ -220,9 +220,9 @@ impl Workspace {
             return Ok(());
         }
         if spot.pane.is_some() {
-            self.open_in_pane(None, opens, run)
+            self.open_in_pane(Some(target), opens, run)
         } else {
-            self.open_quick_terminal(None, spot, run)
+            self.open_quick_terminal(Some(target), spot, run)
         }
     }
 

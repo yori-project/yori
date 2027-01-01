@@ -234,6 +234,16 @@ fn add_mount_clearing_problem_preserves_restored_clone_notice_and_replacement_cl
         .set_feedback(Some(SandboxFeedback::Error("gen 2 clone failed".into())), Some((Some(2), Some("k2".into()))));
     w.on_sandbox(crate::model::sandbox::SandboxNotice::State(Box::new(base(3, 3, "k3", vec![], vec![]))));
     assert_eq!(w.sandbox.feedback, None, "replacement VM must clear prior VM's targeted clone failure");
+
+    // Stale disconnected CloneOutcomeUnknown is suppressed when a newer clone or lifecycle RPC is pending.
+    w.sandbox.prepare_queued_effect(&crate::model::sandbox::SandboxEffect::CloneProject {
+        host_path: std::path::PathBuf::from("/tmp/repo"),
+        expected_generation: Some(3),
+        expected_verified_key: Some("k3".into()),
+    });
+    w.sandbox.record_disconnected_feedback(Some(SandboxFeedback::CloneOutcomeUnknown), false);
+    assert_eq!(w.sandbox.feedback, None);
+    assert_eq!(w.sandbox.pending_clone_feedback, None);
 }
 
 #[test]

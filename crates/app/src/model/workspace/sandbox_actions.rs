@@ -349,16 +349,7 @@ impl Workspace {
                 self.restore_authoritative_sandbox_state();
             }
         }
-        if !self.sandbox.watch_stopped {
-            if self.sandbox.feedback.as_ref().is_some_and(SandboxFeedback::is_error) {
-                self.sandbox.store_deferred_notice(feedback);
-            } else {
-                if !self.sandbox.snapshot_received || feedback == SandboxFeedback::CloneOutcomeUnknown {
-                    self.sandbox.store_deferred_notice(feedback.clone());
-                }
-                self.sandbox.set_feedback(Some(feedback), None);
-            }
-        }
+        self.sandbox.record_discarded_feedback(feedback, was_current);
         if was_current {
             self.sync_sandbox_machine_state();
             self.try_open_deferred_default_shell();

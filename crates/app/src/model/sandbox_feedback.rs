@@ -182,13 +182,38 @@ impl SandboxModel {
         }
     }
 
+    /// Record feedback for a discarded RPC, suppressing superseded stale clone
+    /// warnings and preserving active errors or in-flight requests.
+    pub fn record_discarded_feedback(&mut self, feedback: SandboxFeedback, was_current: bool) {
+        let is_clone = matches!(feedback, SandboxFeedback::CloneOutcomeUnknown | SandboxFeedback::Cloned { .. });
+        if self.watch_stopped || (!was_current && is_clone && self.has_pending_clone_superseding_rpc()) {
+            return;
+        }
+        if self.feedback.as_ref().is_some_and(SandboxFeedback::is_error) || self.pending_rpcs > 0 {
+            self.store_deferred_notice(feedback);
+            return;
+        }
+        if !self.snapshot_received || feedback == SandboxFeedback::CloneOutcomeUnknown {
+            self.store_deferred_notice(feedback.clone());
+        }
+        self.set_feedback(Some(feedback), None);
+    }
+
     /// Preserve optional outcome-unknown feedback from a disconnected RPC without
     /// overwriting active errors or dropping it before reconnect completes.
     pub fn record_disconnected_feedback(&mut self, feedback: Option<SandboxFeedback>, was_current: bool) {
         let Some(fb) = feedback.filter(|_| !self.watch_stopped) else {
             return;
         };
-        if was_current || !self.snapshot_received || self.feedback.as_ref().is_some_and(SandboxFeedback::is_error) {
+        let is_clone = matches!(fb, SandboxFeedback::CloneOutcomeUnknown | SandboxFeedback::Cloned { .. });
+        if !was_current && is_clone && self.has_pending_clone_superseding_rpc() {
+            return;
+        }
+        if was_current
+            || !self.snapshot_received
+            || self.pending_rpcs > 0
+            || self.feedback.as_ref().is_some_and(SandboxFeedback::is_error)
+        {
             self.store_deferred_notice(fb);
         } else {
             self.set_feedback(Some(fb), None);
