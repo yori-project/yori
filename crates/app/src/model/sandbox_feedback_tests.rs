@@ -1396,3 +1396,47 @@ fn pane_dependent_quick_actions_bind_rendered_pane_and_reject_focus_change() {
     let err = w.run_quick_action_for(&drawn.placed, &PressedAt::TopBar, Some(&drawn.target)).unwrap_err();
     assert!(err.contains("target changed"), "expected stale target refusal, got: {err}");
 }
+
+#[test]
+fn split_and_folder_quick_actions_bind_rendered_pane_and_path() {
+    use crate::model::quick_actions::{Builtin, Placed, Surface};
+    use crate::model::workspace::quick_actions::{PressedAt, QuickTarget};
+    let mut w = crate::model::workspace::Workspace::new(
+        crate::model::keymap::Keymap::defaults(crate::model::keymap::Platform::Mac),
+        None,
+        "mac".into(),
+        None,
+    );
+    w.set_geometry(test_geometry());
+    let local_id = w.machines.local_id().clone();
+    w.on_this_machine(local_id.clone(), "mac".into());
+    w.on_connected();
+    w.on_sessions(vec![]);
+    let toml = format!(
+        "[[action]]\nid = \"split-agent\"\nlabel = \"Split agent\"\nkind = \"agent\"\nagent = \"favourite\"\nin_pane = \"split-right\"\n\n\
+         [surfaces]\ntop_bar = [\"split-agent\", \"{}\", \"{}\"]\n",
+        Placed::Builtin(Builtin::PinToggle).word(),
+        Placed::Panel(crate::model::quick_actions::Panel::Worktrees).word(),
+    );
+    let parsed = crate::model::quick_actions::parse(&toml, &crate::model::quick_actions::Surfaces::default()).unwrap();
+    w.quick_actions.file =
+        crate::model::quick_actions::QuickActions { actions: parsed.actions, surfaces: parsed.surfaces };
+
+    w.run(crate::model::commands::Command::NewSession, &[]).unwrap();
+    let pane_a = w.layout.focused().unwrap();
+    w.panes.get_mut(&pane_a).unwrap().folder = Some("/tmp/proj-a".into());
+    let buttons = w.quick_buttons(Surface::TopBar, &PressedAt::TopBar);
+    let split_btn = buttons.iter().find(|b| b.placed == Placed::Action("split-agent".into())).unwrap();
+    let pin_btn = buttons.iter().find(|b| b.placed == Placed::Builtin(Builtin::PinToggle)).unwrap();
+    let wt_btn =
+        buttons.iter().find(|b| b.placed == Placed::Panel(crate::model::quick_actions::Panel::Worktrees)).unwrap();
+    assert_eq!(split_btn.target, QuickTarget::Pane(pane_a));
+    assert_eq!(pin_btn.target, QuickTarget::Path(local_id.clone(), "/tmp/proj-a".into()));
+    assert_eq!(wt_btn.target, QuickTarget::Machine(local_id));
+
+    w.run(crate::model::commands::Command::NewSession, &[]).unwrap();
+    let pane_b = w.layout.focused().unwrap();
+    w.panes.get_mut(&pane_b).unwrap().folder = Some("/tmp/proj-b".into());
+    assert!(w.run_quick_action_for(&split_btn.placed, &PressedAt::TopBar, Some(&split_btn.target)).is_err());
+    assert!(w.run_quick_action_for(&pin_btn.placed, &PressedAt::TopBar, Some(&pin_btn.target)).is_err());
+}

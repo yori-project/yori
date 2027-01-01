@@ -15,12 +15,13 @@ mod new_tab;
 mod run;
 mod snippet_plan;
 mod spot;
+mod target;
 #[cfg(test)]
 mod targeting_tests;
 #[cfg(test)]
 mod tests;
 
-pub use button::{ActionLook, QuickButton, QuickTarget, panel_title};
+pub use button::{ActionLook, QuickButton, panel_title};
 pub use dimmed::Dimmed;
 pub use editing::{LibraryRow, MenuItem, MenuOf, QuickItem, QuickOp, QuickPanel, RowCommand, RowMenu};
 pub use flyout::GroupFlyout;
@@ -31,6 +32,7 @@ pub use more::{
 pub use new_tab::{NewTabRow, NewTabRowKind, NewTabSection, NewTabSelection};
 pub use run::QuickOutcome;
 pub use spot::{ActionRow, PressedAt};
+pub use target::QuickTarget;
 
 use super::{Section, Workspace};
 use crate::model::quick_actions::icon_file::ActionIcon;

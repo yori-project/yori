@@ -6,9 +6,9 @@ use super::super::ssh::EditorState;
 use super::dimmed::Dimmed;
 pub use super::look::ActionLook;
 use super::spot::{PressedAt, RowSpot, Spot};
+use super::target::QuickTarget;
 use crate::language::messages::{files, machines, sidebar, words};
 use crate::language::{Said, Theirs};
-use crate::model::layout::PaneId;
 use crate::model::machines::MachineId;
 use crate::model::quick_actions::{
     Agent, Builtin, ChosenIcon, Does, Glyph, Opens, Panel, Placed, REPOSITORIES, Runs, Surface, Tint,
@@ -17,33 +17,6 @@ use crate::model::snippets::shown_command;
 
 /// The most of a snippet's command a tooltip shows, in characters.
 const SHOWN: usize = 60;
-
-/// Rendered execution target of a [`QuickButton`], captured on draw so stale
-/// clicks cannot launch on a different machine or switch between pane-send and
-/// new-session execution after sandbox routing changes.
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub enum QuickTarget {
-    /// Opens or launches on this resolved machine.
-    Machine(MachineId),
-    /// Sends directly into this existing terminal pane.
-    Pane(PaneId),
-    /// Machine- or pane-targeted action whose target was unresolved when drawn.
-    Unresolved,
-    /// Action without a machine/pane routing choice.
-    Fixed,
-}
-
-impl QuickTarget {
-    /// Stable identity token for Jump-anywhere selection invalidation.
-    pub fn jump_key(&self) -> String {
-        match self {
-            QuickTarget::Machine(m) => format!("m:{m}"),
-            QuickTarget::Pane(p) => format!("p:{}", p.0),
-            QuickTarget::Unresolved => "unresolved".into(),
-            QuickTarget::Fixed => "fixed".into(),
-        }
-    }
-}
 
 /// A quick action resolved for one place.
 #[derive(Debug, Clone, PartialEq)]
@@ -144,24 +117,6 @@ impl Workspace {
         let lit = self.is_lit(&does, spot);
         let target = self.target_of(&does, spot);
         Some(QuickButton { placed: placed.clone(), name, tip, look, dimmed, lit, does, command, target })
-    }
-
-    fn target_of(&self, does: &Does, spot: &Spot) -> QuickTarget {
-        match does {
-            Does::Agent { .. } | Does::Builtin(Builtin::NewTerminal) => {
-                self.agent_target_machine(spot).map_or(QuickTarget::Unresolved, QuickTarget::Machine)
-            }
-            Does::Snippet { id, runs, .. } => {
-                let Some(snippet) = self.snippets.find(id) else { return QuickTarget::Unresolved };
-                match self.plan_quick_snippet(snippet, *runs, spot) {
-                    Ok(super::snippet_plan::QuickSnippetPlan::OpenOn { machine, .. }) => QuickTarget::Machine(machine),
-                    Ok(super::snippet_plan::QuickSnippetPlan::SendTo(pane)) => QuickTarget::Pane(pane),
-                    Err(_) => QuickTarget::Unresolved,
-                }
-            }
-            _ if does.needs_pane() => spot.pane.map_or(QuickTarget::Unresolved, QuickTarget::Pane),
-            _ => QuickTarget::Fixed,
-        }
     }
 
     /// Whether a pane bar or machine row toggle target is currently active.

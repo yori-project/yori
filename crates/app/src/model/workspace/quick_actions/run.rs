@@ -3,9 +3,9 @@
 
 use super::super::Workspace;
 use super::super::agent_tools::{Focus, Origin};
-use super::button::QuickTarget;
 use super::snippet_plan::QuickSnippetPlan;
 use super::spot::{PressedAt, Spot};
+use super::target::QuickTarget;
 use crate::model::catalog;
 use crate::model::commands::Command;
 use crate::model::layout::{Axis, PaneId};

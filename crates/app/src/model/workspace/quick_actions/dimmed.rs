@@ -295,7 +295,7 @@ impl Workspace {
 
     /// The folder `spot` is about: the row's, else the pane's, else the
     /// focused pane's, else this machine's home.
-    fn folder_at(&self, spot: &Spot) -> Result<PathBuf, String> {
+    pub(super) fn folder_at(&self, spot: &Spot) -> Result<PathBuf, String> {
         if let Some(row) = &spot.row {
             return row.folder.clone();
         }
