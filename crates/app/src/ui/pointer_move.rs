@@ -4,15 +4,21 @@
 
 use super::drag::Drag;
 use super::scene::Target;
-use super::{App, sidebar};
+use super::{App, sidebar_pointer};
 use crate::model::layout::Axis;
-use crate::model::workspace::ShownSidebar;
 use yori_vt::MouseAction;
 
 impl App {
+    fn drag_settings(&mut self, x: f32, y: f32) {
+        match self.ui().drag {
+            Some(Drag::Layout(_)) => self.aim_layout((x, y)),
+            Some(Drag::QuickAction(_)) => self.quick_action_dragged(x, y),
+            _ => unreachable!("only Settings drags reach drag_settings"),
+        }
+    }
+
     pub(super) fn pointer_move(&mut self, x: f32, y: f32) {
-        self.ui_mut().pointer = (x, y);
-        if self.os_files_moved() {
+        if self.motion_intercepted(x, y) {
             return;
         }
         match &self.ui().drag {
@@ -22,17 +28,17 @@ impl App {
                 self.workspace.drag_divider(&path, at);
                 self.redraw();
             }
-            Some(Drag::Sidebar) => self.sidebar_edge_dragged(x),
+            Some(Drag::Edge(_)) => self.edge_dragged((x, y)),
             Some(Drag::Machine(..)) => self.machine_dragged(x, y),
             Some(Drag::Pin(..) | Drag::PinGroup(..)) => self.pin_dragged(x, y),
             Some(Drag::Entry { .. }) => self.entry_dragged(x, y),
             Some(Drag::ViewerSelect(pane, from)) => self.drag_viewer_select(*pane, *from, (x, y)),
             Some(Drag::ImagePan { pane, last }) => self.image_dragged(*pane, *last),
             Some(Drag::SnippetSelect(field)) => self.drag_snippet_select(*field, x, y),
-            Some(Drag::QuickAction(_)) => self.quick_action_dragged(x, y),
+            Some(Drag::Layout(_) | Drag::QuickAction(_)) => self.drag_settings(x, y),
             Some(Drag::Tab { tab, from, grab, moved }) => {
                 let (tab, from, grab) = (*tab, *from, *grab);
-                if !*moved && (x - from.0).hypot(y - from.1) <= 4.0 {
+                if !*moved && (x - from.0).hypot(y - from.1) <= super::pointer_down::DRAG_THRESHOLD {
                     return;
                 }
                 // Lifted, it follows the pointer and lands where it's let go. A
@@ -46,7 +52,7 @@ impl App {
             Some(Drag::PaneBar { pane, from, moved }) => {
                 let (pane, from) = (*pane, *from);
                 if !*moved {
-                    if (x - from.0).hypot(y - from.1) <= 4.0 {
+                    if (x - from.0).hypot(y - from.1) <= super::pointer_down::DRAG_THRESHOLD {
                         return;
                     }
                     let tab = self.workspace.layout.tab_of(pane).map(|t| (t.id, self.workspace.terminal_count(t)));
@@ -116,20 +122,28 @@ impl App {
         self.mark_link();
     }
 
-    /// The sidebar's edge follows the pointer. Below 160 px it snaps to the
-    /// rail; dragged out of the rail, the full sidebar comes back. The width
-    /// dragged to is the person's, which a narrow window shows narrower.
-    fn sidebar_edge_dragged(&mut self, x: f32) {
-        let shown = self.workspace.sidebar_shown();
-        if x < sidebar::SNAP_TO_RAIL {
-            if shown != ShownSidebar::Rail {
-                self.workspace.close_sidebar();
+    fn motion_intercepted(&mut self, x: f32, y: f32) -> bool {
+        self.ui_mut().cancel_distant_click((x, y));
+        self.ui_mut().pointer = (x, y);
+        if self.layout_in_transition() {
+            return true;
+        }
+        if self.layout_captures() {
+            if matches!(self.ui().drag, Some(Drag::Layout(_))) {
+                self.aim_layout((x, y));
             }
-        } else {
-            if shown == ShownSidebar::Rail {
-                self.workspace.open_sidebar();
-            }
-            self.workspace.set_sidebar_width(x);
+            self.update_hover(x, y);
+            return true;
+        }
+        self.os_files_moved()
+    }
+
+    /// The side dragged follows the pointer.
+    fn edge_dragged(&mut self, at: (f32, f32)) {
+        if let Some(ui) = self.wins.get(&self.ui_current)
+            && let Some(Drag::Edge(node)) = &ui.drag
+        {
+            sidebar_pointer::edge_dragged(&mut self.workspace, &ui.scene.places, node, at);
         }
         self.redraw();
     }
@@ -150,10 +164,12 @@ impl App {
             .hit(x, y)
             .filter(|h| !matches!(h.target, Target::Pane(_) | Target::MoveWindow))
             .filter(|h| !matches!(h.target, Target::PaneBar(p) if !self.workspace.pane_lifts(p)))
-            .map(|h| (h.target.clone(), h.rect));
-        let hover = hit.as_ref().map(|(t, _)| t.clone());
-        let rect = hit.as_ref().map(|(_, r)| *r);
-        if hover != self.ui().hover {
+            .map(|h| (h.target.clone(), h.rect, h.node.clone()));
+        let hover = hit.as_ref().map(|(t, ..)| t.clone());
+        let rect = hit.as_ref().map(|(_, r, _)| *r);
+        let node = hit.and_then(|(.., node)| node);
+        if hover != self.ui().hover || node != self.ui().hover_in {
+            self.ui_mut().hover_in = node;
             self.set_hover(hover, rect);
             self.redraw();
         }

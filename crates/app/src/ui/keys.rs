@@ -5,6 +5,7 @@
 
 mod fields;
 mod overlays;
+mod reset_layout;
 mod views;
 
 use super::drag::Drag;
@@ -30,10 +31,9 @@ impl App {
         }
     }
 
-    /// Whether Jump anywhere or a question is open over the panes: then
-    /// no pointer event reaches a pane's program.
+    /// While an overlay is open no pointer event reaches a pane's program.
     pub(super) fn overlay_open(&self) -> bool {
-        self.dialog_open() || self.menu_open()
+        self.dialog_open() || self.menu_open() || self.layout_captures()
     }
 
     fn dialog_open(&self) -> bool {
@@ -85,7 +85,7 @@ impl App {
 
     /// The focused pane, while an input method composes in it.
     fn composing(&self) -> bool {
-        self.workspace.layout.focused().and_then(|p| self.workspace.panes.get(&p)).is_some_and(|p| p.marked.is_some())
+        self.workspace.keyboard_pane().and_then(|p| self.workspace.panes.get(&p)).is_some_and(|p| p.marked.is_some())
     }
 
     /// A key press, taken by the first that wants it: an overlay over the
@@ -107,11 +107,7 @@ impl App {
         if press.action == KeyAction::Press {
             self.key_went_down(&press);
         }
-        if self.overlay_took_key(&press) || self.field_took_key(&press) {
-            self.release_browser_inputs();
-            return;
-        }
-        if self.view_took_key(&press) {
+        if self.reset_took_key(&press) || self.window_took_key(&press) {
             return;
         }
         if press.action == KeyAction::Release {
@@ -129,6 +125,16 @@ impl App {
         if !self.command_took_key(&press) {
             self.unbound_key(&press, at);
         }
+    }
+
+    /// Whether something of the window's own had `press`, before any command:
+    /// an overlay, a field with the keyboard, a view, or the layout's card.
+    fn window_took_key(&mut self, press: &KeyPress) -> bool {
+        if self.overlay_took_key(press) || self.field_took_key(press) {
+            self.release_browser_inputs();
+            return true;
+        }
+        self.view_took_key(press) || self.layout_card_took_key(press)
     }
 
     /// `press`, new and not a repeat, whoever takes it: text typed answers a
@@ -215,7 +221,7 @@ impl App {
     /// Encode `press` in the focused pane's modes and send it, while it
     /// drives. Whether anything was sent.
     fn encode_and_send(&mut self, press: &KeyPress, at: Instant) -> bool {
-        let Some(pane) = self.workspace.layout.focused() else { return false };
+        let Some(pane) = self.workspace.keyboard_pane() else { return false };
         let Some(p) = self.workspace.panes.get(&pane) else { return false };
         self.key_encoder.set_modes_from(&p.screen);
         self.key_encoder.set_option_as_alt(input::vt_option_as_alt(self.settings.option_as_alt));

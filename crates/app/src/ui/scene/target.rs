@@ -1,7 +1,9 @@
 //! Clickable and draggable targets in a rendered frame.
 
 use crate::model::files::{FolderNavHit, InTree};
-use crate::model::layout::{Axis, PaneId, TabId};
+use crate::model::layout::{PaneId, TabId};
+
+use super::NodeId;
 
 /// Something that can be clicked or dragged.
 #[derive(Debug, Clone, PartialEq)]
@@ -72,7 +74,7 @@ pub enum Target {
     Agent {
         /// Its machine.
         machine: crate::model::machines::MachineId,
-        /// Its session.
+        /// The session.
         session: yori_client::SessionId,
         /// The terminal.
         terminal: yori_client::TerminalId,
@@ -83,12 +85,11 @@ pub enum Target {
     RailMachine(crate::model::machines::MachineId),
     /// A machine row's +: a shell in its home.
     MachineTerminal(crate::model::machines::MachineId),
-    /// A terminal's flat row in the sidebar: the tab it's
-    /// in, its pane focused.
+    /// A terminal row focuses its pane.
     SessionTerminal {
         /// Its machine.
         machine: crate::model::machines::MachineId,
-        /// Its session.
+        /// The session.
         session: yori_client::SessionId,
         /// The terminal.
         terminal: yori_client::TerminalId,
@@ -111,7 +112,7 @@ pub enum Target {
     AgentsRow {
         /// Its machine.
         machine: crate::model::machines::MachineId,
-        /// Its session.
+        /// The session.
         session: yori_client::SessionId,
         /// The terminal.
         terminal: yori_client::TerminalId,
@@ -120,7 +121,7 @@ pub enum Target {
     AgentsButton {
         /// Its machine.
         machine: crate::model::machines::MachineId,
-        /// Its session.
+        /// The session.
         session: yori_client::SessionId,
         /// The terminal.
         terminal: yori_client::TerminalId,
@@ -190,10 +191,14 @@ pub enum Target {
     ToTab(PaneId),
     /// A person's avatar, or a "+N": opens their person card or overflow list.
     Person(crate::model::person_card::Place),
+    /// Something on the card about the window's layout.
+    LayoutCard(crate::ui::layout_card::Hit),
     /// Something on the open person card or "+N"'s list.
     PersonCard(crate::model::person_card::Hit),
     /// The link in a pane bar's driver words ("ask", "take", "cancel", "hand back").
     DriveLink(PaneId),
+    /// The driver's card, but for its buttons.
+    DriverCard,
     /// The driver's card's "Hand over".
     HandOver(PaneId),
     /// A pane bar's invite button: its session's Share dialog.
@@ -203,11 +208,28 @@ pub enum Target {
     /// The driver's card's "Not now".
     NotNow(PaneId),
     /// A divider between panes: its split's path and axis.
-    Divider(Vec<bool>, Axis),
-    /// The sidebar's edge, which drags its width.
-    SidebarEdge,
-    /// Where a press moves the window (sidebar top row and empty strip end).
+    Divider(Vec<bool>, crate::model::layout::Axis),
+    /// The side dragged to size a node.
+    Edge {
+        /// The node.
+        node: NodeId,
+        /// It is dragged across.
+        across: bool,
+    },
+    /// A click puts focus in this empty group.
+    EmptyPanes,
+    /// The button that folds a column, or a folded node.
+    TurnFold(NodeId),
+    /// A name in a stack's switcher: the stack, and the node it shows then.
+    TurnStack(NodeId, NodeId),
+    /// The selector on an empty block, anchored at its button.
+    BlockMenu(NodeId, crate::model::layout::Rect),
+    /// Where a press moves the window.
     MoveWindow,
+    /// One of the layout's three window controls.
+    WindowButton(crate::model::commands::Command),
+    /// Resize the native window from this side or corner.
+    ResizeWindow(winit::window::ResizeDirection),
     /// The question's confirming button.
     PromptYes,
     /// The question's cancel button.
@@ -232,8 +254,8 @@ pub enum Target {
     Setting(&'static str, crate::ui::form::Choice),
     /// The settings form's terminal font field.
     FontField,
-    /// A heading at the top of the settings tab: App or Machines.
-    SettingsSection(crate::model::workspace::Section),
+    /// A section or one of its controls.
+    SettingsAction(crate::ui::form::Action),
     /// The narrow settings tab's section button, or its menu.
     SettingsMenu(crate::model::workspace::SectionMenuHit),
     /// Something in the Snippets section.
@@ -289,33 +311,13 @@ pub enum Target {
         pin: yori_client::PinId,
     },
     /// A pin's first quick action: a new terminal tab there.
-    PinTerminal {
-        /// Its machine.
-        machine: crate::model::machines::MachineId,
-        /// The pin.
-        pin: yori_client::PinId,
-    },
+    PinTerminal(crate::model::machines::MachineId, yori_client::PinId),
     /// A pin's second quick action: its machine's most-used agent there.
-    PinAgent {
-        /// Its machine.
-        machine: crate::model::machines::MachineId,
-        /// The pin.
-        pin: yori_client::PinId,
-    },
+    PinAgent(crate::model::machines::MachineId, yori_client::PinId),
     /// A pin's third quick action: its folder in the editor.
-    PinEditor {
-        /// Its machine.
-        machine: crate::model::machines::MachineId,
-        /// The pin.
-        pin: yori_client::PinId,
-    },
+    PinEditor(crate::model::machines::MachineId, yori_client::PinId),
     /// A group's editor action: each of its pins in the editor.
-    GroupEditor {
-        /// Its machine.
-        machine: crate::model::machines::MachineId,
-        /// The group.
-        group: yori_client::GroupId,
-    },
+    GroupEditor(crate::model::machines::MachineId, yori_client::GroupId),
     /// A group's row: click collapses/expands, double-click renames.
     Group {
         /// Its machine.
@@ -324,12 +326,7 @@ pub enum Target {
         group: yori_client::GroupId,
     },
     /// A group's quick action: a terminal tab in each of its pins.
-    GroupTerminal {
-        /// Its machine.
-        machine: crate::model::machines::MachineId,
-        /// The group.
-        group: yori_client::GroupId,
-    },
+    GroupTerminal(crate::model::machines::MachineId, yori_client::GroupId),
     /// The field a group is renamed in.
     GroupName {
         /// Its machine.

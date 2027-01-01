@@ -26,7 +26,7 @@ fn near_too() -> (T, MachineId) {
 fn open(w: &mut T, session: &SessionId) {
     w.run(Command::OpenSession, &[session.as_str().into(), "build".into()]).unwrap();
     w.take_effects();
-    let pane = w.layout.focused().unwrap();
+    let pane = w.layout.stored_focus().unwrap();
     assert_eq!(w.panes[&pane].session.as_ref(), Some(session));
 }
 

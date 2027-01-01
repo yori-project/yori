@@ -5,10 +5,9 @@
 //! is checked here only says at once what it would refuse, or what would run
 //! in parts or later.
 
-use super::super::super::pane::Pane;
+use super::super::super::pane::{Pane, SeenPane};
 use super::super::super::predict::Key;
 use super::super::Workspace;
-use super::super::effect::Effect;
 use super::super::paste::PASTE_START;
 use super::plan::Plan;
 use crate::language::messages::{refusals, snippets as says};
@@ -29,7 +28,7 @@ impl Workspace {
         let plan = self.snippet_plan(&snippet);
         self.look_for_snippet(&snippet);
         match plan? {
-            Plan::Here { pane, .. } => self.send_command(pane, &snippet.command),
+            Plan::Here { pane, .. } => self.send_command(pane, &snippet.command)?,
             Plan::NewShell { machine, place } => self.start_shell_on(machine, place, &snippet.command)?,
             Plan::NewAgent { machine, agent_id, place, .. } => {
                 self.start_agent_on(machine, &agent_id, place, &snippet.command)?;
@@ -38,9 +37,11 @@ impl Workspace {
         Ok(())
     }
 
-    /// Hand `command` and Enter to `pane`'s program.
-    pub(in super::super) fn send_command(&mut self, pane: PaneId, command: &str) {
-        let Some(p) = self.panes.get_mut(&pane) else { return };
+    /// Hand `command` and Enter to `pane`'s program, while the pane has the
+    /// keyboard.
+    pub(in super::super) fn send_command(&mut self, pane: PaneId, command: &str) -> Result<(), Said> {
+        let to = self.keyboard_pane().filter(|has| *has == pane).and_then(|pane| self.shown_pane(pane));
+        let (Some(to), Some(p)) = (to, self.panes.get_mut(&pane)) else { return Err(refusals::not_on_screen().into()) };
         let mut bytes = p.screen.encode_paste(command);
         bytes.push(ENTER);
         // As a paste, it guesses nothing: the guesses before it close.
@@ -49,11 +50,12 @@ impl Workspace {
         if std::mem::take(&mut p.error_passes) {
             p.error = None;
         }
-        self.effects.push(Effect::Input { pane, bytes });
+        self.type_into(&to, bytes);
+        Ok(())
     }
 
     /// Why nothing can be run in `pane` now, whatever it is.
-    pub(super) fn takes_no_snippet(&self, pane: &Pane) -> Option<Said> {
+    pub(super) fn takes_no_snippet(&self, pane: &SeenPane) -> Option<Said> {
         if !pane.status.takes_keys() {
             return Some(pane.status.note().unwrap_or_else(|| refusals::still_starting().into()));
         }

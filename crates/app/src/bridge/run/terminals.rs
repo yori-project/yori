@@ -4,7 +4,6 @@
 
 use super::Carrier;
 use crate::bridge::answers::{as_sent, unconnected};
-use crate::bridge::attached::attached;
 use crate::bridge::notice::Notice;
 use crate::bridge::{CALLS, PaneCall, call};
 use crate::language::messages::refusals;
@@ -67,8 +66,9 @@ impl Carrier {
                 };
                 let (tx, rx) = mpsc::channel(CALLS);
                 self.panes.insert(pane, tx);
-                let after = session.and_then(|s| self.leaving.get(&s).cloned());
-                self.tasks.push(tokio::spawn(attached(c, pane, terminal, size, rx, self.notify.clone(), after)));
+                let after = session.and_then(|s| self.leaving.get(&(machine.clone(), s)).cloned());
+                let turn = self.attachments.reserve(machine, terminal, size, after);
+                self.tasks.push(tokio::spawn(turn.run(c, pane, rx, self.notify.clone())));
             }
             Effect::Detach { pane } => {
                 self.mic.clear_pane(pane);
@@ -82,8 +82,10 @@ impl Carrier {
     /// What a pane's screen tells its attachment.
     pub(super) async fn pane_screen_call(&mut self, effect: Effect) {
         match effect {
-            Effect::Input { pane, bytes } => call(&self.panes, pane, PaneCall::Input(Bytes::from(bytes))).await,
-            Effect::Resize { pane, size } => call(&self.panes, pane, PaneCall::Resize(size)).await,
+            Effect::Input { pane, bytes } => {
+                call(&self.panes, pane, PaneCall::Input(Bytes::from(bytes.into_bytes()))).await
+            }
+            Effect::Resize { pane, size, .. } => call(&self.panes, pane, PaneCall::Resize(size)).await,
             Effect::LookingAt { pane, looking } => call(&self.panes, pane, PaneCall::Look(looking)).await,
             Effect::Seen { pane, turn } => call(&self.panes, pane, PaneCall::Seen(turn)).await,
             Effect::Fed { pane, bytes } => call(&self.panes, pane, PaneCall::Fed(bytes)).await,
@@ -107,7 +109,7 @@ impl Carrier {
     fn leave(&mut self, machine: MachineId, session: SessionId) {
         let Some(c) = self.clients.of(&machine) else { return };
         let (done, left) = watch::channel(false);
-        self.leaving.insert(session.clone(), left);
+        self.leaving.insert((machine, session.clone()), left);
         self.tasks.push(tokio::spawn(async move {
             let _ = c.leave(&session).await;
             let _ = done.send(true);
@@ -134,7 +136,7 @@ impl Carrier {
         self.tasks.push(tokio::spawn(async move {
             let outcome = match c {
                 Some(c) => crate::bridge::ending::end_checked(&c, &terminal, &others).await,
-                None => EndOutcome::Failed(refusals::machine_not_connected().into()),
+                None => EndOutcome::NotAnswered(refusals::machine_not_connected().into()),
             };
             notify.send(Notice::EndChecked { ending, outcome }).await;
         }));

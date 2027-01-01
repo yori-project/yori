@@ -375,7 +375,7 @@ clicks "Let in", and his window attaches to `api`. Her dialog says "kai
 joined api"; Kai's app (on kai-box) lists `api` under "Shared with you";
 her People with access has kai, an editor, here (`sees_with_access`).
 No daemon log (laptop, studio, kai-box) and no file of either app (its
-log, `layout.json`, settings, caches) holds the code (`keeps_no_key_code`).
+log, `window-state.json`, settings, caches) holds the code (`keeps_no_key_code`).
 The clipboard itself is the `share` smoke check's: here the line is the
 one the app says it put there. Tagged `app`, `cli`, `network`; milestone
 M6.
@@ -1004,6 +1004,18 @@ milestone M4.
 | S-239 | A file and a folder dragged onto a folder of the sidebar move there, never over another or into themselves | app | M5w |
 | S-240 | Files dropped from the system open in the window, or go into the sidebar's folder, leaving what is there | app | M5w |
 | S-241 | A path a program prints opens beside its terminal at its line, for an owner only | app | M5w |
+| S-242 | Picking agents leaves tabs alone and requests with nowhere to go start nothing | app, cli | M5x |
+| S-243 | A window with only panes can still answer a join request while someone else drives | app, cli | M5x |
+| S-244 | A broken layout keeps the last good view, falls back on relaunch and can be mended and reset | app | M5x |
+| S-245 | Two windows keep separate layouts and drags until the file changes | app | M5x |
+| S-246 | A watched terminal keeps printing through ten layout switches | app | M5x |
+| S-247 | A reordered pane bar and controls in the other bars | app | M5x |
+| S-248 | Build Agents from Yori in Settings, undo an edit and check the saved file and tree | app | M5x |
+| S-249 | One agent in two places has one size | app | M5x |
+| S-250 | Windows, tabs and splits survive an older release of the app and this one, turn about, also while the older one's copy of them couldn't be written | app | M5x |
+| S-251 | A stranger's picture is refused with a notice and the window still works | app | M5x |
+| S-252 | Every look field and back to the original frame | app | M5x |
+| S-253 | Pane sizes change a shared terminal once | app | M5x |
 | S-060 | Who is here, and where they look | app, cli | M6 |
 | S-061 | Sharing a server's session from the laptop | app, cli | M6 |
 | S-062 | Ask, hand over, hand back | app | M6 |

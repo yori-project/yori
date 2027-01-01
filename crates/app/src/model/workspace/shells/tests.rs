@@ -47,7 +47,7 @@ fn workspace_with_helpers(helpers: Vec<Terminal>) -> (Workspace, PaneId) {
     w.on_sessions(vec![session]);
     w.open_terminal(local.as_str(), "s1", "parent").unwrap();
     let _ = w.take_effects();
-    let pane = w.layout.focused().unwrap();
+    let pane = w.layout.stored_focus().unwrap();
     (w, pane)
 }
 
@@ -125,7 +125,7 @@ fn open_button_adds_tab_for_helper_and_reuses_it_when_already_open() {
 
     w.shells_click(Hit::Open).expect("open helper in a tab");
     assert!(w.shells_shown().is_none(), "panel closes after opening");
-    let helper_pane = w.layout.focused().expect("helper pane focused");
+    let helper_pane = w.layout.stored_focus().expect("helper pane focused");
     assert_ne!(helper_pane, parent_pane);
     assert_eq!(w.panes[&helper_pane].terminal.as_ref().map(TerminalId::as_str), Some("h1"));
     let effects = w.take_effects();
@@ -137,7 +137,7 @@ fn open_button_adds_tab_for_helper_and_reuses_it_when_already_open() {
     w.shells_button_click(parent_pane);
     let _ = w.take_effects();
     w.shells_click(Hit::Open).expect("focus existing helper pane");
-    assert_eq!(w.layout.focused(), Some(helper_pane));
+    assert_eq!(w.layout.stored_focus(), Some(helper_pane));
     assert_eq!(w.layout.tabs().len(), tab_count);
 }
 
@@ -175,7 +175,7 @@ fn closing_a_helper_tab_tucks_it_back_into_its_parent_without_ending_it() {
         workspace_with_helpers(vec![make_terminal("h1", "dev-server", Some("parent"), TerminalState::Running)]);
     w.shells_button_click(parent_pane);
     w.shells_click(Hit::Open).unwrap();
-    let helper_pane = w.layout.focused().expect("helper pane focused");
+    let helper_pane = w.layout.stored_focus().expect("helper pane focused");
     let helper_tab = w.layout.tab_of(helper_pane).expect("helper tab").id;
     let _ = w.take_effects();
 
@@ -187,7 +187,7 @@ fn closing_a_helper_tab_tucks_it_back_into_its_parent_without_ending_it() {
     );
     assert!(effects.iter().any(|e| matches!(e, Effect::Detach { pane } if *pane == helper_pane)));
     assert!(w.layout.tab(helper_tab).is_none(), "helper tab closed");
-    assert_eq!(w.layout.focused(), Some(parent_pane), "focus returned to parent");
+    assert_eq!(w.layout.stored_focus(), Some(parent_pane), "focus returned to parent");
     assert!(!has_sidebar_row(&w, "h1"), "tucked back out of the sidebar");
     assert_eq!(
         w.shells_button(&w.panes[&parent_pane]),
@@ -198,7 +198,7 @@ fn closing_a_helper_tab_tucks_it_back_into_its_parent_without_ending_it() {
     // Promoting it again opens a fresh tab for the same running helper.
     w.shells_button_click(parent_pane);
     w.shells_click(Hit::Open).unwrap();
-    let reopened = w.layout.focused().expect("reopened helper pane");
+    let reopened = w.layout.stored_focus().expect("reopened helper pane");
     assert_eq!(w.panes[&reopened].terminal.as_ref().map(TerminalId::as_str), Some("h1"));
 }
 
@@ -212,7 +212,7 @@ fn closing_an_exited_helper_tab_removes_it() {
     )]);
     w.shells_button_click(parent_pane);
     w.shells_click(Hit::Open).unwrap();
-    let helper_pane = w.layout.focused().expect("helper pane focused");
+    let helper_pane = w.layout.stored_focus().expect("helper pane focused");
     let helper_tab = w.layout.tab_of(helper_pane).expect("helper tab").id;
     let _ = w.take_effects();
 
@@ -223,7 +223,7 @@ fn closing_an_exited_helper_tab_removes_it() {
         "closing an exited helper's tab removes it: {effects:?}"
     );
     assert!(w.layout.tab(helper_tab).is_none(), "helper tab closed");
-    assert_eq!(w.layout.focused(), Some(parent_pane), "focus returned to parent");
+    assert_eq!(w.layout.stored_focus(), Some(parent_pane), "focus returned to parent");
 }
 
 #[test]
@@ -232,7 +232,7 @@ fn closing_an_orphaned_helper_tab_still_ends_it() {
         workspace_with_helpers(vec![make_terminal("orphan", "dev", Some("removed"), TerminalState::Running)]);
     let local = w.machines.local_id().clone();
     w.open_terminal(local.as_str(), "s1", "orphan").unwrap();
-    let orphan_pane = w.layout.focused().expect("orphan pane focused");
+    let orphan_pane = w.layout.stored_focus().expect("orphan pane focused");
     let orphan_tab = w.layout.tab_of(orphan_pane).expect("orphan tab").id;
     let _ = w.take_effects();
 

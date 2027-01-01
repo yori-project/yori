@@ -54,7 +54,7 @@ fn a_sound_list_offers_off_then_the_system_sounds_sorted_once_then_the_one_set()
 #[test]
 fn one_list_is_open_at_a_time_and_its_own_button_closes_it() {
     let mut w = agents_and_sounds(&["Blow", "Glass"], "bell_sound = \"Glass\"\nneeds_you_sound = \"Blow\"\n");
-    let pane = w.layout.tabs()[0].focus;
+    let pane = w.layout.tabs()[0].stored_focus();
     w.open_pane_menu(pane, (10.0, 10.0), None);
     w.toggle_dropdown(BELL);
     assert_eq!(open(&w), Some((BELL, 2, 0)), "on the sound set");
@@ -160,4 +160,107 @@ fn enter_on_a_scrolled_list_picks_the_sound_the_keys_are_on() {
     w.dropdown_scroll(12);
     assert_eq!(open(&w).map(|(_, _, top)| top), Some(12));
     assert_eq!(w.dropdown_pick(Some(12 + 3)), Some((BELL, "Sound 14".into())));
+}
+
+#[test]
+fn appearance_lists_layouts_and_picks_only_for_this_window() {
+    use crate::model::workspace::layouts::tests::hear;
+    let (mut w, _) = connected_one();
+    let first = w.layout.current();
+    w.run(Command::NewWindow, &[]).unwrap();
+    w.run(Command::Settings, &[]).unwrap();
+    w.show_section(Section::Appearance);
+    let files = [("vapor", r#"{"format":1,"root":{"type":"panes"}}"#)];
+    hear(&mut w, &files);
+    let row = DropdownRow::Layout;
+    assert_eq!(row.name().in_english(), "Layout");
+    assert_eq!(
+        names(&w.dropdown_choices(row)),
+        ["Yori", "Focus", "Agents", "Scene", "Zen Cockpit", "Command Deck", "Glass", "vapor"]
+    );
+    assert_eq!(w.dropdown_shows(row).in_english(), "Yori");
+    w.toggle_dropdown(row);
+    assert_eq!(w.dropdown_json()["row"], "layout");
+    let custom = w.layout_names().position(|name| name == "vapor").unwrap();
+    let (picked, name) = w.dropdown_pick(Some(custom)).unwrap();
+    assert_eq!((picked, name.as_str()), (row, "vapor"));
+    w.switch_layout(&name).unwrap();
+    hear(&mut w, &files);
+    assert_eq!(w.dropdown_set(row), "vapor");
+    w.toggle_dropdown(row);
+    assert_eq!(open(&w), Some((row, custom, 0)));
+    w.enter(first);
+    assert_eq!(w.dropdown_set(row), "yori");
+}
+
+#[test]
+fn changing_the_layout_folders_invalidates_both_click_and_enter() {
+    use crate::model::workspace::layouts::tests::hear;
+    let (mut w, _) = connected_one();
+    w.run(Command::Settings, &[]).unwrap();
+    w.show_section(Section::Appearance);
+    let custom = w.layout_names().count();
+    for index in [Some(custom), None] {
+        hear(&mut w, &[("vapor", "")]);
+        w.toggle_dropdown(DropdownRow::Layout);
+        w.dropdown_step(custom as isize);
+        hear(&mut w, &[("other", "")]);
+        assert_eq!(w.dropdown_pick(index), None);
+        assert_eq!(open(&w), None);
+        assert_eq!(w.win().layout.showing(), "yori");
+    }
+}
+
+#[test]
+fn the_layout_list_closes_when_a_terminal_replaces_settings() {
+    let mut w = agents_and_sounds(&[], "");
+    w.show_section(Section::Layouts);
+    w.toggle_dropdown(DropdownRow::Layout);
+    w.run(Command::SelectTab(1), &[]).unwrap();
+    assert!(w.has_settings(w.layout.current()));
+    w.close_hidden_dropdowns();
+    assert_eq!(open(&w), None);
+}
+
+#[test]
+fn layout_list_survives_another_group_taking_focus() {
+    let mut w = agents_and_sounds(&[], "");
+    w.show_section(Section::Layouts);
+    crate::model::workspace::layouts::tests::show(
+        &mut w,
+        r#"{"format":1,"root":{"type":"row","children":[{"type":"panes"},{"type":"panes","id":"other"}]}}"#,
+    );
+    w.toggle_dropdown(DropdownRow::Layout);
+    w.focus_group(&"other".into());
+    w.run(Command::NewTab, &[]).unwrap();
+    assert_ne!(w.layout.stored_focus(), w.settings_tab);
+    assert!(w.placement().shown(w.settings_tab.unwrap()).is_some());
+    w.close_hidden_dropdowns();
+    assert_eq!(w.dropdown_json()["row"], "layout");
+}
+
+#[test]
+fn the_browsing_bar_keeps_its_list_in_its_own_window() {
+    let mut w = agents_and_sounds(&[], "");
+    let owner = w.layout.current();
+    let other = w.new_window().unwrap();
+    w.enter(owner);
+    w.show_section(Section::Layouts);
+    w.switch_layout("agents").unwrap();
+    assert!(w.layout_overlay());
+    w.toggle_dropdown(DropdownRow::Layout);
+    w.enter(other);
+    w.close_hidden_dropdowns();
+    w.enter(owner);
+    assert_eq!(w.dropdown_json()["row"], "layout");
+}
+
+#[test]
+fn switching_outside_layouts_never_opens_an_editor() {
+    let mut w = agents_and_sounds(&[], "");
+    w.show_section(Section::Appearance);
+    for (name, _) in crate::model::layouts::built_ins() {
+        w.run(Command::SwitchLayout, &[name.into()]).unwrap();
+        assert!(!w.layout_overlay() && !w.layouts.copies.editor.live);
+    }
 }

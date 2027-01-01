@@ -15,6 +15,7 @@ use super::ending::{EndFor, ShellTarget};
 use super::{Effect, Workspace};
 use crate::language::messages::{ending, refusals};
 use crate::language::{Said, Theirs};
+use crate::model::layout_card::Asked;
 use crate::model::machines::SessionView;
 use std::time::Instant;
 use yori_client::orchestrate::ScreenText;
@@ -53,8 +54,13 @@ impl Workspace {
     /// The shells panel currently shown in this window, if one is open for the
     /// focused pane and still has at least one helper.
     pub fn shells_shown(&self) -> Option<ShellPanel> {
-        let panel = self.win().shells.as_ref()?;
-        let focused = self.layout.focused().and_then(|p| self.panes.get(&p))?;
+        self.shells_shown_in(self.layout.current())
+    }
+
+    /// As [`Workspace::shells_shown`], in window `window`.
+    pub(super) fn shells_shown_in(&self, window: crate::model::layout::WindowId) -> Option<ShellPanel> {
+        let panel = self.view_of(window)?.shells.as_ref()?;
+        let focused = self.panes.get(&self.chosen_pane_in(window)?)?;
         if shell_key_of(focused).as_ref() != Some(&panel.key) {
             return None;
         }
@@ -89,7 +95,7 @@ impl Workspace {
             return;
         }
         let items = self.shells_items_for(&key);
-        if items.is_empty() {
+        if items.is_empty() || self.place_for(Asked::shells()).is_err() {
             return;
         }
         self.focus(pane);

@@ -10,11 +10,14 @@ use crate::ui::scene::Target;
 /// pane, or a card or a menu while it's open.
 macro_rules! taken_above {
     () => {
-        Target::Chat(_)
+        Target::MoveWindow
+            | Target::ResizeWindow(_)
+            | Target::Chat(_)
             | Target::ChatButton(_)
             | Target::ChatUnread { .. }
             | Target::ChatLink(_)
             | Target::Shells(_)
+            | Target::EmptyPanes
             | Target::Pane(_)
             | Target::PaneBar(_)
             | Target::Share(_)
@@ -87,9 +90,12 @@ macro_rules! chrome {
             | Target::GroupLabel(_)
             | Target::NewTab
             | Target::StopEcho(_)
+            | Target::WindowButton(_)
             | Target::Divider(..)
-            | Target::SidebarEdge
-            | Target::MoveWindow
+            | Target::Edge { .. }
+            | Target::TurnFold(_)
+            | Target::BlockMenu(..)
+            | Target::TurnStack { .. }
             | Target::PromptYes
             | Target::PromptNo
     };
@@ -103,6 +109,7 @@ impl App {
             taken_above!() => {}
             Target::Mic(hit) => self.press_mic(hit),
             Target::QuickStart(hit) => self.quick_start_click(hit),
+            Target::LayoutCard(hit) => self.layout_card_click(hit),
             Target::Setup(hit) => self.setup_click(hit),
             Target::Browser(hit) => self.press_browser(hit, at, double),
             Target::ViewerControl(hit) => self.press_viewer_control(hit),
@@ -134,9 +141,12 @@ impl App {
             | Target::GroupLabel(_)
             | Target::NewTab
             | Target::StopEcho(_)) => self.press_strip(t, at),
-            t @ (Target::Divider(..)
-            | Target::SidebarEdge
-            | Target::MoveWindow
+            t @ (Target::WindowButton(_)
+            | Target::Divider(..)
+            | Target::Edge { .. }
+            | Target::TurnFold(_)
+            | Target::BlockMenu(..)
+            | Target::TurnStack { .. }
             | Target::PromptYes
             | Target::PromptNo) => self.press_window(t, double),
             t @ (Target::Jump
@@ -161,6 +171,7 @@ impl App {
             taken_above!()
             | chrome!()
             | Target::QuickStart(_)
+            | Target::LayoutCard(_)
             | Target::Setup(_)
             | Target::Browser(_)
             | Target::Mic(_) => {
@@ -178,9 +189,11 @@ impl App {
             | Target::Find(..)
             | Target::ToTab(_)
             | Target::Person(_)) => self.press_pane_bar(t),
-            t @ (Target::DriveLink(_) | Target::HandOver(_) | Target::NotNow(_) | Target::Invite(_)) => {
-                self.press_drive_button(t)
-            }
+            t @ (Target::DriveLink(_)
+            | Target::DriverCard
+            | Target::HandOver(_)
+            | Target::NotNow(_)
+            | Target::Invite(_)) => self.press_drive_button(t),
             t @ (Target::Connect(_)
             | Target::Changes(..)
             | Target::Worktrees(..)
@@ -200,7 +213,7 @@ impl App {
             | Target::SettingsPage
             | Target::PrivacyPolicy
             | Target::EditLanguageFile
-            | Target::SettingsSection(_)
+            | Target::SettingsAction(_)
             | Target::Snippets(_)
             | Target::QuickActionsSettings(_)
             | Target::DropdownButton(_)) => self.press_settings(t, at),
@@ -228,11 +241,11 @@ impl App {
             | Target::EntryCopy { .. }
             | Target::EntryMore { .. }) => self.press_files(t, at),
             t @ (Target::Pin { .. }
-            | Target::PinTerminal { .. }
-            | Target::PinAgent { .. }
-            | Target::PinEditor { .. }
+            | Target::PinTerminal(..)
+            | Target::PinAgent(..)
+            | Target::PinEditor(..)
             | Target::PinUnpin { .. }) => self.press_pin(t, at),
-            t @ (Target::Group { .. } | Target::GroupTerminal { .. } | Target::GroupEditor { .. }) => {
+            t @ (Target::Group { .. } | Target::GroupTerminal(..) | Target::GroupEditor(..)) => {
                 self.press_pin_group(t, at, double)
             }
             _ => unreachable!("`press_content` routes only settings and file targets here"),

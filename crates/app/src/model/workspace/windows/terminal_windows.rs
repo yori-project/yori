@@ -41,12 +41,12 @@ impl Workspace {
         // What each pane shows, and where.
         let mut shown: Vec<((MachineId, TerminalId), WindowId)> = Vec::new();
         let mut starting: HashMap<Place, WindowId> = HashMap::new();
-        for (id, p) in &self.panes {
-            let Some(w) = self.layout.window_of_pane(*id) else { continue };
+        for (id, p) in self.panes.shown() {
+            let Some(w) = self.layout.window_of_pane(id) else { continue };
             match &p.terminal {
                 Some(t) => shown.push(((p.machine.clone(), t.clone()), w)),
                 None => {
-                    if let Some(place) = self.place_of_pane(*id) {
+                    if let Some(place) = self.place_of_pane(id) {
                         starting.insert(place.clone(), w);
                     }
                 }

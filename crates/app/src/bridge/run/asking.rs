@@ -32,9 +32,7 @@ impl Carrier {
             e @ (Effect::ReadFile { .. } | Effect::WriteFile { .. } | Effect::ViewerWork(_)) => {
                 self.viewer_file_effect(e)
             }
-            Effect::FileOp(effect) => self.file_op(effect),
-            Effect::ListFolder { machine, path, asker } => self.list_folder(machine, path, asker),
-            Effect::EditPins { machine, op, edit } => self.edit_pins(machine, op, edit),
+            e @ (Effect::FileOp(_) | Effect::ListFolder { .. } | Effect::EditPins { .. }) => self.folder_effect(e),
             e @ (Effect::GitCheck { .. } | Effect::GitRead { .. } | Effect::Git { .. }) => self.git_effect(e),
             Effect::Open { argv, path } => self.open(argv, path),
             Effect::Look { machine, exec } => self.look(machine, exec),
@@ -42,6 +40,15 @@ impl Carrier {
             Effect::UsageFacts { machine } => self.usage_facts(machine),
             Effect::Setup(effect) => self.setup(effect),
             _ => unreachable!("only the effects `carry_out_connected` routes to `asking_effect` reach it"),
+        }
+    }
+
+    fn folder_effect(&mut self, effect: Effect) {
+        match effect {
+            Effect::FileOp(effect) => self.file_op(effect),
+            Effect::ListFolder { machine, path, asker } => self.list_folder(machine, path, asker),
+            Effect::EditPins { machine, op, edit } => self.edit_pins(machine, op, edit),
+            _ => unreachable!("only folder and pin effects reach `folder_effect`"),
         }
     }
 

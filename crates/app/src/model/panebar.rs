@@ -8,7 +8,7 @@
 //! measures each piece and [`fit`](fn@fit) says what fits.
 
 use super::machines::Reach;
-use super::pane::{Pane, Remark, Status};
+use super::pane::{Pane, Remark, SeenPane, Status};
 use super::presence::{self, Avatar};
 use super::workspace::Workspace;
 use crate::language::messages::panes;
@@ -18,6 +18,7 @@ use yori_client::git::Status as GitStatus;
 
 mod control;
 mod fit;
+pub(crate) use fit::fit_in_order;
 mod people;
 pub mod ports;
 
@@ -239,7 +240,7 @@ impl Bar {
 }
 
 /// What `pane`'s bar shows in `w`.
-pub fn bar(w: &Workspace, pane: &Pane) -> Bar {
+pub fn bar(w: &Workspace, pane: &SeenPane) -> Bar {
     let machine = w.machines.get(&pane.machine);
     let owns = machine.is_some_and(|m| !m.is_shared());
     let git = git_status(w, pane, owns);

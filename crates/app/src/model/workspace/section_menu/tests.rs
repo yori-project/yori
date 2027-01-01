@@ -13,7 +13,7 @@ fn settings_at(width: f32) -> T {
 /// The panes' area made `width` wide.
 fn widen(w: &mut T, width: f32) {
     let mut g = w.win().geometry.unwrap();
-    g.pane_area.w = width;
+    g.pane_area.as_mut().unwrap().w = width;
     w.set_geometry(g);
 }
 
@@ -58,6 +58,7 @@ fn the_button_opens_its_menu_whose_keys_move_pick_and_close_it() {
         ("down", last),
         ("home", Section::General),
         ("down", Section::Appearance),
+        ("down", Section::Layouts),
         ("down", Section::Terminal),
     ];
     for (key, to) in moves {

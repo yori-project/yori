@@ -18,7 +18,7 @@ use yori_client::Role;
 use yori_client::agents::{State, urgency};
 
 /// How the view orders its rows: this device's own, kept in
-/// `layout.json`.
+/// `window-state.json`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
 #[serde(try_from = "String", into = "&'static str")]
 pub enum Order {
@@ -31,7 +31,7 @@ pub enum Order {
 }
 
 impl Order {
-    /// Its word in `layout.json` and `state`.
+    /// Its word in `window-state.json` and `state`.
     pub fn word(self) -> &'static str {
         match self {
             Order::Urgency => "urgency",
@@ -57,7 +57,7 @@ impl Order {
     }
 }
 
-/// Read from its word in `layout.json`: a word this build doesn't know
+/// Read from its word in `window-state.json`: a word this build doesn't know
 /// isn't one, and is kept as it was.
 impl TryFrom<String> for Order {
     type Error = String;

@@ -4,7 +4,7 @@
 
 use super::super::super::catalog::{self, Entry, Installed, Kind};
 use super::super::super::machines::MachineId;
-use super::super::super::pane::{Pane, Status};
+use super::super::super::pane::{Pane, SeenPane, Status};
 use super::super::super::snippets::{Snippet, SnippetTarget};
 use super::super::Workspace;
 use crate::language::messages::{refusals, snippets as says};
@@ -86,14 +86,14 @@ impl Workspace {
     pub fn snippet_plan(&self, snippet: &Snippet) -> Result<Plan, Said> {
         if snippet.targeting.is_default() {
             let pane = self.focused_terminal().ok_or_else(refusals::no_terminal)?;
-            return self.plan_here(pane, &snippet.command);
+            return self.plan_here(&pane, &snippet.command);
         }
         let machine = self.snippet_machine(snippet)?;
         let focused = self.focused_terminal().filter(|pane| pane.machine == machine);
         if let Some(pane) = focused.filter(|_| !snippet.targeting.new_tab())
-            && let Fit::Matches = self.fit(pane, snippet.targeting.target())?
+            && let Fit::Matches = self.fit(&pane, snippet.targeting.target())?
         {
-            return self.plan_here(pane, &snippet.command);
+            return self.plan_here(&pane, &snippet.command);
         }
         self.plan_new_tab(machine, snippet.targeting.target())
     }
@@ -112,12 +112,12 @@ impl Workspace {
         }
     }
 
-    fn focused_terminal(&self) -> Option<&Pane> {
-        self.layout.focused().and_then(|pane| self.panes.get(&pane))
+    fn focused_terminal(&self) -> Option<SeenPane<'_>> {
+        self.keyboard_pane().and_then(|pane| self.seen_pane(pane))
     }
 
     /// `command` in `pane`, if it takes one now and as one.
-    fn plan_here(&self, pane: &Pane, command: &str) -> Result<Plan, Said> {
+    fn plan_here(&self, pane: &SeenPane, command: &str) -> Result<Plan, Said> {
         match self.takes_no_snippet(pane).or_else(|| self.would_run_in_parts(pane, command)) {
             Some(why) => Err(why),
             None => Ok(Plan::Here { pane: pane.id, program: self.program_here(pane) }),

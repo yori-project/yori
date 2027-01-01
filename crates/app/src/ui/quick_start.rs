@@ -7,9 +7,9 @@ mod steps;
 
 use super::App;
 use super::canvas::Canvas;
-use super::chrome;
 use super::scene::{Look, Scene, Target};
 use super::text::Fonts;
+use crate::model::blocks::{Place, Side};
 use crate::model::commands::Command;
 use crate::model::layout::Rect;
 use crate::model::machines::MachineId;
@@ -36,8 +36,12 @@ pub(super) fn draw(s: &mut Scene, w: &Workspace, guide: &QuickStart, look: &Look
     }
     let (sw, sh) = s.size;
     let width = (sw - 32.0).clamp(240.0, WIDTH);
-    let sidebar = chrome::sidebar_extent(w, look.theme);
-    let x = (sidebar + GAP).min((sw - width - GAP).max(GAP)).round();
+    let beside = match s.places.sidebar().and_then(Place::edge) {
+        Some((Side::Left, slot)) => slot.x - GAP - width,
+        Some((_, slot)) => slot.right() + GAP,
+        None => GAP,
+    };
+    let x = beside.min((sw - width - GAP).max(GAP)).round();
 
     let mut body = Scene { size: s.size, ..Scene::default() };
     let mut c = Canvas { s: &mut body, look, fonts };
@@ -227,12 +231,14 @@ mod tests {
         let look = Look {
             languages: &crate::language::Languages::default(),
             theme: &theme,
+            dressed: None,
             mono_size: 13.0,
             ui_size: 13.0,
             cell: (8.0, 20.0),
             platform: Platform::Mac,
             focused: true,
             hover: None,
+            hover_in: None,
             pointer: (-1.0, -1.0),
             terminals: &terminals,
             blink_on: true,

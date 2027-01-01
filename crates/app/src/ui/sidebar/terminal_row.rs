@@ -36,9 +36,8 @@ pub(super) fn terminal_row(
 ) {
     let base = text_size(look);
     let small = base * 11.0 / 13.0;
-    let selected = w
-        .layout
-        .focused()
+    let selected = s
+        .keyboard
         .and_then(|p| w.panes.get(&p))
         .is_some_and(|p| p.machine == m.id && p.terminal.as_ref() == Some(&t.id));
     let target = Target::SessionTerminal { machine: m.id.clone(), session: session.id.clone(), terminal: t.id.clone() };
@@ -117,9 +116,8 @@ pub(super) fn agent_row(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut F
     let small = base * 11.0 / 13.0;
     let target = Target::Agent { machine: a.machine.clone(), session: a.session.clone(), terminal: a.terminal.clone() };
     // Its session selected (its pane focused): highlighted here too.
-    let selected = w
-        .layout
-        .focused()
+    let selected = s
+        .keyboard
         .and_then(|p| w.panes.get(&p))
         .is_some_and(|p| p.machine == a.machine && p.session.as_ref() == Some(&a.session));
     if selected || look.hover.as_ref() == Some(&target) {

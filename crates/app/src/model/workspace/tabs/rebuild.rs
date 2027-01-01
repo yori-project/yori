@@ -10,7 +10,7 @@ use super::super::Workspace;
 use super::super::effect::Effect;
 use super::{MAX_ORDER, MAX_TABS, is_provisional};
 use std::collections::{BTreeSet, HashMap};
-use yori_client::{Axis as SAxis, PaneId as SPaneId, TabId as STabId, TerminalId, TerminalState};
+use yori_client::{Axis as SAxis, PaneId as SPaneId, TabId as STabId, TerminalId};
 
 impl Workspace {
     /// Make the window's tabs and panes the structures' again: new panes
@@ -18,6 +18,7 @@ impl Workspace {
     /// order stay this device's own.
     pub(in super::super) fn rebuild(&mut self) {
         self.version += 1;
+        self.follow_block_places();
         let shown = self.ordered_places();
         let mut seen = BTreeSet::new();
         let mut placed_beside = BTreeSet::new();
@@ -30,10 +31,10 @@ impl Workspace {
         // The window's own tabs at the strip's end: the Agents view, then
         // settings.
         if let (Some(pane), Some(tab)) = (self.agents_view.pane, self.agents_view.tab) {
-            tabs.push(Tab { id: tab, root: Node::Pane(pane), focus: pane });
+            tabs.push(Tab::new(tab, Node::Pane(pane), pane));
         }
         if let (Some(pane), Some(tab)) = (self.settings_tab, self.strip.settings) {
-            tabs.push(Tab { id: tab, root: Node::Pane(pane), focus: pane });
+            tabs.push(Tab::new(tab, Node::Pane(pane), pane));
         }
 
         self.replace_tabs(tabs, &seen);
@@ -49,6 +50,7 @@ impl Workspace {
             self.close_empty_windows();
         }
         self.settle_terminal_windows();
+        self.restore_groups();
         self.relayout();
         self.refresh_overlays();
         // Machines with tabs are kept connected, cached ones too, even past
@@ -90,7 +92,7 @@ impl Workspace {
         placed_beside: &mut BTreeSet<super::super::super::browser::BrowserId>,
     ) -> Vec<Tab> {
         let before: HashMap<TabId, (PaneId, Vec<PaneId>)> =
-            self.layout.tabs().iter().map(|t| (t.id, (t.focus, t.root.panes()))).collect();
+            self.layout.tabs().iter().map(|t| (t.id, (t.stored_focus(), t.root.panes()))).collect();
         let mut tabs = Vec::new();
         let mut unshown = 0;
         for place in self.strip.order.clone() {
@@ -115,7 +117,7 @@ impl Workspace {
                     Some((f, old)) => nearest(old, *f, &panes),
                     None => wanted.copied().filter(|f| panes.contains(f)).unwrap_or(panes[0]),
                 };
-                tabs.push(Tab { id, root, focus });
+                tabs.push(Tab::new(id, root, focus));
             }
         }
         self.strip.unshown = unshown;
@@ -126,11 +128,11 @@ impl Workspace {
         let mut loose = Vec::new();
         for &(id, pane) in &self.viewer_tabs {
             let viewer = &self.viewers[&pane];
-            let tab = Tab { id, root: Node::Pane(pane), focus: pane };
+            let tab = Tab::new(id, Node::Pane(pane), pane);
             let after = viewer.place.as_ref().and_then(|place| {
                 tabs.iter().rposition(|t| {
                     self.place_of_tab(t.id) == Some(place)
-                        || self.viewers.get(&t.focus).is_some_and(|v| v.place.as_ref() == Some(place))
+                        || self.viewers.get(&t.stored_focus()).is_some_and(|v| v.place.as_ref() == Some(place))
                 })
             });
             if let Some(i) = after {
@@ -140,20 +142,17 @@ impl Workspace {
             }
         }
         loose.sort_by_key(|t| {
-            self.machines.list.iter().position(|m| m.id == self.viewers[&t.focus].machine).unwrap_or(usize::MAX)
+            self.machines
+                .list
+                .iter()
+                .position(|m| m.id == self.viewers[&t.stored_focus()].machine)
+                .unwrap_or(usize::MAX)
         });
         tabs.extend(loose);
     }
 
     fn replace_tabs(&mut self, tabs: Vec<Tab>, seen: &BTreeSet<PaneId>) {
-        // Panes no structure has any more: detached, and a session no
-        // pane shows is left.
-        let left = self.detach_gone(seen);
-        // A title-read agent no pane shows any more needs you no more.
-        if !self.bell_asks.is_empty() {
-            self.settle_bell_asks(None);
-        }
-        self.leave_unshown(left);
+        let panes: Vec<PaneId> = tabs.iter().flat_map(|tab| tab.root.panes()).collect();
         let hidden = self.hidden_tab_windows();
         let present: BTreeSet<TabId> = tabs.iter().map(|t| t.id).chain(hidden.iter().map(|(t, _)| *t)).collect();
         self.strip.tab_keys.retain(|id, _| present.contains(id));
@@ -168,26 +167,38 @@ impl Workspace {
         let places: HashMap<TabId, Place> = self.strip.tab_keys.iter().map(|(t, (p, _))| (*t, p.clone())).collect();
         self.layout.replace(tabs, active, |a, b| places.get(&a).is_some_and(|p| places.get(&b) == Some(p)));
         self.keep_hidden_tabs(hidden);
+        // Only in its tab is a pane known to have a place.
+        for pane in panes {
+            if let Some(place) = self.place_of_pane(pane).cloned() {
+                self.attach_if_ready(pane, &place);
+            }
+        }
+        // Panes no structure has any more: detached, and a session no
+        // pane shows is left.
+        let left = self.detach_gone(seen);
+        self.limit_block_attachments();
+        // A title-read agent no pane shows any more needs you no more.
+        if !self.bell_asks.is_empty() {
+            self.settle_bell_asks(None);
+        }
+        self.leave_unshown(left);
     }
 
     fn detach_gone(&mut self, seen: &BTreeSet<PaneId>) -> BTreeSet<Place> {
-        // A pane hidden while its terminal's end is answered stays, attached.
-        let gone: Vec<PaneId> =
-            self.panes.keys().copied().filter(|p| !seen.contains(p) && !self.strip.endings.hides(*p)).collect();
+        // A pane hidden while its terminal's end is answered stays, attached,
+        // and so does a `terminal` block's, which is of no structure.
+        let stays = |p: &PaneId| self.strip.endings.hides(*p) || self.window_of_block(*p).is_some();
+        let gone: Vec<PaneId> = self.panes.keys().copied().filter(|p| !seen.contains(p) && !stays(p)).collect();
         let mut left: BTreeSet<Place> = BTreeSet::new();
         for id in gone {
-            if let Some(p) = self.panes.remove(&id) {
-                if p.attach_sent {
-                    self.effects.push(Effect::Detach { pane: id });
+            self.let_go_of(id);
+            if let Some((place, sp)) = self.strip.pane_keys.remove(&id) {
+                // Adoption may already have assigned this key to a different pane.
+                let key = (place.clone(), sp);
+                if self.strip.pane_ids.get(&key) == Some(&id) {
+                    self.strip.pane_ids.remove(&key);
                 }
-                if let Some((place, sp)) = self.strip.pane_keys.remove(&id) {
-                    // Adoption may already have assigned this key to a different pane.
-                    let key = (place.clone(), sp);
-                    if self.strip.pane_ids.get(&key) == Some(&id) {
-                        self.strip.pane_ids.remove(&key);
-                    }
-                    left.insert(place);
-                }
+                left.insert(place);
             }
         }
         left
@@ -204,13 +215,10 @@ impl Workspace {
     /// Leave each session of `left` (whose panes went) that no pane here
     /// shows now, once its machine answers; not one with a pane hidden
     /// while its terminal's end is answered.
-    fn leave_unshown(&mut self, left: BTreeSet<Place>) {
+    pub(in super::super) fn leave_unshown(&mut self, left: BTreeSet<Place>) {
         for place in left {
-            let shows = self
-                .strip
-                .pane_keys
-                .iter()
-                .any(|(id, (p, _))| *p == place && self.panes.get(id).is_some_and(|p| p.attach_sent));
+            let attached = self.panes.shown().filter(|(_, p)| p.attach_sent);
+            let shows = attached.into_iter().any(|(id, _)| self.place_of_pane(id) == Some(&place));
             let answers = self.machines.get(&place.machine).is_some_and(|m| m.listed && m.reach.answers());
             let hidden = self.hides_in(&place.machine, &place.session);
             if !shows && !hidden && answers && !is_provisional(&place) {
@@ -271,79 +279,60 @@ impl Workspace {
     }
 
     /// The app's pane for `place`'s pane `pane` showing `terminal`: made
-    /// the first time, and attached once its machine answers.
+    /// the first time.
     fn app_pane(&mut self, place: &Place, pane: SPaneId, terminal: Option<&TerminalId>) -> PaneId {
         let key = (place.clone(), pane);
-        let existing = self.strip.pane_ids.get(&key).copied();
-        let id = match existing {
-            // Showing another terminal now (a `Show` from elsewhere): a fresh pane.
-            Some(id)
-                if self
-                    .panes
-                    .get(&id)
-                    .is_some_and(|p| p.terminal.is_some() && terminal.is_some() && p.terminal.as_ref() != terminal) =>
-            {
-                if self.panes.remove(&id).is_some_and(|p| p.attach_sent) {
-                    self.effects.push(Effect::Detach { pane: id });
-                }
-                id
-            }
-            Some(id) => id,
-            None => {
-                let id = self.layout.new_pane_id();
-                self.strip.pane_ids.insert(key.clone(), id);
-                self.strip.pane_keys.insert(id, key);
-                id
-            }
-        };
-        if !self.panes.contains_key(&id) {
-            let mut p = self.new_pane_on(id, place.machine.clone());
-            p.machine_note = self.machine_note(&place.machine);
-            p.session = (!is_provisional(place)).then(|| place.session.clone());
-            p.terminal = terminal.cloned();
-            // Its machine was forgotten: it never attaches.
-            if let Some(why) = self.removed(&place.machine) {
-                p.status = Status::Detached(Some(why));
-            }
-            self.panes.insert(id, p);
-            self.on_sessions_names(id, place);
+        let mut id = self.strip.pane_ids.get(&key).copied();
+        // Keep the old screen until detach_gone: another pane in this
+        // same structure may take it over. Its name must never be reused.
+        if let Some(old) = id
+            && let Some(previous) = self.panes.get(&old).and_then(|p| p.terminal.as_ref())
+            && Some(previous) != terminal
+        {
+            self.strip.pane_keys.remove(&old);
+            self.strip.pane_ids.remove(&key);
+            id = None;
         }
-        self.attach_if_ready(id, place);
+        let id = id.unwrap_or_else(|| {
+            let id = self.layout.new_pane_id();
+            self.strip.pane_ids.insert(key.clone(), id);
+            self.strip.pane_keys.insert(id, key);
+            id
+        });
+        if !self.panes.contains_key(&id) {
+            self.show_in(id, place, terminal);
+        }
         id
     }
 
-    /// Attach `pane` if it has a terminal, isn't attached yet, and its
-    /// machine answers; else say what it waits for.
-    pub(in super::super) fn attach_if_ready(&mut self, pane: PaneId, place: &Place) {
-        let Some(m) = self.machines.get(&place.machine) else { return };
-        let note = self.waiting_note(&place.machine);
-        let listed =
-            self.panes.get(&pane).and_then(|p| p.terminal.as_ref()).and_then(|t| {
-                m.sessions.iter().flat_map(|s| &s.terminals).find(|x| &x.id == t).map(|x| x.state.clone())
-            });
-        let refused = self.attach_refused(&place.machine);
-        let Some(p) = self.panes.get_mut(&pane) else { return };
-        if p.attach_sent || p.terminal.is_none() {
-            return;
-        }
-        if let Some(note) = note {
-            p.status = Status::Waiting(note);
-            return;
-        }
-        match (listed, refused) {
-            // Gone from its machine's list (its holder died): the daemon
-            // takes the pane out of its tab.
-            (None | Some(TerminalState::Lost), _) => p.status = Status::EndedWhileClosed,
-            (Some(_), Some(why)) => p.status = Status::Failed(why),
-            (Some(_), None) => {
-                p.status = Status::Attaching;
-                p.attach_sent = true;
-                let (terminal, session, size) = (p.terminal.clone(), p.session.clone(), p.cells);
-                if let Some(terminal) = terminal {
-                    let machine = place.machine.clone();
-                    self.effects.push(Effect::Attach { machine, pane, terminal, session, size });
-                }
+    /// `pane` of `place`, which shows nothing yet, shows `terminal`: the one
+    /// open already, where another pane has it.
+    pub(in super::super) fn show_in(&mut self, pane: PaneId, place: &Place, terminal: Option<&TerminalId>) {
+        if terminal.is_some_and(|t| self.panes.share_open(pane, &place.machine, t)) {
+            if let Some(p) = self.panes.get_mut(&pane).filter(|_| !is_provisional(place)) {
+                p.session = Some(place.session.clone());
             }
+            return;
+        }
+        let mut p = self.new_pane_on(pane, place.machine.clone());
+        p.machine_note = self.machine_note(&place.machine);
+        p.session = (!is_provisional(place)).then(|| place.session.clone());
+        p.terminal = terminal.cloned();
+        // Its machine was forgotten: it never attaches.
+        if let Some(why) = self.removed(&place.machine) {
+            p.status = Status::Detached(Some(why));
+        }
+        self.panes.insert(pane, p);
+        self.on_sessions_names(pane, place);
+    }
+
+    /// `pane` shows its terminal no more, which is detached if no other does.
+    pub(in super::super) fn let_go_of(&mut self, pane: PaneId) {
+        self.finish_paste_from(pane);
+        if let Some(p) = self.panes.remove(&pane)
+            && p.attach_sent
+        {
+            self.effects.push(Effect::Detach { pane: p.id });
         }
     }
 

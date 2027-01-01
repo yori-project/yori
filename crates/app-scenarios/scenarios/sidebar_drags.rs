@@ -43,12 +43,20 @@ async fn a_row_dragged_onto_a_folder_moves_there(w: &mut World) -> Result<()> {
     // Onto the machine's row, its home; and a folder onto a pin.
     moves(alice, "Folder inner on build", "build", "").await?;
     alice.sees_that("sees inner in the home", |s| lists(s, "inner")).await?;
+    move_onto_pin(&story).await?;
+    story.on_build("test -f kept/plan.md && test -f inner/deep.txt && test -d shelf/outer").await
+}
+
+async fn move_onto_pin(story: &BuildsFiles) -> Result<()> {
+    let alice = &story.alice;
+    // Fold the trees just inspected so the source and the pin below the home listing fit together.
+    alice.clicks("Folder inbox on build").await?;
+    alice.clicks("Folder outer on build").await?;
     alice.pins(&story.build, "shelf").await?;
     let pin = "Pin shelf on build: show its files";
     let shelf = story.build.home().join("shelf").display().to_string();
     moves(alice, "Folder outer on build", pin, &shelf).await?;
-    alice.sees_that("sees outer gone from the home", |s| !lists(s, "outer")).await?;
-    story.on_build("test -f kept/plan.md && test -f inner/deep.txt && test -d shelf/outer").await
+    alice.sees_that("sees outer gone from the home", |s| !lists(s, "outer")).await
 }
 
 /// `row` dragged onto `onto`, whose folder is marked, and let go there.

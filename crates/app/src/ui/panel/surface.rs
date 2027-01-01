@@ -64,16 +64,8 @@ fn control_label(look: &Look, panel: &Panel, hit: Hit, label: Shown) -> Shown {
     label
 }
 
-const WIDTH: f32 = 394.0;
 const PAD: f32 = 14.0;
 const STEP: f32 = 34.0;
-
-pub(in crate::ui) fn beside(area: Rect) -> Rect {
-    if area.w < WIDTH + 290.0 {
-        return area;
-    }
-    Rect { w: area.w - WIDTH, ..area }
-}
 
 fn storage_hint(panel: &Panel) -> Message {
     if panel.allowed(Scope::Storage) { says::saves_here() } else { says::memory_only() }
@@ -91,19 +83,19 @@ fn paragraph(c: &mut Canvas, mut row: Rect, set: Type, words: impl Into<Said>) -
 }
 const PARAGRAPH_LINE: f32 = 22.0;
 
-pub(in crate::ui) fn draw(s: &mut Scene, panel: &Panel, look: &Look, fonts: &mut Fonts) {
+/// The running extension on its `card`.
+pub(in crate::ui) fn draw(s: &mut Scene, panel: &Panel, card: Rect, look: &Look, fonts: &mut Fonts) {
     if !panel.side_visible() {
         return;
     }
+    let own = panel.access.then(|| look.person_look());
+    let look = own.as_deref().unwrap_or(look);
     let mut c = Canvas { s, look, fonts };
     let ui = c.ui();
-    let (w, h) = c.s.size;
-    let width = WIDTH.min(w);
-    let card = Rect::new(w - width, 54.0, width - 10.0, h - 64.0);
     if panel.focused() {
         c.s.cursor = None;
     }
-    c.s.boxed(card, ui.dialog, ui.dialog_border, 1.0, 12.0);
+    c.s.extension_card(look, card, ui.dialog, ui.dialog_border);
     c.s.unnamed_area(card, Target::Panel(panel.generation, Hit::Background));
     let row = Rect::new(card.x + PAD, card.y + 10.0, card.w - 2.0 * PAD, 28.0);
     let set = Type { face: Face::UiMedium, size: look.ui_size, colour: ui.label };

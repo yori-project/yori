@@ -89,22 +89,22 @@ impl Workspace {
         let term_name = caller.rsplit_once('/').map(|(_, t)| t);
         let exact = term_name.and_then(|name| {
             self.panes
-                .values()
-                .find(|p| {
+                .shown()
+                .find(|(id, p)| {
                     p.machine == *machine
                         && p.session.as_ref() == Some(session)
                         && p.name.as_deref() == Some(name)
-                        && self.layout.tab_of(p.id).is_some()
+                        && self.layout.tab_of(*id).is_some()
                 })
-                .map(|p| p.id)
+                .map(|(id, _)| id)
         });
         exact.or_else(|| {
             self.panes
-                .values()
-                .find(|p| {
-                    p.machine == *machine && p.session.as_ref() == Some(session) && self.layout.tab_of(p.id).is_some()
+                .shown()
+                .find(|(id, p)| {
+                    p.machine == *machine && p.session.as_ref() == Some(session) && self.layout.tab_of(*id).is_some()
                 })
-                .map(|p| p.id)
+                .map(|(id, _)| id)
         })
     }
 }

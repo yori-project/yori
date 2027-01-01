@@ -1,0 +1,35 @@
+{
+  "format": 1,
+  "window": {"behind":"blur", "if-no-blur":"solid", "title-bar":"hidden"},
+  "root": {
+    "type": "column", "padding": 24, "head":["logo","spacer","collapse","window-buttons"],
+    "look": {
+      "theme": {"dark":"dark", "light":"dark"},
+      "colors": {"ui.accent":"#EB9040", "look.cursor":"ui.accent"},
+      "background": [
+        {"gradient":"linear", "angle":90, "stops":[{"color":"#201040","at":0},{"color":"#4060A0","at":1}]},
+        {"gradient":"radial", "from":[0.3,0.2], "radius":0.8, "stops":[{"color":"#80A0FF"},{"color":"none"}]}
+      ],
+      "terminal-font":{"file":"regular.ttf","bold":"bold.ttf","italic":"italic.ttf","bold-italic":"both.ttf","weight":400,"size":16,"line-height":1.45,"cell-width":1.1},
+      "ui-font":{"family":"IBM Plex Sans","size":14,"line-height":1.3,"weight":500},
+      "heading-font":{"family":"Manrope","size":17,"weight":600},
+      "sizes":{"pane.gap":14,"pane.radius":19,"pane.bar_height":34,"pane.padding_x":22,"pane.padding_y":18,"chrome.inset":11,"chrome.radius":17},
+      "border":{"color":"#9988AA","width":2},
+      "corners":{"top-left":8,"top-right":10,"bottom-left":4,"bottom-right":8},
+      "each-pane": {"blur-behind":12,"corners":18,"border":{"width":1,"color":"#FFFFFF88"},
+        "shadow":[{"x":2,"y":4,"spread":1,"blur":12,"color":"#00000077"}],
+        "focused":{"background":{"color":"ui.pane","opacity":0.55},"corners":16,"blur-behind":18,
+          "shadow":{"blur":18,"color":"#087AFF99"},"border":{"width":2,"color":"ui.accent"}},
+        "background":{"dark":"none","light":{"color":"ui.pane","opacity":0.6}}, "program-background":0.8}
+    },
+    "children":[
+      {"type":"tabs","pieces":["new-tab","tabs","quick-actions","spacer","jump","mic"],"look":{"shadow":{"y":4,"blur":8,"color":"#11112255"},"blur-behind":8}},
+      {"type":"panes","bar":["branch","title","driver","members","spacer","mic","close"],"drop-order":["members","branch","mic"],"look":{"theme":"light","background":{"image":"sky.png","plays":"focused","blur":0.05,"fit":"tile","scale":0.5,"at":"top","opacity":0.5}}},
+      {"type":"account","pieces":["settings","avatar","status","spacer","add-machine"]},
+      {"type":"machines","pieces":["sessions","folders","pins"],"size":45},
+      {"type":"files","pieces":["pins"],"size":35},
+      {"type":"agents","pieces":["working","heading","needs-you","idle","finished","exited"]},
+      {"type":"terminal","bar":["title","split"],"drop-order":["split"],"hidden":true}
+    ]
+  }
+}

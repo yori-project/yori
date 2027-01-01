@@ -5,7 +5,7 @@ use crate::model::commands::Command;
 use yori_client::{Session, Started};
 
 /// A daemon of two homes, its sessions solo, and the first launch's tab.
-fn app(sessions: Vec<Session>) -> T {
+pub(super) fn app(sessions: Vec<Session>) -> T {
     let sessions = sessions.into_iter().map(|s| Session { shared: false, ..s }).collect();
     let mut w = connected(None, sessions);
     started_as(&mut w, Some(false));
@@ -75,7 +75,7 @@ fn closing_a_window_closes_its_tabs_asking_first_when_a_terminal_would_end() {
     let first = w.layout.current();
     let second = w.new_window().unwrap();
     started_as(&mut w, Some(false));
-    let terminals = |w: &Workspace| w.panes.len();
+    let terminals = |w: &Workspace| w.panes.values().count();
     let before = terminals(&w);
     w.run(Command::CloseWindow, &[]).unwrap();
     let prompt = w.win().prompt.clone().expect("asked first");
@@ -226,22 +226,21 @@ fn a_tab_new_from_elsewhere_goes_to_the_window_holding_its_sessions_tabs() {
 fn every_shown_windows_tab_is_viewed_while_one_of_the_apps_windows_has_the_focus() {
     let mut w = app(Vec::new());
     let first = w.layout.current();
-    let a = w.layout.active().map(|t| t.id).unwrap();
+    let a = w.layout.stored_focus().unwrap();
     let second = w.new_window().unwrap();
-    started_as(&mut w, Some(false));
-    let b = w.layout.active().map(|t| t.id).unwrap();
+    let b = started_as(&mut w, Some(false));
     w.change_view(first, |v| (v.window_focused, v.window_shown) = (false, true));
     w.change_view(second, |v| (v.window_focused, v.window_shown) = (true, true));
-    let mut viewed = w.viewed_tabs();
+    let mut viewed = w.viewed_panes();
     viewed.sort();
     let mut both = vec![a, b];
     both.sort();
     assert_eq!(viewed, both);
     // Minimised, the first's isn't; with no window focused, none is.
     w.change_view(first, |v| v.window_shown = false);
-    assert_eq!(w.viewed_tabs(), [b]);
+    assert_eq!(w.viewed_panes(), [b]);
     w.change_view(second, |v| v.window_focused = false);
-    assert!(w.viewed_tabs().is_empty());
+    assert!(w.viewed_panes().is_empty());
 }
 
 #[test]
@@ -325,7 +324,7 @@ fn a_sessions_terminals_are_each_listed_in_the_window_showing_it() {
     w.run(Command::NewTab, &[]).unwrap();
     started_as(&mut w, Some(false));
     let terminal_of = |w: &Workspace, t: TabId| {
-        let pane = w.layout.tab(t).unwrap().focus;
+        let pane = w.layout.tab(t).unwrap().stored_focus();
         w.panes[&pane].terminal.clone().unwrap()
     };
     let tabs: Vec<TabId> = w.layout.window_tabs().iter().map(|t| t.id).collect();
@@ -382,7 +381,7 @@ fn a_terminal_keeps_its_window_while_starting_and_closing_never_showing_in_anoth
 fn what_is_open_over_a_window_stays_in_it_whichever_window_is_acted_in() {
     let mut w = app(Vec::new());
     let first = w.layout.current();
-    let pane = w.layout.focused().unwrap();
+    let pane = w.layout.stored_focus().unwrap();
     w.open_pane_menu(pane, (10.0, 10.0), None);
     w.run(Command::Jump, &[]).unwrap();
     let second = w.new_window().unwrap();

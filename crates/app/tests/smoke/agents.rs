@@ -92,7 +92,7 @@ const EMPTY: &str = "No agents on your machines or in sessions shared with you."
 impl Smoke {
     /// A check's app with the stand-in agent on its `PATH` and in its test
     /// catalog, launched, its first terminal at a prompt; the stand-in's path.
-    fn with_stand_in(name: &'static str, window: (f64, f64)) -> (Smoke, String) {
+    pub(super) fn with_stand_in(name: &'static str, window: (f64, f64)) -> (Smoke, String) {
         let (mut app, fake) = Smoke::with_stand_in_unlaunched(name, window);
         app.launch();
         app.until_ready();
@@ -479,7 +479,7 @@ fn agents_view() {
     app.until("who dropped", |s| s["agents_view"]["dropped"] == json!(["who"]));
     app.keep_away("narrow-who");
     // Quit, and open again 640 px wide: who and how long dropped, the
-    // choice kept in layout.json. (The exited agent isn't listed after a
+    // choice kept in window-state.json. (The exited agent isn't listed after a
     // relaunch: the app remembers which agent a terminal ran only while it
     // runs.)
     let layout = app.relaunch_with_windows(|w| {

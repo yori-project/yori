@@ -17,7 +17,7 @@ impl Workspace {
 
     /// The pane looked at in window `window`, shown or not.
     fn looked_at_in(&self, window: super::super::layout::WindowId, shown: bool) -> Option<PaneId> {
-        let pane = self.layout.active_in(window).map(|t| t.focus).filter(|_| shown)?;
+        let pane = self.placement_of(window)?.keyboard().filter(|_| shown)?;
         // Its attachment asked for: before that there's nothing to tell.
         let terminal = self.panes.get(&pane).is_some_and(|p| p.terminal.is_some() && p.attach_sent);
         let other = self.is_own_tab(pane)
@@ -28,10 +28,11 @@ impl Workspace {
         (terminal && !other).then_some(pane)
     }
 
-    /// The panes looked at: each shown
-    /// window's tab shown's focused pane.
+    /// The terminals looked at, by their own names: each shown window's
+    /// focused pane.
     pub fn looked_at_all(&self) -> BTreeSet<PaneId> {
-        self.windows().filter_map(|(w, v)| self.looked_at_in(w, v.window_shown)).collect()
+        let panes = self.windows().filter_map(|(w, v)| self.looked_at_in(w, v.window_shown));
+        panes.filter_map(|pane| self.panes.name_of(pane)).collect()
     }
 
     /// Tell the attachments where this device's person looks, when it

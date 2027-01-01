@@ -136,13 +136,13 @@ impl App {
     pub(super) fn press_pin(&mut self, target: Target, at: (f32, f32)) {
         match target {
             Target::Pin { machine, pin } => self.ui_mut().drag = Some(Drag::Pin(machine, pin, at, false)),
-            Target::PinTerminal { machine, pin } => {
+            Target::PinTerminal(machine, pin) => {
                 if let Err(why) = self.workspace.open_pin(&machine, pin) {
                     self.workspace.say(why);
                 }
             }
             // The agent and editor quick actions.
-            Target::PinAgent { machine, pin } => {
+            Target::PinAgent(machine, pin) => {
                 let res = if self.workspace.needs_preferred_agent(&machine) {
                     self.workspace.pin_folder(&machine, pin).and_then(|f| self.workspace.open_agent_picker(&machine, f))
                 } else {
@@ -152,7 +152,7 @@ impl App {
                     self.workspace.say(why);
                 }
             }
-            Target::PinEditor { machine, pin } => {
+            Target::PinEditor(machine, pin) => {
                 if let Err(why) = self.workspace.open_pin_in_editor(&machine, pin) {
                     self.workspace.say(why);
                 }
@@ -206,12 +206,12 @@ impl App {
                     });
                 }
             }
-            Target::GroupTerminal { machine, group } => {
+            Target::GroupTerminal(machine, group) => {
                 if let Err(why) = self.workspace.open_group(&machine, group) {
                     self.workspace.say(why);
                 }
             }
-            Target::GroupEditor { machine, group } => {
+            Target::GroupEditor(machine, group) => {
                 if let Err(why) = self.workspace.open_group_in_editor(&machine, group) {
                     self.workspace.say(why);
                 }

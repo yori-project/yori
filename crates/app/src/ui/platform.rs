@@ -7,6 +7,7 @@
 //! of its own (we build it without them); the compositor or window
 //! manager may add its own frame.
 
+pub(super) mod desktop;
 mod quit;
 
 pub use quit::{QuitMenu, intercept_quit};
@@ -37,6 +38,12 @@ pub fn modifier_sides(m: &Modifiers, state: &mut ModifierState) {
             _ => {}
         }
     }
+}
+
+/// Whether this start is one of the checks' or the harness's, which
+/// `YORI_APP_BACKGROUND=1` has open in the background.
+pub fn opens_in_background() -> bool {
+    std::env::var_os("YORI_APP_BACKGROUND").is_some_and(|v| v == "1")
 }
 
 /// An app opened in the background (`YORI_APP_BACKGROUND`, the checks'
@@ -267,6 +274,30 @@ pub fn set_option_as_alt(window: &winit::window::Window, setting: OptionAsAlt) {
 #[cfg(not(target_os = "macos"))]
 pub fn set_option_as_alt(_window: &winit::window::Window, _setting: OptionAsAlt) {}
 
+/// `attributes` for the first window, which completes the launch: the desktop
+/// that started the app gave it a token, and shows it as starting until a
+/// window has it.
+#[cfg(all(unix, not(target_os = "macos")))]
+pub fn as_the_launcher_expects(
+    attributes: WindowAttributes,
+    event_loop: &winit::event_loop::ActiveEventLoop,
+) -> WindowAttributes {
+    use winit::platform::startup_notify::{EventLoopExtStartupNotify as _, WindowAttributesExtStartupNotify as _};
+    match event_loop.read_token_from_env() {
+        Some(token) => attributes.with_activation_token(token),
+        None => attributes,
+    }
+}
+
+/// Only Linux's desktops wait for the window of what they start.
+#[cfg(not(all(unix, not(target_os = "macos"))))]
+pub fn as_the_launcher_expects(
+    attributes: WindowAttributes,
+    _: &winit::event_loop::ActiveEventLoop,
+) -> WindowAttributes {
+    attributes
+}
+
 /// `attributes` with this platform's window chrome.
 #[cfg(not(target_os = "macos"))]
 pub fn window_attributes(attributes: WindowAttributes) -> WindowAttributes {
@@ -283,7 +314,7 @@ pub fn window_attributes(attributes: WindowAttributes) -> WindowAttributes {
         use winit::platform::windows::WindowAttributesExtWindows as _;
         let small = winit::window::Icon::from_rgba(crate::install::icon::rgba(64), 64, 64).ok();
         let big = winit::window::Icon::from_rgba(crate::install::icon::rgba(256), 256, 256).ok();
-        attributes.with_window_icon(small).with_taskbar_icon(big)
+        attributes.with_window_icon(small).with_taskbar_icon(big).with_undecorated_shadow(true)
     }
     #[cfg(not(any(unix, windows)))]
     {
@@ -309,4 +340,26 @@ pub(super) fn machine_name() -> String {
     #[cfg(not(unix))]
     let name = std::env::var("COMPUTERNAME").or_else(|_| std::env::var("HOSTNAME")).unwrap_or_default();
     if name.is_empty() { "this machine".into() } else { name.split('.').next().unwrap_or(&name).to_string() }
+}
+
+/// Keep the full-size content view even when the three buttons go away.
+#[cfg(target_os = "macos")]
+pub(super) fn title_bar(window: &winit::window::Window, bar: crate::model::layouts::window::Bar) {
+    use objc2_app_kit::{NSView, NSWindowButton};
+    use winit::raw_window_handle::{HasWindowHandle, RawWindowHandle};
+    let Ok(handle) = window.window_handle() else { return };
+    let RawWindowHandle::AppKit(handle) = handle.as_raw() else { return };
+    // SAFETY: winit owns this live view and calls us on the main thread.
+    let view = unsafe { handle.ns_view.cast::<NSView>().as_ref() };
+    let Some(native) = view.window() else { return };
+    for which in [NSWindowButton::CloseButton, NSWindowButton::MiniaturizeButton, NSWindowButton::ZoomButton] {
+        if let Some(button) = native.standardWindowButton(which) {
+            button.setHidden(bar == crate::model::layouts::window::Bar::Hidden);
+        }
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
+pub(super) fn title_bar(window: &winit::window::Window, bar: crate::model::layouts::window::Bar) {
+    window.set_decorations(bar == crate::model::layouts::window::Bar::Shown);
 }

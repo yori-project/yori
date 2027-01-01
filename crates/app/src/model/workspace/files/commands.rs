@@ -116,7 +116,7 @@ impl Workspace {
             self.toggle_folders(id);
             return Ok(());
         }
-        if !self.folders_shown(id) {
+        if !self.needs_home(id) {
             self.files.toggled.insert(id.clone());
             self.layout_changed = true;
         }

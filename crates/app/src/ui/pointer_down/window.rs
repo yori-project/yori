@@ -49,16 +49,39 @@ impl App {
                     self.ui_mut().drag = Some(Drag::Divider(path, axis));
                 }
             }
-            Target::SidebarEdge => self.ui_mut().drag = Some(Drag::Sidebar),
-            // The window moves with the pointer until the button is let go;
-            // nothing else moves it (`platform`).
-            Target::MoveWindow => {
+            Target::WindowButton(command) => {
+                let _ = self.run_command(command, &[]);
+            }
+            Target::MoveWindow => self.press_move_area(double),
+            Target::ResizeWindow(direction) => {
                 if let Some(s) = &self.ui().surface {
-                    platform::move_window(&s.window);
+                    let _ = s.window.drag_resize_window(direction);
                 }
             }
             Target::PromptYes => self.workspace.answer(true),
             Target::PromptNo => self.workspace.answer(false),
+            block => self.press_block(block),
+        }
+    }
+
+    fn press_move_area(&mut self, double: bool) {
+        if double {
+            let _ = self.run_command(Command::MaximizeWindow, &[]);
+        } else if let Some(s) = &self.ui().surface {
+            platform::move_window(&s.window);
+        }
+    }
+
+    fn press_block(&mut self, target: Target) {
+        match target {
+            Target::Edge { node, .. } => self.ui_mut().drag = Some(Drag::Edge(node)),
+            Target::TurnFold(node) => self.workspace.turn_fold(&node),
+            Target::BlockMenu(node, button) => {
+                if let Err(why) = self.workspace.open_block_menu(node, button) {
+                    self.workspace.say(why);
+                }
+            }
+            Target::TurnStack(stack, node) => self.workspace.turn_stack(stack, node),
             _ => unreachable!("only the targets `press` routes to `press_window` reach it"),
         }
     }

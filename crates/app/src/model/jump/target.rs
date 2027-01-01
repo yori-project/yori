@@ -2,6 +2,7 @@
 
 use super::super::commands::Command;
 use super::super::layout::TabId;
+use super::super::layouts::Copying;
 
 /// What picking an item does.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -37,6 +38,17 @@ pub enum Target {
     Command(Command),
     /// Switch to this theme (`theme.switch`): `dark`, `light`, `system` or a file's name.
     Theme(String),
+    /// Show this layout in the window (`layout.switch`).
+    Layout(String),
+    /// Hide a node that is allowed to show.
+    HideBlock(String),
+    /// Bring back a hidden node.
+    ShowBlock(String),
+    /// Copy the layout shown, under what is typed (`layout.save-as`,
+    /// `layout.duplicate`).
+    NameLayout(Copying),
+    /// Show this child of a stack.
+    StackNode(String),
     /// Open the SSH address card for this machine (`machine.set-ssh`).
     SshAddress(String),
     /// Hand the focused pane over to this person (`drive.hand-over`).
@@ -112,8 +124,13 @@ impl Target {
             Target::Machine(_) => "machine",
             Target::Pin { .. } => "pin",
             Target::Terminal { .. } => "terminal",
+            Target::Theme(_) => "theme",
+            Target::Layout(_) => "layout",
+            Target::NameLayout(_) => "name-layout",
+            Target::StackNode(_) => "stack",
             Target::Command(_)
-            | Target::Theme(_)
+            | Target::HideBlock(_)
+            | Target::ShowBlock(_)
             | Target::SshAddress(_)
             | Target::HandOver(_)
             | Target::ToWindow(_)
@@ -127,7 +144,8 @@ impl Target {
     /// The kind of one that does something rather than goes somewhere.
     fn action_kind(&self) -> &'static str {
         match self {
-            Target::Theme(_) => "theme",
+            Target::HideBlock(_) => "block.hide",
+            Target::ShowBlock(_) => "block.show",
             Target::SshAddress(_) => "ssh",
             Target::HandOver(_) => "hand-over",
             Target::ToWindow(_) => "to-window",
@@ -155,11 +173,16 @@ impl Target {
             Target::Tab(tab) => tab.to_string(),
             Target::Pin { pin, .. } => pin.to_string(),
             Target::Command(command) => command.id(),
+            Target::NameLayout(copying) => copying.command().id(),
             Target::Forward(forwarding) => forwarding.id(),
             Target::Session { session: id, .. }
             | Target::Terminal { terminal: id, .. }
             | Target::Machine(id)
             | Target::Theme(id)
+            | Target::StackNode(id)
+            | Target::Layout(id)
+            | Target::HideBlock(id)
+            | Target::ShowBlock(id)
             | Target::SshAddress(id)
             | Target::HandOver(id)
             | Target::ToWindow(id)
@@ -178,11 +201,21 @@ impl Target {
             Target::Session { machine, session } => {
                 Some((Command::OpenSession, vec![session.clone(), machine.clone()]))
             }
-            Target::SshAddress(machine) => Some((Command::SetSsh, vec![machine.clone()])),
-            Target::HandOver(who) => Some((Command::HandOver, vec![who.clone()])),
-            Target::ToWindow(window) => Some((Command::TabToWindow, vec![window.clone()])),
             Target::Forward(f) => Some(f.command()),
-            Target::Extension(repository) => Some((Command::Extensions, vec![repository.clone()])),
+            _ => self.single_argument().map(|(command, argument)| (command, vec![argument.to_owned()])),
+        }
+    }
+
+    fn single_argument(&self) -> Option<(Command, &str)> {
+        match self {
+            Target::HideBlock(id) => Some((Command::HideBlock, id)),
+            Target::ShowBlock(id) => Some((Command::ShowBlock, id)),
+            Target::StackNode(name) => Some((Command::TurnStack, name)),
+            Target::Layout(name) => Some((Command::SwitchLayout, name)),
+            Target::SshAddress(machine) => Some((Command::SetSsh, machine)),
+            Target::HandOver(who) => Some((Command::HandOver, who)),
+            Target::ToWindow(window) => Some((Command::TabToWindow, window)),
+            Target::Extension(repository) => Some((Command::Extensions, repository)),
             _ => None,
         }
     }

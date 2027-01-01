@@ -12,6 +12,9 @@
 //! ([`Layout::current`]): the app sets it for each event to the window the
 //! event came from, and moving it copies or closes nothing.
 
+mod block_panes;
+mod block_state;
+mod groups;
 mod saved;
 mod terminal_windows;
 mod window_state;
@@ -21,6 +24,10 @@ use super::*;
 use crate::language::messages::panes;
 use crate::language::messages::refusals;
 use crate::language::{Said, Theirs};
+use crate::model::layout_card;
+pub(super) use block_panes::Shows;
+pub(super) use block_state::BlockState;
+pub use block_state::Change;
 pub use window_state::WindowState;
 
 /// How far a new window opens down and right of the one it came from,
@@ -82,6 +89,7 @@ impl Workspace {
 
     /// Forget window `window` (not the last): its own goes with it.
     fn forget_window(&mut self, window: WindowId) {
+        self.let_go_of_blocks(window, |_| true);
         if let Some(draft) = self.windows.remove(&window).and_then(|view| view.handover) {
             use crate::model::handover::protocol::{Call, Key, Request};
             let key = Key { window, generation: draft.generation };
@@ -99,6 +107,7 @@ impl Workspace {
         };
         let state = WindowState::opened_from(self.win());
         self.windows.insert(id, state);
+        self.arrange_groups(id);
         Ok(id)
     }
 
@@ -107,6 +116,7 @@ impl Workspace {
     pub fn new_window(&mut self) -> Result<WindowId, Said> {
         // Refused as a new session is, before any window opens.
         self.machines.starred_now()?;
+        self.place_for(layout_card::Asked::terminal())?;
         let from = self.layout.current();
         let id = self.open_view()?;
         self.enter(id);
@@ -136,6 +146,7 @@ impl Workspace {
             return Err(refusals::only_tab().into());
         }
         self.enter(from);
+        self.place_for(layout_card::Asked::tab())?;
         let id = self.open_view()?;
         if let Some(p) = position {
             self.change_view(id, |v| v.window_position = Some(p));
@@ -156,8 +167,13 @@ impl Workspace {
         if from == to {
             return Ok(());
         }
+        self.place_in(to, layout_card::Asked::tab())?;
         if self.win().zoomed.is_some_and(|z| self.layout.tab(tab).is_some_and(|t| t.root.contains(z))) {
             self.win_mut().zoomed = None;
+        }
+        self.prepare_tab_choice(to);
+        if self.strip.settings == Some(tab) {
+            self.layouts.copies.editor = Default::default();
         }
         self.layout.move_to_window(tab, to);
         self.settle_terminal_windows();
@@ -230,11 +246,17 @@ impl Workspace {
         Ok(())
     }
 
-    /// A private panel can outlive the window's last tab, even when hidden.
+    /// Close each window whose last tab went, but the last window. One whose
+    /// tabs a machine has yet to list hasn't lost them. A private
+    /// panel can outlive the window's last tab, even when hidden.
     pub(super) fn close_empty_windows(&mut self) {
+        self.note_windows_with_tabs();
         for window in self.layout.empty_windows() {
             if self.layout.windows().len() < 2 {
                 break;
+            }
+            if self.stays_without_tabs(window) || !self.awaited_tabs(window).is_empty() {
+                continue;
             }
             if self.view_of(window).is_some_and(|w| {
                 !matches!(w.panel.stage, crate::panel::Stage::Closed)
@@ -299,24 +321,45 @@ impl Workspace {
         self.raise.take()
     }
 
-    /// The panes of every window's tab shown, whether or not it can be seen.
-    pub fn shown_panes(&self) -> Vec<PaneId> {
-        self.layout.windows().iter().filter_map(|w| self.layout.active_in(*w)).flat_map(|t| t.root.panes()).collect()
+    /// Each window showing this terminal needs one redraw. Prefer the
+    /// keyboard's pane so that an echo there takes the fast path.
+    pub fn shown_where(&self, name: PaneId) -> Vec<(WindowId, PaneId)> {
+        let shows = |window: &WindowId| {
+            let same = |pane: &PaneId| self.panes.are_one(*pane, name);
+            let state = self.view_of(*window)?;
+            let pane = if state.tree.is_none() {
+                self.layout.active_in(*window)?.root.panes().into_iter().find(same)
+            } else {
+                let placement = self.placement_of(*window)?;
+                placement.keyboard().filter(same).or_else(|| placement.in_view().iter().copied().find(same))
+            };
+            Some((*window, pane?))
+        };
+        self.layout.windows().iter().filter_map(shows).collect()
     }
 
-    /// Each window's tab shown, while it can be seen: the tabs viewed
-    /// as long as one of the app's
-    /// windows has the focus.
-    pub fn viewed_tabs(&self) -> Vec<TabId> {
+    /// The panes of every window's tab shown that are in view there, whether
+    /// or not the window can be seen.
+    pub fn shown_panes(&self) -> Vec<PaneId> {
+        let placements = self.layout.windows().iter().filter_map(|w| self.placement_of(*w));
+        placements.flat_map(|placement| placement.in_view().to_vec()).collect()
+    }
+
+    /// The panes a person sees now: those in view in each window that isn't
+    /// minimised or hidden, while one of the app's windows has the focus.
+    pub fn viewed_panes(&self) -> Vec<PaneId> {
         if self.focused_window().is_none() {
             return Vec::new();
         }
-        self.windows()
-            .filter(|(_, v)| v.window_shown)
-            .filter_map(|(w, _)| self.layout.active_in(w).map(|t| t.id))
-            .collect()
+        let placements =
+            self.windows().filter(|(_, state)| state.window_shown).filter_map(|(w, _)| self.placement_of(w));
+        placements.flat_map(|placement| placement.in_view().to_vec()).collect()
     }
 }
 
+#[cfg(test)]
+mod control_tests;
+#[cfg(test)]
+mod screen_setup_tests;
 #[cfg(test)]
 mod tests;

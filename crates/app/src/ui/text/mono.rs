@@ -37,7 +37,7 @@ impl Fonts {
         let mut db = fontdb::Database::new();
         db.load_system_fonts();
         let mut files = HashMap::new();
-        let faces = query_mono(&db, &family)
+        let faces = query_mono(&db, &family, 400)
             .and_then(|ids| ids.into_iter().map(|id| read_now(&db, id, &mut files)).collect::<Option<Vec<_>>>());
         MonoFaces { family, faces }
     }
@@ -60,7 +60,7 @@ impl Fonts {
                 for (slot, (data, index)) in ids.iter_mut().zip(faces) {
                     let loaded = Loaded::new(data, index, family.clone())?;
                     self.fonts.push(loaded);
-                    *slot = FontId(self.fonts.len() as u16 - 1);
+                    *slot = FontId(self.fonts.len() - 1);
                 }
                 debug_assert_eq!(self.fonts.len(), start + 4);
                 self.monos.insert(family.clone(), ids);
@@ -68,23 +68,7 @@ impl Fonts {
             }),
         };
         let found = ids.is_some() || family == BUNDLED_MONO;
-        let ids = match ids {
-            Some(ids) => ids,
-            None => match self.monos.get(BUNDLED_MONO) {
-                Some(ids) => *ids,
-                None => {
-                    let mut ids = [FontId(0); 4];
-                    for (slot, data) in ids.iter_mut().zip(bundled::MONO) {
-                        let loaded =
-                            Loaded::new(Arc::new(data), 0, BUNDLED_MONO.into()).expect("the bundled fonts load");
-                        self.fonts.push(loaded);
-                        *slot = FontId(self.fonts.len() as u16 - 1);
-                    }
-                    self.monos.insert(BUNDLED_MONO.into(), ids);
-                    ids
-                }
-            },
-        };
+        let ids = ids.unwrap_or_else(|| self.bundled_mono());
         if ids != self.mono {
             self.mono = ids;
             // What each character falls back to depends on the face it lacked.
@@ -92,15 +76,30 @@ impl Fonts {
         }
         found
     }
+    pub(super) fn bundled_mono(&mut self) -> [FontId; 4] {
+        match self.monos.get(BUNDLED_MONO) {
+            Some(ids) => *ids,
+            None => {
+                let mut ids = [FontId(0); 4];
+                for (slot, data) in ids.iter_mut().zip(bundled::MONO) {
+                    let loaded = Loaded::new(Arc::new(data), 0, BUNDLED_MONO.into()).expect("the bundled fonts load");
+                    self.fonts.push(loaded);
+                    *slot = FontId(self.fonts.len() - 1);
+                }
+                self.monos.insert(BUNDLED_MONO.into(), ids);
+                ids
+            }
+        }
+    }
 }
 
 /// The installed faces of `mono` (regular, bold, italic, bold italic; a
 /// style the family lacks is its regular face), if it's installed.
-pub(super) fn query_mono(db: &fontdb::Database, mono: &str) -> Option<Vec<fontdb::ID>> {
+pub(in crate::ui) fn query_mono(db: &fontdb::Database, mono: &str, weight: u16) -> Option<Vec<fontdb::ID>> {
     let styles = [
-        (fontdb::Weight::NORMAL, fontdb::Style::Normal),
+        (fontdb::Weight(weight), fontdb::Style::Normal),
         (fontdb::Weight::BOLD, fontdb::Style::Normal),
-        (fontdb::Weight::NORMAL, fontdb::Style::Italic),
+        (fontdb::Weight(weight), fontdb::Style::Italic),
         (fontdb::Weight::BOLD, fontdb::Style::Italic),
     ];
     let family = [fontdb::Family::Name(mono)];
@@ -118,7 +117,7 @@ pub(super) fn query_mono(db: &fontdb::Database, mono: &str) -> Option<Vec<fontdb
 /// The bytes of installed face `id` and its index in them, read here and
 /// now (the terminal font chosen at start, before the first frame), once
 /// a file.
-pub(super) fn read_now(
+pub(in crate::ui) fn read_now(
     db: &fontdb::Database,
     id: fontdb::ID,
     files: &mut HashMap<PathBuf, Option<Blob>>,

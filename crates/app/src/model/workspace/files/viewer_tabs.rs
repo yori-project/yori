@@ -188,12 +188,12 @@ impl Workspace {
         if let Some(mode) = v.next_read() {
             self.read_viewer_inner(pane, mode);
         }
-        self.relayout_viewers();
+        self.relayout_viewers(&self.sizing_owners());
     }
 
     /// The viewer shown, if the tab shown is one.
     pub fn shown_viewer(&self) -> Option<(PaneId, &Viewer)> {
-        let pane = self.layout.focused()?;
+        let pane = self.keyboard_pane()?;
         self.viewers.get(&pane).map(|v| (pane, v))
     }
 
@@ -201,7 +201,7 @@ impl Workspace {
     /// changes view has the focus. Otherwise they find in the focused
     /// terminal pane (`find_keys`).
     pub fn finds_here(&self) -> bool {
-        self.layout.focused().is_some_and(|p| self.viewers.contains_key(&p) || self.changes.contains_key(&p))
+        self.keyboard_pane().is_some_and(|p| self.viewers.contains_key(&p) || self.changes.contains_key(&p))
     }
 
     /// Close viewer `pane`'s tab.
@@ -213,21 +213,17 @@ impl Workspace {
         self.layout_changed = true;
     }
 
-    pub(in super::super) fn relayout_viewers(&mut self) {
-        for window in self.layout.windows() {
-            let Some(g) = self.view_of(*window).and_then(|v| v.geometry) else { continue };
-            for tab in self.layout.tabs_in(*window) {
-                for (pane, rect) in tab.root.rects(g.pane_area, g.gap) {
-                    let Some(v) = self.viewers.get_mut(&pane) else { continue };
-                    let inner = g.terminal_rect(rect);
-                    let lines = v.doc().map_or(1, |d| d.lines.len());
-                    let gutter = lines.to_string().len().max(3) as f32 * g.cell_w + 12.0;
-                    v.rows = ((inner.h / g.cell_h.max(1.0)).floor() as usize).max(1);
-                    v.cols = (((inner.w - gutter) / g.cell_w.max(1.0)).floor() as usize).max(4);
-                    v.apply_location();
-                    v.scroll(0);
-                }
-            }
+    pub(in super::super) fn relayout_viewers(&mut self, owners: &[super::super::geometry::SizedView]) {
+        for owner in owners {
+            let Some(v) = self.viewers.get_mut(&owner.pane) else { continue };
+            let g = owner.geometry;
+            let inner = g.terminal_rect(owner.rect);
+            let lines = v.doc().map_or(1, |d| d.lines.len());
+            let gutter = lines.to_string().len().max(3) as f32 * g.cell_w + 12.;
+            v.rows = g.viewer_rows(inner);
+            v.cols = (((inner.w - gutter) / g.cell_w.max(1.)).floor() as usize).max(4);
+            v.apply_location();
+            v.scroll(0);
         }
         self.viewer_visibility();
     }
@@ -264,7 +260,7 @@ impl Workspace {
     }
 
     /// `machine` listed its sessions: viewers of it waiting for it (from
-    /// `layout.json`, or failed while it wasn't reached) are read now.
+    /// `window-state.json`, or failed while it wasn't reached) are read now.
     pub(in super::super) fn read_waiting_viewers(&mut self, machine: &MachineId) {
         if self.refused_on(machine).is_some() {
             return;

@@ -30,6 +30,9 @@ pub struct View {
 
 /// An app person and where their window's words came from.
 pub trait DrawnWordSteps {
+    /// The settled frame shows the whole line.
+    fn sees_drawn_line(&self, line: &str) -> impl Future<Output = Result<()>> + Send;
+
     /// They see `view`. Every word of the window is a language pack's, one of
     /// `names`, or the same in every language (a key, a path, an address, a
     /// number), and each text of Yori's own cut short has the rest in its
@@ -45,6 +48,20 @@ pub trait DrawnWordSteps {
 }
 
 impl DrawnWordSteps for Person {
+    async fn sees_drawn_line(&self, line: &str) -> Result<()> {
+        let app = self.app()?;
+        self.step(format!("sees {line:?}"), async {
+            poll(CHECK_TIMEOUT, || async {
+                let state = drawn(app).await?;
+                let lines: Vec<_> = texts(&state).iter().filter_map(|text| text["text"].as_str()).collect();
+                if lines.contains(&line) { Ok(()) } else { Err(format!("the window draws {lines:?}")) }
+            })
+            .await
+            .map_err(|seen| anyhow!("{seen}"))
+        })
+        .await
+    }
+
     async fn sees_only_pack_words(&self, view: &View, names: &[&str]) -> Result<()> {
         let app = self.app()?;
         let known: Vec<&str> = [AS_WRITTEN, view.as_written, names].concat();

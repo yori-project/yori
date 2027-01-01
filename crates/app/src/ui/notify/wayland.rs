@@ -38,6 +38,15 @@ pub fn activate(window: &winit::window::Window, token: &str) -> Result<bool, Str
     Ok(true)
 }
 
+/// Mark `window` as wanting attention, if it is a Wayland window: what a
+/// compositor allows one that has no token.
+pub fn ask_for_attention(window: &winit::window::Window) {
+    use winit::raw_window_handle::{HasWindowHandle as _, RawWindowHandle};
+    if window.window_handle().is_ok_and(|h| matches!(h.as_raw(), RawWindowHandle::Wayland(_))) {
+        window.request_user_attention(Some(winit::window::UserAttentionType::Informational));
+    }
+}
+
 impl Dispatch<wl_registry::WlRegistry, ()> for State {
     fn event(
         state: &mut State,

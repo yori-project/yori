@@ -52,7 +52,7 @@ fn git_jobs(effects: &[Effect]) -> Vec<GitJob> {
 fn the_changes_view_opens_as_a_tab_in_its_session_s_group_and_is_read() {
     let (mut w, pane) = read_pane(&[]);
     w.run(Command::Git(Git::OpenChanges), &[]).unwrap();
-    let view = w.layout.focused().unwrap();
+    let view = w.layout.stored_focus().unwrap();
     assert_ne!(view, pane);
     let tab = w.layout.tab_of(view).unwrap().id;
     assert_eq!(w.tab_title(tab).in_english(), "r · changes");
@@ -63,7 +63,7 @@ fn the_changes_view_opens_as_a_tab_in_its_session_s_group_and_is_read() {
     // Opening it again goes to it.
     w.focus(pane);
     w.run(Command::Git(Git::OpenChanges), &[]).unwrap();
-    assert_eq!(w.layout.focused(), Some(view));
+    assert_eq!(w.layout.stored_focus(), Some(view));
     assert_eq!(w.changes.len(), 1);
     // A read came back; it shows; closing the tab ends it.
     let local = w.machines.local_id().clone();
@@ -181,7 +181,7 @@ fn a_paste_goes_into_the_switchers_filter_or_the_commit_message_never_the_termin
     // The changes view: only while its message is being written.
     w.focus(pane);
     w.run(Command::Git(Git::OpenChanges), &[]).unwrap();
-    let view = w.layout.focused().unwrap();
+    let view = w.layout.stored_focus().unwrap();
     assert!(!w.git_field_open() && !w.paste_into_git_field("x"));
     w.changes_key(None, "c");
     assert!(w.git_field_open());
@@ -206,7 +206,7 @@ fn an_agent_target_waits_until_the_active_changes_view_is_left() {
     let (mut w, host) = read_pane(&[]);
     let machine = w.machines.local_id().clone();
     w.open_changes().unwrap();
-    let pane = w.layout.focused().unwrap();
+    let pane = w.layout.stored_focus().unwrap();
     let mut read = board().read.unwrap();
     read.status_mut().root = "/r".into();
     let answer = |w: &mut Workspace| {
@@ -244,11 +244,11 @@ fn a_focused_caller_diff_with_focus_reveals_target_in_an_existing_changes_view()
     w.take_effects();
     w.win_mut().window_focused = true;
     w.win_mut().window_shown = true;
-    let host = w.layout.focused().unwrap();
+    let host = w.layout.stored_focus().unwrap();
     live(&mut w, host, "/r");
     let machine = w.machines.local_id().clone();
     w.open_changes().unwrap();
-    let pane = w.layout.focused().unwrap();
+    let pane = w.layout.stored_focus().unwrap();
     let mut read = board().read.unwrap();
     read.status_mut().root = "/r".into();
     let answer = |w: &mut Workspace| {
@@ -267,7 +267,7 @@ fn a_focused_caller_diff_with_focus_reveals_target_in_an_existing_changes_view()
         ..Default::default()
     };
     w.on_app_action(&machine, OpenAsked { terminal_id: Some(10), target: OpenInApp::Changes(changes) });
-    assert_eq!(w.layout.focused(), Some(pane));
+    assert_eq!(w.layout.stored_focus(), Some(pane));
     answer(&mut w);
     assert_eq!(w.changes[&pane].selected, Some((List::Unstaged, "tests/auth.rs".into())));
     assert_eq!(w.changes[&pane].hunk, 0);

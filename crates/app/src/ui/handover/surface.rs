@@ -32,19 +32,10 @@ impl App {
         let gpu = self.gpu.as_ref().ok_or("graphics device is unavailable")?;
         let surface = instance.create_surface(window.clone()).map_err(|e| format!("drawing handover window: {e}"))?;
         let size = window.inner_size();
-        let mut config = surface
-            .get_default_config(&gpu.adapter, size.width.max(1), size.height.max(1))
-            .ok_or_else(|| "the handover window can't be drawn in".to_string())?;
-        let caps = surface.get_capabilities(&gpu.adapter);
-        if let Some(format) = caps.formats.iter().find(|f| !f.is_srgb()) {
-            config.format = *format;
-        }
-        config.present_mode = wgpu::PresentMode::Fifo;
-        surface.configure(&gpu.device, &config);
         let scale = window.scale_factor();
         let logical = size.to_logical::<f64>(scale);
         Ok(ReviewWindow {
-            surface: Surface { window, surface, config },
+            surface: Surface::configured(window, surface, gpu)?,
             scene: Scene::default(),
             size: (logical.width as f32, logical.height as f32),
             scale,
@@ -55,6 +46,7 @@ impl App {
             composing: false,
             selecting: false,
             scroll: super::EditorScroll::default(),
+            wheel: Default::default(),
             ime_area: None,
             drawn: 0,
         })
@@ -62,9 +54,7 @@ impl App {
 
     pub(super) fn review_resized(&mut self, review: ReviewId, size: winit::dpi::PhysicalSize<u32>) {
         if let (Some(win), Some(gpu)) = (self.reviews.get_mut(review), &self.gpu) {
-            win.surface.config.width = size.width.max(1);
-            win.surface.config.height = size.height.max(1);
-            win.surface.surface.configure(&gpu.device, &win.surface.config);
+            win.surface.resize(gpu, size);
             let logical = size.to_logical::<f64>(win.scale);
             win.size = (logical.width as f32, logical.height as f32);
             win.surface.window.request_redraw();
@@ -78,12 +68,14 @@ impl App {
         let look = Look {
             languages: &self.workspace.languages,
             theme: &self.theme,
+            dressed: None,
             mono_size: self.settings.terminal_font_size,
             ui_size: self.settings.ui_font_size,
-            cell: self.cell,
+            cell: self.personal_cell(),
             platform: self.platform,
             focused: win.focused,
             hover: win.hover.clone(),
+            hover_in: None,
             pointer: win.pointer,
             terminals: &self.terminals,
             blink_on: true,
@@ -110,15 +102,7 @@ impl App {
         let (Some(win), Some(gpu)) = (self.reviews.get_mut(review), &mut self.gpu) else {
             return;
         };
-        let texture = match win.surface.surface.get_current_texture() {
-            wgpu::CurrentSurfaceTexture::Success(t) | wgpu::CurrentSurfaceTexture::Suboptimal(t) => t,
-            wgpu::CurrentSurfaceTexture::Outdated | wgpu::CurrentSurfaceTexture::Lost => {
-                win.surface.surface.configure(&gpu.device, &win.surface.config);
-                win.surface.window.request_redraw();
-                return;
-            }
-            _ => return,
-        };
+        let Some(texture) = win.surface.acquire(gpu) else { return };
         win.drawn = self.workspace.version;
         let view = texture.texture.create_view(&wgpu::TextureViewDescriptor::default());
         gpu.draw(
@@ -140,5 +124,12 @@ impl App {
                 winit::dpi::PhysicalSize::new(cursor.w as f64 * k, cursor.h as f64 * k),
             );
         }
+    }
+}
+
+#[cfg(any(windows, feature = "harness"))]
+impl super::window::ReviewWindows {
+    pub(in crate::ui) fn surfaces_mut(&mut self) -> impl Iterator<Item = &mut Surface> {
+        self.by_review.values_mut().map(|review| &mut review.surface)
     }
 }

@@ -7,6 +7,7 @@ use super::icons::{cross, globe_icon, invite_icon, mic_icon, split_icon, to_tab_
 use super::{Drawing, PAD};
 use crate::language::messages::{browser, panes};
 use crate::language::{Said, Shown};
+use crate::model::blocks::LayoutPiece as Control;
 use crate::model::chat::panel::Button as ChatButton;
 use crate::model::commands::Command;
 use crate::model::layout::Rect;
@@ -28,10 +29,11 @@ pub(super) const BUTTON: f32 = 26.0;
 const GROUP_BUTTON: f32 = 34.0;
 /// The track's padding around its buttons.
 const TRACK_PAD: f32 = 2.0;
+pub(super) const TRACK_HEIGHT: f32 = BUTTON + 2.0 * TRACK_PAD;
 /// An icon in its button.
 const ICON: f32 = 12.0;
 /// The 1 px divider between quick actions and the built-in buttons, plus breathing room.
-const DIVIDER: f32 = 9.0;
+pub(super) const DIVIDER: f32 = 9.0;
 
 type DrawIcon = fn(&mut Scene, f32, f32, f32, Rgba);
 
@@ -107,8 +109,11 @@ pub(super) fn draw(s: &mut Scene, fonts: &mut Fonts, d: &Drawing) -> f32 {
         QuickTrack::None => 0.0,
     };
     let width = buttons.len() as f32 * BUTTON + chat_w + shells_w + quick_w + 2.0 * TRACK_PAD;
-    let height = BUTTON + 2.0 * TRACK_PAD;
+    let height = TRACK_HEIGHT;
     let track = Rect::new(d.at.right() - PAD.1 - width, d.mid() - height / 2.0, width, height);
+    if track.x < d.at.x {
+        return d.at.right();
+    }
     s.rect(track, over(ui.text.with_alpha(0.035), ui.pane), height / 2.0);
     let y = track.y + TRACK_PAD;
     let x = draw_standard_buttons(s, d, buttons, track.right() - TRACK_PAD, y);
@@ -248,39 +253,87 @@ fn draw_quick_menu(s: &mut Scene, d: &Drawing, at: Rect) {
     s.hit_area(at, target, d.look.show(Said::AsSent(format!("Quick actions ({})", d.quick.len()))));
 }
 
-/// The buttons shown, close first.
+/// The built-in track is drawn from right to left.
 fn shown(d: &Drawing) -> Vec<Button> {
+    use Control::*;
+    [Close, Zoom, Split, Browser, Mic, Invite]
+        .into_iter()
+        .filter(|piece| *piece == Close || piece.drops().iter().any(|p| d.shows(*p)))
+        .filter_map(|piece| button(d, piece))
+        .collect()
+}
+
+fn button(d: &Drawing, piece: Control) -> Option<Button> {
     let pane = d.pane;
-    let mut buttons = vec![Button {
-        target: Target::Close(pane),
-        icon: cross,
-        name: d.named(Command::ClosePane, Command::ClosePane.title()),
-        lit: false,
-    }];
-    if d.shows(Piece::Zoom) && d.bar.to_tab {
-        let name = d.named(Command::PaneToTab, Command::PaneToTab.title());
-        buttons.push(Button { target: Target::ToTab(pane), icon: to_tab_icon, name, lit: false });
-    } else if d.shows(Piece::Zoom) {
-        let words = if d.bar.zoomed { panes::zoom_back() } else { panes::zoom() };
-        let name = d.named(Command::ZoomPane, words);
-        buttons.push(Button { target: Target::Zoom(pane), icon: zoom_icon, name, lit: d.bar.zoomed });
+    Some(match piece {
+        Control::Close => Button {
+            target: Target::Close(pane),
+            icon: cross,
+            name: d.named(Command::ClosePane, Command::ClosePane.title()),
+            lit: false,
+        },
+        Control::Zoom if d.bar.to_tab => Button {
+            target: Target::ToTab(pane),
+            icon: to_tab_icon,
+            name: d.named(Command::PaneToTab, Command::PaneToTab.title()),
+            lit: false,
+        },
+        Control::Zoom => {
+            let words = if d.bar.zoomed { panes::zoom_back() } else { panes::zoom() };
+            Button {
+                target: Target::Zoom(pane),
+                icon: zoom_icon,
+                name: d.named(Command::ZoomPane, words),
+                lit: d.bar.zoomed,
+            }
+        }
+        Control::Split => Button {
+            target: Target::Split(pane),
+            icon: split_icon,
+            name: d.named(Command::SplitRight, panes::split()),
+            lit: false,
+        },
+        Control::Browser => Button {
+            target: Target::SplitBrowser(pane),
+            icon: globe_icon,
+            name: d.look.show(browser::split_browser()),
+            lit: false,
+        },
+        Control::Invite => Button {
+            target: Target::Invite(pane),
+            icon: invite_icon,
+            name: d.named(Command::Share, panes::invite()),
+            lit: false,
+        },
+        Control::Mic => return mic_button(d),
+        _ => return None,
+    })
+}
+
+pub(super) fn draw_one(s: &mut Scene, fonts: &mut Fonts, d: &Drawing, piece: Control, at: Rect) {
+    let y = d.mid() - BUTTON / 2.;
+    match piece {
+        Control::QuickActions => {
+            let track = Rect::new(at.x, y - TRACK_PAD, at.w, TRACK_HEIGHT);
+            s.rect(track, over(d.ui().text.with_alpha(0.035), d.ui().pane), TRACK_HEIGHT / 2.);
+            match quick_track(d) {
+                QuickTrack::Inline => draw_quick_inline(s, fonts, d, y, track.right()),
+                QuickTrack::Menu => draw_quick_menu(s, d, Rect::new(at.x, y, BUTTON, BUTTON)),
+                QuickTrack::None => {}
+            }
+        }
+        Control::Chat => {
+            draw_side_buttons(s, fonts, &Drawing { shells: None, ..*d }, at.right(), y);
+        }
+        Control::Shells => {
+            draw_side_buttons(s, fonts, &Drawing { chat: None, ..*d }, at.right(), y);
+        }
+        _ => {
+            if let Some(button) = button(d, piece) {
+                draw_standard_buttons(s, d, vec![button], at.right(), y);
+            }
+        }
     }
-    if d.shows(Piece::Split) {
-        let name = d.named(Command::SplitRight, panes::split());
-        buttons.push(Button { target: Target::Split(pane), icon: split_icon, name, lit: false });
-    }
-    if d.shows(Piece::Browser) {
-        let name = d.look.show(browser::split_browser());
-        buttons.push(Button { target: Target::SplitBrowser(pane), icon: globe_icon, name, lit: false });
-    }
-    if let Some(button) = mic_button(d) {
-        buttons.push(button);
-    }
-    if d.shows(Piece::Invite) {
-        let name = d.named(Command::Share, panes::invite());
-        buttons.push(Button { target: Target::Invite(pane), icon: invite_icon, name, lit: false });
-    }
-    buttons
 }
 
 fn mic_button(d: &Drawing) -> Option<Button> {

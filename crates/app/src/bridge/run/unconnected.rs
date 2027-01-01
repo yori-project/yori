@@ -79,13 +79,14 @@ fn refusal(effect: Effect, why: Said) -> Option<Notice> {
         Effect::ForkConversation(fork) => Some(Notice::ForkRefused { pane: fork.pane, why }),
         Effect::Arrange { op, .. } => Some(Notice::Arranged { op, result: Err(why) }),
         Effect::EndChecked { ending, .. } => {
-            Some(Notice::EndChecked { ending, outcome: crate::model::workspace::EndOutcome::Failed(why) })
+            Some(Notice::EndChecked { ending, outcome: crate::model::workspace::EndOutcome::NotAnswered(why) })
         }
         Effect::MovePrivate { op, .. } => Some(Notice::MovedPrivate { op, result: Err(why) }),
         Effect::EditPins { op, .. } => Some(Notice::PinsEdited { op, result: Err(why) }),
         Effect::ListFolder { machine, path, asker } => {
             Some(Notice::Listed { machine, path, asker, result: Err(Refusal::Other(why)) })
         }
+        Effect::FileOp(asked) => Some(unconnected_file_op(asked, why)),
         Effect::ReadFile { pane, .. } => Some(Notice::Read { pane, result: Err(why) }),
         Effect::WriteFile { pane, generation, .. } => Some(Notice::Written {
             pane,
@@ -108,7 +109,6 @@ fn machine_refusal(effect: Effect, why: Said) -> Option<Notice> {
         Effect::Worktrees(asked) => Some(Notice::Worktrees(asked.unanswered(why))),
         Effect::Forwards(asked) => Some(Notice::Forwards(asked.unanswered(why))),
         Effect::Setup(asked) => Some(Notice::Setup(asked.unanswered(why))),
-        Effect::FileOp(asked) => Some(unconnected_file_op(asked, why)),
         _ => None,
     }
 }

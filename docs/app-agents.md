@@ -73,7 +73,7 @@ more entries (the stand-in agent).
   The pin quick actions offer the **favourite agent** (the `agent`
   setting) where it is installed, else the most-used
   installed one on that machine (noting the fallback in its tooltip;
-  counted in `layout.json`).
+  counted in `window-state.json`).
 - The sidebar's **agents section** lists every agent (a catalog agent in
   the foreground, or a program that reports), on every machine and in
   sessions shared with you, with its mark, its line, where it runs, and

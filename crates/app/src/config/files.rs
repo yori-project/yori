@@ -164,16 +164,21 @@ fn led_to(path: &Path) -> std::io::Result<PathBuf> {
     }
 }
 
+/// A candidate name only. Exclusive creation establishes ownership.
+pub(super) fn temporary_name() -> std::io::Result<String> {
+    let mut bytes = [0u8; 16];
+    getrandom::fill(&mut bytes).map_err(std::io::Error::other)?;
+    Ok(format!(".yori-{:032x}.tmp", u128::from_ne_bytes(bytes)))
+}
+
 /// `bytes` in a new file beside `target`, on disk, with its permissions if it
 /// is there and `new`'s if not. Its folder is made if need be.
-fn write_beside(target: &Path, bytes: &[u8], new: NewFile) -> std::io::Result<PathBuf> {
+pub(super) fn write_beside(target: &Path, bytes: &[u8], new: NewFile) -> std::io::Result<PathBuf> {
     let dir = target.parent().unwrap_or_else(|| Path::new("."));
     std::fs::create_dir_all(dir)?;
-    let name = target.file_name().and_then(|n| n.to_str()).unwrap_or("settings.toml");
-    let temp = dir.join(format!(".{name}.{}.tmp", std::process::id()));
-    let _ = std::fs::remove_file(&temp);
-    let write = || {
-        let mut file = new.options().open(&temp)?;
+    let temp = dir.join(temporary_name()?);
+    let mut file = new.options().open(&temp)?;
+    let mut write = move || {
         if let Ok(old) = std::fs::metadata(target) {
             file.set_permissions(old.permissions())?;
         }
@@ -190,7 +195,7 @@ fn write_beside(target: &Path, bytes: &[u8], new: NewFile) -> std::io::Result<Pa
 }
 
 /// Rename `temp` over `target`.
-fn put_in_place(temp: &Path, target: &Path) -> std::io::Result<()> {
+pub(super) fn put_in_place(temp: &Path, target: &Path) -> std::io::Result<()> {
     if let Err(e) = std::fs::rename(temp, target) {
         let _ = std::fs::remove_file(temp);
         return Err(e);
@@ -200,7 +205,7 @@ fn put_in_place(temp: &Path, target: &Path) -> std::io::Result<()> {
 }
 
 /// The name of `file` on disk too (best effort: not every system can).
-fn sync_folder_of(file: &Path) {
+pub(super) fn sync_folder_of(file: &Path) {
     if let Some(Ok(folder)) = file.parent().map(std::fs::File::open) {
         let _ = folder.sync_all();
     }

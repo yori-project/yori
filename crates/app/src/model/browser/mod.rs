@@ -58,7 +58,7 @@ pub enum BrowserMode {
         path: String,
     },
     /// Ephemeral throwaway profile opened by an agent in a solo session.
-    /// Never saved to `layout.json` and isolated from `Browse` cookies/storage.
+    /// Never saved to `window-state.json` and isolated from `Browse` cookies/storage.
     Agent {
         /// Machine the owning solo session runs on.
         machine: MachineId,
@@ -367,7 +367,7 @@ fn looks_like_host_port(s: &str) -> bool {
     }
 }
 
-/// Strip query string and fragment before saving a Browse URL to `layout.json`.
+/// Strip query string and fragment before saving a Browse URL to `window-state.json`.
 pub fn strip_query_for_save(raw: &str) -> String {
     if raw == "about:blank" {
         return raw.to_string();

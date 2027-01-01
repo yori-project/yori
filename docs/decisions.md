@@ -106,6 +106,9 @@ Plugins choose bounded controls locally, independent of machines and
 sessions. Keep user-defined agents and general views in M10. Shipping
 and API stability remain separate decisions.
 
+*M5x and the panel API (owner, 2026-12-28).* Layouts come forward too (D40), and
+the panel API after them, in a gate of its own.
+
 **D18. Roles come from a transport grant** (accepted, owner, 2026-11-04).
 Refines D3, whose rule stands. The transport hands `Daemon::serve` a
 **grant**, not one role: *Owner of this machine* (the local socket; your
@@ -184,7 +187,7 @@ go in it (as D9 said).
 *Amended (owner, 2026-11-12; built):* only a
 **shared** session's structure is its machine's, as its daemon says
 (`SessionInfo::shared`); a solo session's tabs and splits are each
-device's own (`layout.json`), never sent, so its edits never wait for its
+device's own (`window-state.json`), never sent, so its edits never wait for its
 machine. The daemon still orders every edit of a shared one.
 
 **D24. A program's own mark may name that program; D12 forbids copying interfaces** (accepted, owner, 2026-11-06).
@@ -314,10 +317,10 @@ good monospace font is OFL, and OFL lets fonts be bundled with any
 software, sold or not, as long as the font isn't sold on its own and keeps
 its name and licence; it says nothing about the program it ships with.
 Consequences: the app ships JetBrains Mono (regular, bold, italic, bold
-italic) for terminals, Manrope (regular, medium, semibold) for the
-interface by default, and IBM Plex Sans (regular, medium, semibold) for
-the interface as a setting and for the outline of the app's icon, and on
-Linux may download Noto Sans JP from its publisher;
+italic) for terminals, IBM Plex Mono (OFL-1.1) for Scene,
+Manrope (regular, medium, semibold) for the
+default interface, and IBM Plex Sans (regular, medium, semibold) as a setting and for the icon,
+and on Linux may download Noto Sans JP from its publisher;
 `cargo deny` is unaffected (fonts aren't crates); D11's list for code is
 unchanged.
 
@@ -391,4 +394,20 @@ while blocking link-local/cloud metadata and Yori's own internal loopback
 ports (proxy and Agent CDP ports), tearing down tracked Remote Desktop
 tunnels immediately on pane close or untrust; the CEF helper enforces the
 viewer origin on all navigations and popups; and Remote Desktop panes stay
-ephemeral and device-local (`layout.json` excludes them).
+ephemeral and device-local (`window-state.json` excludes them).
+
+**D40. A layout is data and can change or hide anything; code comes only as a sandboxed extension** (accepted, owner, 2026-12-28; gate [M5x](gates/M5x.md); extends D15).
+A person arranges and restyles the whole window through a layout: a folder
+of their own holding a tree of blocks, its images and its fonts. Yori's own
+layout and theme are the owner's taste, a default and never a limit, so no
+block is required and any may be hidden, among them who is driving and a
+live microphone. A layout names no program, script or address. What it can't
+do is an extension's, through the panel API, with its isolation and
+permissions; there are no scripts or mods beside it. Why: people should be
+limited by their imagination and not by Yori, while Yori reaches every
+machine a person has, so code that isn't isolated would too. Consequences:
+where a layout has no place for something, Yori says so, with a trace to
+copy for an agent, and never opens it over the layout; only a dialog that
+waits for an answer, and the card that says why something failed, open over
+any layout; layouts are each device's own and never sent, so the daemon and
+a shared session's structure don't change.

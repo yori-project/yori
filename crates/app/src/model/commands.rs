@@ -24,6 +24,10 @@ pub enum Command {
     /// Close a window (else this one) with its tabs, asking first when a
     /// terminal would end; the last one quits.
     CloseWindow,
+    /// Minimize this window.
+    MinimizeWindow,
+    /// Maximize this window or restore its previous size.
+    MaximizeWindow,
     /// The next window, in the order they were opened.
     NextWindow,
     /// The previous window.
@@ -156,6 +160,28 @@ pub enum Command {
     /// Switch theme: needs `dark`, `light`, `system` or a theme
     /// file's name; Jump anywhere lists one for each.
     SwitchTheme,
+    /// Show another layout in this window: needs its name; Jump anywhere
+    /// lists one for each.
+    SwitchLayout,
+    /// Hide the node with this id in this window.
+    HideBlock,
+    /// Show a hidden node by id.
+    ShowBlock,
+    /// Show Yori's own layout in this window, all of its blocks shown.
+    ResetLayout,
+    /// Make the layout this window shows, as it is there, one of the person's
+    /// own, by its name: without one, Jump anywhere takes it.
+    SaveLayoutAs,
+    /// Copy the file of the layout this window shows, likewise.
+    DuplicateLayout,
+    /// Turn the stack containing the named child to it.
+    TurnStack,
+    /// Choose a terminal for a block.
+    ChooseTerminal,
+    /// Clear a terminal block without closing the terminal.
+    ShowNothing,
+    /// Show the block's terminal in its own tab or the one it already has.
+    OpenInPanes,
     /// Open the file that changes the chosen language's words, made if there
     /// is none.
     EditLanguageFile,

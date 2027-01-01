@@ -1,5 +1,5 @@
 //! The config folder: `settings.toml`, `keys.toml`, `snippets.toml`,
-//! `actions.toml`, `themes/`, `languages/` and `icons/actions/`, read,
+//! `actions.toml`, `themes/`, `languages/`, `icons/actions/` and `layouts/`, read,
 //! watched and written on a thread of its own, so the window never waits
 //! on the disk.
 //!
@@ -27,14 +27,15 @@ use crate::language::messages::config as says;
 use crate::language::{Languages, Said, Tag, Theirs};
 use crate::model::Problem;
 use crate::model::keymap::{Keymap, Platform};
+use crate::model::layouts::{CopyResult, Found, NewFile as NewLayout};
 use crate::model::quick_actions::icon_file::{self, ActionIcon};
 use crate::model::quick_actions::{self as actions, QuickActions};
-use crate::model::settings::{self, Settings};
+use crate::model::settings::{Settings, UsageReports};
 use crate::model::snippets::{Change, Snippet};
 use crate::model::theme::Theme;
 use crate::paths::Paths;
 use confirming::{CONFIRM_AFTER, Confirming};
-use files::{links_to_nothing, read};
+use files::read;
 use follower::Follower;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, mpsc};
@@ -49,8 +50,7 @@ pub const MAX_THEME_NAME: usize = 64;
 /// How long changes must stop before the folder is read again.
 pub const SETTLE: Duration = Duration::from_millis(40);
 /// The folders in the config folder that hold files of the person's.
-const FOLDERS: [&str; 3] = ["themes", languages::FOLDER, icon_file::FOLDER];
-/// The most writes waiting for the thread.
+const FOLDERS: [&str; 4] = ["themes", languages::FOLDER, icon_file::FOLDER, layouts::FOLDER];
 const QUEUE: usize = 16;
 
 /// A theme file in `themes/`.
@@ -83,6 +83,8 @@ pub struct Loaded {
     pub quick_actions: QuickActions,
     /// The person's icons for them, by file name.
     pub action_icons: Vec<ActionIcon>,
+    /// The person's layouts, those in use read.
+    pub layouts: Found,
     /// What's wrong in the files, each with its file and line.
     pub problems: Vec<Said>,
 }
@@ -100,6 +102,8 @@ pub struct Last {
     pub quick_actions: QuickActions,
     /// Their icons: one whose file hasn't changed isn't decoded again.
     pub action_icons: Vec<ActionIcon>,
+    /// The layouts, those whose files are read among them.
+    pub layouts: Found,
 }
 
 impl Loaded {
@@ -111,6 +115,7 @@ impl Loaded {
             snippets: self.snippets.clone(),
             quick_actions: self.quick_actions.clone(),
             action_icons: self.action_icons.clone(),
+            layouts: self.layouts.clone(),
         }
     }
 }
@@ -119,6 +124,9 @@ impl Loaded {
 pub enum Notice {
     /// The folder, read again (it changed, or was written).
     Loaded(Box<Loaded>),
+    /// Usage reports `settings.toml` leaves out, confirmed by a second read
+    /// that found everything else in it as it was.
+    UsageReports(UsageReports),
     /// A write: the id [`Config::set`] gave it, and whether it was done
     /// (or why not: then nothing changed).
     Saved {
@@ -134,6 +142,10 @@ pub enum Notice {
     /// The file asked for with [`Config::language_file`]: where it is, or why
     /// it couldn't be made. After the [`Notice::Loaded`] that has read it.
     LanguageFile(Result<PathBuf, Said>),
+    /// The result for one [`Config::write_layout`] request, before reloading.
+    LayoutWritten(u64, Result<CopyResult, Said>),
+    /// Completion callback fired after a config-thread layout write and reload.
+    LayoutWriteDone(layouts::LayoutWriteDone),
     /// The change to the quick actions asked of
     /// [`Config::change_quick_actions`], likewise.
     QuickActionsChanged(Result<(), String>),
@@ -148,6 +160,9 @@ enum Request {
     LanguageFile(Tag),
     QuickActions(actions::Change),
     AddIcon(PathBuf),
+    UseLayouts(Vec<String>),
+    WriteLayout(NewLayout),
+    RunLayoutWrite(layouts::LayoutWriteWork),
     Set { id: u64, key: String, value: toml::Value },
     Reload,
 }
@@ -164,23 +179,7 @@ pub struct Config {
 /// Read the folder now (at launch, before the window opens), over `last`.
 pub fn load(paths: &Paths, platform: Platform, last: &Last) -> Loaded {
     let mut problems = Vec::new();
-    let settings_text = read(&paths.config.join("settings.toml"));
-    let settings = match &settings_text {
-        Ok(Some(text)) => {
-            let (settings, p, _) = Settings::parse_over(text, &last.settings);
-            problems.extend(p.into_iter().map(|p| p.of("settings.toml")));
-            settings
-        }
-        Ok(None) if links_to_nothing(&paths.config.join("settings.toml")) => {
-            problems.push(says::of_file(Theirs::path("settings.toml"), says::link_to_nothing()).into());
-            Settings::default().of_an_unread_file()
-        }
-        Ok(None) => Settings::default(),
-        Err(why) => {
-            problems.push(says::of_file(Theirs::path("settings.toml"), why.clone()).into());
-            last.settings.of_an_unread_file()
-        }
-    };
+    let (settings, settings_text) = settings_file::load(&paths.config, &last.settings, &mut problems);
     let mut keymap = Keymap::defaults(platform);
     match read(&paths.config.join("keys.toml")) {
         Ok(Some(text)) => problems.extend(keymap.apply(&text).into_iter().map(|p| p.of("keys.toml"))),
@@ -194,8 +193,8 @@ pub fn load(paths: &Paths, platform: Platform, last: &Last) -> Loaded {
     problems.extend(action_problems.into_iter().map(Said::AsSent));
     let themes = themes(&paths.config.join("themes"), &mut problems);
     let language_files = languages::files(&paths.config.join(languages::FOLDER), &last.language_files, &mut problems);
-    let settings_text = settings_text.ok().flatten();
     let languages = languages::choose(&settings.language, &language_files, settings_text.as_deref(), &mut problems);
+    let layouts = layouts::load(&paths.config, &last.layouts, &mut problems);
     Loaded {
         settings,
         keymap,
@@ -205,6 +204,7 @@ pub fn load(paths: &Paths, platform: Platform, last: &Last) -> Loaded {
         snippets,
         quick_actions,
         action_icons,
+        layouts,
         problems,
     }
 }
@@ -287,6 +287,8 @@ impl Config {
             let _ = std::fs::create_dir_all(paths.config.join(folder));
         }
         let (requests, rx) = mpsc::sync_channel(QUEUE);
+        // Files supplied at launch must not trigger a second settings read.
+        layouts::supply_references(&paths.config);
         let watcher = watch::Watcher::new(&paths.config)?;
         let waker = watcher.waker();
         let thread = std::thread::Builder::new().name("yori-app-config".into()).spawn(move || {
@@ -343,6 +345,23 @@ impl Config {
         Ok(())
     }
 
+    /// Read the files of the layouts `names`, and of no others, now and
+    /// whenever one changes. Whether the thread was told: it isn't while too
+    /// many writes are waiting.
+    pub fn use_layouts(&self, names: Vec<String>) -> bool {
+        let told = self.requests.try_send(Request::UseLayouts(names)).is_ok();
+        self.waker.wake();
+        told
+    }
+
+    /// Write a layout's file; [`Notice::LayoutWritten`] says how it went.
+    /// Refused at once as [`Config::change_snippets`] is.
+    pub fn write_layout(&self, file: NewLayout) -> Result<(), Said> {
+        self.requests.try_send(Request::WriteLayout(file)).map_err(|_| says::too_many_changes())?;
+        self.waker.wake();
+        Ok(())
+    }
+
     /// Read the folder again (the window gained focus).
     pub fn reload(&self) {
         if self.requests.try_send(Request::Reload).is_ok() {
@@ -360,32 +379,22 @@ impl Drop for Config {
     }
 }
 
-/// Write `key = value` into the settings file at `path`, as an edit of
-/// its text read now.
-fn set(path: &Path, key: &str, value: &toml::Value) -> Result<(), Said> {
-    let text = read(path).map_err(|why| says::of_file(Theirs::path("settings.toml"), why))?.unwrap_or_default();
-    let new = settings::edit(&text, key, value).map_err(|p| says::fix_first(p.of("settings.toml")))?;
-    if new == text && path.exists() {
-        return Ok(());
-    }
-    write_atomic(path, new.as_bytes(), NewFile::Usual)
-        .map_err(|e| says::cant_write(Theirs::path("settings.toml"), Theirs::error(e)).into())
-}
-
 pub(crate) use files::{NewFile, write_atomic};
 pub use languages::LanguageFile;
+pub use layouts::read_in_use;
 pub use watch::Waker;
-
 mod action_icons;
 mod confirming;
 pub(crate) mod files;
 mod follower;
 mod languages;
+pub(crate) mod layout_files;
+pub(crate) mod layouts;
 mod quick_actions;
+mod settings_file;
 mod snippets;
-
-/// The OS's file notifications, and a way to wake the thread.
-mod watch;
 
 #[cfg(test)]
 mod tests;
+/// The OS's file notifications, and a way to wake the thread.
+mod watch;

@@ -1,15 +1,15 @@
-//! The window's model: the layout, each pane's terminal, every machine's
-//! sessions (`machines`), and what each command does. It never talks to the daemon
-//! itself: what it wants done is queued as [`Effect`]s, which the app
-//! hands to the client crate, and what the client hears comes back
-//! through the `on_…` calls. So every rule here is tested without a
-//! daemon or a window. The tabs come from each session's structure: [`tabs`].
+//! Window and session state. Commands queue effects for the client, whose replies
+//! and events return through the `on_…` methods. Session structures live in [`tabs`].
 
 mod agent_tools;
 mod agents;
 mod agents_view;
+mod arranging;
+mod asking;
 mod bar;
 mod bell;
+mod block_menu;
+pub use block_menu::BlockChoice;
 pub mod browser;
 mod changes;
 mod channels;
@@ -40,9 +40,13 @@ mod jump_anywhere;
 mod keep;
 mod language_file;
 mod language_font;
+mod layout_copies;
+pub(crate) use layout_copies::Menu as LayoutMenu;
+mod layouts;
 mod looking;
 pub(crate) mod machine_settings;
 mod mic;
+mod no_place;
 mod notify;
 mod pane_events;
 mod pane_menu;
@@ -57,7 +61,6 @@ mod resume;
 mod reveal;
 mod sandbox;
 mod sandbox_actions;
-pub use sandbox_actions::{SandboxCloneTarget, SandboxMountTarget};
 mod saved;
 mod screen_replies;
 mod section_menu;
@@ -73,6 +76,7 @@ mod system_open;
 mod tabs;
 mod terminal_find;
 mod titles;
+mod typing;
 mod update_all;
 mod update_pill;
 pub mod usage;
@@ -87,7 +91,6 @@ use super::jump::Target;
 use super::keymap::Keymap;
 use super::layout::{Layout, PaneId, TabId, WindowId};
 use super::machines::{MachineId, Machines, Place, Reach, SessionView};
-use super::pane::{Pane, ScreenSetup};
 use super::persist::SavedTab;
 use super::run::Run;
 use super::settings::LocalEcho;
@@ -102,9 +105,9 @@ pub use echo::{Echo, Echoing, PREVIEW, Say, spoken_text};
 pub use effect::Effect;
 pub use end_question::onlooker::{Onlooker, Who, onlooker_of};
 pub use end_question::{Scope, Watched};
-pub use ending::EndOutcome;
+pub use ending::{EndOutcome, QUIT_WAITS};
 pub use files::{Read, WriteError, WrittenFile, tree_path};
-pub use geometry::Geometry;
+pub use geometry::{Geometry, ResizeSource};
 pub use history::history_colour;
 pub use language_font::{Attempt, LanguageFont, Step as LanguageFontStep};
 pub use machine_settings::{
@@ -127,12 +130,13 @@ use std::path::PathBuf;
 use std::sync::Arc;
 pub use system_open::SystemOpen;
 pub use tabs::{ForkRequest, Group, MAX_ATTACHED, MAX_TABS, TabSlot};
+pub use typing::Typed;
 pub use update_pill::{Pill, Pressed};
 pub use windows::{CASCADE, WindowState};
 use yori_client::{Ratio, SessionId, TerminalId, TerminalState};
 // The tests of `git_actions` and `tabs::start_tests` take these from here.
 #[cfg(test)]
-use yori_client::{Size, StartTerminal, Started};
+use yori_client::{StartTerminal, Started};
 
 /// The smallest a pane may be made, in cells.
 pub const MIN_COLS: u16 = 20;
@@ -144,8 +148,8 @@ pub use reach::Daemon;
 pub struct Workspace {
     /// The tabs and splits.
     pub layout: Layout,
-    /// Every pane, of every tab.
-    pub panes: BTreeMap<PaneId, Pane>,
+    /// Every terminal open, and the panes that show them.
+    pub panes: super::panes::Panes,
     /// Device-local embedded Browser panes (Gate M8g).
     pub browsers: super::browser::state::BrowserState,
     /// Every machine the sidebar shows, this one first, with its sessions.
@@ -186,7 +190,7 @@ pub struct Workspace {
     /// The home folder new sessions start in, and `~` stands for.
     pub home: Option<PathBuf>,
     /// What's wrong in the files the person edits (`settings.toml`,
-    /// `keys.toml`, a theme, `layout.json`), shown until they're fixed.
+    /// `keys.toml`, a theme, `window-state.json`), shown until they're fixed.
     pub problems: Vec<Said>,
     /// Where typing is drawn before its echo (`local_echo`).
     pub local_echo: LocalEcho,
@@ -240,8 +244,6 @@ pub struct Workspace {
     /// that is about the reply budget's rate fixes it.
     #[cfg(test)]
     replies_at: Option<std::time::Instant>,
-    /// How every pane's screen is set up (the theme's look, the cursor's default).
-    setup: ScreenSetup,
     /// What Jump anywhere picked lately, most recent first (this run only).
     pub recent: Vec<Target>,
     /// The installed extensions, as last read from this device.
@@ -279,14 +281,14 @@ pub struct Workspace {
     pub diff_layout: super::changes::DiffLayout,
     /// Each session history tab's pane and its state:
     /// panes of the layout with no terminal, each a tab in its session's
-    /// group, this device's own (never in a structure, nor `layout.json`).
+    /// group, this device's own (never in a structure, nor `window-state.json`).
     pub history: BTreeMap<PaneId, super::history::View>,
     /// The panes a history tab's Resume started, each with
     /// that tab's pane, until its terminal starts or is refused.
     resumes: BTreeMap<PaneId, PaneId>,
     /// Each machine's worktrees as last listed, and the worktrees tabs
     /// open, by pane: this device's own, never in a structure
-    /// nor in `layout.json`.
+    /// nor in `window-state.json`.
     pub worktrees: super::worktrees::Tabs,
     /// Each shown pane's branch and diff, and when they're read again
     /// ([`bar`]).
@@ -313,7 +315,7 @@ pub struct Workspace {
     /// Global focus-following microphone pass-through state (M10i).
     pub mic: super::mic::MicModel,
     /// How many times each catalog agent was started on each machine from
-    /// this device (`layout.json`): a pin's most-used agent.
+    /// this device (`window-state.json`): a pin's most-used agent.
     pub agent_starts: BTreeMap<MachineId, BTreeMap<String, u32>>,
     /// The editor a pin's quick action opens (the `editor` setting):
     /// `None` for the catalog's first editor.
@@ -343,9 +345,8 @@ pub struct Workspace {
     pub settings_section: Section,
     /// The narrow settings tab's section button and its menu.
     pub settings_menu: SectionMenu,
-    /// How much of a window's width the content area's margins take
-    /// beside the sidebar (the theme's), as the window last told it.
-    pub content_margins: f32,
+    /// What the windows' arrangements come from.
+    pub layouts: layouts::Layouts,
     /// How far the settings tab's App section is scrolled, in logical
     /// pixels: the window holds it within what there is when it draws.
     pub settings_scroll: f32,
@@ -375,20 +376,21 @@ pub struct Workspace {
     pub chats: super::chat::Chats,
     /// Read-only log cache for helper shells viewed in the side panel.
     pub shells_cache: super::shells::ShellsCache,
-    /// First-launch quick start guide still pending until dismissed (`layout.json`).
+    /// First-launch quick start guide still pending until dismissed (`window-state.json`).
     pub quick_start_pending: bool,
-    /// Whether this device has asked the user to choose a preferred agent (`layout.json`).
+    /// Whether this device has asked the user to choose a preferred agent (`window-state.json`).
     pub preferred_agent_asked: bool,
 }
 
 impl Workspace {
     /// Take pending effects after updating what the pane looks at, views, and chat reads.
     pub fn take_effects(&mut self) -> Vec<Effect> {
+        self.size_where_used();
         self.tell_looking();
         self.note_viewed();
         self.chat_reads();
         self.mic_reconcile();
-        std::mem::take(&mut self.effects)
+        self.effects_by_terminal()
     }
 }
 

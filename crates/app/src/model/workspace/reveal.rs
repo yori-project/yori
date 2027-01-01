@@ -1,40 +1,52 @@
-//! Showing a machine, a pin or a section in the sidebar, and scrolling its
-//! rows.
+//! Showing a machine, a pin or a section in the lists that have it, and
+//! scrolling a list's rows.
 
 use super::super::files as f;
 use super::super::machines::MachineId;
-use super::super::sidebar::Row;
+use super::super::sidebar::{self, ListRows, Row, Rows};
 use super::Workspace;
+use crate::model::blocks::{Block, NodeId, Place, Places};
+use crate::model::layout_card::Asked;
 use crate::model::sidebar::Section;
+use std::collections::{HashMap, HashSet};
+use std::rc::Rc;
 use yori_client::PinId;
 
+/// The lists with a machine's row in them.
+const WITH_MACHINES: &[Block] = &[Block::Machines, Block::Files];
+
+/// A list as it scrolls, or would were it unfolded.
+pub(super) struct ScrolledList {
+    pub(super) id: NodeId,
+    pub(super) rows: Rc<Rows>,
+    /// How much of their height is in view.
+    pub(super) view: f32,
+    /// How far they scroll.
+    most: f32,
+}
+
 impl Workspace {
-    /// Show machine `id` in the sidebar: the full sidebar, from the rail,
-    /// scrolled so its row is at the top, expanded.
+    /// Show machine `id` in the first list of machines: unfolded, scrolled so
+    /// its row is at the top, expanded.
     pub fn reveal_machine(&mut self, id: &MachineId) {
-        if self.sidebar_shown() == super::ShownSidebar::Rail {
-            self.open_sidebar();
-        }
+        let list = self.bring_out(WITH_MACHINES);
         if self.machines.collapsed.remove(id) {
             self.keep_machines();
             self.layout_changed = true;
         }
-        let (rows, total) = super::super::sidebar::rows(self);
-        let view = super::super::sidebar::split(self, self.win().window.1).machines;
-        if let Some(y) = super::super::sidebar::scroll_to(&rows, id) {
-            self.win_mut().sidebar_scroll = y.min(self.sidebar_most(total, view));
+        let Some(list) = list else { return };
+        let Some(found) = self.scrolled_list(&list) else { return };
+        if let Some(y) = sidebar::scroll_to(&found.rows.placed, id) {
+            self.win_mut().scroll_to(list, y.min(found.most));
             self.win_mut().sidebar_anchor = None;
         }
     }
 
-    /// Show `machine`'s pin `pin` in the sidebar: the full sidebar, from
-    /// the rail, its machine and its group unfolded (as their own clicks
-    /// would), and its row kept at the top of the rows until the person
-    /// scrolls them.
+    /// Show `machine`'s pin `pin` in the first list that has pins: unfolded,
+    /// its machine and its group unfolded (as their own clicks would), and its
+    /// row kept at the top of the rows until the person scrolls them.
     pub(super) fn reveal_pin(&mut self, machine: &MachineId, pin: PinId) {
-        if self.sidebar_shown() == super::ShownSidebar::Rail {
-            self.open_sidebar();
-        }
+        self.bring_out(WITH_MACHINES);
         if self.machines.collapsed.remove(machine) {
             self.keep_machines();
             self.layout_changed = true;
@@ -54,58 +66,99 @@ impl Workspace {
     /// rows; once its row isn't drawn, it is let go.
     pub fn settle_sidebar_anchor(&mut self) {
         let Some((machine, pin)) = self.win().sidebar_anchor.clone() else { return };
-        let (rows, total) = super::super::sidebar::rows(self);
-        let view = super::super::sidebar::split(self, self.win().window.1).machines;
-        let row =
-            rows.iter().find(|r| matches!(&r.row, Row::Pin { machine: m, pin: p, .. } if *m == machine && *p == pin));
-        match row {
-            Some(r) => self.win_mut().sidebar_scroll = r.y.min(self.sidebar_most(total, view)),
+        let is_it = |row: &Row| matches!(row, Row::Pin { machine: m, pin: p, .. } if *m == machine && *p == pin);
+        let found = self.scrolled_lists(&self.list_ids(WITH_MACHINES)).into_iter().find_map(|list| {
+            let row = list.rows.placed.iter().find(|placed| is_it(&placed.row))?;
+            Some((list.id, row.y.min(list.most)))
+        });
+        match found {
+            Some((list, scroll)) => self.win_mut().scroll_to(list, scroll),
             None => self.win_mut().sidebar_anchor = None,
         }
     }
 
-    /// Show `section`: the
-    /// full sidebar, scrolled to it (the rail's icons).
+    /// Show `section`: the list that has it unfolded, scrolled to it (the
+    /// rail's icons).
     pub fn reveal_section(&mut self, section: Section) {
-        self.open_sidebar();
-        // The agents panel is always in view, at the foot.
         if section == Section::Agents {
-            self.win_mut().agents_scroll = 0.0;
+            if let Some(list) = self.bring_out(&[Block::Agents]) {
+                self.win_mut().scroll_to(list, 0.0);
+            }
             return;
         }
-        let (rows, total) = super::super::sidebar::rows(self);
-        let view = super::super::sidebar::split(self, self.win().window.1).machines;
-        let at = rows.iter().find(|r| matches!(&r.row, super::super::sidebar::Row::Section(s) if *s == section));
-        if let Some(r) = at {
-            self.win_mut().sidebar_scroll = r.y.min(self.sidebar_most(total, view));
+        let Some(list) = self.bring_out(&[Block::Machines]) else { return };
+        let Some(found) = self.scrolled_list(&list) else { return };
+        if let Some(r) = found.rows.placed.iter().find(|r| matches!(&r.row, Row::Section(s) if *s == section)) {
+            self.win_mut().scroll_to(list, r.y.min(found.most));
             self.win_mut().sidebar_anchor = None;
         }
     }
 
-    /// Scroll the sidebar's rows by `dy` logical pixels (down is positive),
-    /// within them: the agents panel's when `y` (from the window's top) is
-    /// in it, else the machines'.
-    pub fn scroll_sidebar_at(&mut self, y: f32, dy: f32) {
-        let split = super::super::sidebar::split(self, self.win().window.1);
-        if split.agents > 0.0 && y >= split.agents_top {
-            let (_, total) = super::super::sidebar::agent_rows(self);
-            let max = (total - split.agents).max(0.0);
-            self.win_mut().agents_scroll = (self.win_mut().agents_scroll + dy).clamp(0.0, max);
-            return;
+    /// Scroll the list `list` by `dy` logical pixels (down is positive),
+    /// within its rows.
+    pub fn scroll_list(&mut self, list: &NodeId, dy: f32) {
+        let Some(found) = self.scrolled_list(list) else { return };
+        let scroll = self.win().scroll_of(list) + dy;
+        self.win_mut().scroll_to(list.clone(), scroll.clamp(0.0, found.most));
+        if self.list_ids(WITH_MACHINES).contains(list) {
+            self.win_mut().sidebar_anchor = None;
         }
-        let (_, total) = super::super::sidebar::rows(self);
-        let max = self.sidebar_most(total, split.machines);
-        self.win_mut().sidebar_scroll = (self.win_mut().sidebar_scroll + dy).clamp(0.0, max);
-        self.win_mut().sidebar_anchor = None;
     }
 
-    /// Scroll the machines' rows by `dy` logical pixels (down is positive).
-    pub fn scroll_sidebar(&mut self, dy: f32) {
-        self.scroll_sidebar_at(0.0, dy);
+    fn scrolled_list(&self, list: &NodeId) -> Option<ScrolledList> {
+        self.scrolled_lists(std::slice::from_ref(list)).pop()
     }
 
-    /// How far the machines' rows scroll, `total` high in a `view`.
-    fn sidebar_most(&self, total: f32, view: f32) -> f32 {
-        (total + self.win().sidebar_fields - view).max(0.0)
+    /// Those of `lists` the current window has room for, for one arrangement
+    /// of it, and one more where any is folded: those as if all were unfolded.
+    pub(super) fn scrolled_lists(&self, lists: &[NodeId]) -> Vec<ScrolledList> {
+        let rows = ListRows::of(self);
+        let places = rows.places();
+        let shown = by_name(&places);
+        let is_folded = |id: &&NodeId| shown.get(id).is_some_and(|place| place.folded);
+        let folded: HashSet<&NodeId> = lists.iter().filter(is_folded).collect();
+        let unfolded = if folded.is_empty() { Places::default() } else { self.places_unfolded(&rows, &folded) };
+        let opened = by_name(&unfolded);
+        let scrolled = |id: &NodeId| {
+            let (places, by_name) = if folded.contains(id) { (&unfolded, &opened) } else { (&places, &shown) };
+            self.scrolled(&rows, places, by_name.get(id)?)
+        };
+        lists.iter().filter_map(scrolled).collect()
     }
+
+    fn scrolled(&self, rows: &ListRows, places: &Places, list: &Place) -> Option<ScrolledList> {
+        let block = list.block?;
+        let rows = rows.get(block, &list.draws);
+        let view = list.spot.map_or(0.0, |spot| places.list_view(list, spot).h);
+        let fields = if WITH_MACHINES.contains(&block) { self.win().sidebar_fields } else { 0.0 };
+        let most = (rows.height + fields - view).max(0.0);
+        Some(ScrolledList { id: list.id.clone(), rows, view, most })
+    }
+
+    /// The nodes of the current window that are one of `lists`, those in view
+    /// first.
+    pub(super) fn list_ids(&self, lists: &[Block]) -> Vec<NodeId> {
+        let places = self.outside();
+        let (open, rest): (Vec<_>, Vec<_>) = places
+            .drawn
+            .iter()
+            .filter(|place| place.block.is_some_and(|block| lists.contains(&block)))
+            .partition(|place| place.open().is_some());
+        open.into_iter().chain(rest).map(|place| place.id.clone()).collect()
+    }
+
+    /// Unfold the first of `lists`, and turn to it what it is stacked in: its
+    /// node, if the window's layout has one that isn't hidden.
+    fn bring_out(&mut self, lists: &[Block]) -> Option<NodeId> {
+        let Some(list) = self.list_ids(lists).into_iter().next() else {
+            let _ = self.place_for(Asked::machine());
+            return None;
+        };
+        self.turn_to(|node| node.id == list);
+        Some(list)
+    }
+}
+
+fn by_name(places: &Places) -> HashMap<&NodeId, &Place> {
+    places.drawn.iter().map(|place| (&place.id, place)).collect()
 }

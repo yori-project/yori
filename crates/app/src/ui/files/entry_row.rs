@@ -5,11 +5,11 @@
 
 use super::super::canvas::Canvas;
 use super::super::row_look::RADIUS;
-use super::super::scene::{Hit, Target};
+use super::super::scene::Target;
 use super::super::sidebar_drop::DropHighlight;
 use super::Editing;
 use super::inline_field;
-use super::pin_row::{draw_placed, place_buttons, push_placed_hits};
+use super::pin_row::{ButtonsRow, draw_placed, place_buttons, push_placed_hits};
 use super::tree_entry::{Entry, FolderMark, Lit, entry_x};
 use crate::language::Theirs;
 use crate::language::messages::files;
@@ -58,7 +58,8 @@ pub(super) fn entry_row(c: &mut Canvas, w: &Workspace, row: Rect, e: &EntryRow, 
     let target = Target::Entry { at: e.at.clone(), folder: e.folder };
     let row_menu_open = w.row_has_quick_menu(&action_row);
     let more_open = w.win().quick_more.as_ref().is_some_and(|m| m.from == MoreAnchor::Row(action_row.clone()));
-    let placed = place_buttons(w, &action_row, r, e.name, &on);
+    let buttons = ButtonsRow { row: &action_row, rect: r, name: e.name, on: &on };
+    let placed = place_buttons(w, c.s.list_slot(), buttons);
     let hovered = row_menu_open
         || c.look.hover.as_ref() == Some(&target)
         || placed.0.iter().any(|s| c.look.hover.as_ref() == Some(&s.target));
@@ -77,7 +78,7 @@ pub(super) fn entry_row(c: &mut Canvas, w: &Workspace, row: Rect, e: &EntryRow, 
     entry.name(c, base, nx, name_end);
     let (name, machine) = (Theirs::name(e.name), Theirs::name(&on));
     let label = if e.folder { files::folder_on(name, machine) } else { files::file_on(name, machine) };
-    c.s.hits.push(Hit { rect: r, target, label: c.look.show(label) });
+    c.s.hit_area(r, target, c.look.show(label));
     push_placed_hits(c.s, c.look, &placed);
 }
 

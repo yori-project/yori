@@ -95,7 +95,7 @@ fn with_no_selection_echo_reads_what_the_panes_program_last_copied_each_time_it_
     let (mut w, pane) = connected_one();
     // A pane that drives, its program's clipboard writes taken (the default setting).
     w.panes.get_mut(&pane).unwrap().presence.driver = Some(crate::model::pane::driver_for_tests("me", true, None));
-    let setup = crate::model::pane::ScreenSetup { clipboard_writes: true, ..w.setup.clone() };
+    let setup = crate::model::pane::ScreenSetup { clipboard_writes: true, ..w.win().screen_setup.clone() };
     w.set_screen_setup(setup);
     // The program copies what it selected by itself (OSC 52).
     w.on_pane_event(pane, Event::Output(Bytes::from_static(b"\x1b]52;c;Y29waWVkIHdvcmRz\x07")));

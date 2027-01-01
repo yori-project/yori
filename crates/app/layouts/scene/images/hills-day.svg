@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1200" viewBox="0 0 1920 1200">
+  <defs>
+    <linearGradient id="sky" x2="0" y2="1">
+      <stop stop-color="#69b7dc"/>
+      <stop offset=".54" stop-color="#ffe2bf"/>
+      <stop offset=".77" stop-color="#ffd9b8"/>
+    </linearGradient>
+    <linearGradient id="mist" x2="0" y2="1">
+      <stop stop-color="#779eb3"/>
+      <stop offset="1" stop-color="#d3e6df"/>
+    </linearGradient>
+    <linearGradient id="lake" x2="0" y2="1">
+      <stop stop-color="#f6ddbb"/>
+      <stop offset="1" stop-color="#53a6b1"/>
+    </linearGradient>
+  </defs>
+  <path fill="url(#sky)" d="M0 0H1920V1200H0Z"/>
+  <circle cx="1500" cy="244" r="148" fill="#fff5cf" opacity=".09"/>
+  <circle cx="1500" cy="244" r="108" fill="#fff5cf" opacity=".15"/>
+  <circle cx="1500" cy="244" r="78" fill="#fff6d6"/>
+  <path fill="#fff9ec" opacity=".55" d="M0 238Q95 226 189 233Q279 186 361 220Q420 215 484 242H0 M940 351Q1120 332 1260 334Q1320 319 1370 342L1650 354Z"/>
+  <path fill="url(#mist)" d="M0 520L220 378 395 515 540 444 775 567 1010 412 1060 426 1210 314 1375 451 1430 436 1615 567 1820 409 1920 478V940H0Z"/>
+  <path fill="#fff2d9" d="M1096 399L1210 314 1332 416 1239 377 1222 394 1191 363 1172 382 1159 379Z M135 433L220 378 309 448 232 413 210 422 197 410Z M1760 455L1820 409 1894 460 1818 438 1806 446 1796 440Z"/>
+  <path fill="#6c9da9" d="M0 430Q170 484 363 601T814 711Q1082 699 1368 555T1920 522V875H0Z"/>
+  <path fill="#458394" d="M0 736Q300 555 595 707Q923 864 1252 701T1920 526V911H0Z"/>
+  <path fill="url(#lake)" d="M0 839H1920V1200H0Z"/>
+  <path fill="#fff4ce" opacity=".6" d="M1190 847h461l-300 5z M1360 863h216l-138 6z M1270 898h340l-175 5z M1018 932h405l-120 6z M1330 965h212l-149 5z"/>
+  <path fill="#276474" d="M0 552Q130 576 345 714T944 872L0 925Z M1920 635Q1720 740 1640 789L1360 838H1920Z"/>
+  <path fill="#1e5061" d="M1920 745Q1808 768 1622 906L1068 1032 1920 1100Z"/>
+  <path fill="#154553" d="M0 883Q325 925 627 1077T1264 1124Q1633 1046 1920 944V1200H0Z"/>
+  <path fill="#154553" d="M12 929l44-94h-24l46-126 46 126h-24l44 94z M116 955l50-152 52 152Z M1670 1058l52-124h-23l50-146 50 146h-23l52 124z M1818 1016l42-137h-15l30-86 30 86h-15l42 137Z"/>
+</svg>

@@ -1,9 +1,5 @@
-//! Jump anywhere's button at the tab strip's right end, and its card,
-//! drawn over the
-//! window: the search field on its own dark box, the results under their
-//! groups' labels, each with its kind's chip, the letters that matched
-//! brightened and each command's key on a keycap, the selected one lime;
-//! and a footer that says how to move, or why a pick didn't run.
+//! Jump anywhere's button and search card. Row hits use absolute result
+//! indices so a click after scrolling picks the same item as the keyboard.
 
 mod snippet;
 
@@ -13,15 +9,13 @@ use super::canvas::Canvas;
 use super::menu_look;
 use super::scene::{Item, Look, Scene, Target, baseline, magnifier, over};
 use super::text::{Face, Fonts};
-use crate::language::messages::jump as says;
+use crate::language::messages::{jump as says, layouts};
 use crate::language::{Message, Shown, Theirs};
-use crate::model::jump::{Jump, Listed, Target as JumpTarget};
+use crate::model::jump::{Jump, Listed, Mode, Target as JumpTarget, VISIBLE};
 use crate::model::jump_order::{Group, group};
 use crate::model::layout::Rect;
 use crate::model::theme::{Rgba, UiColours};
 
-/// Result rows shown at once; the list scrolls to keep the selection in view.
-pub const VISIBLE: usize = 9;
 /// A result row's height, and a group's label's above its first row.
 const ROW: f32 = 44.0;
 const LABEL: f32 = 30.0;
@@ -35,9 +29,9 @@ const RADIUS: f32 = 18.0;
 /// A result's kind chip.
 const CHIP: f32 = 28.0;
 
-/// The first result shown, so that `selected` is in view.
+/// First visible result, including when the wheel has moved the list.
 pub fn first_shown(jump: &Jump) -> usize {
-    jump.selected.unwrap_or(0).saturating_sub(VISIBLE - 1).min(jump.results.len().saturating_sub(VISIBLE))
+    jump.top.min(jump.results.len().saturating_sub(VISIBLE))
 }
 
 #[allow(clippy::too_many_arguments)] // one run of text: where, in what, and what
@@ -67,20 +61,29 @@ fn text(
 /// top: a click on a result picks it, a click outside closes it. `does` is
 /// what Enter does with the one selected.
 pub fn draw(s: &mut Scene, jump: &Jump, does: Message, look: &Look, fonts: &mut Fonts) {
+    // Enter and a click grant control directly. Keep the action, recipient
+    // and keyboard hint together in the person's own type.
+    let rows = shown(jump);
+    let grant =
+        rows.iter().any(|r| jump.result(r.result).is_some_and(|item| matches!(item.target, JumpTarget::HandOver(_))));
+    let own = grant.then(|| look.person_look());
+    let look = own.as_deref().unwrap_or(look);
     let ui = &look.theme.ui;
     let (w, h) = s.size;
     s.rect(Rect::new(0.0, 0.0, w, h), ui.window.with_alpha(0.55), 0.0);
     s.unnamed_area(Rect::new(0.0, 0.0, w, h), Target::JumpOutside);
     let width = (w - 48.0).clamp(240.0, 640.0);
-    let rows = shown(jump);
     let list = if rows.is_empty() { ROW } else { rows.iter().map(|r| r.height()).sum() };
     let preview = snippet::preview_height(jump);
     let height = INSET + FIELD + 6.0 + list + preview + 6.0 + 1.0 + FOOTER;
     let card = Rect::new(((w - width) / 2.0).round(), (h * 0.12).clamp(16.0, 96.0).round(), width, height);
-    s.rect(card, ui.dialog, RADIUS);
+    s.rect(card, if grant { Rgba { a: 255, ..ui.dialog } } else { ui.dialog }, RADIUS);
     s.unnamed_area(card, Target::JumpCard);
     field(s, look, fonts, jump, Rect::new(card.x + INSET, card.y + INSET, card.w - 2.0 * INSET, FIELD));
     let mut y = card.y + INSET + FIELD + 6.0;
+    let track = Rect::new(card.x, y, card.w - 3.0, list);
+    let first = first_shown(jump);
+    menu_look::scroll_mark(s, ui, track, first..first + rows.len(), jump.results.len());
     if rows.is_empty() {
         let none = if jump.query.is_empty() { says::nothing() } else { says::nothing_matches() };
         text(s, fonts, Face::Ui, look.ui_size, card.x + 18.0, y, ROW, ui.label, look.show(none));
@@ -92,7 +95,7 @@ pub fn draw(s: &mut Scene, jump: &Jump, does: Message, look: &Look, fonts: &mut 
                 look,
                 fonts,
                 Rect::new(card.x + INSET + 10.0, y + 6.0, 0.0, LABEL - 6.0),
-                look.show(group.label()),
+                look.show(if jump.mode == Mode::Layouts { layouts::title() } else { group.label() }),
             );
             y += LABEL;
         }
@@ -152,7 +155,7 @@ fn field(s: &mut Scene, look: &Look, fonts: &mut Fonts, jump: &Jump, at: Rect) {
     let esc = menu_look::keycap(s, look, fonts, Rect::new(at.right() - 12.0, at.y + at.h / 2.0, 0.0, 0.0), "esc");
     let room = esc - 12.0 - x;
     if jump.query.is_empty() && jump.marked.is_none() {
-        let hint = fonts.fit_shown(Face::Ui, size, look.show(says::hint()), room - 4.0);
+        let hint = fonts.fit_shown(Face::Ui, size, look.show(jump.hint()), room - 4.0);
         text(s, fonts, Face::Ui, size, x + 4.0, at.y, at.h, ui.label, hint);
         caret(s, look, x, at.y, at.h);
         return;
@@ -360,7 +363,7 @@ pub(super) fn button(s: &mut Scene, look: &Look, fonts: &mut Fonts, b: Button) {
     let Button { at: pill, search_w, key: label, compact, mic } = b;
     let ui = &look.theme.ui;
     let hovered = look.hover == Some(Target::Jump);
-    let (rest, border, radius) = super::chrome::jump_style(look, pill);
+    let (rest, border, radius) = super::chrome::jump_style(s, look, pill);
     s.boxed(pill, if hovered && !mic.visible { ui.selected } else { rest }, border, 1.0, radius);
 
     let search = Rect::new(pill.x, pill.y, search_w.min(pill.w), pill.h);

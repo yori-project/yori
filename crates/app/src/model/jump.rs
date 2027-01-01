@@ -10,13 +10,16 @@
 //! however many sessions there are: at most [`MAX_CANDIDATES`] sessions
 //! and terminals are searched, each name by its first [`MAX_TITLE`]
 //! characters, the query is at most [`MAX_QUERY`] characters, and at most
-//! [`SHOWN`] results are kept, some of each group
+//! [`SHOWN`] ordinary results are kept, some of each group
 //! ([`super::jump_order::keep`]).
 
+use super::blocks::NodeId;
 use super::jump_order::group;
+use super::layouts::Copying;
 use super::snippets::Targeting;
 use crate::language::{Languages, Said, Shown};
 
+mod naming;
 mod score;
 mod target;
 
@@ -29,7 +32,9 @@ pub const MAX_QUERY: usize = 200;
 pub const MAX_CANDIDATES: usize = 10_000;
 /// How much of a name is searched, in characters.
 pub const MAX_TITLE: usize = 200;
-/// The most results kept (and listed).
+/// The number of rows in a page of results.
+pub const VISIBLE: usize = 9;
+/// The most results kept in ordinary search.
 pub const SHOWN: usize = 50;
 /// How many recently used things are remembered (this run only).
 pub const RECENT_KEPT: usize = 32;
@@ -137,20 +142,36 @@ impl Candidate {
     }
 }
 
+/// What the search field is for while Jump anywhere is open.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Mode {
+    /// Search everything.
+    Anywhere,
+    /// Choose a layout for this window.
+    Layouts,
+    /// Name a copy of a layout.
+    Naming(Copying),
+    /// Choose a terminal for this block.
+    Terminal(NodeId),
+}
+
 /// Jump anywhere while it's open.
 #[derive(Debug, Clone)]
 pub struct Jump {
+    /// Which list is open.
+    pub mode: Mode,
+    /// First visible result.
+    pub top: usize,
     /// What's typed.
     pub query: String,
     /// What an input method is composing into the query (never searched).
     pub marked: Option<String>,
     candidates: Vec<Candidate>,
-    /// The best matches, best first, at most [`SHOWN`].
+    /// The best matches, best first. Layouts keep every match.
     pub results: Vec<Found>,
     /// How many items match in all.
     pub count: usize,
-    /// The result picked by Enter: none once the snippet that was has gone
-    /// or says something else, until the person moves or types.
+    /// Enter cannot pick a selection scrolled away or invalidated by a refresh.
     pub selected: Option<usize>,
     /// Why the last pick didn't run, until the query changes.
     pub message: Option<Said>,
@@ -162,7 +183,14 @@ impl Jump {
     /// Open on `items` (in the list's own order) in `languages`' words, with
     /// `recent` (most recent first) ranking first while nothing is typed.
     pub fn new(items: Vec<Item>, recent: &[Target], languages: &Languages) -> Jump {
+        Self::in_mode(Mode::Anywhere, items, recent, languages)
+    }
+
+    /// Open a fresh list in the given mode, with an empty field.
+    pub(crate) fn in_mode(mode: Mode, items: Vec<Item>, recent: &[Target], languages: &Languages) -> Jump {
         let mut jump = Jump {
+            mode,
+            top: 0,
             query: String::new(),
             marked: None,
             candidates: Vec::new(),
@@ -185,8 +213,8 @@ impl Jump {
     pub fn set_items(&mut self, items: Vec<Item>, recent: &[Target], languages: &Languages) {
         let kept = self.selected_item().cloned();
         let none_was = self.selected.is_none() && !self.results.is_empty();
-        let shown: Vec<Target> =
-            (0..self.results.len()).filter_map(|i| self.result(i)).map(|i| i.target.clone()).collect();
+        let shown: std::collections::HashMap<_, _> =
+            (0..self.results.len()).filter_map(|i| Some((self.result(i)?.target.clone(), i))).collect();
         let before: std::collections::HashMap<Target, usize> =
             self.candidates.iter().enumerate().map(|(i, c)| (c.item.target.clone(), i)).collect();
         let mut items: Vec<(usize, Item)> =
@@ -197,25 +225,31 @@ impl Jump {
         }
         self.candidates = items.into_iter().map(|(_, item)| Candidate::new(item, languages)).collect();
         let message = self.message.take();
+        let top = self.top;
         self.search(recent);
+        self.top = top.min(self.results.len().saturating_sub(VISIBLE));
         self.message = message;
         if !shown.is_empty() {
-            let place = |f: &Found| shown.iter().position(|t| *t == self.candidates[f.item].item.target);
-            let mut results = std::mem::take(&mut self.results);
-            results.sort_by_key(|f| place(f).unwrap_or(usize::MAX));
-            self.results = results;
+            self.results
+                .sort_by_key(|f| shown.get(&self.candidates[f.item].item.target).copied().unwrap_or(usize::MAX));
         }
         let Some(kept) = kept else {
             self.selected = self.selected.filter(|_| !none_was);
             return;
         };
+        self.restore_selection(kept);
+    }
+
+    fn restore_selection(&mut self, kept: Listed) {
         let at = self.results.iter().position(|f| self.candidates[f.item].item.target == kept.target);
         let guarded = matches!(kept.target, Target::Snippet { .. } | Target::QuickAction { .. });
         self.selected = match (at, guarded) {
             (Some(at), true) => Some(at).filter(|at| self.result(*at) == Some(&kept)),
+            (None, _) if matches!(kept.target, Target::Layout(_)) => None,
             (None, true) => None,
             (at, false) => at.or(self.selected),
         };
+        self.clear_offscreen_selection();
     }
 
     /// The item at `i` of the results.
@@ -264,20 +298,36 @@ impl Jump {
         }
     }
 
-    /// Move the selection by `step`, wrapping: from none, to the first or
-    /// the last.
+    /// Move by rows, wrapping at either end. With no selection, start
+    /// at the corresponding edge of the visible page.
     pub fn step(&mut self, step: isize) {
-        let n = self.results.len() as isize;
-        if n > 0 {
-            let from = self.selected.map_or(if step > 0 { -1 } else { 0 }, |at| at as isize);
-            self.selected = Some((from + step).rem_euclid(n) as usize);
+        let n = self.results.len();
+        if n == 0 {
+            return;
         }
+        let edge = if step > 0 { self.top as isize - 1 } else { (self.top + VISIBLE).min(n) as isize };
+        let from = self.selected.map_or(edge, |i| i as isize);
+        let selected = (from + step).rem_euclid(n as isize) as usize;
+        self.selected = Some(selected);
+        self.top = self.top.clamp((selected + 1).saturating_sub(VISIBLE), selected);
+    }
+
+    /// Scroll the results without selecting a different command.
+    pub fn scroll(&mut self, rows: isize) {
+        self.top = self.top.saturating_add_signed(rows).min(self.results.len().saturating_sub(VISIBLE));
+        self.clear_offscreen_selection();
+    }
+
+    fn clear_offscreen_selection(&mut self) {
+        self.selected = self.selected.filter(|i| (self.top..self.top + VISIBLE).contains(i));
     }
 
     fn search(&mut self, recent: &[Target]) {
+        self.top = 0;
         self.message = None;
         self.selected = Some(0);
         let query: Vec<char> = fold(&self.query).into_iter().filter(|c| !c.is_whitespace()).collect();
+        let recent = if self.mode == Mode::Layouts { &[][..] } else { recent };
         let rank = |t: &Target| recent.iter().position(|r| r.same_for_recency(t)).unwrap_or(usize::MAX);
         let mut work = Work::default();
         let mut found: Vec<(Found, usize)> = self
@@ -285,7 +335,8 @@ impl Jump {
             .iter()
             .enumerate()
             .filter_map(|(i, c)| {
-                let (score, matched) = c.score(&query, &mut work)?;
+                let named = matches!(self.mode, Mode::Naming(_)).then(|| (0, Vec::new()));
+                let (score, matched) = named.or_else(|| c.score(&query, &mut work))?;
                 Some((Found { item: i, score, matched }, rank(&c.item.target)))
             })
             .collect();
@@ -294,7 +345,9 @@ impl Jump {
         let candidates = &self.candidates;
         let group_of = |f: &Found| group(&candidates[f.item].item.target);
         super::jump_order::sort(&mut found, !query.is_empty(), group_of);
-        super::jump_order::keep(&mut found, SHOWN, group_of);
+        if self.mode != Mode::Layouts {
+            super::jump_order::keep(&mut found, SHOWN, group_of);
+        }
         self.results = found.into_iter().map(|(f, _)| f).collect();
     }
 }

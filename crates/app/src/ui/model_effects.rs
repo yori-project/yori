@@ -26,18 +26,17 @@ impl App {
             self.dispatch_effect(effect);
         }
         self.flush_config_changes();
+        self.write_layout_copies();
+        self.follow_layouts();
     }
 
     fn dispatch_effect(&mut self, effect: Effect) {
         match effect {
-            Effect::Resize { pane, size } => {
-                self.resizes.insert(pane, size);
+            Effect::Resize { pane, size, source } => {
+                self.resizes.insert(pane, (size, source));
             }
             Effect::Input { pane, bytes } => {
-                if let Some(size) = self.resizes.remove(&pane) {
-                    self.resizes_sent += 1;
-                    self.bridge.send(Effect::Resize { pane, size });
-                }
+                self.flush_resize(pane);
                 self.bridge.send(Effect::Input { pane, bytes });
             }
             Effect::SystemOpen(SystemOpen::Page(url)) => self.links.open(&url),
@@ -52,6 +51,21 @@ impl App {
         }
     }
 
+    pub(super) fn send_resizes(&mut self) {
+        while let Some(&pane) = self.resizes.keys().next() {
+            self.flush_resize(pane);
+        }
+    }
+
+    fn flush_resize(&mut self, pane: crate::model::layout::PaneId) {
+        if let Some((size, source)) = self.resizes.remove(&pane)
+            && self.workspace.current_resize(pane, size, source)
+        {
+            self.resizes_sent += 1;
+            self.bridge.send(Effect::Resize { pane, size, source });
+        }
+    }
+
     fn flush_config_changes(&mut self) {
         if let Some(change) = self.workspace.snippets.take_change()
             && let Err(why) = self.config.change_snippets(change)
@@ -62,6 +76,24 @@ impl App {
             && let Err(why) = self.config.change_quick_actions(change)
         {
             self.workspace.on_quick_actions_changed(Err(why));
+        }
+    }
+
+    fn write_layout_copies(&mut self) {
+        for file in self.workspace.layouts.copies.take_asked() {
+            let id = file.id;
+            if let Err(why) = self.config.write_layout(file) {
+                self.workspace.on_layout_copied(id, Err(why));
+            }
+        }
+    }
+
+    /// Have the files read of the layouts the windows go by, once that is
+    /// others than before.
+    pub(super) fn follow_layouts(&mut self) {
+        let in_use = self.workspace.layouts_in_use();
+        if in_use != self.layouts_told && self.config.use_layouts(in_use.clone()) {
+            self.layouts_told = in_use;
         }
     }
 

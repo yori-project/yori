@@ -3,14 +3,15 @@
 //! update pill while it shows, what went wrong last, or that the daemon
 //! isn't connected), else the app's version, and at the right "Add a machine" (its plus) and the settings gear.
 
-use super::canvas::Canvas;
 use super::keep_end::fit_keeping_end;
 use super::row_look;
 use super::scene::{Look, Scene, Target, baseline, cog};
 use super::sidebar::{plus, text, text_size};
 use super::text::{Face, Fonts};
+use super::{bar_row, canvas::Canvas};
 use crate::language::messages::{commands, footer as messages};
 use crate::language::{Message, Said, Shown, Theirs};
+use crate::model::blocks::LayoutPiece as Piece;
 use crate::model::commands::Command;
 use crate::model::layout::Rect;
 use crate::model::machines::version_short;
@@ -27,26 +28,68 @@ const AVATAR: f32 = 32.0;
 const BUTTON: f32 = 30.0;
 /// The status's line beside the avatar.
 const LINE: f32 = 20.0;
+const STATUS_WITH_SPACER: f32 = 130.;
 
 /// Draw the footer in `area`: the sidebar's width inside its padding,
 /// [`HEIGHT`] high.
-pub(super) fn draw(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fonts, area: Rect) {
+pub(super) fn draw(mut c: Canvas, w: &Workspace, area: Rect, pieces: Option<&[Piece]>) {
+    let Canvas { s, look, fonts } = &mut c;
     let ui = &look.theme.ui;
     s.boxed(area, ui.selected.with_alpha(0.4), ui.button_border, 1.0, row_look::RADIUS + 2.0);
     let row = area.inset(PADDING, PADDING, PADDING, PADDING);
+    if let Some(pieces) = pieces {
+        return ordered(&mut c, w, row, pieces);
+    }
     let gear = Rect::new(row.right() - BUTTON, row.y + (row.h - BUTTON) / 2.0, BUTTON, BUTTON);
-    let settings_label = match w.keymap.label(Command::Settings) {
-        Some(keys) => messages::settings(Theirs::keys(keys)),
-        None => commands::settings(),
-    };
-    button(s, look, gear, Target::Settings, settings_label);
-    cog(s, gear.x + BUTTON / 2.0, gear.y + BUTTON / 2.0, 15.0, ui.label);
+    settings(s, w, look, gear);
     let add = Rect::new(gear.x - 2.0 - BUTTON, gear.y, BUTTON, BUTTON);
-    button(s, look, add, Target::AddMachine, commands::connect_machine());
-    plus(s, add.x + BUTTON / 2.0, add.y + BUTTON / 2.0, 15.0, ui.label);
+    add_machine(s, look, add);
     let beside = Rect::new(row.x, row.y, (add.x - 6.0 - row.x).max(0.0), row.h);
     let line = avatar(s, w, look, fonts, beside);
     status(s, w, look, fonts, line);
+}
+
+fn ordered(c: &mut Canvas, w: &Workspace, row: Rect, pieces: &[Piece]) {
+    for (piece, slot) in account_slots(row, pieces) {
+        let at = Rect { y: slot.y + (slot.h - BUTTON) / 2., h: BUTTON, ..slot };
+        match piece {
+            Piece::Avatar => {
+                avatar(c.s, w, c.look, c.fonts, slot);
+            }
+            Piece::Status => status(c.s, w, c.look, c.fonts, slot),
+            Piece::Settings => settings(c.s, w, c.look, at),
+            Piece::AddMachine => add_machine(c.s, c.look, at),
+            _ => bar_row::draw(c, w, piece, slot, Target::ToggleSidebar),
+        }
+    }
+}
+
+fn account_slots(row: Rect, pieces: &[Piece]) -> Vec<(Piece, Rect)> {
+    let fixed = |p| match p {
+        Piece::Settings | Piece::AddMachine => BUTTON,
+        Piece::Avatar => AVATAR,
+        _ => bar_row::width(p),
+    };
+    let room = row.w - pieces.iter().map(|&p| bar_row::spaced(fixed(p))).sum::<f32>();
+    let status_width = if pieces.contains(&Piece::Spacer) { room.min(STATUS_WITH_SPACER) } else { room };
+    bar_row::slots(row, pieces, |p| match p {
+        Piece::Status if status_width >= AVATAR => status_width,
+        _ => fixed(p),
+    })
+}
+
+fn settings(s: &mut Scene, w: &Workspace, look: &Look, gear: Rect) {
+    let label = match w.keymap.label(Command::Settings) {
+        Some(keys) => messages::settings(Theirs::keys(keys)),
+        None => commands::settings(),
+    };
+    button(s, look, gear, Target::Settings, label);
+    cog(s, gear.x + BUTTON / 2.0, gear.y + BUTTON / 2.0, 15.0, look.theme.ui.label);
+}
+
+fn add_machine(s: &mut Scene, look: &Look, add: Rect) {
+    button(s, look, add, Target::AddMachine, commands::connect_machine());
+    plus(s, add.x + BUTTON / 2.0, add.y + BUTTON / 2.0, 15.0, look.theme.ui.label);
 }
 
 /// A round icon button at `at`, filled while hovered.

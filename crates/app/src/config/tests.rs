@@ -1,5 +1,6 @@
+use super::settings_file::set;
 use super::*;
-use crate::model::settings::UsageReports;
+use crate::model::settings;
 use crate::model::snippets::{FILE, Text};
 use std::path::PathBuf;
 use std::time::Instant;
@@ -71,7 +72,7 @@ fn reading_is_bounded_and_a_broken_file_keeps_what_applied() {
 
 /// `f` on a thread of its own, which must finish within 5 s: a read
 /// that blocks fails the test instead of hanging it.
-fn within<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> T {
+pub(super) fn within<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> T {
     let (tx, rx) = mpsc::channel();
     std::thread::spawn(move || {
         let _ = tx.send(f());
@@ -79,7 +80,7 @@ fn within<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> T {
     rx.recv_timeout(Duration::from_secs(5)).expect("it blocked")
 }
 
-fn mkfifo(path: &Path) {
+pub(super) fn mkfifo(path: &Path) {
     let c = std::ffi::CString::new(path.as_os_str().as_encoded_bytes()).unwrap();
     // SAFETY: a NUL-terminated path.
     assert_eq!(unsafe { libc::mkfifo(c.as_ptr(), 0o600) }, 0, "{}", std::io::Error::last_os_error());
@@ -200,6 +201,7 @@ fn a_link_to_a_file_that_isnt_there_leaves_usage_reports_unknown() {
 fn heard_usage_reports(rx: &mpsc::Receiver<Notice>) -> UsageReports {
     match rx.recv_timeout(Duration::from_secs(5)).expect("a read in time") {
         Notice::Loaded(loaded) => loaded.settings.usage_reports,
+        Notice::UsageReports(confirmed) => confirmed,
         _ => panic!("nothing was asked"),
     }
 }
@@ -234,7 +236,28 @@ fn usage_reports_left_out_are_on_once_the_thread_has_read_that_again() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-fn paths_in(dir: &Path) -> Paths {
+/// Confirming them tells the window of them alone: the whole folder told
+/// again is a frame drawn by an app nobody is using.
+#[test]
+fn confirming_usage_reports_tells_nothing_else_unless_the_file_changed() {
+    let dir = scratch("confirm-alone");
+    let (tx, rx) = mpsc::channel();
+    let after = Duration::from_millis(300);
+    let config = Config::confirming_after(after, paths_in(&dir), Platform::Mac, Last::default(), move |n| {
+        let _ = tx.send(n);
+    })
+    .unwrap();
+    let heard = || rx.recv_timeout(Duration::from_secs(5)).expect("a read in time");
+    assert!(matches!(heard(), Notice::Loaded(_)), "the read at the start");
+    assert!(matches!(heard(), Notice::UsageReports(UsageReports::On)), "the second read, them alone");
+    // What was confirmed is kept by a read that comes after.
+    config.reload();
+    assert_eq!(heard_usage_reports(&rx), UsageReports::On);
+    drop(config);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+pub(super) fn paths_in(dir: &Path) -> Paths {
     Paths { yori_home: dir.into(), app_home: dir.into(), config: dir.into(), home: None }
 }
 

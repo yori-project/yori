@@ -28,6 +28,7 @@ pub use card::RowDrawn;
 use controls::{Style, text};
 
 /// What the form shows besides the settings themselves.
+#[derive(Clone)]
 pub struct Form<'a> {
     /// The settings that apply.
     pub settings: &'a Settings,
@@ -74,6 +75,15 @@ impl SaveOutcome {
     }
 }
 
+/// Navigation and editing within Settings.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Action {
+    /// Show this section.
+    Show(Section),
+    /// A control of the layout editor.
+    Layout(super::layout_editor::Hit),
+}
+
 /// A setting's new value, from a click.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Choice {
@@ -118,9 +128,10 @@ pub struct AppScroll {
 
 /// The settings page, in the settings tab's pane at `rect`.
 pub fn draw(s: &mut Scene, w: &Workspace, form: &Form, look: &Look, fonts: &mut Fonts, rect: Rect, focused: bool) {
-    let ui = &look.theme.ui;
-    let border = if focused { super::scene::over(ui.focus, ui.pane) } else { ui.border };
-    s.boxed(rect, ui.pane, border, 1.0, look.theme.pane.radius);
+    s.pane_card(look, rect, focused);
+    if w.layout_overlay() {
+        return super::layout_editor::placeholder(&mut super::canvas::Canvas { s, look, fonts }, rect);
+    }
     s.unnamed_area(rect, Target::SettingsPage);
     let page = sections::Page { w, form, look, width: SettingsWidth::of(rect.w) };
     match page.width {
@@ -172,7 +183,14 @@ fn section(s: &mut Scene, page: sections::Page, fonts: &mut Fonts, rect: Rect, c
         super::machines::draw(ink, area, column.x, column.w);
         return;
     }
-    rows(s, fonts, page, area, column);
+    if page.w.settings_section == Section::Extensions && page.w.win().panel.setting_up() {
+        s.trusted(area, |s| {
+            s.unnamed_area(area, Target::SettingsPage);
+            rows(s, fonts, page, area, column);
+        });
+    } else {
+        rows(s, fonts, page, area, column);
+    }
 }
 
 /// The page's whole width, the sections' column and the widest section,
@@ -198,6 +216,28 @@ fn header(s: &mut Scene, form: &Form, look: &Look, fonts: &mut Fonts, inner: Rec
         Style { face: Face::UiSemibold, size: title, colour: ui.text },
         look.show(commands::settings()),
     );
+    save_status(s, form, look, fonts, inner);
+    let quiet = Style { face: Face::Ui, size: small, colour: ui.label };
+    let file = look.show(settings::file(Theirs::path(form.file)));
+    let mut y = lines(s, fonts, Rect::new(inner.x, inner.y + 34.0, inner.w, 0.0), quiet, &file);
+    // What's wrong in the files, a line each (the first few).
+    for problem in form.problems.iter().take(4) {
+        let line = fonts.fit_shown(Face::Ui, small, look.languages.show(problem), inner.w);
+        text(
+            s,
+            fonts,
+            Rect::new(inner.x, y + 4.0, 0.0, LINE),
+            Style { face: Face::Ui, size: small, colour: ui.needs_you_text },
+            line,
+        );
+        y += 22.0;
+    }
+    y
+}
+
+pub(super) fn save_status(s: &mut Scene, form: &Form, look: &Look, fonts: &mut Fonts, inner: Rect) {
+    let ui = &look.theme.ui;
+    let small = look.ui_size * 12.5 / 13.0;
     let (status, colour) = match (form.saving, form.status) {
         (true, _) => (Some(settings::saving().into()), ui.label),
         (false, Some(SaveOutcome::Saved)) => (Some(settings::saved().into()), ui.running),
@@ -215,22 +255,6 @@ fn header(s: &mut Scene, form: &Form, look: &Look, fonts: &mut Fonts, inner: Rec
             status,
         );
     }
-    let quiet = Style { face: Face::Ui, size: small, colour: ui.label };
-    let file = look.show(settings::file(Theirs::path(form.file)));
-    let mut y = lines(s, fonts, Rect::new(inner.x, inner.y + 34.0, inner.w, 0.0), quiet, &file);
-    // What's wrong in the files, a line each (the first few).
-    for problem in form.problems.iter().take(4) {
-        let line = fonts.fit_shown(Face::Ui, small, look.languages.show(problem), inner.w);
-        text(
-            s,
-            fonts,
-            Rect::new(inner.x, y + 4.0, 0.0, LINE),
-            Style { face: Face::Ui, size: small, colour: ui.needs_you_text },
-            line,
-        );
-        y += 22.0;
-    }
-    y
 }
 
 /// `t` in `style` over as many lines as `at`'s width needs, from its top;
@@ -251,7 +275,7 @@ fn nav(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fonts, column: Rec
     let size = look.ui_size;
     for (i, section) in Section::ALL.iter().copied().enumerate() {
         let r = Rect::new(column.x, column.y + i as f32 * (NAV_ROW + 2.0), column.w, NAV_ROW);
-        let target = Target::SettingsSection(section);
+        let target = Target::SettingsAction(Action::Show(section));
         let on = w.settings_section == section;
         if on {
             s.rect(r, ui.accent, super::row_look::RADIUS);
@@ -296,6 +320,10 @@ fn about(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fonts, at: Rect)
 
 /// The chosen section's rows in `column`, from its top: where they end.
 fn section_rows(s: &mut Scene, fonts: &mut Fonts, page: sections::Page, column: Rect) -> f32 {
+    if page.w.settings_section == Section::Layouts {
+        let mut canvas = super::canvas::Canvas { s, look: page.look, fonts };
+        return super::layout_editor::draw(&mut canvas, page.w, column);
+    }
     if page.w.settings_section == Section::Snippets {
         let mut canvas = super::canvas::Canvas { s, look: page.look, fonts };
         return super::snippets::draw(&mut canvas, page.w, column);

@@ -5,6 +5,7 @@
 use super::App;
 use super::frame_pacing::ECHO_FAST_PATH;
 use crate::bridge::{Notice, NoticeGroup};
+use crate::model::layout::{PaneId, WindowId};
 use crate::model::workspace::Workspace;
 
 impl App {
@@ -69,6 +70,7 @@ impl App {
                 self.reporting.answered(&machine, facts);
                 false
             }
+            Notice::AppBridgeAsk(machine, ask, reply) => self.handle_app_bridge(machine, ask, reply),
             Notice::Sessions(list) => {
                 self.workspace.on_sessions(list);
                 self.check_build();
@@ -236,21 +238,25 @@ impl App {
     /// installing the app): a newer build may be on disk. Panes in a tab
     /// that isn't shown feed their screens but draw nothing; one shown is
     /// drawn in its own window, whichever window is acted in.
-    fn pane_notice(&mut self, pane: crate::model::layout::PaneId, event: yori_client::Event) {
+    fn pane_notice(&mut self, pane: PaneId, event: yori_client::Event) {
         if matches!(event, yori_client::Event::Redraw(_)) {
             self.check_build();
         }
-        let layout = &self.workspace.layout;
-        let window =
-            layout.window_of_pane(pane).filter(|w| layout.active_in(*w).is_some_and(|t| t.root.contains(pane)));
+        let shown = self.workspace.shown_where(pane);
         let output = matches!(event, yori_client::Event::Output(_));
         self.workspace.on_pane_event(pane, event);
-        let Some(window) = window else { return };
+        for (window, pane) in shown {
+            self.pane_told(window, pane, output);
+        }
+    }
+
+    /// `pane`, which `window` shows, heard something, and `output` if so.
+    fn pane_told(&mut self, window: WindowId, pane: PaneId, output: bool) {
         if output {
             for key in self.keys.iter_mut().filter(|k| k.0 == pane) {
                 key.2 = true;
             }
-            if self.workspace.layout.active_in(window).map(|t| t.focus) == Some(pane) {
+            if self.workspace.chosen_pane_in(window) == Some(pane) {
                 self.active();
             }
             // A keypress's echo: drawn in the next frame, now. Consuming

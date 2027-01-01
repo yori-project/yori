@@ -2,14 +2,19 @@
 //! list changes, and going to what was picked.
 
 use super::super::commands::Command;
-use super::super::jump::{self, Forwarding, Item, Target};
+use super::super::jump::{self, Forwarding, Item, Jump, Mode, Target};
 use super::super::layout::WindowId;
 use super::super::machines::{MachineId, MachineView, SessionView};
 use super::Workspace;
 use crate::language::messages::jump as says;
+use crate::language::messages::layouts;
 use crate::language::messages::words::joined;
-use crate::language::{Message, Said, Theirs};
+use crate::language::{Message, Theirs};
+use crate::model::layouts::names;
 use crate::model::sidebar;
+
+mod opening;
+mod stacks;
 
 impl Workspace {
     /// What Jump anywhere lists, in its own order: each machine's sessions
@@ -18,7 +23,7 @@ impl Workspace {
     /// the rail shows), every pin of the machines this home owns, each
     /// other machine's SSH address and forwards, the open tabs, the snippets,
     /// the installed extensions, every command that runs alone, with its key,
-    /// and the themes.
+    /// the themes and the layout controls.
     /// At most [`jump::MAX_CANDIDATES`] sessions, terminals and pins.
     pub fn jump_items(&self) -> Vec<Item> {
         let mut items = self.session_items();
@@ -35,6 +40,8 @@ impl Workspace {
         items.extend(self.extension_items());
         items.extend(self.command_items());
         items.extend(self.theme_items());
+        items.extend(self.block_items());
+        items.extend(self.stack_items());
         items
     }
 
@@ -43,6 +50,7 @@ impl Workspace {
     fn session_items(&self) -> Vec<Item> {
         let local = self.machines.local_id();
         let mut items = Vec::new();
+        let picks = self.picked_block().is_some();
         for m in self.machines.owned().chain(self.machines.shared()) {
             let on = (&m.id != local).then(|| Theirs::name(&m.name));
             for s in &m.sessions {
@@ -50,12 +58,22 @@ impl Workspace {
                     return items;
                 }
                 items.push(session_item(m, s, on.clone()));
-                let terminals = if s.terminals.len() > 1 { s.terminals.as_slice() } else { &[] };
+                let terminals = if picks || s.terminals.len() > 1 { s.terminals.as_slice() } else { &[] };
                 let room = jump::MAX_CANDIDATES - items.len();
                 items.extend(terminals.iter().take(room).map(|t| terminal_item(m, s, t, on.clone())));
             }
         }
         items
+    }
+
+    /// Every terminal, for a block to show: at most [`jump::MAX_CANDIDATES`].
+    fn terminal_items(&self) -> Vec<Item> {
+        let local = self.machines.local_id();
+        let machines = self.machines.owned().chain(self.machines.shared());
+        let sessions = machines.flat_map(|m| m.sessions.iter().map(move |s| (m, s)));
+        let on = |m: &MachineView| (&m.id != local).then(|| Theirs::name(&m.name));
+        let terminals = sessions.flat_map(|(m, s)| s.terminals.iter().map(move |t| terminal_item(m, s, t, on(m))));
+        terminals.take(jump::MAX_CANDIDATES).collect()
     }
 
     /// Every machine (what the rail shows): "This machine" found by either
@@ -193,7 +211,7 @@ impl Workspace {
     /// Handing the focused pane over to anyone who watches it and may
     /// drive, while it drives.
     fn hand_over_items(&self) -> Vec<Item> {
-        let Some(p) = self.layout.focused().and_then(|p| self.panes.get(&p)).filter(|p| p.is_driving()) else {
+        let Some(p) = self.keyboard_pane().and_then(|p| self.panes.get(&p)).filter(|p| p.is_driving()) else {
             return Vec::new();
         };
         let item = |m: yori_client::Member| {
@@ -257,6 +275,42 @@ impl Workspace {
         items
     }
 
+    /// Open the layout list with a fresh query in this window.
+    pub(super) fn choose_layout(&mut self) {
+        let jump = Jump::in_mode(Mode::Layouts, self.layout_items(), &[], &self.languages);
+        self.win_mut().jump = Some(jump);
+    }
+
+    /// The layouts, Yori's own first.
+    fn layout_items(&self) -> Vec<Item> {
+        let item = |name: &str| Item {
+            target: Target::Layout(name.into()),
+            title: names::display(name),
+            detail: (name == self.win().layout.showing()).then(|| layouts::current().into()),
+            key: None,
+            runs: None,
+        };
+        self.layout_names().map(item).collect()
+    }
+
+    /// Each node offers the action that would change its visibility,
+    /// including those under a hidden parent.
+    fn block_items(&self) -> Vec<Item> {
+        self.tree()
+            .walk()
+            .map(|node| {
+                let id = node.id.as_str();
+                let name = Theirs::name(id);
+                let (target, title) = if self.win().change_of(node).is_hidden(node) {
+                    (Target::ShowBlock(id.into()), layouts::show_named(name))
+                } else {
+                    (Target::HideBlock(id.into()), layouts::hide_named(name))
+                };
+                Item { target, title: title.into(), detail: Some(layouts::layout().into()), key: None, runs: None }
+            })
+            .collect()
+    }
+
     /// The list changed under an open Jump anywhere: search it again.
     pub fn refresh_jump(&mut self) {
         // Each window's Jump anywhere, listed as from that window ("other
@@ -266,7 +320,13 @@ impl Workspace {
             self.windows().filter(|(_, v)| v.jump.is_some()).map(|(w, _)| w).collect();
         for window in open {
             self.layout.set_current(window);
-            let items = self.jump_items();
+            let Some(jump) = &self.win().jump else { continue };
+            let items = match &jump.mode {
+                Mode::Anywhere => self.jump_items(),
+                Mode::Layouts => self.layout_items(),
+                Mode::Terminal(_) => self.terminal_items(),
+                Mode::Naming(copying) => vec![Item::naming(*copying)],
+            };
             let (recent, languages) = (self.recent.clone(), self.languages.clone());
             if let Some(j) = self.win_mut().jump.as_mut() {
                 j.set_items(items, &recent, &languages);
@@ -280,33 +340,6 @@ impl Workspace {
         self.recent.retain(|t| !t.same_for_recency(&target));
         self.recent.insert(0, target);
         self.recent.truncate(jump::RECENT_KEPT);
-    }
-
-    /// Go to the pane showing `terminal`, or open its session and go
-    /// to the pane it got.
-    pub fn open_terminal(&mut self, machine: &str, session: &str, terminal: &str) -> Result<(), Said> {
-        let machine = MachineId::new(machine);
-        let shows = |w: &Workspace| {
-            w.panes
-                .values()
-                .find(|p| p.machine == machine && p.terminal.as_ref().is_some_and(|t| t.as_str() == terminal))
-                .map(|p| p.id)
-        };
-        if shows(self).is_none() {
-            self.open_session(session, Some(&machine))?;
-        }
-        if shows(self).is_none() {
-            self.open_terminal_tab(&machine, session, terminal)?;
-        }
-        match shows(self) {
-            Some(pane) => {
-                self.layout.focus(pane);
-                self.relayout();
-                self.layout_changed = true;
-                Ok(())
-            }
-            None => Err(says::no_such_terminal(Theirs::id(terminal)).into()),
-        }
     }
 }
 

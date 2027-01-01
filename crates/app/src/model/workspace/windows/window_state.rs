@@ -1,24 +1,37 @@
 //! One window's own state: what it shows and asks, made blank or
 //! opened from another.
 
+use super::super::super::blocks::{Node, NodeId};
 use super::super::super::jump::Jump;
 use super::super::super::layout::{PaneId, Rect};
+use super::super::super::layout_card::LayoutCard;
 use super::super::super::machines::MachineId;
+use super::super::super::placement::Kept;
 use super::super::SIDEBAR_DEFAULT;
 use super::super::agents::NewTabMenu;
 use super::super::dropdown::Dropdown;
 use super::super::geometry::Geometry;
+use super::super::layouts::Picked;
 use super::super::pane_menu::PaneMenu;
 use super::super::prompt::Prompt;
 use super::super::quick_actions::{GroupMenu, MoreMenu};
 use super::super::ssh::SshCard;
 use super::CASCADE;
+use super::block_panes::BlockPanes;
+use super::block_state::BlockState;
 use crate::language::Said;
+use std::sync::Arc;
 
 /// What a window has of its own, in [`Workspace::windows`].
 pub struct WindowState {
+    /// Colour and cell-pixel answers at this window's scale.
+    pub(crate) screen_setup: crate::model::pane::ScreenSetup,
+    pub(crate) node_sizes: Option<Arc<crate::model::blocks::NodeSizes>>,
+    pub(crate) node_screens: std::collections::HashMap<NodeId, crate::model::pane::ScreenSetup>,
     /// The window's logical size.
     pub window: (f32, f32),
+    /// How its blocks were last arranged, while nothing it goes by changes.
+    pub(in super::super) placed: Kept,
     /// The window's position, where the platform says.
     pub window_position: Option<(i32, i32)>,
     /// Where the OS draws the window's own buttons over it (macOS's close,
@@ -37,9 +50,22 @@ pub struct WindowState {
     /// The person asked for the full sidebar in a window too narrow for
     /// it, which shows it at its least width (`sidebar_fit`): this run's.
     pub sidebar_asked_open: bool,
-    /// How far the sidebar's rows are scrolled, in logical pixels (only the
-    /// rows on screen are drawn).
-    pub sidebar_scroll: f32,
+    /// The tree of the layout it shows, where that isn't Yori's own.
+    pub tree: Option<Arc<Node>>,
+    /// The layout the person picked for it.
+    pub layout: Picked,
+    /// What it has no place for, or what is wrong with a layout's file, until
+    /// it is closed.
+    pub layout_card: Option<LayoutCard>,
+    /// A short notice without a layout trace, dismissed by click or Escape.
+    pub layout_notice: Option<Said>,
+    /// What the person changed about the blocks of that layout.
+    pub(in super::super) blocks: BlockState,
+    /// What its `terminal` blocks show.
+    pub(in super::super) block_panes: BlockPanes,
+    /// How long the lists that share their room with other blocks were when
+    /// the window was last measured, by node.
+    pub(in super::super) list_lengths: Vec<(NodeId, f32)>,
     /// How much taller the machines' rows are drawn than they are laid out:
     /// a field open among them ([`super::super::super::sidebar::rows`]).
     pub sidebar_fields: f32,
@@ -47,14 +73,13 @@ pub struct WindowState {
     /// drawn, the rows are scrolled to put it at the top, until the person
     /// scrolls them.
     pub sidebar_anchor: Option<(MachineId, yori_client::PinId)>,
-    /// How far the agents panel at the sidebar's foot is scrolled, apart from
-    /// the machines' rows.
-    pub agents_scroll: f32,
     /// How far the strip is scrolled sideways, in pixels: the
     /// window keeps the selected tab in view whatever it says.
     pub strip_scroll: f32,
     /// What the UI measured; `None` until the window exists.
     pub geometry: Option<Geometry>,
+    /// What its panes were in view of when they were last sized.
+    pub(in crate::model::workspace) sized_in: Option<crate::model::placement::Views>,
     /// The pane zoomed to fill its tab, while it stays focused: this
     /// device's own, never in a structure.
     pub zoomed: Option<PaneId>,
@@ -66,6 +91,9 @@ pub struct WindowState {
     pub window_shown: bool,
     /// The window is full screen.
     pub full_screen: bool,
+    /// It was saved without a tab and hasn't had one since that comes back
+    /// at a launch: having none is no reason to close it.
+    pub without_tabs: bool,
     /// The pane menu, while it's open.
     pub pane_menu: Option<PaneMenu>,
     /// The sidebar right-click context menu, while it's open.
@@ -119,22 +147,33 @@ impl WindowState {
     pub(in super::super) fn blank() -> WindowState {
         WindowState {
             window: (1440.0, 900.0),
+            placed: Kept::default(),
             window_position: None,
             window_buttons: None,
             sidebar_visible: true,
             sidebar_width: SIDEBAR_DEFAULT,
             note_lines: 1,
             sidebar_asked_open: false,
-            sidebar_scroll: 0.0,
+            tree: None,
+            layout: Picked::default(),
+            layout_card: None,
+            layout_notice: None,
+            blocks: BlockState::default(),
+            block_panes: BlockPanes::default(),
+            list_lengths: Vec::new(),
             sidebar_fields: 0.0,
             sidebar_anchor: None,
-            agents_scroll: 0.0,
             strip_scroll: 0.0,
+            screen_setup: Default::default(),
+            node_sizes: None,
+            node_screens: Default::default(),
             geometry: None,
+            sized_in: None,
             zoomed: None,
             window_focused: false,
             window_shown: true,
             full_screen: false,
+            without_tabs: false,
             pane_menu: None,
             sidebar_menu: None,
             dropdown: None,
@@ -166,24 +205,35 @@ impl WindowState {
     pub(super) fn opened_from(from: &WindowState) -> WindowState {
         WindowState {
             window: from.window,
+            placed: Kept::default(),
             window_position: from.window_position.map(|(x, y)| (x + CASCADE, y + CASCADE)),
             window_buttons: None,
             sidebar_visible: from.sidebar_visible,
             sidebar_width: from.sidebar_width,
             note_lines: from.note_lines,
             sidebar_asked_open: false,
-            sidebar_scroll: 0.0,
+            tree: from.tree.clone(),
+            layout: from.layout.opened_again(),
+            layout_card: None,
+            layout_notice: None,
+            blocks: from.blocks.opened_again(),
+            block_panes: BlockPanes::default(),
+            list_lengths: Vec::new(),
             sidebar_fields: 0.0,
             sidebar_anchor: None,
-            agents_scroll: 0.0,
             strip_scroll: 0.0,
+            screen_setup: from.screen_setup.clone(),
+            node_sizes: from.node_sizes.clone(),
+            node_screens: from.node_screens.clone(),
             geometry: from.geometry,
+            sized_in: None,
             zoomed: None,
             window_focused: false,
             window_shown: true,
             // A window opened from a full-screen one opens at its size, not
             // full screen.
             full_screen: false,
+            without_tabs: false,
             pane_menu: None,
             sidebar_menu: None,
             dropdown: None,

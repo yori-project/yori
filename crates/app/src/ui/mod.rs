@@ -7,21 +7,25 @@
 //! ask for a frame, at most one per display refresh while output keeps
 //! coming (and presented through wgpu's vsync'd FIFO queue); output within
 //! 2 ms of a keypress in its pane is drawn in the next frame, never held
-//! back. With nothing changing the app wakes for nothing. The only timers
-//! run only while needed: `layout.json`'s write (at most once a second,
+//! back. With nothing changing the app wakes for nothing. Timers
+//! run only while needed: `window-state.json`'s write (at most once a second,
 //! while one is due), the cursor's blink (while the window has focus and
 //! for 30 s after the last output or input), and the 1 s limit on a
-//! program holding the frame (synchronized output).
+//! program holding the frame (synchronized output). Moving backgrounds
+//! share a deadline per window while playing.
 
 mod about_to_wait;
 mod agent_picker;
 pub mod agents_view;
+mod app_bridge;
 mod automation_answer;
 mod automation_files;
 mod automation_input;
+mod automation_layouts;
 mod automation_pointer;
 mod automation_rects;
 mod back_button;
+mod bar_row;
 pub mod boxdraw;
 mod browser;
 mod browser_agent_ui;
@@ -44,6 +48,7 @@ pub mod clipboard;
 pub mod connect;
 mod drag;
 mod dragout;
+mod dressed;
 mod dropdown;
 pub mod echo;
 mod event_loop;
@@ -67,10 +72,14 @@ pub mod jump;
 mod keep_end;
 mod keys;
 mod language_font;
+mod layout_card;
+mod layout_editor;
 pub mod link_opener;
 mod links;
+mod list_cards;
 pub mod locks;
 mod logo;
+mod look_assets;
 mod machine_drag;
 pub mod machines;
 mod menu_keys;
@@ -80,8 +89,10 @@ mod mic_loop;
 pub(crate) mod mic_pill;
 mod model_effects;
 pub mod newtab;
+mod not_answering;
 mod notices;
 pub mod notify;
+mod pane_cells;
 mod pane_find;
 mod pane_pointer;
 pub mod panebar;
@@ -102,27 +113,33 @@ pub(crate) mod quick_actions_group;
 mod quick_actions_keys;
 mod quick_actions_settings;
 mod quick_start;
+mod readable;
+mod reduced_motion;
 pub mod reopen;
 mod row_look;
 mod run_command;
 pub mod scene;
 mod scene_build;
 mod scroll;
+mod second_start;
 mod section_label;
 mod settings_apply;
 mod setup;
 pub mod share;
 mod shells;
+mod shutdown;
 pub mod sidebar;
 mod sidebar_card;
 mod sidebar_drop;
 pub(crate) mod sidebar_menu;
 mod sidebar_ops;
+mod sidebar_pointer;
 mod snippets;
 pub mod sound;
 pub mod sshcard;
 mod strip_dragging;
 mod surface;
+mod switcher_row;
 mod system_sounds;
 mod target_command;
 pub mod terminal;
@@ -139,7 +156,10 @@ mod viewer_image;
 mod viewer_keys;
 mod viewer_markdown;
 mod voice;
+mod wheel;
+mod window_edges;
 mod window_events;
+mod window_kind;
 mod windows;
 pub mod worktrees;
 
@@ -177,9 +197,9 @@ use view_keys::{Field, FieldFor};
 pub struct App {
     workspace: Workspace,
     theme: Theme,
+    assets: look_assets::Assets,
     settings: Settings,
     fonts: Fonts,
-    cell: (f32, f32),
     platform: Platform,
     paths: Paths,
     bridge: Bridge,
@@ -191,6 +211,8 @@ pub struct App {
     /// open (dropped before the event loop ends: `exiting`).
     locks: Option<locks::Locks>,
     /// Keys whose press ran an app command: their release goes nowhere.
+    /// The reset key is held since it was pressed.
+    reset_key_held: bool,
     app_keys: HashSet<yori_vt::Key>,
     /// libghostty-vt's encoders, set from the pane's screen before each use.
     key_encoder: KeyEncoder,
@@ -293,7 +315,7 @@ pub struct App {
     /// When a pane's guesses next change with time alone (given up on, or marked).
     guess_due: Option<Instant>,
     /// Each driving pane's latest size, sent to the daemon after the next frame.
-    resizes: std::collections::BTreeMap<PaneId, yori_client::Size>,
+    resizes: std::collections::BTreeMap<PaneId, (yori_client::Size, crate::model::workspace::ResizeSource)>,
     resizes_sent: u64,
     /// The cursor's blink: since when, the last output or input, and the next change.
     blink_epoch: Instant,
@@ -331,10 +353,13 @@ pub struct App {
     theme_pick: Option<(u64, JumpTarget)>,
     /// A terminal font being found on a thread of its own.
     mono_loading: bool,
-    /// What's wrong: at launch (`layout.json`), in the config files, with
-    /// the theme, and with the terminal font.
+    /// What's wrong: at launch (the saved state's files), with saving, in
+    /// the config files, with the theme, and with the terminal font.
     launch_problems: Vec<Said>,
+    saving_problem: Option<Said>,
     config_problems: Vec<Said>,
+    /// The layouts whose files the config thread was told to read.
+    layouts_told: Vec<String>,
     theme_problems: Vec<Said>,
     font_problem: Option<Said>,
     /// `settings.toml`'s place, as the settings tab says it.
@@ -357,6 +382,8 @@ pub struct App {
     reviews: handover::ReviewWindows,
     /// `window.close` in the last window, or ⌘Q: quit once the event is done.
     quit_asked: bool,
+    /// Since when a quit that may go waits for the closes under way.
+    quit_since: Option<Instant>,
     /// Keeps the macOS Quit menu target alive.
     quit_menu: Option<platform::QuitMenu>,
     /// The model's version the windows' titles were last set at.
@@ -365,24 +392,9 @@ pub struct App {
     browser_host: browser_host::BrowserHost,
     /// Pointer press, hover, and multi-click state for embedded Browser viewports.
     browser_pointer: browser_input::BrowserPointerState,
-    /// Viewer image/SVG surface texture IDs currently uploaded to `Gpu::surfaces`.
+    /// The windows brought forward for second starts: how often, and the last.
+    raises: u64,
+    raised: Option<crate::model::layout::WindowId>,
     viewer_surfaces: HashSet<u64>,
-}
-
-impl App {
-    // ---- saving the layout ----
-
-    fn save_now(&mut self) {
-        self.save_due = None;
-        self.last_save = Some(Instant::now());
-        self.workspace.layout_changed = false;
-        // Written on the saver's thread: the window never waits on the disk.
-        self.saver.save(self.workspace.saved());
-    }
-
-    fn quit(&mut self, event_loop: &ActiveEventLoop) {
-        self.quitting = true;
-        self.save_now();
-        event_loop.exit();
-    }
+    bridge_switches: Vec<app_bridge::PendingSwitch>,
 }

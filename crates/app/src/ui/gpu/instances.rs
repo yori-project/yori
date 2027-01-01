@@ -3,114 +3,104 @@
 //! device pixels. Its own module as the work between a scene and the GPU.
 
 use super::atlas::{ATLAS, GlyphKey, Placed, Slot};
+use super::paint::{Draw, View};
 use super::{Gpu, Instance, NO_CLIP};
 use crate::model::layout::Rect;
 use crate::model::theme::Rgba;
 use crate::ui::scene::{Item, Scene};
-use crate::ui::text::{FontId, Fonts};
+use crate::ui::text::{FontId, Fonts, Shaped};
+
+struct Batch<'a> {
+    out: Vec<Instance>,
+    draws: Vec<(u32, Draw)>,
+    area: [f32; 4],
+    fonts: &'a mut Fonts,
+    view: &'a View,
+}
+
+struct Run {
+    origin: [f32; 2],
+    size: f32,
+    colour: Rgba,
+}
 
 impl Gpu {
+    /// This evicts lookups. Vacated shelf space stays in the fixed-size texture until its next restart.
+    pub(in crate::ui) fn remove_faces(&mut self, ids: &std::collections::HashSet<crate::ui::text::FontId>) {
+        self.atlas.packer.glyphs.retain(|key, _| !matches!(key,GlyphKey::Glyph(id,..) if ids.contains(id)));
+    }
     /// Turn `scene` into instances at `scale` device pixels per logical
     /// one, shifted by `offset` (logical) so one pane can be drawn alone.
-    /// Also returns `(instance_index, surface_id)` pairs for `Item::Surface`.
+    /// Surface and paint draws split the ordinary instances at their index.
     pub(super) fn instances(
         &mut self,
         scene: &Scene,
         fonts: &mut Fonts,
-        scale: f32,
-        offset: (f32, f32),
-    ) -> (Vec<Instance>, Vec<(u32, u64)>) {
-        let mut out = Vec::with_capacity(scene.items.len());
-        let mut surfaces = Vec::new();
-        let px = |v: f32, o: f32| (v - o) * scale;
-        // Where what follows may draw (`Item::Clip`).
-        let mut area = NO_CLIP;
+        view: &View,
+    ) -> (Vec<Instance>, Vec<(u32, Draw)>) {
+        let mut batch =
+            Batch { out: Vec::with_capacity(scene.items.len()), draws: Vec::new(), area: NO_CLIP, fonts, view };
+        self.begin_paint(scene, view);
         for item in &scene.items {
-            match item {
-                Item::Clip(c) => {
-                    area = match c {
-                        Some(c) => {
-                            let r = snap(Rect::new(px(c.x, offset.0), px(c.y, offset.1), c.w * scale, c.h * scale));
-                            [r.x, r.y, r.x + r.w, r.y + r.h]
-                        }
-                        None => NO_CLIP,
-                    };
-                }
-                Item::Rect { rect, fill, border, border_width, radius } => {
-                    let r = snap(Rect::new(px(rect.x, offset.0), px(rect.y, offset.1), rect.w * scale, rect.h * scale));
-                    out.push(Instance {
-                        rect: [r.x, r.y, r.w, r.h],
-                        fill: fill.to_f32(),
-                        border: border.to_f32(),
-                        extra: [0.0; 4],
-                        params: [
-                            radius * scale,
-                            (border_width * scale).max(if *border_width > 0.0 { 1.0 } else { 0.0 }),
-                            0.0,
-                            0.0,
-                        ],
-                        clip: area,
-                    });
-                }
-                Item::Line { from, to, width, colour } => {
-                    let (a, b) =
-                        ((px(from.0, offset.0), px(from.1, offset.1)), (px(to.0, offset.0), px(to.1, offset.1)));
-                    let w = width * scale;
-                    let pad = w + 1.0;
-                    let r = Rect::new(
-                        a.0.min(b.0) - pad,
-                        a.1.min(b.1) - pad,
-                        (a.0 - b.0).abs() + 2.0 * pad,
-                        (a.1 - b.1).abs() + 2.0 * pad,
-                    );
-                    out.push(Instance {
-                        rect: [r.x, r.y, r.w, r.h],
-                        fill: colour.to_f32(),
-                        border: [0.0; 4],
-                        extra: [a.0, a.1, b.0, b.1],
-                        params: [0.0, 0.0, 2.0, w],
-                        clip: area,
-                    });
-                }
-                Item::Text { x, baseline, face, size, spacing, colour, text } => {
-                    let shaped = fonts.shape(*face, *size, *spacing, text.text());
-                    let (bx, by) = (px(*x, offset.0), px(*baseline, offset.1).round());
-                    // Each glyph in its own font: a fallback's for a character the face lacks.
-                    for g in &shaped.glyphs {
-                        self.glyph(
-                            &mut out,
-                            fonts,
-                            g.font,
-                            g.id,
-                            *size * g.scale * scale,
-                            (bx + g.x * scale).round(),
-                            (by + g.y * scale).round(),
-                            *colour,
-                            area,
-                        );
-                    }
-                }
-                Item::Glyph { x, baseline, font, glyph, size, colour, clip } => {
-                    let (gx, gy) = (px(*x, offset.0).round(), px(*baseline, offset.1).round());
-                    let clip = match clip {
-                        Some(c) => {
-                            let r = snap(Rect::new(px(c.x, offset.0), px(c.y, offset.1), c.w * scale, c.h * scale));
-                            [r.x, r.y, r.x + r.w, r.y + r.h]
-                        }
-                        None => NO_CLIP,
-                    };
-                    self.glyph(&mut out, fonts, *font, *glyph, size * scale, gx, gy, *colour, clip);
-                }
-                Item::Svg { rect, svg, dulled, alpha } => {
-                    self.push_svg(&mut out, *rect, svg, (*dulled, *alpha), (scale, offset, area));
-                }
-                Item::Surface { id, rect, radius } => {
-                    push_surface(&mut out, &mut surfaces, (*id, *rect, *radius), (scale, offset, area));
-                }
-                Item::Triangle { points, colour } => push_triangle(&mut out, *points, *colour, (scale, offset, area)),
-            }
+            self.push_item(&mut batch, item);
         }
-        (out, surfaces)
+        self.finish_paint(view, &mut batch.draws);
+        (batch.out, batch.draws)
+    }
+
+    fn push_item(&mut self, batch: &mut Batch, item: &Item) {
+        let view = batch.view;
+        let (scale, offset) = (view.scale, view.offset);
+        let (out, draws, area) = (&mut batch.out, &mut batch.draws, batch.area);
+        let px = |v: f32, o: f32| (v - o) * scale;
+        match item {
+            Item::Snapshot(radii) => draws.push((out.len() as u32, Draw::Snapshot(radii.map(|r| r * scale)))),
+            Item::Paint(p) => draws.extend(self.paint(p, view, area).map(|draw| (out.len() as u32, draw))),
+            Item::Clip(c) => batch.area = view.clip(*c),
+            Item::Rect { rect, fill, border, border_width, radius } => {
+                let stroke = Border { colour: *border, width: *border_width * scale };
+                out.push(rectangle(view.rect(*rect), *fill, stroke, radius * scale, area));
+            }
+            Item::Line { from, to, width, colour } => {
+                let (a, b) = ([px(from.0, offset.0), px(from.1, offset.1)], [px(to.0, offset.0), px(to.1, offset.1)]);
+                out.push(line(a, b, width * scale, *colour, area));
+            }
+            Item::Text { x, baseline, face, size, spacing, colour, text } => {
+                let shaped = batch.fonts.shape(*face, *size, *spacing, text.text());
+                let origin = [px(*x, offset.0), px(*baseline, offset.1).round()];
+                self.push_run(batch, &shaped, Run { origin, size: *size, colour: *colour });
+            }
+            Item::Glyph { x, baseline, font, glyph, size, colour, clip } => {
+                let (gx, gy) = (px(*x, offset.0).round(), px(*baseline, offset.1).round());
+                self.glyph(out, batch.fonts, *font, *glyph, size * scale, gx, gy, *colour, view.clip(*clip));
+            }
+            Item::Svg { rect, svg, dulled, alpha } => {
+                self.push_svg(out, *rect, svg, (*dulled, *alpha), (scale, offset, area));
+            }
+            Item::Surface { id, rect, radius } => {
+                push_surface(out, draws, (*id, *rect, *radius), (scale, offset, area));
+            }
+            Item::Triangle { points, colour } => push_triangle(out, *points, *colour, (scale, offset, area)),
+        }
+    }
+
+    fn push_run(&mut self, batch: &mut Batch, shaped: &Shaped, run: Run) {
+        let scale = batch.view.scale;
+        let [x, y] = run.origin;
+        // A fallback glyph can have both a different font and a different scale.
+        for g in &shaped.glyphs {
+            self.glyph(
+                &mut batch.out,
+                batch.fonts,
+                g.font,
+                g.id,
+                run.size * g.scale * scale,
+                (x + g.x * scale).round(),
+                (y + g.y * scale).round(),
+                run.colour,
+                batch.area,
+            );
+        }
     }
 
     fn push_svg(
@@ -155,7 +145,7 @@ impl Gpu {
         let k = 1.0 / ATLAS as f32;
         out.push(Instance {
             rect: [x + p.left as f32, y - p.top as f32, p.w as f32, p.h as f32],
-            fill: colour.to_f32(),
+            fill: modulation(p, colour).to_f32(),
             border: [0.0; 4],
             extra: [p.u as f32 * k, p.v as f32 * k, (p.u + p.w) as f32 * k, (p.v + p.h) as f32 * k],
             params: [0.0, 0.0, if p.colour { 3.0 } else { 1.0 }, 0.0],
@@ -254,6 +244,55 @@ pub(super) fn raster_size(w: u32, h: u32) -> (u32, u32) {
     (side(w), side(h))
 }
 
+impl View {
+    fn rect(&self, rect: Rect) -> Rect {
+        let (x, y) = self.offset;
+        snap(Rect::new((rect.x - x) * self.scale, (rect.y - y) * self.scale, rect.w * self.scale, rect.h * self.scale))
+    }
+
+    fn clip(&self, clip: Option<Rect>) -> [f32; 4] {
+        let Some(c) = clip else { return NO_CLIP };
+        let r = self.rect(c);
+        [r.x, r.y, r.x + r.w, r.y + r.h]
+    }
+}
+
+struct Border {
+    colour: Rgba,
+    width: f32,
+}
+
+fn rectangle(r: Rect, fill: Rgba, border: Border, radius: f32, clip: [f32; 4]) -> Instance {
+    let Border { colour, width } = border;
+    let width = if width > 0.0 { width.max(1.) } else { 0. };
+    Instance {
+        rect: [r.x, r.y, r.w, r.h],
+        fill: fill.to_f32(),
+        border: colour.to_f32(),
+        extra: [0.; 4],
+        params: [radius, width, 0., 0.],
+        clip,
+    }
+}
+
+fn line(a: [f32; 2], b: [f32; 2], w: f32, colour: Rgba, clip: [f32; 4]) -> Instance {
+    let pad = w + 1.0;
+    let r = Rect::new(
+        a[0].min(b[0]) - pad,
+        a[1].min(b[1]) - pad,
+        (a[0] - b[0]).abs() + 2.0 * pad,
+        (a[1] - b[1]).abs() + 2.0 * pad,
+    );
+    Instance {
+        rect: [r.x, r.y, r.w, r.h],
+        fill: colour.to_f32(),
+        border: [0.0; 4],
+        extra: [a[0], a[1], b[0], b[1]],
+        params: [0.0, 0.0, 2.0, w],
+        clip,
+    }
+}
+
 fn snap(r: Rect) -> Rect {
     let (x, y) = (r.x.round(), r.y.round());
     Rect::new(x, y, (r.x + r.w).round() - x, (r.y + r.h).round() - y)
@@ -261,14 +300,14 @@ fn snap(r: Rect) -> Rect {
 
 fn push_surface(
     out: &mut Vec<Instance>,
-    surfaces: &mut Vec<(u32, u64)>,
+    draws: &mut Vec<(u32, Draw)>,
     surf: (u64, Rect, f32),
     view: (f32, (f32, f32), [f32; 4]),
 ) {
     let (id, rect, radius) = surf;
     let (scale, offset, clip) = view;
     let r = snap(Rect::new((rect.x - offset.0) * scale, (rect.y - offset.1) * scale, rect.w * scale, rect.h * scale));
-    surfaces.push((out.len() as u32, id));
+    draws.push((out.len() as u32, Draw::Surface(id)));
     out.push(Instance {
         rect: [r.x, r.y, r.w, r.h],
         fill: [1.0, 1.0, 1.0, 1.0],
@@ -292,4 +331,16 @@ fn push_triangle(out: &mut Vec<Instance>, points: [(f32, f32); 3], colour: Rgba,
         params: [p[2].0, p[2].1, 4.0, 0.0],
         clip,
     });
+}
+
+fn modulation(mask: Placed, ink: Rgba) -> Rgba {
+    if mask.colour { Rgba { a: ink.a, ..Rgba::rgb(255, 255, 255) } } else { ink }
+}
+
+#[test]
+fn outline_ink_and_colour_masks_keep_their_own_rgb() {
+    let mask = Placed { left: 0, top: 0, w: 1, h: 1, u: 0, v: 0, colour: false };
+    let ink = Rgba { r: 4, g: 12, b: 100, a: 48 };
+    assert_eq!(modulation(mask, ink), ink);
+    assert_eq!(modulation(Placed { colour: true, ..mask }, ink), Rgba { a: ink.a, ..Rgba::rgb(255, 255, 255) });
 }

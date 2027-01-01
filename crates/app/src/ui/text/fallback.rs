@@ -25,9 +25,20 @@ impl Fonts {
     /// nothing is drawn for it, it is counted in [`Fonts::deferred`], and
     /// asked again on a later frame.
     pub fn font_for(&mut self, primary: FontId, c: char, emoji: bool) -> Option<FontId> {
+        if let Some(extra) = self.extra(primary) {
+            let own = extra.personal;
+            if !emoji && self.guarded(primary, |fonts| Some(fonts.loaded(primary).has(c))).unwrap_or(false) {
+                return Some(primary);
+            }
+            return self.personal_fallback(own, c, emoji);
+        }
         if !emoji && self.loaded(primary).has(c) {
             return Some(primary);
         }
+        self.device_fallback(primary, c, emoji)
+    }
+
+    pub(super) fn device_fallback(&mut self, primary: FontId, c: char, emoji: bool) -> Option<FontId> {
         if let Some(found) = self.fallback.get(&(c, emoji, primary)) {
             return Some(found.unwrap_or(primary));
         }
@@ -51,6 +62,23 @@ impl Fonts {
         };
         self.remember(c, emoji, primary, found);
         Some(found.unwrap_or(primary))
+    }
+
+    pub(super) fn shipped_for(&mut self, own: FontId) -> Option<FontId> {
+        if let Some(at) = self.mono.iter().position(|id| *id == own) {
+            return Some(self.bundled_mono()[at]);
+        }
+        Some(self.uis[0][self.ui.iter().position(|id| *id == own)?])
+    }
+
+    fn personal_fallback(&mut self, own: FontId, c: char, emoji: bool) -> Option<FontId> {
+        if !emoji && !self.loaded(own).has(c) {
+            let shipped = self.shipped_for(own)?;
+            if self.loaded(shipped).has(c) {
+                return Some(shipped);
+            }
+        }
+        self.font_for(own, c, emoji)
     }
 
     /// The installed font `c` is drawn in for `primary`: the next that has it
@@ -135,7 +163,7 @@ impl Fonts {
         }
         let set = self.loaded(font).at_weight(weight).map(|loaded| {
             self.fonts.push(loaded);
-            FontId(self.fonts.len() as u16 - 1)
+            FontId(self.fonts.len() - 1)
         });
         *self.weights.entry((font, weight)).or_insert(set.unwrap_or(font))
     }
@@ -195,7 +223,7 @@ impl Fonts {
         };
         let font = data.and_then(|data| Loaded::new(data, index, family)).map(|l| {
             self.fonts.push(l);
-            FontId(self.fonts.len() as u16 - 1)
+            FontId(self.fonts.len() - 1)
         });
         self.loaded.insert(id, font);
         Load::Ready(font)

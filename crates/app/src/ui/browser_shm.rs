@@ -10,7 +10,16 @@ use std::io::{BufRead, BufReader, Write};
 use std::net::TcpListener;
 use std::process::{Child, ChildStdin, ChildStdout};
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 use winit::event_loop::EventLoopProxy;
+
+/// How often a helper told to quit is asked after, and how many times before
+/// it is ended.
+const STOP_CHECK_EVERY: Duration = Duration::from_millis(20);
+const STOP_CHECKS: u32 = 10;
+
+/// The longest [`stop_helper`] waits for a helper to quit by itself.
+pub(super) const HELPER_STOPS_WITHIN: Duration = STOP_CHECK_EVERY.saturating_mul(STOP_CHECKS);
 
 /// Pick a free ephemeral port on loopback for the isolated Agent CDP listener.
 pub(super) fn pick_free_loopback_port() -> Option<u16> {
@@ -46,11 +55,11 @@ pub(super) fn stop_helper(mut child: Child, mut stdin: ChildStdin) {
     let _ = writeln!(stdin, "{{\"op\":\"quit\"}}");
     let _ = stdin.flush();
     drop(stdin);
-    for _ in 0..10 {
+    for _ in 0..STOP_CHECKS {
         if child.try_wait().ok().flatten().is_some() {
             return;
         }
-        std::thread::sleep(std::time::Duration::from_millis(20));
+        std::thread::sleep(STOP_CHECK_EVERY);
     }
     let _ = child.kill();
     let _ = child.wait();

@@ -21,11 +21,13 @@ impl Fonts {
     /// shaped again on a later frame.
     pub fn shape(&mut self, face: Face, size: f32, spacing: f32, text: &str) -> Arc<Shaped> {
         let primary = self.face(face);
-        let key = (primary, (size * 64.0) as u32 ^ ((spacing * 64.0) as u32) << 16, text.to_string());
+        let (scale, _) = self.ui_type(face);
+        let size = size * scale;
+        let spacing = letter_spacing(face, spacing, text);
+        let key = (primary, scale.to_bits(), size.to_bits(), spacing.to_bits(), text.to_string());
         if let Some(s) = self.shaped.get(&key) {
             return s.clone();
         }
-        let spacing = if face == Face::Mono || text.chars().all(has_a_case) { spacing } else { 0.0 };
         let deferred = self.deferred;
         let mut shaped = Shaped::default();
         let mut x = 0.0;
@@ -43,8 +45,9 @@ impl Fonts {
             } else {
                 1.0
             };
-            for g in self.shape_run(font, size * k, piece) {
-                shaped.glyphs.push(TextGlyph { font, id: g.id, x: x + g.dx, y: g.dy, scale: k });
+            let (font, glyphs) = self.shape_selected(font, size * k, piece);
+            for g in glyphs {
+                shaped.glyphs.push(TextGlyph { font, id: g.id, x: x + g.dx, y: g.dy, scale: k * scale });
                 x += g.advance + spacing;
             }
         }
@@ -67,7 +70,7 @@ impl Fonts {
         for cluster in clusters(text) {
             let piece = &text[cluster.clone()];
             let Some(first) = piece.chars().next() else { continue };
-            let font = self.font_for(primary, first, is_emoji(piece, emoji_by_default(first)));
+            let font = self.cluster_font(primary, piece, is_emoji(piece, emoji_by_default(first)));
             match runs.last_mut() {
                 Some((f, range)) if *f == font => range.end = cluster.end,
                 _ => runs.push((font, cluster)),
@@ -81,8 +84,8 @@ impl Fonts {
     /// capitals: between 1 (never smaller) and 1.6. Colour (emoji) fonts
     /// and a primary that doesn't say its capitals' height: 1.
     fn symbol_scale(&mut self, primary: FontId, font: FontId, piece: &str) -> f32 {
-        let p = &self.fonts[usize::from(primary.0)];
-        let f = &self.fonts[usize::from(font.0)];
+        let p = self.loaded(primary);
+        let f = self.loaded(font);
         if f.colour || p.cap_height <= 0.0 {
             return 1.0;
         }
@@ -93,7 +96,7 @@ impl Fonts {
             let ink = match self.inks.get(&(font, id)) {
                 Some(ink) => *ink,
                 None => {
-                    let f = &self.fonts[usize::from(font.0)];
+                    let f = &self.fonts[font.0];
                     let fr = swash::FontRef { data: (*f.data).as_ref(), offset: f.offset, key: f.key };
                     let mut scaler = self.scaler.builder(fr).size(64.0).normalized_coords(&f.coords).build();
                     let ink = scaler
@@ -117,12 +120,27 @@ impl Fonts {
 
     /// `text` in `font` at `size`, shaped with ligatures off, glyph by glyph.
     pub fn shape_run(&mut self, font: FontId, size: f32, text: &str) -> Vec<RunGlyph> {
+        if self.extra(font).is_some_and(|e| e.local) {
+            let start = std::time::Instant::now();
+            let glyphs = self.guarded(font, |fonts| Some(fonts.run(font, size, text))).unwrap_or_default();
+            let elapsed = start.elapsed();
+            #[cfg(test)]
+            let elapsed = elapsed + self.bank.shape_delay;
+            if elapsed > std::time::Duration::from_millis(50) && self.slow_shape(font) {
+                return vec![];
+            }
+            return glyphs;
+        }
+        self.run(font, size, text)
+    }
+
+    fn run(&mut self, font: FontId, size: f32, text: &str) -> Vec<RunGlyph> {
         let mut buffer = harfrust::Buffer::new();
         buffer.push_str(text);
         buffer.guess_segment_properties();
         let script = buffer.script();
         let direction = buffer.direction();
-        let loaded = &self.fonts[usize::from(font.0)];
+        let loaded = self.fonts.get(font.0).unwrap_or_else(|| &self.bank.faces[&font].loaded);
         let at = self.plans.iter().position(|(f, s, p)| *f == font && *s == script && p.direction() == direction);
         let at = match at {
             Some(i) => i,
@@ -226,26 +244,41 @@ impl Fonts {
     /// Rasterise glyph `id` of `font` at `size` device pixels: in colour
     /// when the font has a colour glyph for it.
     pub fn rasterise(&mut self, font: FontId, id: u16, size: f32) -> Option<Mask> {
-        let f = &self.fonts[usize::from(font.0)];
-        let fr = swash::FontRef { data: (*f.data).as_ref(), offset: f.offset, key: f.key };
-        let _ = f.index;
-        let mut scaler = self.scaler.builder(fr).size(size).hint(true).normalized_coords(&f.coords).build();
-        let image = swash::scale::Render::new(&[
-            swash::scale::Source::ColorOutline(0),
-            swash::scale::Source::ColorBitmap(swash::scale::StrikeWith::BestFit),
-            swash::scale::Source::Outline,
-        ])
-        .format(swash::zeno::Format::Alpha)
-        .render(&mut scaler, id)?;
-        let colour = image.content == swash::scale::image::Content::Color;
-        Some(Mask {
-            left: image.placement.left,
-            top: image.placement.top,
-            width: image.placement.width,
-            height: image.placement.height,
-            colour,
-            data: image.data,
-        })
+        let local = self.extra(font).is_some_and(|e| e.local);
+        if local {
+            return self.guarded(font, |fonts| fonts.pixels(font, id, size)).flatten();
+        }
+        self.pixels(font, id, size)?
+    }
+
+    fn pixels(&mut self, font: FontId, id: u16, size: f32) -> Option<Option<Mask>> {
+        use swash::scale::{Source, StrikeWith};
+        let local = self.extra(font).is_some_and(|e| e.local);
+        let f = self.fonts.get(font.0).or_else(|| self.bank.faces.get(&font).map(|e| &e.loaded))?;
+        let mut scaler = self.scaler.builder(f.font()).size(size).hint(!local).normalized_coords(&f.coords).build();
+        if local {
+            let Some(outline) = scaler.scale_outline(id) else { return Some(None) };
+            let b = outline.bounds();
+            let within = |a: f32, b: f32| (0.0..=512.).contains(&(b.ceil() - a.floor()));
+            if !within(b.min.x, b.max.x) || !within(b.min.y, b.max.y) {
+                return None;
+            }
+        }
+        let sources = [Source::ColorOutline(0), Source::ColorBitmap(StrikeWith::BestFit), Source::Outline];
+        let image = swash::scale::Render::new(if local { &sources[2..] } else { &sources })
+            .format(swash::zeno::Format::Alpha)
+            .render(&mut scaler, id);
+        Some(image.map(|image| {
+            let colour = image.content == swash::scale::image::Content::Color;
+            Mask {
+                left: image.placement.left,
+                top: image.placement.top,
+                width: image.placement.width,
+                height: image.placement.height,
+                colour,
+                data: image.data,
+            }
+        }))
     }
 }
 
@@ -286,7 +319,7 @@ fn has_a_case(c: char) -> bool {
 /// `text` cut where its font may change, as byte ranges: each character
 /// with the marks, selectors, skin tones and tags after it and what an
 /// emoji joins on to it (ZWJ), and a flag's two letters together.
-pub(super) fn clusters(text: &str) -> Vec<std::ops::Range<usize>> {
+pub(in crate::ui) fn clusters(text: &str) -> Vec<std::ops::Range<usize>> {
     let mut out: Vec<std::ops::Range<usize>> = Vec::new();
     // The last character was a joiner; the last cluster is a flag's first letter.
     let (mut joined, mut half_flag) = (false, false);
@@ -305,4 +338,12 @@ pub(super) fn clusters(text: &str) -> Vec<std::ops::Range<usize>> {
         joined = n == 0x200D;
     }
     out
+}
+
+fn letter_spacing(face: Face, spacing: f32, text: &str) -> f32 {
+    if matches!(face, Face::Mono | Face::Bound(_, super::font_set::Role::Mono)) || text.chars().all(has_a_case) {
+        spacing
+    } else {
+        0.
+    }
 }

@@ -39,7 +39,7 @@ impl Workspace {
         if self.files.folder_mode == FolderMode::Browse {
             return self.browse_open(machine, None, parent);
         }
-        if !self.folders_shown(machine) {
+        if !self.needs_home(machine) {
             self.toggle_folder(machine, "")?;
         }
         let root = self.active_folder(machine);

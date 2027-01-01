@@ -11,8 +11,8 @@ impl Layout {
     /// a tab from elsewhere goes: to the window that held
     /// one of its panes, else the window of the tab before it in its group
     /// (`same_group`), else of the one after it, else the window focused
-    /// last. A window whose shown tab went shows the one at its place, else
-    /// its first.
+    /// last. A single group follows a closed tab to its neighbour.
+    /// Independent groups keep their own selections, including empty ones.
     pub fn replace(&mut self, tabs: Vec<Tab>, active: Option<TabId>, same_group: impl Fn(TabId, TabId) -> bool) {
         let shown_at = self.shown_places();
         let pane_window = self.pane_windows();
@@ -24,9 +24,13 @@ impl Layout {
         if let Some(a) = active.filter(|a| present.contains(a))
             && let Some(w) = self.window_of(a)
         {
+            if self.active.get(&w) != Some(&a) {
+                self.choose_group(w, a);
+            }
             self.active.insert(w, a);
         }
         self.show_where_shown_went(&shown_at);
+        self.forget_absent_tabs();
     }
 
     /// Where each window's shown tab is among its tabs.
@@ -68,12 +72,20 @@ impl Layout {
         }
     }
 
-    /// A window whose shown tab went shows the one at its place
-    /// (`shown_at`), else its first; one with no tabs shows none.
+    /// Only a fresh group may follow the first listing. A deliberate
+    /// empty selection survives later listings.
     fn show_where_shown_went(&mut self, shown_at: &HashMap<WindowId, usize>) {
         for w in self.windows.clone() {
             let shown = self.active.get(&w).copied().filter(|a| self.window_of(*a) == Some(w));
             if shown.is_some() {
+                continue;
+            }
+            if let Some(groups) = self.groups.get(&w) {
+                if groups.awaiting_first
+                    && let Some(tab) = self.tabs_in(w).first().map(|t| t.id)
+                {
+                    self.select(w, tab);
+                }
                 continue;
             }
             let mine = self.tabs_in(w);
@@ -111,8 +123,11 @@ impl Layout {
         self.index_in(self.current, id)
     }
 
-    /// The focused pane of the tab shown.
-    pub fn focused(&self) -> Option<PaneId> {
+    /// The pane the person last chose in the tab shown, on screen or not:
+    /// what the window's arrangement, the saved state and moving between
+    /// panes go by. What is typed goes by
+    /// [`keyboard_pane`](super::super::workspace::Workspace::keyboard_pane).
+    pub fn stored_focus(&self) -> Option<PaneId> {
         self.active().map(|t| t.focus)
     }
 
@@ -140,15 +155,17 @@ impl Layout {
             .map(|i| i + 1)
             .unwrap_or(self.tabs.len());
         self.tabs.insert(at, Tab { id, root, focus });
-        self.active.insert(self.current, id);
+        self.choose(self.current, id);
         id
     }
 
-    /// A tab of `root` at the end, as `layout.json` restores them.
+    /// A tab of `root` at the end, as `window-state.json` restores them.
     pub fn push_tab(&mut self, root: Node, focus: PaneId) -> TabId {
         let id = self.new_tab_id();
         self.tabs.push(Tab { id, root, focus });
-        self.active.entry(self.current).or_insert(id);
+        if !self.active.contains_key(&self.current) {
+            self.select(self.current, id);
+        }
         id
     }
 
@@ -157,7 +174,7 @@ impl Layout {
     pub fn show(&mut self, id: TabId) -> bool {
         match self.window_of(id).filter(|_| self.tabs.iter().any(|t| t.id == id)) {
             Some(w) => {
-                self.active.insert(w, id);
+                self.choose(w, id);
                 self.want(w);
                 true
             }
@@ -168,6 +185,9 @@ impl Layout {
     /// Window `window` shows tab `tab` (one of its own), nothing wanted forward.
     pub fn select(&mut self, window: WindowId, tab: TabId) {
         if self.window_of(tab) == Some(window) {
+            if let Some(groups) = self.groups.get(&window) {
+                self.pick_in(window, groups.active.clone(), tab);
+            }
             self.active.insert(window, tab);
         }
     }
@@ -188,7 +208,7 @@ impl Layout {
     pub fn show_index(&mut self, index: usize) -> bool {
         match self.window_tabs().get(index).map(|t| t.id) {
             Some(t) => {
-                self.active.insert(self.current, t);
+                self.choose(self.current, t);
                 true
             }
             None => false,
@@ -218,14 +238,53 @@ impl Layout {
 
     /// Focus `pane`, showing its tab in its window.
     pub fn focus(&mut self, pane: PaneId) -> bool {
-        let Some(tab) = self.tabs.iter_mut().find(|t| t.root.contains(pane)) else { return false };
-        tab.focus = pane;
-        let id = tab.id;
+        let Some(index) = self.tabs.iter().position(|t| t.root.contains(pane)) else { return false };
+        let id = self.tabs[index].id;
         if let Some(w) = self.window_of(id) {
-            self.active.insert(w, id);
+            self.choose(w, id);
+            if let Some(groups) = self.groups.get_mut(&w)
+                && groups.zoom.get(&groups.active).is_some_and(|(_, zoom)| *zoom != pane)
+            {
+                groups.zoom.remove(&groups.active);
+            }
             self.want(w);
         }
+        self.tabs[index].focus_on(pane);
         true
+    }
+
+    /// The person chose `tab`, of `window`.
+    pub(super) fn choose(&mut self, window: WindowId, tab: TabId) {
+        self.choose_group(window, tab);
+        self.remember_choice(window, tab);
+    }
+
+    /// An explicit choice from the empty group's own menu can show a second copy.
+    pub(crate) fn choose_here(&mut self, tab: TabId) {
+        let window = self.current;
+        self.pick_in(window, self.groups[&window].active.clone(), tab);
+        self.remember_choice(window, tab);
+    }
+
+    fn remember_choice(&mut self, window: WindowId, tab: TabId) {
+        if let Some(groups) = self.groups.get_mut(&window) {
+            groups.chosen.insert(groups.active.clone());
+        }
+        self.active.insert(window, tab);
+        self.aside.remove(&window);
+    }
+
+    /// The person chose `pane`, which `window` shows in none of its tabs.
+    /// Whether they had chosen something else.
+    pub fn focus_aside(&mut self, window: WindowId, pane: PaneId) -> bool {
+        self.want(window);
+        self.aside.insert(window, pane) != Some(pane)
+    }
+
+    /// The pane in no tab that the person last chose in `window`, unless they
+    /// chose a tab or a pane of one since.
+    pub fn aside_in(&self, window: WindowId) -> Option<PaneId> {
+        self.aside.get(&window).copied()
     }
 
     /// Split `target` with `new` (right of or below it), focusing `new`.
@@ -264,6 +323,7 @@ impl Layout {
                 let at = window.and_then(|w| self.index_in(w, id));
                 self.tabs.remove(index);
                 self.window_of.remove(&id);
+                self.forget_absent_tabs();
                 if let Some(w) = window
                     && self.active.get(&w) == Some(&id)
                 {

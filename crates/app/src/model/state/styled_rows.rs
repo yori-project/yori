@@ -1,6 +1,6 @@
 //! A pane's drawn rows as runs of cells that look the same, for `state` when asked.
 
-use super::super::pane::Pane;
+use super::super::pane::SeenPane;
 use super::super::render::{CellView, RowView};
 use serde_json::{Value, json};
 use yori_vt::{Color, Rgb, Underline, Width};
@@ -12,7 +12,7 @@ type Run = (CellView, usize, String, usize);
 /// A pane's drawn rows (cropped as drawn) as runs of cells that look the
 /// same: their text, resolved colours and attributes. `state` adds them
 /// when asked (`"styles": true`), since they're big.
-pub fn styled_rows(p: &Pane) -> Value {
+pub fn styled_rows(p: &SeenPane) -> Value {
     let (left, top) = p.crop();
     let (cols, rows) = (usize::from(p.cells.cols), usize::from(p.cells.rows));
     let palette = &p.frame.colors.palette;

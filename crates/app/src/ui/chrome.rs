@@ -1,23 +1,22 @@
 //! Floating chrome (a theme's `[chrome]`): where the sidebar's card, the
 //! tab strip's card and its shown group's pill, Jump anywhere's card and
-//! macOS's window buttons go, and the look each card draws in. Without
-//! `[chrome]` each of these gives the flush layout of Yori Dark and Yori
-//! Light.
+//! macOS's window buttons go, and the look each card draws in. A theme
+//! without `[chrome]` has the same arrangement (`model::blocks`) with no
+//! inset: no cards are drawn, and the tabs fill their strip.
 
-use super::scene::{Item, Look, Scene, size};
+use super::scene::{Item, Layer, Look, Scene, size};
 use super::text::Fonts;
 use crate::language::messages::panes;
 use crate::language::{Said, Shown, Theirs};
+use crate::model::blocks::{Block, LookNumbers, NodeId};
 use crate::model::layout::{Rect, TabId};
 use crate::model::machines::Place;
+use crate::model::sidebar::ListRows;
 use crate::model::strip_names::{Named, strip_names};
 use crate::model::theme::{Rgba, Theme};
-use crate::model::workspace::{Geometry, Group, ShownSidebar, Workspace};
+use crate::model::workspace::{Group, Workspace};
 use std::ops::Range;
 
-/// How far a floating sidebar's card stops short of the sidebar's edge,
-/// so the edge's drag handle sits in the gap beside it.
-const CARD_SHORT_OF_EDGE: f32 = 4.0;
 /// From the sidebar card's left edge to the window buttons.
 const BUTTONS_IN_CARD: f32 = 14.0;
 /// How far the floating strip's card reaches past its tabs' row, so the
@@ -35,45 +34,34 @@ const GROUP_PILL_RIGHT: f32 = 2.0;
 /// A tab's and the flush strip's buttons' corners.
 const FLUSH_RADIUS: f32 = 7.0;
 
-/// How far the content area starts past the sidebar's width, and how far
-/// it is from the window's other edges: floating, one inset past the
-/// sidebar's card; flush, right beside it and 8 px in.
-pub(super) fn content_offsets(theme: &Theme) -> (f32, f32) {
-    match &theme.chrome {
-        Some(c) => (c.inset - CARD_SHORT_OF_EDGE, c.inset),
-        None => (0.0, size::EDGE),
+/// The numbers of `theme` that the window's arrangement needs.
+pub(super) fn look_numbers(theme: &Theme) -> LookNumbers {
+    LookNumbers {
+        inset: theme.chrome.as_ref().map_or(0.0, |c| c.inset),
+        gap: theme.pane.gap,
+        strip: size::TAB_STRIP + 2.0 * CARD_AROUND_STRIP,
     }
 }
 
-/// How much of the window's width the content area's margins take beside
-/// the sidebar, for the model's rule on how wide the sidebar may be.
-pub(super) fn content_margins(theme: &Theme) -> f32 {
-    let (left, edge) = content_offsets(theme);
-    left + edge
-}
-
-/// The tab strip's band at the top of the content area, and the gap
-/// under it to the panes: floating, its card (the tabs' row with
-/// [`CARD_AROUND_STRIP`] above and below) and one inset, the same gap as
-/// between every card; flush, the row itself and 6 px.
-pub(super) fn strip_band(theme: &Theme) -> (f32, f32) {
-    match &theme.chrome {
-        Some(c) => (size::TAB_STRIP + 2.0 * CARD_AROUND_STRIP, c.inset),
-        None => (size::TAB_STRIP, size::STRIP_TO_PANES),
-    }
-}
-
-/// The strip's band over the panes ([`strip_band`]): floating with the rail, it starts after the window's buttons,
-/// which then sit on the desk beside it rather than in a card.
-pub(super) fn strip_band_rect(w: &Workspace, theme: &Theme, g: &Geometry) -> Rect {
-    let (band_h, under) = strip_band(theme);
-    let band = Rect::new(g.pane_area.x, g.pane_area.y - under - band_h, g.strip_right - g.pane_area.x, band_h);
-    let beside_buttons = match (&theme.chrome, w.win().window_buttons) {
-        (Some(c), Some(b)) if w.sidebar_shown() == ShownSidebar::Rail => b.right() + c.inset,
-        _ => return band,
-    };
-    let x = band.x.max(beside_buttons);
-    Rect::new(x, band.y, (band.right() - x).max(0.0), band.h)
+pub(super) fn node_sizes(
+    nodes: &std::collections::HashMap<NodeId, crate::model::layouts::NodeLook>,
+) -> std::sync::Arc<crate::model::blocks::NodeSizes> {
+    std::sync::Arc::new(
+        nodes
+            .iter()
+            .map(|(id, n)| {
+                (
+                    id.clone(),
+                    crate::model::blocks::NodeMeasure {
+                        numbers: look_numbers(&n.theme),
+                        font: None,
+                        pane: n.theme.pane,
+                        covers: n.backgrounds.covers(),
+                    },
+                )
+            })
+            .collect(),
+    )
 }
 
 /// The tabs' row in the strip's `band`: floating, set in from the card's
@@ -85,39 +73,12 @@ pub(super) fn tab_row(band: Rect, theme: &Theme) -> Rect {
     }
 }
 
-/// The floating sidebar's (or rail's) card: set in from the window's top,
-/// bottom and left.
-pub fn sidebar_card(w: &Workspace, theme: &Theme) -> Option<Rect> {
-    let c = theme.chrome.as_ref()?;
-    let (_, height) = w.win().window;
-    let Some(width) = w.sidebar_shown().width() else {
-        // The rail's card starts level with the panes: the window's
-        // buttons sit on the desk above it, beside the tab strip.
-        let (x, top) = (CARD_SHORT_OF_EDGE + rail_shift(theme), c.inset + strip_band(theme).0 + c.inset);
-        let right = super::sidebar::RAIL - CARD_SHORT_OF_EDGE + rail_shift(theme);
-        return Some(Rect::new(x, top, right - x, (height - top - c.inset).max(0.0)));
-    };
-    let right = width - CARD_SHORT_OF_EDGE;
-    Some(Rect::new(c.inset, c.inset, (right - c.inset).max(0.0), (height - 2.0 * c.inset).max(0.0)))
-}
-
-/// How much of the window's width the sidebar (or the rail) takes.
-pub(super) fn sidebar_extent(w: &Workspace, theme: &Theme) -> f32 {
-    w.sidebar_shown().width().unwrap_or(super::sidebar::RAIL + rail_shift(theme))
-}
-
-/// How far the rail moves right when the chrome floats, so its card is
-/// one inset from the window's left as from its top.
-pub fn rail_shift(theme: &Theme) -> f32 {
-    theme.chrome.as_ref().map_or(0.0, |c| (c.inset - CARD_SHORT_OF_EDGE).max(0.0))
-}
-
 /// Where macOS's window buttons go when the chrome floats: their left
 /// edge inside the sidebar's card, their middle level with the tab
 /// strip's.
 pub fn window_buttons_place(theme: &Theme) -> Option<(f32, f32)> {
     let c = theme.chrome.as_ref()?;
-    Some((c.inset + BUTTONS_IN_CARD, c.inset + strip_band(theme).0 / 2.0))
+    Some((c.inset + BUTTONS_IN_CARD, c.inset + look_numbers(theme).strip / 2.0))
 }
 
 /// macOS lays its title bar out again after a window first shows, on a
@@ -139,7 +100,7 @@ impl super::App {
     /// Seat the shown window's buttons ([`seat_buttons`]) before its
     /// layout is worked out, which keeps clear of them.
     pub(super) fn keep_window_buttons_seated(&mut self) {
-        let moved = self.ui().surface.as_ref().and_then(|s| seat_buttons(&self.theme, &s.window));
+        let moved = self.ui().surface.as_ref().and_then(|s| seat_buttons(self.window_theme(), &s.window));
         if let Some(buttons) = moved {
             self.workspace.win_mut().window_buttons = buttons;
         }
@@ -152,6 +113,19 @@ impl<'a> Look<'a> {
         self.languages.show(&said.into())
     }
 
+    /// This look for what is drawn in `node`: something the pointer is over in
+    /// another, drawn here too, isn't pointed at here.
+    pub(super) fn pointed_in(&self, node: &NodeId) -> super::dressed::Scoped<'_> {
+        let elsewhere = self.hover_in.as_ref().is_some_and(|over| over != node);
+        let hover = self.hover.clone().filter(|_| !elsewhere);
+        let mut look = self.in_node(node);
+        if let Some(side) = look.dressed.and_then(|at| at.window.nodes.get(node)).and_then(|n| n.side.as_ref()) {
+            look.theme = side;
+        }
+        look.hover = hover;
+        look
+    }
+
     /// This look in `theme`, for a floating card (the sidebar, the tab
     /// strip) drawn in colours of its own; the settings form and the find
     /// field stay with the panes.
@@ -162,12 +136,14 @@ impl<'a> Look<'a> {
         Look {
             languages: self.languages,
             theme,
+            dressed: self.dressed,
             mono_size: self.mono_size,
             ui_size: self.ui_size,
             cell: self.cell,
             platform: self.platform,
             focused: self.focused,
             hover: self.hover.clone(),
+            hover_in: self.hover_in.clone(),
             pointer: self.pointer,
             terminals: self.terminals,
             blink_on: self.blink_on,
@@ -180,22 +156,47 @@ impl<'a> Look<'a> {
     }
 }
 
-/// The sidebar, or the rail: floating, on its card and in the sidebar's
-/// own colours (`[chrome.sidebar]`).
-pub(super) fn sidebar(s: &mut Scene, w: &Workspace, look: &Look, fonts: &mut Fonts) {
+/// The lists in `layer`, and what is folded there: floating, each card in the
+/// sidebar's own colours (`[chrome.sidebar]`).
+pub(super) fn lists(s: &mut Scene, rows: &ListRows, look: &Look, fonts: &mut Fonts, layer: &Layer) {
+    let w = rows.workspace();
     let theme = look.theme.chrome.as_ref().map(|c| look.theme.with_ui(&c.sidebar));
     let own = theme.as_ref().map(|t| look.for_region(t));
     let side = own.as_ref().unwrap_or(look);
-    // The rail has no card of its own: each of its icons is a chip.
-    let full = w.sidebar_shown() != ShownSidebar::Rail;
-    let card = sidebar_card(w, look.theme).filter(|_| full);
-    if let Some((card, chrome)) = card.zip(look.theme.chrome.as_ref()) {
-        s.rect(card, side.theme.ui.window, chrome.radius);
+    let places = s.places.clone();
+    for place in layer.nodes.iter().filter(|place| place.spot.is_some()) {
+        s.drawing = Some(place.id.clone());
+        let side = &side.pointed_in(&place.id);
+        draw_box(s, side, place, &places);
+        // What is folded has no card of its own: each of its icons is a chip.
+        if place.folded {
+            super::sidebar::strip(s, w, side, fonts, place);
+        } else {
+            super::list_cards::draw(s, rows, side, fonts, place);
+        }
+        if place.switcher.is_some() {
+            super::switcher_row::draw(s, side, fonts, &places, place);
+        }
     }
-    if full {
-        super::sidebar::draw(s, w, side, fonts);
+    s.drawing = None;
+}
+
+fn draw_box(s: &mut Scene, look: &Look, place: &crate::model::blocks::Place, places: &crate::model::blocks::Places) {
+    let Some(spot) = place.open() else { return };
+    if matches!(place.block, Some(Block::Chat | Block::Shells | Block::Extension)) {
+        return;
+    }
+    let list = place.block.is_some_and(|b| b.is_list());
+    // Member rows draw their own background just before the clipped content.
+    if (list || place.block == Some(Block::Account)) && places.is_on_card(place) {
+        return;
+    }
+    if (place.draws.card || list)
+        && let Some(chrome) = &look.theme.chrome
+    {
+        s.node_card(look, spot.content, look.theme.ui.window, chrome.radius);
     } else {
-        super::sidebar::rail(s, w, side, fonts);
+        s.node_background(look, spot.content);
     }
 }
 
@@ -237,6 +238,9 @@ pub(super) fn strip_card(s: &mut Scene, look: &Look, under: usize, band: Rect, e
     let fill = look.theme.ui.window;
     let item = Item::Rect { rect: card, fill, border: Rgba::default(), border_width: 0.0, radius: card.h / 2.0 };
     s.items.insert(under, item);
+    if look.dressed.is_some() {
+        s.record_layers(under..under + 1);
+    }
 }
 
 /// Jump anywhere's place at the strip's right end, `width` wide:
@@ -249,13 +253,16 @@ pub(super) fn jump_place(theme: &Theme, band: Rect, row_y: f32, width: f32) -> R
     }
 }
 
-/// Jump anywhere's fill at rest, border and corners: floating, a card
-/// like the others (the window's colour, no border, round); flush, a
-/// bordered outline.
-pub(super) fn jump_style(look: &Look, button: Rect) -> (Rgba, Rgba, f32) {
+/// Floating buttons on their own card need no outline. Inside the
+/// strip card a border separates each pill from the same-coloured surface.
+pub(super) fn jump_style(s: &Scene, look: &Look, button: Rect) -> (Rgba, Rgba, f32) {
     let ui = &look.theme.ui;
     match look.theme.chrome {
-        Some(_) => (ui.window, Rgba::default(), button.h / 2.0),
+        Some(_) => {
+            let inside = s.places.open(Block::Tabs).any(|(p, _)| p.draws.pieces.is_some());
+            let border = if inside { ui.button_border } else { Rgba::default() };
+            (ui.window, border, button.h / 2.0)
+        }
         None => (Rgba::default(), ui.button_border, FLUSH_RADIUS),
     }
 }
@@ -274,7 +281,8 @@ pub(super) fn named_groups(w: &Workspace) -> (Vec<Group>, Vec<Option<Said>>) {
     let named: Vec<Named> = groups
         .iter()
         .map(|g| {
-            let worktrees = g.tabs.first().and_then(|t| w.layout.tab(*t)).and_then(|t| w.worktrees.views.get(&t.focus));
+            let worktrees =
+                g.tabs.first().and_then(|t| w.layout.tab(*t)).and_then(|t| w.worktrees.views.get(&t.stored_focus()));
             let (name, machine): (Said, _) = match (&g.place, &g.files, worktrees) {
                 (Some(p), _, _) => (Theirs::name(session_name(w, p, g)).into(), Some(&p.machine)),
                 (None, Some(m), _) => (panes::files().into(), Some(m)),
@@ -298,7 +306,9 @@ fn session_name(w: &Workspace, place: &Place, g: &Group) -> String {
     let session = w.place_name(place).unwrap_or_default().to_string();
     let active = w.layout.active().map(|t| t.id);
     let tab = g.tabs.iter().find(|t| Some(**t) == active).or(g.tabs.first());
-    let Some(pane) = tab.and_then(|t| w.layout.tab(*t)).and_then(|t| w.panes.get(&t.focus)) else { return session };
+    let Some(pane) = tab.and_then(|t| w.layout.tab(*t)).and_then(|t| w.panes.get(&t.stored_focus())) else {
+        return session;
+    };
     let (Some(terminal), Some(folder)) = (&pane.terminal, &pane.folder) else { return session };
     if w.terminal_pins(&place.machine).contains_key(terminal) {
         return session;

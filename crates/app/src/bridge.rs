@@ -39,6 +39,7 @@
 //! keepalive), so a connected machine wakes nothing while idle.
 
 mod answers;
+mod app_bridge;
 mod attached;
 mod browser;
 mod cdp;

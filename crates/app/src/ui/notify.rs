@@ -278,9 +278,10 @@ impl Notifier {
 mod mac;
 
 /// Bring `window` forward after the person clicked one of its
-/// notifications: out of being minimised, then raised and focused;
-/// on Wayland by the activation token the notification server gave (the
-/// only way a compositor lets a window come forward), elsewhere as the
+/// notifications, or opened Yori again: out of being minimised, then raised
+/// and focused; on Wayland by the activation token the notification server
+/// or the launcher gave (the only way a compositor lets a window come
+/// forward; without one the window asks for attention), elsewhere as the
 /// window system does.
 pub fn raise(window: &winit::window::Window, token: Option<&str>) -> Result<(), String> {
     window.set_minimized(false);
@@ -289,7 +290,11 @@ pub fn raise(window: &winit::window::Window, token: Option<&str>) -> Result<(), 
         Some(Ok(true)) => return Ok(()),
         // As the window system does, then, which may do nothing.
         Some(Err(why)) => Err(why),
-        Some(Ok(false)) | None => Ok(()),
+        Some(Ok(false)) => Ok(()),
+        None => {
+            wayland::ask_for_attention(window);
+            Ok(())
+        }
     };
     #[cfg(not(all(unix, not(target_os = "macos"))))]
     let said = {

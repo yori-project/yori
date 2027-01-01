@@ -49,6 +49,8 @@ pub struct SharedState {
     pub last_monitor: X11MonitorHandle,
     pub dpi_adjusted: Option<(u32, u32)>,
     pub(crate) fullscreen: Option<Fullscreen>,
+    maximized: bool,
+    hidden: bool,
     // Set when application calls `set_fullscreen` when window is not visible
     pub(crate) desired_fullscreen: Option<Option<Fullscreen>>,
     // Used to restore position after exiting fullscreen
@@ -92,6 +94,8 @@ impl SharedState {
             inner_position_rel_parent: None,
             dpi_adjusted: None,
             fullscreen: None,
+            maximized: false,
+            hidden: false,
             desired_fullscreen: None,
             restore_position: None,
             desktop_video_mode: None,
@@ -682,9 +686,8 @@ impl UnownedWindow {
         let fullscreen_atom = atoms[_NET_WM_STATE_FULLSCREEN];
         let flusher = self.set_netwm(fullscreen.into(), (fullscreen_atom, 0, 0, 0));
 
-        if fullscreen {
-            // Ensure that the fullscreen window receives input focus to prevent
-            // locking up the user's display.
+        if fullscreen && self.has_focus() {
+            // A background window may be restoring its previous desktop state.
             self.xconn
                 .xcb_connection()
                 .set_input_focus(xproto::InputFocus::PARENT, self.xwindow, x11rb::CURRENT_TIME)?
@@ -969,25 +972,33 @@ impl UnownedWindow {
         self.xconn.flush_requests().expect("Failed to change window minimization");
     }
 
-    #[inline]
     pub fn is_maximized(&self) -> bool {
+        self.shared_state_lock().maximized
+    }
+
+    pub(crate) fn refresh_desktop_state(&self) -> bool {
         let atoms = self.xconn.atoms();
-        let state_atom = atoms[_NET_WM_STATE];
-        let state = self.xconn.get_property(
-            self.xwindow,
-            state_atom,
-            xproto::Atom::from(xproto::AtomEnum::ATOM),
-        );
-        let horz_atom = atoms[_NET_WM_STATE_MAXIMIZED_HORZ];
-        let vert_atom = atoms[_NET_WM_STATE_MAXIMIZED_VERT];
-        match state {
-            Ok(atoms) => {
-                let horz_maximized = atoms.contains(&horz_atom);
-                let vert_maximized = atoms.contains(&vert_atom);
-                horz_maximized && vert_maximized
-            },
-            _ => false,
+        let values = match self.xconn.get_property::<u32>(
+            self.xwindow, atoms[_NET_WM_STATE], xproto::AtomEnum::ATOM.into(),
+        ) {
+            Ok(values) => values,
+            Err(util::GetPropertyError::TypeMismatch(x11rb::NONE)) => Vec::new(),
+            Err(_) => return false,
+        };
+        let maximized = values.contains(&atoms[_NET_WM_STATE_MAXIMIZED_HORZ])
+            && values.contains(&atoms[_NET_WM_STATE_MAXIMIZED_VERT]);
+        let fullscreen = values.contains(&atoms[_NET_WM_STATE_FULLSCREEN]);
+        let hidden = values.contains(&atoms[_NET_WM_STATE_HIDDEN]);
+        let mut state = self.shared_state_lock();
+        let changed = state.maximized != maximized
+            || state.fullscreen.is_some() != fullscreen
+            || state.hidden != hidden;
+        state.hidden = hidden;
+        state.maximized = maximized;
+        if state.fullscreen.is_some() != fullscreen {
+            state.fullscreen = fullscreen.then_some(Fullscreen::Borderless(None));
         }
+        changed
     }
 
     fn set_maximized_inner(&self, maximized: bool) -> Result<VoidCookie<'_>, X11Error> {

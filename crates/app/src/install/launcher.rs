@@ -25,6 +25,7 @@ pub fn desktop_entry(app: &Path, yori: &Path) -> io::Result<String> {
          Icon={APP_ID}\n\
          Terminal=false\n\
          Categories=System;TerminalEmulator;\n\
+         StartupNotify=true\n\
          StartupWMClass={APP_ID}\n"
     ))
 }

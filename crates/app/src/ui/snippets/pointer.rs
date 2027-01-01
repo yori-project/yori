@@ -85,8 +85,9 @@ impl App {
         let drawn = self.snippet_field(field)?;
         let input = self.workspace.snippets.draft.as_ref()?.input(field);
         let from = input.scrolled();
-        let line = ((y - drawn.text.y) / self.cell.1).floor() + from.lines as f32;
-        let column = ((x - drawn.text.x) / self.cell.0).round() + from.columns as f32;
+        let (width, height) = self.cell_there(x, y);
+        let line = ((y - drawn.text.y) / height).floor() + from.lines as f32;
+        let column = ((x - drawn.text.x) / width).round() + from.columns as f32;
         let line = (line.max(0.0) as usize).min(input.editor.line_count().saturating_sub(1));
         Some((line, column.max(0.0) as usize))
     }

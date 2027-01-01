@@ -1,8 +1,8 @@
-//! A tab's tree as written down: the launch cache's, and `layout.json`'s
+//! A tab's tree as written down: the launch cache's, and `window-state.json`'s
 //! own tabs. Every struct keeps the keys a later release added
-//! ([`OtherKeys`]), so a rewrite of `layout.json` writes them back; a node
+//! ([`OtherKeys`]), so a rewrite of `window-state.json` writes them back; a node
 //! of a kind this release doesn't know, or an axis it doesn't, doesn't
-//! read as a tab at all, so `layout.json` keeps that tab whole.
+//! read as a tab at all, so `window-state.json` keeps that tab whole.
 
 use serde::{Deserialize, Serialize};
 use yori_client::{Axis, Node, PaneId, Ratio, SplitId, TerminalId};

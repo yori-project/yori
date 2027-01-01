@@ -248,7 +248,7 @@ fn workspace_with_host_pane_and_split_agent() -> (crate::model::workspace::Works
         structure: yori_client::Structure::default(),
     }]);
     w.open_terminal(local.as_str(), "s1", "t1").unwrap();
-    let host_pane = w.layout.focused().unwrap();
+    let host_pane = w.layout.active().unwrap().stored_focus();
     let parsed = parse(
         "[[action]]\nid = \"split-agent\"\nlabel = \"Split Agent\"\nkind = \"agent\"\nagent = \"favourite\"\nin_pane = \"split-right\"\n\n[surfaces]\ntop_bar = [\"split-agent\", \"builtin:favourite-agent\"]\n",
         &Surfaces::default(),
@@ -275,8 +275,8 @@ fn quick_action_agent_split_respects_sandbox_only_local_launch_block() {
     assert!(w.machines.local_launch_blocked());
     let blocked_err = w.run_quick_action(&Placed::Action("split-agent".into()), &PressedAt::TopBar).unwrap_err();
     assert!(blocked_err.to_lowercase().contains("sandbox"), "unexpected refusal: {blocked_err}");
-    assert_eq!(w.panes.len(), 1, "blocked host pane must NOT split during sandbox restart");
-    assert_eq!(w.layout.focused(), Some(host_pane));
+    assert_eq!(w.panes.values().count(), 1, "blocked host pane must NOT split during sandbox restart");
+    assert_eq!(w.layout.active().map(|t| t.stored_focus()), Some(host_pane));
 
     // When sandbox is online with a different favourite agent (codex vs host's claude), the top-bar
     // favourite-agent button must advertise the sandbox's agent name and icon, not the host's.
@@ -320,7 +320,7 @@ fn quick_action_agent_split_respects_sandbox_only_local_launch_block() {
     w.on_sandbox(SandboxNotice::State(Box::new(running_test_state(3))));
     assert!(!w.machines.local_launch_blocked());
     w.run_quick_action(&Placed::Action("split-agent".into()), &PressedAt::TopBar).unwrap();
-    assert_eq!(w.panes.len(), 2, "unblocked split-right agent action must actually split the host pane");
+    assert_eq!(w.panes.values().count(), 2, "unblocked split-right agent action must actually split the host pane");
 }
 
 #[test]

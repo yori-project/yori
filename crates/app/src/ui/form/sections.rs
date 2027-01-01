@@ -2,6 +2,8 @@
 //! (`card`), a row a setting's name and what it does, its control beside
 //! them or under them. Machines is drawn by `ui::machines`.
 
+mod command_setup;
+
 use super::card::{Card, Ctx, Row};
 use super::controls::{self, CONTROL, Choices, Extent, Place, Shows, Size, Wrap, text, words};
 use super::{Choice, Form};
@@ -37,7 +39,7 @@ pub(super) fn draw(s: &mut Scene, fonts: &mut Fonts, page: Page, column: Rect) -
         Section::Appearance => appearance(&mut c, &mut card),
         Section::Terminal => terminal(&mut c, &mut card),
         Section::Agents => agents(&mut c, &mut card),
-        Section::Machines | Section::Extensions | Section::Snippets | Section::QuickActions => {
+        Section::Layouts | Section::Machines | Section::Extensions | Section::Snippets | Section::QuickActions => {
             unreachable!("drawn by the section itself")
         }
     }
@@ -60,7 +62,7 @@ fn general(c: &mut Ctx, card: &mut Card) {
     language_row(c, card);
     language_file_row(c, card);
     yori_row(c, card);
-    command_setup_row(c, card);
+    command_setup::command_setup_row(c, card);
     let settings = c.page.form.settings;
     let help = settings::keep_terminals_help();
     let at = card.row(c, row(settings::keep_terminals(), help, "keep_terminals"), controls::switch_extent());
@@ -79,43 +81,7 @@ fn general(c: &mut Ctx, card: &mut Card) {
     usage_row(c, card);
 }
 
-/// Settings → General: the `command` step (`yori` in other terminal apps),
-/// offered only when this machine's daemon lists it (`asks = false`).
-fn command_setup_row(c: &mut Ctx, card: &mut Card) {
-    use crate::language::messages::setup;
-    use crate::model::setup::{Hit, StepAction};
-    use yori_client::setup::{Reason, Standing};
-
-    let w = c.page.w;
-    let local = w.machines.local_id().clone();
-    let Some(step) = w.machine_settings.setup.steps(&local).iter().find(|s| s.id == "command") else {
-        return;
-    };
-    let look = c.page.look;
-    let path_hint = step.items.iter().flat_map(|i| &i.problems).find_map(|p| match &p.reason {
-        Reason::AddToPath(line) => Some(setup::add_to_path(Theirs::code(line))),
-        _ => None,
-    });
-    let help: Said = path_hint.map_or_else(|| setup::command_help().into(), Into::into);
-    let (btn_label, action) = match step.standing {
-        Standing::SetUp { .. } => (look.show(setup::remove()), Some(StepAction::Remove)),
-        Standing::Failed => (look.show(setup::retry()), Some(StepAction::Retry)),
-        Standing::Working => (look.show(setup::working()), None),
-        _ => (look.show(setup::set_up()), Some(StepAction::SetUp)),
-    };
-    let Some(action) = action else {
-        card.row(c, row(setup::command_title(), help, ""), Extent::wide(0.0));
-        return;
-    };
-    let hit = Hit::StepAction { machine: local, step: step.id.clone(), action };
-    let button = Button { label: btn_label.clone(), target: Target::Setup(hit), tip: btn_label };
-    let extent = Extent::wide(pill_width(c, &button));
-    let at = card.row(c, row(setup::command_title(), help, ""), extent);
-    pill_button(c, at, button);
-}
-
-/// The language Yori's words are in, with a globe: the one chosen stays
-/// chosen while it waits for a font.
+/// Keep the chosen language selected while its font loads.
 fn language_row(c: &mut Ctx, card: &mut Card) {
     let w = c.page.w;
     let options: Vec<_> =
@@ -223,8 +189,7 @@ fn pill_button(c: &mut Ctx, at: Place, button: Button) {
     c.s.hit_area(r, button.target, button.tip);
 }
 
-/// The theme (Yori's own, the system's, then the person's) and the
-/// interface's font and size.
+/// The theme, this window’s layout, interface fonts and folder mode.
 fn appearance(c: &mut Ctx, card: &mut Card) {
     let settings = c.page.form.settings;
     let help = settings::theme_help();
@@ -237,6 +202,7 @@ fn appearance(c: &mut Ctx, card: &mut Card) {
     options.extend(theirs.map(|(id, name)| (Theirs::name(name).into(), word(id))));
     let chosen = word(&settings.theme.id());
     wrapped(c, card, row(settings::theme(), help, "theme"), Choices { options: &options, chosen: &chosen });
+    dropdown(c, card, DropdownRow::Layout, settings::layout_help());
     let help = settings::ui_font_help();
     let options: Vec<_> = UiFont::ALL.iter().map(|f| (Theirs::name(f.name()).into(), word(f.id()))).collect();
     let chosen = word(settings.ui_font.id());

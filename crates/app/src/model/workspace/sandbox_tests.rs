@@ -66,10 +66,7 @@ fn start_stop_follows_live_phase_and_requires_reset_confirmation() {
     w.on_sandbox(SandboxNotice::State(Box::new(off.clone())));
     w.effects.clear();
     w.press_sandbox(SandboxHit::Start);
-    assert!(matches!(
-        w.effects.last(),
-        Some(Effect::Sandbox { effect: SandboxEffect::Action(SandboxOperation::Start), .. })
-    ));
+    assert!(matches!(w.effects.last(), Some(Effect::Sandbox(_, SandboxEffect::Action(SandboxOperation::Start)))));
     assert_eq!(w.sandbox.phase, SandboxPhase::Starting);
     assert!(w.sandbox.progress.is_some());
 
@@ -95,7 +92,7 @@ fn start_stop_follows_live_phase_and_requires_reset_confirmation() {
     assert!(!w.sandbox.confirm_reset);
     assert!(matches!(
         w.effects.last(),
-        Some(Effect::Sandbox { effect: SandboxEffect::ResetDisk { expected_generation: Some(0) }, .. })
+        Some(Effect::Sandbox(_, SandboxEffect::ResetDisk { expected_generation: Some(0) }))
     ));
 }
 
@@ -133,7 +130,7 @@ fn first_start_from_image_missing_immediately_transitions_to_starting_and_stream
 #[test]
 fn sandbox_only_mode_never_falls_back_to_unrelated_server_and_blocks_osc52() {
     let mut w = test_workspace();
-    w.setup.clipboard_writes = true;
+    w.win_mut().screen_setup.clipboard_writes = true;
     w.sandbox.visibility = HostVisibility::SandboxOnly;
     let sb_id = MachineId::new("0123456789abcdef");
     w.on_sandbox(SandboxNotice::State(Box::new(running_state("0123456789abcdef"))));
@@ -365,8 +362,16 @@ fn sandbox_restart_keeps_manual_launches_off_host_and_revalidates_stale_clicks()
     w.press_sandbox(SandboxHit::Visibility(HostVisibility::SandboxOnly));
     let sb = MachineId::new("3333333333333333");
     w.on_sandbox(SandboxNotice::State(Box::new(running_state("3333333333333333"))));
-    w.win_mut().new_tab_menu =
-        Some(crate::model::workspace::agents::NewTabMenu { machine: sb, selected: None, flyout: None });
+    w.win_mut().new_tab_menu = Some(crate::model::workspace::agents::NewTabMenu {
+        machine: sb.clone(),
+        top: None,
+        origin: crate::model::workspace::block_menu::Origin::Tabs {
+            destination: crate::model::workspace::tabs::Destination::New(sb),
+            anchor: None,
+        },
+        selected: None,
+        flyout: None,
+    });
     let anchor = crate::model::layout::Rect::new(0.0, 0.0, 10.0, 10.0);
     w.win_mut().quick_group = Some(crate::model::workspace::quick_actions::GroupMenu {
         id: "g".into(),

@@ -167,7 +167,7 @@ pub(crate) fn diff(s: &mut Scene, w: &crate::model::workspace::Workspace, look: 
             Row::Hunk { index, header } => {
                 // Each hunk a block of its own, the one before ended.
                 y += if i > start { blocks::BLOCK_FOOT + blocks::BLOCK_GAP } else { 0.0 };
-                let keyed = view.hunk == *index && w.layout.focused() == Some(id);
+                let keyed = view.hunk == *index && w.keyboard_pane() == Some(id);
                 let block = Rect::new(body.x, y, body.w, blocks::hunk_height(&rows, i, &z));
                 let mut c = Canvas { s: &mut *s, look, fonts: &mut *fonts };
                 y = hunk_header(&mut c, at, Hunk { index: *index, header, keyed, block, asking });

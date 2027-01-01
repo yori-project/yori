@@ -1,0 +1,220 @@
+{
+  "save": "fdbfc06fc3233ad3",
+  "copies": [
+    {
+      "save": "af6f58672be2800d",
+      "sha256": "49cb24848091db4c25997cca2818a5b748a567bfeca55ac3f4ec8055194d37ee",
+      "at": 1798486135578
+    },
+    {
+      "save": "fdbfc06fc3233ad3",
+      "sha256": "9c97eeb092b181544c4c8d18c566f768fe2e983ce8c82249cb8fb4130db2fa4f",
+      "at": 1798486135582
+    }
+  ],
+  "version": 3,
+  "required": [],
+  "window": {
+    "width": 1440.0,
+    "height": 900.0,
+    "sidebar_width": 260.0,
+    "sidebar_visible": true,
+    "quick_start_pending": true
+  },
+  "groups": [
+    {
+      "machine": "989e88ac4754ce80",
+      "session": "#86fd80cf314e9d03"
+    },
+    {
+      "machine": "989e88ac4754ce80",
+      "session": "#11e7a969b262e471"
+    },
+    {
+      "machine": "989e88ac4754ce80",
+      "session": "#6b9d3bf0ee8c5e51"
+    }
+  ],
+  "selected": {
+    "machine": "989e88ac4754ce80",
+    "session": "#86fd80cf314e9d03",
+    "tab": "#40d29ca14e4e9300"
+  },
+  "focus": [
+    {
+      "machine": "989e88ac4754ce80",
+      "session": "#86fd80cf314e9d03",
+      "tab": "#7a421c7953c8d177",
+      "pane": "#598f2b3e4dabcd08"
+    },
+    {
+      "machine": "989e88ac4754ce80",
+      "session": "#86fd80cf314e9d03",
+      "tab": "#40d29ca14e4e9300",
+      "pane": "#e64298377ea61ec0"
+    },
+    {
+      "machine": "989e88ac4754ce80",
+      "session": "#11e7a969b262e471",
+      "tab": "#43f8a0ee494b18ba",
+      "pane": "#b24a5cb041ceeacb"
+    },
+    {
+      "machine": "989e88ac4754ce80",
+      "session": "#6b9d3bf0ee8c5e51",
+      "tab": "#e46cd166942a936a",
+      "pane": "#cd99a80e6b69f0d7"
+    }
+  ],
+  "layouts": [
+    {
+      "machine": "989e88ac4754ce80",
+      "session": "#11e7a969b262e471",
+      "tabs": [
+        {
+          "id": "#43f8a0ee494b18ba",
+          "root": {
+            "pane": {
+              "id": "#b24a5cb041ceeacb",
+              "terminal": "#907903b45bf2f025"
+            }
+          }
+        }
+      ],
+      "known": [
+        "#907903b45bf2f025"
+      ]
+    },
+    {
+      "machine": "989e88ac4754ce80",
+      "session": "#6b9d3bf0ee8c5e51",
+      "tabs": [
+        {
+          "id": "#e46cd166942a936a",
+          "root": {
+            "pane": {
+              "id": "#cd99a80e6b69f0d7",
+              "terminal": "#a1ce587ee29bbd44"
+            }
+          }
+        }
+      ],
+      "known": [
+        "#a1ce587ee29bbd44"
+      ]
+    },
+    {
+      "machine": "989e88ac4754ce80",
+      "session": "#86fd80cf314e9d03",
+      "tabs": [
+        {
+          "id": "#7a421c7953c8d177",
+          "root": {
+            "split": {
+              "id": "#d68a17dcd8b93df5",
+              "axis": "right",
+              "ratio": 0.5,
+              "first": {
+                "pane": {
+                  "id": "#552b377ef2288303",
+                  "terminal": "#7e586414a1da60c3"
+                }
+              },
+              "second": {
+                "pane": {
+                  "id": "#598f2b3e4dabcd08",
+                  "terminal": "#8265e148b5e5dd95"
+                }
+              }
+            }
+          }
+        },
+        {
+          "id": "#40d29ca14e4e9300",
+          "root": {
+            "pane": {
+              "id": "#e64298377ea61ec0",
+              "terminal": "#3c4473b22fa01a9c"
+            }
+          }
+        }
+      ],
+      "known": [
+        "#3c4473b22fa01a9c",
+        "#7e586414a1da60c3",
+        "#8265e148b5e5dd95"
+      ]
+    }
+  ],
+  "windows": [
+    {
+      "id": "w9",
+      "width": 1440.0,
+      "height": 900.0,
+      "sidebar_width": 260.0,
+      "sidebar_visible": true
+    },
+    {
+      "id": "w2",
+      "width": 1440.0,
+      "height": 900.0,
+      "sidebar_width": 260.0,
+      "sidebar_visible": true,
+      "tabs": [
+        {
+          "machine": "989e88ac4754ce80",
+          "session": "#11e7a969b262e471",
+          "tab": "#43f8a0ee494b18ba"
+        }
+      ],
+      "selected": {
+        "machine": "989e88ac4754ce80",
+        "session": "#11e7a969b262e471",
+        "tab": "#43f8a0ee494b18ba"
+      }
+    },
+    {
+      "id": "w3",
+      "width": 1440.0,
+      "height": 900.0,
+      "sidebar_width": 260.0,
+      "sidebar_visible": true,
+      "tabs": [
+        {
+          "machine": "989e88ac4754ce80",
+          "session": "#6b9d3bf0ee8c5e51",
+          "tab": "#e46cd166942a936a"
+        }
+      ],
+      "selected": {
+        "machine": "989e88ac4754ce80",
+        "session": "#6b9d3bf0ee8c5e51",
+        "tab": "#e46cd166942a936a"
+      }
+    },
+    {
+      "id": "w1",
+      "width": 1440.0,
+      "height": 900.0,
+      "sidebar_width": 260.0,
+      "sidebar_visible": true,
+      "tabs": [
+        {
+          "machine": "989e88ac4754ce80",
+          "session": "#86fd80cf314e9d03",
+          "tab": "#7a421c7953c8d177"
+        },
+        {
+          "machine": "989e88ac4754ce80",
+          "session": "#86fd80cf314e9d03",
+          "tab": "#40d29ca14e4e9300"
+        }
+      ],
+      "selected": {
+        "machine": "989e88ac4754ce80",
+        "session": "#86fd80cf314e9d03",
+        "tab": "#40d29ca14e4e9300"
+      }
+    }
+  ]
+}

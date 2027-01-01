@@ -5,8 +5,9 @@
 use crate::model::layout::{Axis, PaneId, TabId};
 
 pub(super) enum Drag {
+    Layout(super::layout_editor::Held),
     Divider(Vec<bool>, Axis),
-    Sidebar,
+    Edge(crate::model::blocks::NodeId),
     /// A machine's row held: a click collapses it, a drag moves it; where it
     /// was pressed, and whether it has moved more than 4 px from there.
     Machine(crate::model::machines::MachineId, (f32, f32), bool),

@@ -17,6 +17,8 @@ pub enum ActionRow {
         /// Its machine.
         machine: MachineId,
     },
+    /// A header in a list that fixes whether folders are shown.
+    FixedMachine(MachineId),
     /// A pin's.
     Pin {
         /// Its machine.
@@ -37,7 +39,7 @@ impl ActionRow {
     /// The surface whose list it shows.
     pub fn surface(&self) -> Surface {
         match self {
-            ActionRow::Machine { .. } => Surface::Machine,
+            ActionRow::Machine { .. } | ActionRow::FixedMachine(_) => Surface::Machine,
             ActionRow::Pin { .. } => Surface::Pin,
             ActionRow::Entry { folder: true, .. } => Surface::Folder,
             ActionRow::Entry { folder: false, .. } => Surface::File,
@@ -47,7 +49,9 @@ impl ActionRow {
     /// Its machine.
     pub fn machine(&self) -> &MachineId {
         match self {
-            ActionRow::Machine { machine } | ActionRow::Pin { machine, .. } => machine,
+            ActionRow::Machine { machine } | ActionRow::FixedMachine(machine) | ActionRow::Pin { machine, .. } => {
+                machine
+            }
             ActionRow::Entry { at, .. } => &at.machine,
         }
     }
@@ -132,7 +136,7 @@ impl Workspace {
     pub(super) fn spot(&self, at: &PressedAt) -> Option<Spot> {
         let top_bar = matches!(at, PressedAt::TopBar);
         let (machine, row, pane, pane_bar, new_tab_menu) = match at {
-            PressedAt::Row(ActionRow::Machine { machine }) => {
+            PressedAt::Row(ActionRow::Machine { machine } | ActionRow::FixedMachine(machine)) => {
                 (machine.clone(), Some(self.machine_spot(machine)?), None, false, false)
             }
             PressedAt::Row(ActionRow::Pin { machine, pin }) => {
@@ -150,7 +154,7 @@ impl Workspace {
             }
             PressedAt::NewTabMenu(machine) => (machine.clone(), None, None, false, true),
             PressedAt::TopBar | PressedAt::Jump => {
-                let focused = self.layout.focused().filter(|p| self.panes.contains_key(p));
+                let focused = self.chosen_pane().filter(|p| self.panes.contains_key(p));
                 let machine = focused
                     .and_then(|p| self.panes.get(&p))
                     .map(|p| p.machine.clone())

@@ -2,26 +2,23 @@
 //! screen, sent back while the pane drives.
 
 use super::super::layout::PaneId;
-use super::super::machines::MachineId;
-use super::super::pane::{Pane, ScreenSetup};
+use super::super::pane::ScreenSetup;
 use super::Workspace;
-use yori_client::Size;
 
 impl Workspace {
-    /// Construct a fresh pane on `machine` with its effective [`ScreenSetup`].
-    pub(super) fn new_pane_on(&self, id: PaneId, machine: MachineId) -> Pane {
-        let mut pane = Pane::new(id, Size::new(80, 24));
-        let setup = self.screen_setup_for(&machine);
-        pane.set_setup(&setup);
-        pane.machine = machine;
-        pane
-    }
-
     /// Effective [`ScreenSetup`] for a pane on `machine`: forces OSC 52
     /// clipboard writes off on sandbox VMs and on remote machines before the
     /// daemon's authoritative `MachineList` arrives (M10j host guardrail).
-    pub(crate) fn screen_setup_for(&self, machine: &MachineId) -> ScreenSetup {
-        let mut effective = self.setup.clone();
+    pub(crate) fn screen_setup_for(&self, machine: &crate::model::machines::MachineId) -> ScreenSetup {
+        self.restricted_screen_setup(machine, &self.win().screen_setup)
+    }
+
+    pub(crate) fn restricted_screen_setup(
+        &self,
+        machine: &crate::model::machines::MachineId,
+        base: &ScreenSetup,
+    ) -> ScreenSetup {
+        let mut effective = base.clone();
         let unclassified_remote = !self.machines.listed && machine != self.machines.local_id();
         if self.is_sandbox_machine(machine) || unclassified_remote {
             effective.clipboard_writes = false;
@@ -29,23 +26,73 @@ impl Workspace {
         effective
     }
 
-    /// Set up every pane's screen with `setup`, now and for panes made
-    /// later. When the colour scheme changes, each program that asked
-    /// (mode 2031) is told, while its pane drives.
+    /// The current window's defaults, including panes it opens later.
+    #[cfg(test)]
     pub fn set_screen_setup(&mut self, setup: ScreenSetup) {
-        let scheme = |s: &ScreenSetup| s.answers.as_ref().map(|a| a.scheme);
-        let changed = scheme(&self.setup) != scheme(&setup);
-        self.setup = setup;
-        let ids: Vec<PaneId> = self.panes.keys().copied().collect();
-        for id in ids {
-            let Some(machine) = self.panes.get(&id).map(|p| p.machine.clone()) else { continue };
-            let effective = self.screen_setup_for(&machine);
-            let Some(pane) = self.panes.get_mut(&id) else { continue };
-            pane.set_setup(&effective);
-            let report = if changed { pane.screen.color_scheme_report() } else { None };
-            if let Some(report) = report {
-                self.send_to(id, report, false);
+        self.set_node_screens(setup, Default::default())
+    }
+
+    pub(crate) fn set_node_screens(
+        &mut self,
+        setup: ScreenSetup,
+        nodes: std::collections::HashMap<crate::model::blocks::NodeId, ScreenSetup>,
+    ) {
+        if self.win().screen_setup != setup || self.win().node_screens != nodes {
+            self.win_mut().node_screens = nodes;
+            self.win_mut().screen_setup = setup;
+            self.sync_screens(&self.sizing_owners());
+        }
+    }
+
+    /// A moved pane may have changed scheme without changing its size.
+    pub(super) fn sync_screens(&mut self, owners: &[super::geometry::SizedView]) {
+        let mut supplied = std::collections::HashSet::new();
+        for owner in owners {
+            let Some(name) = self.panes.name_of(owner.pane) else { continue };
+            supplied.insert(name);
+            self.supply_screen(owner.window, owner.pane, Some(&owner.node));
+        }
+        if supplied.len() == self.panes.values().count() {
+            return;
+        }
+        // Before measurement or while all copies are hidden, keep answering
+        // with the last used window's defaults until a view can size it.
+        let retained: Vec<_> = self
+            .windows()
+            .flat_map(|(window, state)| {
+                let tabs = self.layout.tabs_in(window).into_iter().flat_map(|tab| tab.root.panes());
+                let blocks = state.block_panes.given().map(|(_, pane, _)| pane);
+                tabs.chain(blocks).map(move |pane| (window, pane))
+            })
+            .collect();
+        for &(window, pane) in &retained {
+            if self.panes.name_of(pane).is_some_and(|id| !supplied.contains(&id))
+                && self.panes.sizes(pane, retained.iter().map(|(_, p)| *p))
+            {
+                self.supply_screen(window, pane, None);
             }
+        }
+    }
+
+    fn supply_screen(
+        &mut self,
+        window: crate::model::layout::WindowId,
+        id: PaneId,
+        node: Option<&crate::model::blocks::NodeId>,
+    ) {
+        let Some(machine) = self.panes.get(&id).map(|p| p.machine.clone()) else { return };
+        let state = &self.windows[&window];
+        if state.layout.awaiting_fonts {
+            return;
+        }
+        let base = node.and_then(|n| state.node_screens.get(n)).unwrap_or(&state.screen_setup).clone();
+        let setup = self.restricted_screen_setup(&machine, &base);
+        let Some(pane) = self.panes.get_mut(&id) else { return };
+        let scheme = |s: &ScreenSetup| s.answers.as_ref().map(|a| a.scheme);
+        let changed = scheme(&pane.setup) != scheme(&setup);
+        pane.set_setup(&setup);
+        if changed && let Some(report) = pane.screen.color_scheme_report() {
+            self.report_to(id, report);
         }
     }
 
@@ -64,7 +111,7 @@ impl Workspace {
     /// held while a paste into the pane is being sent, so no answer lands
     /// inside it (mode 2048's size reports too).
     fn send_replies_at(&mut self, pane: PaneId, now: std::time::Instant) {
-        let pasting = self.pasting.as_ref().is_some_and(|p| p.pane == pane);
+        let pasting = self.pasting.as_ref().is_some_and(|p| self.panes.are_one(p.pane, pane));
         let Some(p) = self.panes.get_mut(&pane) else { return };
         let mut replies = std::mem::take(&mut p.held_replies);
         replies.extend(p.take_replies());
@@ -96,7 +143,7 @@ impl Workspace {
             }
         }
         if !out.is_empty() {
-            self.send_to(pane, out, false);
+            self.report_to(pane, out);
         }
     }
 }

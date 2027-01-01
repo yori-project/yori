@@ -8,6 +8,7 @@ use super::super::sidebar::{session_meta, session_state, shared_meta};
 use super::super::workspace::Workspace;
 use super::{UiFacts, agents, avatar_json, terminal};
 use crate::language::Said;
+use crate::model::blocks::Block;
 use crate::model::machines::SessionView;
 use serde_json::{Value, json};
 use std::time::SystemTime;
@@ -17,13 +18,14 @@ use yori_client::TerminalState;
 /// each drawn row's `rect`.
 pub(super) fn sidebar_json(w: &Workspace, ui: &UiFacts) -> Value {
     let now = SystemTime::now();
+    let places = w.outside();
     json!({
-        "visible": w.sidebar_shown() != super::super::workspace::ShownSidebar::Rail,
+        "visible": w.sidebar_shown().width().is_some(),
         "rail": w.sidebar_shown() == super::super::workspace::ShownSidebar::Rail,
-        "scroll": w.win().sidebar_scroll,
+        "scroll": places.open(Block::Machines).next().map_or(0.0, |(list, _)| w.win().scroll_of(&list.id)),
         // Where its rows (the rail's icons) start: under the logo, or
         // below macOS's window buttons.
-        "rows_top": super::super::sidebar_top::rows_top(w),
+        "rows_top": places.sidebar().map(|sidebar| super::super::sidebar_top::rows_top(w, sidebar)),
         "machine": {"name": w.machines.local().name, "state": "local"},
         "machines": machines_json(w, now),
         // The note above the footer while direct paths are off.
@@ -114,7 +116,15 @@ fn shared_json(w: &Workspace, ui: &UiFacts, now: SystemTime) -> Vec<Value> {
 /// Every machine, as its row in "Machines" says it.
 fn machines_json(w: &Workspace, now: SystemTime) -> Vec<Value> {
     let starred = w.machines.starred().id.clone();
-    w.machines.list.iter().map(|m| machine_json(w, m, m.id == starred, now)).collect()
+    let files = w.outside().shows_files();
+    w.machines
+        .list
+        .iter()
+        .map(|m| {
+            let shows = w.folders_shown(&m.id) || (files && !m.is_shared());
+            machine_json(w, m, m.id == starred, now, shows.then(|| w.active_folder(&m.id)))
+        })
+        .collect()
 }
 
 /// `said` in the language shown, if anything is.
@@ -123,7 +133,13 @@ fn in_words(w: &Workspace, said: Option<Said>) -> Option<String> {
 }
 
 /// One machine's row.
-fn machine_json(w: &Workspace, m: &MachineView, starred: bool, now: SystemTime) -> Value {
+fn machine_json(
+    w: &Workspace,
+    m: &MachineView,
+    starred: bool,
+    now: SystemTime,
+    current_folder: Option<String>,
+) -> Value {
     let say = |said| in_words(w, said);
     let default_folder = match w.default_folder(&m.id) {
         "" => Value::Null,
@@ -159,7 +175,7 @@ fn machine_json(w: &Workspace, m: &MachineView, starred: bool, now: SystemTime) 
         "kept_unseen": say(super::super::machines::KeptUnseen::of(m).words()),
         "folders": w.folders_shown(&m.id),
         "default_folder": default_folder,
-        "current_folder": w.folders_shown(&m.id).then(|| w.active_folder(&m.id)),
+        "current_folder": current_folder,
         // The count beside its row's worktrees icon; null: no icon.
         "worktrees": w.worktrees_count(&m.id),
         // Its tree shows hidden entries (the eye on its row).
@@ -214,6 +230,7 @@ fn menu(w: &Workspace) -> Value {
     use super::super::workspace::files::SidebarMenuTarget as On;
     let Some(menu) = &w.win().sidebar_menu else { return Value::Null };
     let (on, path) = match &menu.target {
+        On::Agent { .. } => ("agent", None),
         On::Machine(_) => ("machine", None),
         On::Pin { folder, .. } => ("pin", Some(folder.display().to_string())),
         On::Folder(at) => ("folder", Some(at.path.clone())),

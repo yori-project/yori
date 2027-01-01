@@ -6,6 +6,7 @@ use super::super::super::chat::panel::{Hit, Shows, View};
 use super::super::super::chat::{Asking, ChatEffect, ChatKey};
 use super::super::{Effect, Workspace};
 use crate::language::Said;
+use crate::model::blocks::Block;
 
 impl Workspace {
     /// A click on `hit` in the panel shown.
@@ -81,9 +82,10 @@ impl Workspace {
         }
     }
 
-    /// Whether the composer of the panel shown has the keyboard.
+    /// Whether the composer of the panel shown has the keyboard: never one
+    /// that is folded away, or that the window's layout has no place for.
     pub fn chat_typing(&self) -> bool {
-        self.win().chat.typing && self.chat_shown().is_some()
+        self.win().chat.typing && self.chat_shown().is_some() && self.outside().first(Block::Chat).is_some()
     }
 
     /// A key while the composer has the keyboard (`key` its name, `text`

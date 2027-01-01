@@ -1,5 +1,5 @@
 //! Workspace-owned browser state, effects, notices, and device-local
-//! persistence records (`layout.json`).
+//! persistence records (`window-state.json`).
 
 use super::agent::PendingAsk;
 use super::manifest::ExpiryState;
@@ -14,7 +14,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use yori_client::{BrowserReply, SessionId};
 use yori_proto::keeping::OtherKeys;
 
-/// Device-local saved browser entry written to `layout.json` (`required: []`).
+/// Device-local saved browser entry written to `window-state.json` (`required: []`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SavedBrowser {
     /// Stable browser id (`#0000000000000001`).

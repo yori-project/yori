@@ -270,7 +270,7 @@ impl SandboxModel {
         self.pending_outcome_unknown |= held.outcome_unknown;
     }
 
-    fn restore_held_deferred_clone(&mut self, held: (Option<SandboxFeedback>, Option<(Option<u64>, Option<String>)>)) {
+    fn restore_held_deferred_clone(&mut self, held: (Option<SandboxFeedback>, Option<CloneVmTarget>)) {
         let (Some(fb), target) = held else { return };
         if self.pending_clone_feedback.is_some() {
             return;
@@ -283,7 +283,7 @@ impl SandboxModel {
         }
     }
 
-    fn take_valid_deferred_clone(&mut self) -> Option<(SandboxFeedback, Option<(Option<u64>, Option<String>)>)> {
+    fn take_valid_deferred_clone(&mut self) -> Option<(SandboxFeedback, Option<CloneVmTarget>)> {
         let fb = self.pending_clone_feedback.take()?;
         let target = self.pending_clone_target.take();
         let target_required = matches!(fb, SandboxFeedback::Cloned { .. }) || target.is_some();
@@ -307,7 +307,7 @@ impl SandboxModel {
         }
     }
 
-    fn should_drop_stale_clone_error(&self, target: &(Option<u64>, Option<String>), status: CloneTargetState) -> bool {
+    fn should_drop_stale_clone_error(&self, target: &CloneVmTarget, status: CloneTargetState) -> bool {
         self.has_pending_clone_superseding_rpc()
             || (self.snapshot_received && matches!(self.feedback, Some(SandboxFeedback::Cloned { .. })))
             || (self.snapshot_received && target.0.is_none() && self.has_lifecycle_outcome_feedback())
@@ -317,7 +317,7 @@ impl SandboxModel {
     fn classify_stale_clone(
         &self,
         result: Result<SandboxCloned, String>,
-        target: (Option<u64>, Option<String>),
+        target: CloneVmTarget,
         status: CloneTargetState,
     ) -> Option<StaleCloneAction> {
         let bound = target.0.is_some().then_some(target.clone());
@@ -335,8 +335,8 @@ impl SandboxModel {
     fn classify_stale_clone_ok(
         &self,
         out: SandboxCloned,
-        target: (Option<u64>, Option<String>),
-        bound: Option<(Option<u64>, Option<String>)>,
+        target: CloneVmTarget,
+        bound: Option<CloneVmTarget>,
         status: CloneTargetState,
     ) -> Option<StaleCloneAction> {
         if self.has_pending_clone_superseding_rpc() {
@@ -377,9 +377,11 @@ fn is_clone_feedback(fb: &SandboxFeedback) -> bool {
     )
 }
 
+type CloneVmTarget = (Option<u64>, Option<String>);
+
 /// Deferred feedback held across a buffered watch snapshot during `on_sandbox_failed`.
 pub(crate) struct HeldDeferredFeedback {
-    clone: (Option<SandboxFeedback>, Option<(Option<u64>, Option<String>)>),
+    clone: (Option<SandboxFeedback>, Option<CloneVmTarget>),
     scoped: Vec<(ConfigMutationScope, SandboxFeedback)>,
     unscoped: Option<SandboxFeedback>,
     outcome_unknown: bool,
@@ -387,6 +389,6 @@ pub(crate) struct HeldDeferredFeedback {
 
 struct StaleCloneAction {
     feedback: SandboxFeedback,
-    target: Option<(Option<u64>, Option<String>)>,
+    target: Option<CloneVmTarget>,
     defer: bool,
 }

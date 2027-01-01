@@ -267,6 +267,12 @@ impl Workspace {
     /// being written there is asked about first.
     pub fn show_section(&mut self, section: Section) {
         if self.settings_section != section && !self.draft_holds(super::AfterDraft::Section(section)) {
+            if self.settings_section == Section::Layouts {
+                let editor = &mut self.layouts.copies.editor;
+                editor.live = false;
+                editor.menu = None;
+                editor.cancel_drag();
+            }
             self.snippets.said = None;
             self.settings_section = section;
             if section == Section::Machines {
@@ -328,6 +334,7 @@ impl Workspace {
     /// The settings tab closed (⌘W): a question asked on a card, a field
     /// being typed in and a snippet's form go with it.
     pub(super) fn settings_closed(&mut self) {
+        self.layouts.copies.editor = Default::default();
         self.cancel_card_question();
         self.machine_settings.typing = None;
         self.snippets.draft = None;

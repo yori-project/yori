@@ -10,10 +10,10 @@ fn a_commands_path_is_kept_from_home() {
 
 fn open_split(w: &mut Workspace) -> PaneId {
     use crate::model::commands::Command;
-    let host = w.layout.focused();
+    let host = w.layout.stored_focus();
     let args = ["box", "src/main.rs", "2-3", "--split", "--background"].map(String::from);
     w.run(Command::OpenFile, &args).unwrap();
-    assert_eq!(w.layout.focused(), host);
+    assert_eq!(w.layout.stored_focus(), host);
     let pane = w.layout.active().unwrap().root.panes()[1];
     let path = std::path::Path::new("/src/main.rs");
     let doc = crate::model::viewer::prepare(path, b"a\nb\nc", 5, false, &Default::default());

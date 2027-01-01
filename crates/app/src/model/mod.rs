@@ -6,6 +6,7 @@
 pub mod agent_list;
 pub mod agent_picker;
 pub mod agents_view;
+pub mod blocks;
 pub mod browser;
 pub mod cache;
 pub mod catalog;
@@ -15,6 +16,8 @@ pub mod chrome;
 pub mod columns;
 pub mod commands;
 pub mod connect;
+#[cfg(test)]
+pub(crate) mod counted;
 pub mod dates;
 pub mod entry_id;
 pub mod files;
@@ -35,7 +38,10 @@ pub mod jump;
 pub mod jump_order;
 pub mod keymap;
 pub mod layout;
+pub mod layout_card;
+pub mod layouts;
 pub mod link;
+pub(crate) mod look;
 pub mod machine_path;
 pub mod machine_row_fit;
 pub mod machines;
@@ -48,8 +54,10 @@ pub mod pane_find;
 #[cfg(test)]
 mod pane_hears_control;
 pub mod panebar;
+pub mod panes;
 pub mod persist;
 pub mod person_card;
+pub mod placement;
 pub mod predict;
 pub mod presence;
 pub mod quick_actions;

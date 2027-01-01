@@ -120,11 +120,17 @@ pub fn listed(w: &Workspace) -> Vec<Listed> {
 /// in their window (and those shown nowhere as their session is), leaving out
 /// tucked helpers hidden behind a reachable parent unless they need you.
 pub fn in_window(w: &Workspace) -> Vec<Listed> {
-    let mut all = listed(w);
-    all.retain(|a| a.state == State::NeedsYou || !tucked_helper(w, a));
+    let mut all = unhidden(w);
     if w.layout.windows().len() > 1 {
         all.retain(|a| w.lists_terminal(&Place::new(a.machine.clone(), a.session.clone()), &a.terminal));
     }
+    all
+}
+
+/// Every agent [`listed`], but for the helpers their parents' rows speak for.
+pub fn unhidden(w: &Workspace) -> Vec<Listed> {
+    let mut all = listed(w);
+    all.retain(|a| a.state == State::NeedsYou || !tucked_helper(w, a));
     all
 }
 

@@ -1,6 +1,10 @@
+mod screen_replies;
+mod window_geometry;
+
+pub(super) use window_geometry::geometry;
+
 use super::super::jump;
 use super::super::keymap::Platform;
-use super::super::layout::Rect;
 use super::super::pane::Status;
 use super::super::persist::{Saved, SavedNode, SavedWindow, Saving, VERSION};
 use super::super::predict;
@@ -8,7 +12,7 @@ use super::paste::{PASTE_END, PASTE_START};
 use super::*;
 use crate::language::InEnglish;
 use bytes::Bytes;
-use yori_client::{Arrange, Event, Role, Session, Started, Terminal};
+use yori_client::{Arrange, Event, Role, Session, Size, Started, Terminal};
 
 /// A group's label; empty for this window's own tabs.
 fn label(group: &Group) -> String {
@@ -40,22 +44,6 @@ fn a_paste_goes_in_pieces_cut_between_characters_and_outside_its_brackets() {
         assert_eq!(pieces.concat(), bytes);
         assert!(pieces.last().unwrap().ends_with(PASTE_END), "{max}: {pieces:?}");
         assert!(pieces[0].starts_with(PASTE_START), "{max}");
-    }
-}
-
-pub(super) fn geometry() -> Geometry {
-    Geometry {
-        pane_area: Rect::new(268.0, 44.0, 1164.0, 848.0),
-        strip_right: 1432.0,
-        cell_w: 8.0,
-        cell_h: 20.0,
-        gap: 6.0,
-        border: 1.0,
-        bar: 25.0,
-        pad_y: 10.0,
-        pad_x: 14.0,
-        chat: None,
-        shells: None,
     }
 }
 
@@ -140,7 +128,7 @@ impl std::ops::DerefMut for T {
 impl T {
     /// What the model wants done that the daemon's structures don't
     /// answer (their edits are, first).
-    pub(super) fn take_effects(&mut self) -> Vec<Effect> {
+    pub(crate) fn take_effects(&mut self) -> Vec<Effect> {
         let mut rest = Vec::new();
         loop {
             let effects = self.w.take_effects();
@@ -169,7 +157,7 @@ impl T {
 
     /// The daemon's side of ending `terminal`: listed exited (with
     /// [`T::ends_terminals`]).
-    fn exited(&mut self, machine: &MachineId, terminal: &TerminalId) {
+    pub(super) fn exited(&mut self, machine: &MachineId, terminal: &TerminalId) {
         let mut sessions = listed_again(self.w.sessions_of(machine));
         for t in sessions.iter_mut().flat_map(|s| s.terminals.iter_mut()).filter(|t| &t.id == terminal) {
             t.state = TerminalState::Exited { code: None, ended_by: None };
@@ -180,7 +168,7 @@ impl T {
     /// The daemon's side of removing `terminal`, before it
     /// takes the next request: no longer listed (with
     /// [`T::ends_terminals`]).
-    fn ended(&mut self, machine: &MachineId, terminal: &TerminalId) {
+    pub(super) fn ended(&mut self, machine: &MachineId, terminal: &TerminalId) {
         let mut sessions = listed_again(self.w.sessions_of(machine));
         for s in &mut sessions {
             s.terminals.retain(|t| &t.id != terminal);
@@ -252,23 +240,30 @@ fn op_of(edit: &Arrange) -> Op {
 }
 
 /// This machine, by its key, as its daemon says it at connecting.
-fn local() -> MachineId {
+pub(super) fn local() -> MachineId {
     MachineId::of(&fp(1))
 }
 
-pub(super) fn connected(saved: Option<Saved>, sessions: Vec<Session>) -> T {
+pub(crate) fn connected(saved: Option<Saved>, sessions: Vec<Session>) -> T {
+    let mut w = not_listed(saved);
+    w.w.on_sessions(sessions);
+    w
+}
+
+/// The model opened with `saved`, connected, its machine not having listed
+/// its sessions yet.
+pub(super) fn not_listed(saved: Option<Saved>) -> T {
     let mut w = Workspace::new(Keymap::defaults(Platform::Mac), saved, "box".into(), Some("/home/me".into()));
     w.set_geometry(geometry());
     w.on_this_machine(local(), "box".into());
     w.on_connected();
-    w.on_sessions(sessions);
     T { w, refuse: None, ends_terminals: false, looks: Vec::new(), looking: Vec::new() }
 }
 
 /// The terminal the model asked for starts (`term<pane>`, in the
 /// session asked for, or a new one of that name), listed first as the
 /// client does, and its pane attaches.
-pub(super) fn started(w: &mut T) -> PaneId {
+pub(crate) fn started(w: &mut T) -> PaneId {
     started_as(w, None)
 }
 
@@ -485,16 +480,16 @@ fn splits_start_terminals_and_focus_moves_in_reading_order_and_wraps() {
     let b = started(&mut w);
     w.run(Command::SplitDown, &[]).unwrap();
     let c = started(&mut w);
-    assert_eq!(w.layout.focused(), Some(c));
+    assert_eq!(w.layout.stored_focus(), Some(c));
     let order: Vec<PaneId> = (0..3)
         .map(|_| {
             w.run(Command::NextPane, &[]).unwrap();
-            w.layout.focused().unwrap()
+            w.layout.stored_focus().unwrap()
         })
         .collect();
     assert_eq!(order, vec![a, b, c]);
     w.run(Command::PreviousPane, &[]).unwrap();
-    assert_eq!(w.layout.focused(), Some(b));
+    assert_eq!(w.layout.stored_focus(), Some(b));
 }
 
 #[test]
@@ -507,10 +502,10 @@ fn a_split_that_would_make_a_pane_too_small_is_refused_and_changes_nothing() {
         splits += 1;
         assert!(splits < 20);
     }
-    let panes = w.panes.len();
+    let panes = w.panes.values().count();
     let err = w.run(Command::SplitRight, &[]).unwrap_err().in_english();
     assert!(err.contains("20 columns by 5 rows"), "{err}");
-    assert_eq!(w.panes.len(), panes);
+    assert_eq!(w.panes.values().count(), panes);
     assert!(w.take_effects().is_empty());
     for (_, r) in w.pane_rects() {
         assert!(geometry().cells(r).cols >= MIN_COLS);
@@ -570,7 +565,7 @@ fn closing_the_last_pane_on_a_terminal_ends_it_and_removes_it() {
         closes(&w.take_effects()),
         [format!("end {tb} naming 0"), format!("detach {b}"), format!("remove {tb}")]
     );
-    assert_eq!(w.panes.len(), 1);
+    assert_eq!(w.panes.values().count(), 1);
     // The session's structure has it closed.
     let session = SessionId::new(format!("term{}", a.0));
     let s = w.local_sessions().iter().find(|s| s.id == session).unwrap();
@@ -745,25 +740,25 @@ fn ending_a_terminal_asks_first() {
 }
 
 /// A started pane this workspace drives.
-fn driving(w: &mut T) -> PaneId {
+pub(super) fn driving(w: &mut T) -> PaneId {
     let a = started(w);
     w.panes.get_mut(&a).unwrap().presence.driver = Some(crate::model::pane::driver_for_tests("me", true, None));
     a
 }
 
 /// The bytes of the inputs among `effects`, for `pane`, in order.
-fn inputs(effects: &[Effect], pane: PaneId) -> Vec<Vec<u8>> {
+pub(super) fn inputs(effects: &[Effect], pane: PaneId) -> Vec<Vec<u8>> {
     effects
         .iter()
         .filter_map(|e| match e {
-            Effect::Input { pane: p, bytes } if *p == pane => Some(bytes.clone()),
+            Effect::Input { pane: p, bytes } if *p == pane => Some(bytes.to_vec()),
             _ => None,
         })
         .collect()
 }
 
 /// A bracketed paste of `n` bytes of body.
-fn bracketed(n: usize) -> Vec<u8> {
+pub(super) fn bracketed(n: usize) -> Vec<u8> {
     [PASTE_START, &vec![b'x'; n][..], PASTE_END].concat()
 }
 
@@ -888,10 +883,10 @@ fn keys_reach_the_program_while_driving_or_take_what_nobody_drives_and_go_nowher
     // Nobody drives: the first key takes it, and is sent.
     w.on_pane_event(a, Event::Driver(None));
     assert_eq!(w.type_bytes(b"y".to_vec()), Some(a));
-    assert_eq!(w.take_effects(), vec![Effect::Input { pane: a, bytes: b"y".to_vec() }]);
+    assert_eq!(w.take_effects(), vec![Effect::Input { pane: a, bytes: b"y"[..].into() }]);
     w.panes.get_mut(&a).unwrap().presence.driver = Some(crate::model::pane::driver_for_tests("me", true, None));
     w.type_bytes(b"x".to_vec());
-    assert_eq!(w.take_effects(), vec![Effect::Input { pane: a, bytes: b"x".to_vec() }]);
+    assert_eq!(w.take_effects(), vec![Effect::Input { pane: a, bytes: b"x"[..].into() }]);
     w.run(Command::TakeOrHandBack, &[]).unwrap();
     assert_eq!(w.take_effects(), vec![Effect::HandBack { pane: a }]);
 }
@@ -1014,11 +1009,12 @@ fn the_tabs_come_back_from_the_structures_with_this_devices_focus_and_ended_term
         })
         .collect();
     assert_eq!(attached, vec![format!("term{}", a.0), tc]);
-    let ended: Vec<&Pane> = again.panes.values().filter(|p| p.status == Status::EndedWhileClosed).collect();
+    let ended: Vec<&crate::model::pane::Pane> =
+        again.panes.values().filter(|p| p.status == Status::EndedWhileClosed).collect();
     assert_eq!(ended.len(), 1);
     assert_eq!(ended[0].status.note().in_english().as_deref(), Some("ended while Yori was closed"));
     // This device's focus came back with it.
-    let focused = again.layout.focused().and_then(|p| again.panes.get(&p)).unwrap();
+    let focused = again.layout.stored_focus().and_then(|p| again.panes.get(&p)).unwrap();
     assert_eq!(focused.terminal.as_ref().map(|t| t.as_str()), Some(tb.as_str()));
     // The copy this device keeps of the shared session's tabs knows only
     // the terminals listed now.
@@ -1097,7 +1093,7 @@ fn a_drag_reflows_driving_panes_at_once_and_queues_their_sizes_in_order() {
         // The last size queued for it is its own (the app sends the
         // latest each frame, keeping it ahead of later input).
         let last = w.effects.iter().rev().find_map(|e| match e {
-            Effect::Resize { pane, size } if *pane == p => Some(*size),
+            Effect::Resize { pane, size, .. } if *pane == p => Some(*size),
             _ => None,
         });
         assert_eq!(last, Some(pane.cells));
@@ -1176,38 +1172,6 @@ fn folders_are_shortened_from_their_own_machines_home() {
     assert_eq!(w.short_folder(&local, "/home/yoritest/yori-demo"), "/home/yoritest/yori-demo");
 }
 
-fn answering(scheme: yori_vt::ColorScheme) -> ScreenSetup {
-    ScreenSetup {
-        answers: Some(yori_vt::Answers { scheme, cell_pixels: (8, 20), version: "yori test".into() }),
-        ..ScreenSetup::default()
-    }
-}
-
-#[test]
-fn programs_queries_are_answered_only_while_the_pane_drives() {
-    // The pane's own screen answers, sent as its input
-    // while it drives; a watching pane's answers are dropped.
-    let mut w = connected(None, vec![]);
-    w.set_screen_setup(answering(yori_vt::ColorScheme::Dark));
-    let a = started(&mut w);
-    w.on_pane_event(a, Event::Output(Bytes::from_static(b"\x1b[6n")));
-    assert!(inputs(&w.take_effects(), a).is_empty(), "a watcher's answers are dropped");
-    w.panes.get_mut(&a).unwrap().presence.driver = Some(crate::model::pane::driver_for_tests("me", true, None));
-    w.on_pane_event(a, Event::Output(Bytes::from_static(b"\x1b[6n")));
-    assert_eq!(inputs(&w.take_effects(), a), vec![b"\x1b[1;1R".to_vec()]);
-    // Told the scheme changed, having asked (mode 2031); not again for the same one.
-    w.on_pane_event(a, Event::Output(Bytes::from_static(b"\x1b[?2031h")));
-    w.take_effects();
-    w.set_screen_setup(answering(yori_vt::ColorScheme::Light));
-    assert_eq!(inputs(&w.take_effects(), a), vec![b"\x1b[?997;2n".to_vec()]);
-    w.set_screen_setup(answering(yori_vt::ColorScheme::Light));
-    assert!(inputs(&w.take_effects(), a).is_empty());
-    // A watcher isn't told.
-    w.panes.get_mut(&a).unwrap().presence.driver = None;
-    w.set_screen_setup(answering(yori_vt::ColorScheme::Dark));
-    assert!(inputs(&w.take_effects(), a).is_empty());
-}
-
 #[test]
 fn the_settings_tab_opens_once_isnt_split_or_kept_and_closes_like_a_pane() {
     let mut w = connected(None, vec![]);
@@ -1218,7 +1182,7 @@ fn the_settings_tab_opens_once_isnt_split_or_kept_and_closes_like_a_pane() {
     assert_eq!(w.layout.tabs().len(), 2);
     assert_eq!(w.tab_title(w.layout.active().unwrap().id).in_english(), "Settings");
     assert!(w.run(Command::SplitRight, &[]).unwrap_err().in_english().contains("can't be split"));
-    assert_eq!((w.saved().groups.len(), w.saved().selected), (1, None), "not kept in layout.json");
+    assert_eq!((w.saved().groups.len(), w.saved().selected), (1, None), "not kept in window-state.json");
     assert!(w.groups().last().is_some_and(|g| g.place.is_none() && g.label.is_none()), "after every group");
     // Again: the same tab.
     w.run(Command::SelectTab(1), &[]).unwrap();
@@ -1235,10 +1199,10 @@ fn add_machine_opens_a_card_over_the_window_watching_nearby_once_and_no_tab() {
     use crate::model::connect::ConnectEffect;
     let mut w = connected(None, vec![]);
     started(&mut w);
-    let (tabs, focused) = (w.layout.tabs().len(), w.layout.focused());
+    let (tabs, focused) = (w.layout.tabs().len(), w.layout.stored_focus());
     w.run(Command::ConnectMachine, &[]).unwrap();
     assert!(w.connect_shown());
-    assert_eq!((w.layout.tabs().len(), w.layout.focused()), (tabs, focused), "no tab: a card over the window");
+    assert_eq!((w.layout.tabs().len(), w.layout.stored_focus()), (tabs, focused), "no tab: a card over the window");
     let look = Effect::Connect(ConnectEffect::WatchNearby);
     let effects = w.take_effects();
     assert!(effects.contains(&look), "{effects:?}");
@@ -1313,7 +1277,7 @@ fn an_ssh_run_starts_behind_the_card_is_followed_answered_and_its_tab_closed_onc
     let follow = ConnectEffect::Follow { run: 1, file: "/state/connect-1-1.events".into() };
     assert!(effects.contains(&Effect::Connect(follow)));
     let pane = *pane;
-    assert_eq!(w.layout.focused(), Some(first), "its tab stays behind the card");
+    assert_eq!(w.layout.stored_focus(), Some(first), "its tab stays behind the card");
     assert!(w.connect_shown(), "the card follows it");
     let tab = w.layout.tab_of(pane).unwrap().id;
     assert_eq!(w.tab_title(tab).in_english(), "Adding deploy@build.example.com");
@@ -1363,13 +1327,13 @@ fn a_failed_run_keeps_its_tab_and_show_details_shows_it() {
     let events = EventLines::default().feed(b"{\"event\":\"failed\",\"why\":\"stopped (Ctrl-C)\",\"undone\":null}\n");
     w.on_connect(ConnectNotice::Run { run: 1, events, last: false });
     assert!(w.connect_shown(), "the card says why");
-    assert_eq!(w.layout.focused(), Some(first));
+    assert_eq!(w.layout.stored_focus(), Some(first));
     w.on_pane_event(pane, Event::Exited(Some(1)));
     w.on_connect(ConnectNotice::Run { run: 1, events: vec![], last: true });
     assert!(w.layout.tab_of(pane).is_some(), "kept for Show details");
     w.show_run(false).unwrap();
     assert!(!w.connect_shown());
-    assert_eq!(w.layout.focused(), Some(pane));
+    assert_eq!(w.layout.stored_focus(), Some(pane));
     // Opened again: still saying why; Try again is a new run.
     w.run(Command::ConnectMachine, &[]).unwrap();
     assert_eq!(w.connect.shows(), "run");
@@ -1422,71 +1386,9 @@ fn jump_anywhere_lists_sessions_their_terminals_tabs_commands_and_themes() {
     assert!(w.win().jump.is_none());
     // A terminal: its session opens, and its pane has the focus.
     w.open_terminal(local().as_str(), "pair", "pair-2").unwrap();
-    let focused = w.layout.focused().and_then(|p| w.panes.get(&p)).unwrap();
+    let focused = w.layout.stored_focus().and_then(|p| w.panes.get(&p)).unwrap();
     assert_eq!(focused.terminal.as_ref().map(|t| t.as_str()), Some("pair-2"));
     assert!(w.open_terminal(local().as_str(), "nope", "nope").is_err());
-}
-
-#[test]
-fn a_program_flooding_queries_gets_answers_only_within_the_budget() {
-    // The review's case: 80,000 `CSI 6n` while the program reads
-    // nothing. Only the burst goes; the rest is dropped and counted.
-    let mut w = connected(None, vec![]);
-    w.set_screen_setup(answering(yori_vt::ColorScheme::Dark));
-    let a = driving(&mut w);
-    w.take_effects();
-    // The clock stands still while it's fed, so only the burst goes
-    // however long the feeding takes on a busy machine.
-    w.replies_at = Some(std::time::Instant::now());
-    let flood = b"\x1b[6n".repeat(80_000);
-    for chunk in flood.chunks(64 << 10) {
-        w.on_pane_event(a, Event::Output(Bytes::copy_from_slice(chunk)));
-    }
-    let sent_bytes = inputs(&w.take_effects(), a).concat();
-    let sent = sent_bytes.len();
-    let burst = super::super::pane::REPLY_BURST;
-    assert!(sent <= burst && sent >= burst - 16, "the burst goes, and only it: {sent}");
-    let answer = b"\x1b[1;1R".len();
-    assert_eq!(w.panes[&a].replies_dropped as usize, 80_000 - sent / answer);
-    // Every answer sent is whole.
-    let answers = super::super::pane::split_answers(&sent_bytes);
-    assert!(answers.iter().all(|r| r.starts_with(b"\x1b[") && r.ends_with(b"R")), "a cut answer");
-    // The budget refills.
-    let mut budget = super::super::pane::ReplyBudget::default();
-    let t = std::time::Instant::now();
-    assert!(budget.spend(t, super::super::pane::REPLY_BURST));
-    assert!(!budget.spend(t, 1));
-    assert!(budget.spend(t + std::time::Duration::from_secs(1), super::super::pane::REPLY_RATE));
-    assert!(!budget.spend(t + std::time::Duration::from_secs(1), 1));
-}
-
-#[test]
-fn answers_split_whole_and_wait_until_a_paste_has_ended() {
-    use super::super::pane::split_answers;
-    let both = b"\x1b[1;1R\x1b]11;rgb:1111/1414/1919\x1b\\\x1bP1$r2 q\x1b\\";
-    assert_eq!(split_answers(both), vec![&b"\x1b[1;1R"[..], b"\x1b]11;rgb:1111/1414/1919\x1b\\", b"\x1bP1$r2 q\x1b\\"]);
-    let mut w = connected(None, vec![]);
-    w.set_screen_setup(answering(yori_vt::ColorScheme::Dark));
-    let a = driving(&mut w);
-    w.take_effects();
-    assert!(w.paste_to(a, bracketed(10 * PASTE_PIECE)));
-    let mut sent = inputs(&w.take_effects(), a);
-    // The program asks mid-paste: the answer waits.
-    w.on_pane_event(a, Event::Output(Bytes::from_static(b"\x1b[6n")));
-    assert!(inputs(&w.take_effects(), a).is_empty());
-    while w.is_pasting() {
-        w.pump_paste();
-        sent.extend(inputs(&w.take_effects(), a));
-    }
-    assert_eq!(sent.last().map(Vec::as_slice), Some(&b"\x1b[1;1R"[..]), "after the paste's end");
-    assert!(sent[sent.len() - 2].ends_with(PASTE_END));
-    // A paste cut off: its end, then the answers.
-    assert!(w.paste_to(a, bracketed(10 * PASTE_PIECE)));
-    w.take_effects();
-    w.on_pane_event(a, Event::Output(Bytes::from_static(b"\x1b[6n")));
-    w.on_pane_event(a, Event::Error("refused".into()));
-    let after = inputs(&w.take_effects(), a);
-    assert_eq!(after, vec![PASTE_END.to_vec(), b"\x1b[1;1R".to_vec()]);
 }
 
 #[test]
@@ -1738,6 +1640,7 @@ fn a_part_1_layout_moves_into_the_sessions_structures_once() {
         layouts: Vec::new(),
         windows: Vec::new(),
         browsers: Vec::new(),
+        closing: Vec::new(),
         other: Default::default(),
     };
     let sessions = vec![structured("api", &["api-1", "api-2"], &[]), structured("docs", &["docs-1"], &[&["docs-1"]])];
@@ -1756,7 +1659,7 @@ fn a_part_1_layout_moves_into_the_sessions_structures_once() {
         Some("the tabs kept here for docs were dropped: this machine already has its own")
     );
     // The tab shown and its focus came over; the file keeps only this device's own.
-    let focused = w.layout.focused().and_then(|p| w.panes.get(&p)).unwrap();
+    let focused = w.layout.stored_focus().and_then(|p| w.panes.get(&p)).unwrap();
     assert_eq!(focused.terminal.as_ref().map(|t| t.as_str()), Some("api-2"));
     let after = w.saved();
     assert_eq!(after.version, VERSION);
@@ -1771,13 +1674,16 @@ fn a_part_1_layout_moves_into_the_sessions_structures_once() {
     again.take_effects();
     assert!(again.strip.pending.is_empty());
     assert_eq!(again.layout.tabs().len(), 2);
+}
 
-    // Through the file: an older format 1 file (its machines and its
-    // tabs) reads as part 1's; what this writes reads back; and a newer
-    // format is left alone, never written over.
+/// An older format 1 file (its machines and its tabs) reads as part 1's; what
+/// this writes reads back; and a newer format is left alone, never written
+/// over.
+#[test]
+fn a_part_1_file_is_read_and_a_newer_one_left_alone() {
     let dir = std::env::temp_dir().join(format!("yori-app-migrate-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
-    let path = dir.join("layout.json");
+    let path = dir.join(super::super::persist::COPY_FILE);
     let t56 = serde_json::json!({
         "version": 1,
         "window": {"width": 1200.0, "height": 800.0, "sidebar_width": 280.0, "sidebar_visible": true,
@@ -1787,18 +1693,19 @@ fn a_part_1_layout_moves_into_the_sessions_structures_once() {
         "active": 0,
     });
     std::fs::write(&path, t56.to_string()).unwrap();
-    let (mut store, read) = super::super::persist::Store::open(&path);
+    let super::super::persist::Opened { mut store, saved: read, .. } = super::super::persist::Store::open(&dir);
     let read = read.expect("an older format 1 file reads");
     assert_eq!((read.version, read.tabs.len()), (super::super::persist::PART_1, 1));
     let w56 = connected(Some(read), vec![structured("api", &["api-1"], &[])]);
     assert_eq!(w56.machines.star, Some(MachineId::of(&fp(3))));
     assert!(w56.machines.collapsed.contains(&MachineId::of(&fp(4))));
     assert!(matches!(store.save(w56.saved()).unwrap(), Saving::Written { .. }));
-    assert_eq!(super::super::persist::load(&path), super::super::persist::Loaded::Saved(w56.saved()));
+    assert_eq!(super::super::persist::Store::open(&dir).saved, Some(w56.saved()));
+    std::fs::remove_file(dir.join(super::super::persist::STATE_FILE)).unwrap();
     std::fs::write(&path, "{\"version\": 9, \"window\": {}}").unwrap();
-    let (mut store, read) = super::super::persist::Store::open(&path);
-    assert!(read.is_none() && store.problem().is_some_and(|p| p.in_english().contains("newer Yori")));
-    assert_eq!(store.save(after).unwrap(), Saving::LeftAlone, "never written over");
+    let super::super::persist::Opened { mut store, saved: read, said } = super::super::persist::Store::open(&dir);
+    assert!(read.is_none() && said.first().is_some_and(|p| p.in_english().contains("newer Yori")));
+    assert_eq!(store.save(w56.saved()).unwrap(), Saving::LeftAlone, "never written over");
     assert_eq!(std::fs::read_to_string(&path).unwrap(), "{\"version\": 9, \"window\": {}}");
     std::fs::remove_dir_all(&dir).unwrap();
 }
@@ -1817,7 +1724,8 @@ fn at_most_128_tabs_are_open_on_this_device() {
 }
 
 // ---- many machines ----
-fn fp(n: u8) -> yori_client::Fingerprint {
+
+pub(super) fn fp(n: u8) -> yori_client::Fingerprint {
     super::super::machines::tests_support::fingerprint(n)
 }
 
@@ -1969,12 +1877,12 @@ fn a_viewer_is_told_who_drives_without_the_take_and_taking_says_why_not() {
     let pair = Session { role: Role::Viewer, ..terminal("pair", TerminalState::Running) };
     w.on_machine_sessions(&kai, vec![pair]);
     w.run(Command::OpenSession, &["pair".into(), "kai-box".into()]).unwrap();
-    let watching = w.layout.focused().unwrap();
+    let watching = w.layout.stored_focus().unwrap();
     w.on_pane_event(watching, Event::Redraw(Bytes::new()));
     let ubuntu = Some(crate::model::pane::driver_for_tests("ubuntu", false, None));
     w.panes.get_mut(&watching).unwrap().presence.driver = ubuntu.clone();
     assert!(w.watches_only(&w.panes[&watching]));
-    let bar = super::super::panebar::bar(&w, &w.panes[&watching]);
+    let bar = super::super::panebar::bar(&w, &w.seen_pane(watching).unwrap());
     assert_eq!(bar.driver.map(|driver| driver.whole()).in_english().as_deref(), Some("ubuntu drives"));
     w.take_effects();
     // ⌘J says why, in the footer as every refusal is, and asks nothing.
@@ -1985,11 +1893,11 @@ fn a_viewer_is_told_who_drives_without_the_take_and_taking_says_why_not() {
     w.on_machine_reach(&build, rtt);
     w.on_machine_sessions(&build, vec![terminal("far", TerminalState::Running)]);
     w.run(Command::OpenSession, &["far".into(), "build".into()]).unwrap();
-    let owned = w.layout.focused().unwrap();
+    let owned = w.layout.stored_focus().unwrap();
     w.on_pane_event(owned, Event::Redraw(Bytes::new()));
     w.panes.get_mut(&owned).unwrap().presence.driver = ubuntu;
     assert!(!w.watches_only(&w.panes[&owned]));
-    let bar = super::super::panebar::bar(&w, &w.panes[&owned]);
+    let bar = super::super::panebar::bar(&w, &w.seen_pane(owned).unwrap());
     assert_eq!(bar.driver.map(|driver| driver.whole()).in_english().as_deref(), Some("ubuntu drives · take"));
     w.take_effects();
     w.run(Command::TakeOrHandBack, &[]).unwrap();
@@ -2348,8 +2256,8 @@ fn only_an_owner_of_its_machine_shares_a_session_and_the_footer_says_so() {
         Err("only an owner of kai-box shares its sessions".to_string())
     );
     assert!(w.win().share.is_none() && w.take_effects().is_empty(), "nothing is asked of kai-box");
-    let pane = w.layout.focused().unwrap();
-    assert!(!super::super::panebar::bar(&w, &w.panes[&pane]).invite, "no invite button there");
+    let pane = w.layout.stored_focus().unwrap();
+    assert!(!super::super::panebar::bar(&w, &w.seen_pane(pane).unwrap()).invite, "no invite button there");
 }
 
 #[test]
@@ -2369,7 +2277,7 @@ fn a_pane_attaching_on_an_owned_machine_learns_its_home_once_and_a_shared_one_as
     w.on_machine_reach(&kai, rtt.clone());
     w.on_machine_sessions(&kai, vec![terminal("pair", TerminalState::Running)]);
     w.run(Command::OpenSession, &["pair".into(), "kai-box".into()]).unwrap();
-    let shared = w.layout.focused().unwrap();
+    let shared = w.layout.stored_focus().unwrap();
     w.take_effects();
     w.on_pane_event(shared, Event::Redraw(Bytes::new()));
     assert!(listings(&w.take_effects()).is_empty());
@@ -2379,11 +2287,11 @@ fn a_pane_attaching_on_an_owned_machine_learns_its_home_once_and_a_shared_one_as
     far.terminals[0].folder = Some("/home/yoritest/yori-demo/repo".into());
     w.on_machine_sessions(&build, vec![far]);
     w.run(Command::OpenSession, &["far".into(), "build".into()]).unwrap();
-    let pane = w.layout.focused().unwrap();
+    let pane = w.layout.stored_focus().unwrap();
     w.take_effects();
     w.on_pane_event(pane, Event::Redraw(Bytes::new()));
     assert_eq!(listings(&w.take_effects()), [(build.clone(), String::new())]);
-    let bar = |w: &T| super::super::panebar::bar(w, &w.panes[&pane]).folder;
+    let bar = |w: &T| super::super::panebar::bar(w, &w.seen_pane(pane).unwrap()).folder;
     assert_eq!(bar(&w).as_deref(), Some("/home/yoritest/yori-demo/repo"), "not known yet");
     w.on_pane_event(pane, Event::Redraw(Bytes::new()));
     assert!(listings(&w.take_effects()).is_empty(), "asked once a connection");
@@ -2407,7 +2315,7 @@ fn a_home_still_unknown_is_asked_again_only_after_a_reconnect() {
     w.on_machine_reach(&build, rtt.clone());
     w.on_machine_sessions(&build, vec![terminal("far", TerminalState::Running)]);
     w.run(Command::OpenSession, &["far".into(), "build".into()]).unwrap();
-    let pane = w.layout.focused().unwrap();
+    let pane = w.layout.stored_focus().unwrap();
     w.take_effects();
     let asked = |w: &mut T| w.take_effects().iter().filter(|e| matches!(e, Effect::ListFolder { .. })).count();
     w.on_pane_event(pane, Event::Redraw(Bytes::new()));
@@ -2435,7 +2343,7 @@ fn a_refusal_the_window_says_again_still_goes_once_its_machine_answers() {
     w.on_machine_reach(&build, Reach::online(std::time::Duration::from_millis(3)));
     w.on_machine_sessions(&build, vec![terminal("far", TerminalState::Running)]);
     w.run(Command::OpenSession, &["far".into(), "build".into()]).unwrap();
-    let pane = w.layout.focused().unwrap();
+    let pane = w.layout.stored_focus().unwrap();
     w.on_pane_event(pane, Event::Redraw(Bytes::new()));
     w.on_machine_reach(&build, Reach::NotAnswering);
     let why = w.run(Command::SplitRight, &[]).unwrap_err();
@@ -2465,7 +2373,7 @@ fn a_session_on_another_machine_opens_there_and_its_splits_start_there() {
     w.run(Command::OpenSession, &["deploy".into()]).unwrap();
     let effects = w.take_effects();
     assert!(effects.iter().any(|e| matches!(e, Effect::Attach { machine, .. } if *machine == build)), "{effects:?}");
-    let pane = w.layout.focused().unwrap();
+    let pane = w.layout.stored_focus().unwrap();
     assert_eq!(w.panes[&pane].machine, build);
     w.on_pane_event(pane, Event::Redraw(Bytes::new()));
     w.take_effects();
@@ -2475,7 +2383,7 @@ fn a_session_on_another_machine_opens_there_and_its_splits_start_there() {
         panic!("{effects:?}")
     };
     assert_eq!((machine, what.session.as_ref().map(|s| s.as_str())), (&build, Some("deploy")));
-    // Its tab isn't kept in this device's layout.json (it comes back
+    // Its tab isn't kept in this device's window-state.json (it comes back
     // from build's structure).
     assert!(w.saved().tabs.iter().all(|t| !matches!(&t.root, SavedNode::Split { .. })), "{:?}", w.saved().tabs);
     // Named, on build; and an id no machine lists is refused.
@@ -2490,7 +2398,7 @@ fn a_machine_not_answering_says_so_in_its_panes_and_past_the_bound_keys_are_said
     w.on_machine_reach(&build, Reach::online(std::time::Duration::from_millis(3)));
     w.on_machine_sessions(&build, vec![terminal("far", TerminalState::Running)]);
     w.run(Command::OpenSession, &["far".into(), "build".into()]).unwrap();
-    let pane = w.layout.focused().unwrap();
+    let pane = w.layout.stored_focus().unwrap();
     w.on_pane_event(pane, Event::Redraw(Bytes::from_static(b"$ ")));
     assert_eq!(w.panes[&pane].note(), None);
     assert!(w.on_machine_reach(&build, Reach::NotAnswering));
@@ -2513,7 +2421,7 @@ pub(crate) fn far_shell(rtt_ms: u64) -> (T, MachineId, PaneId) {
     w.on_machine_reach(&build, Reach::online(std::time::Duration::from_millis(rtt_ms)));
     w.on_machine_sessions(&build, vec![terminal("far", TerminalState::Running)]);
     w.run(Command::OpenSession, &["far".into(), "build".into()]).unwrap();
-    let pane = w.layout.focused().unwrap();
+    let pane = w.layout.stored_focus().unwrap();
     w.on_pane_event(pane, Event::Redraw(Bytes::from_static(b"$ ")));
     w.panes.get_mut(&pane).unwrap().presence.driver = Some(crate::model::pane::driver_for_tests("me", true, None));
     w.take_effects();
@@ -2561,9 +2469,9 @@ fn typing_on_a_far_machine_is_drawn_before_its_echo_and_only_the_keys_are_sent()
     assert_eq!(
         effects,
         vec![
-            Effect::Input { pane, bytes: b" ".to_vec() },
-            Effect::Input { pane, bytes: b"h".to_vec() },
-            Effect::Input { pane, bytes: b"i".to_vec() },
+            Effect::Input { pane, bytes: b" "[..].into() },
+            Effect::Input { pane, bytes: b"h"[..].into() },
+            Effect::Input { pane, bytes: b"i"[..].into() },
         ]
     );
     // The pane's screen (the daemon's copy, as fed) never has the guess.
@@ -2682,7 +2590,7 @@ fn panes_on_a_machine_that_no_longer_trusts_this_one_are_detached_saying_so_not_
     w.on_machine_reach(&kai, Reach::online(std::time::Duration::from_millis(5)));
     w.on_machine_sessions(&kai, vec![terminal("pair", TerminalState::Running)]);
     w.run(Command::OpenSession, &["pair".into(), "kai-box".into()]).unwrap();
-    let shared = w.layout.focused().unwrap();
+    let shared = w.layout.stored_focus().unwrap();
     assert_ne!(shared, pane);
     w.on_pane_event(shared, Event::Redraw(Bytes::from_static(b"$ ")));
     w.on_machine_reach(&kai, Reach::NotTrusted { why: why.into() });
@@ -2749,7 +2657,7 @@ fn a_removed_members_tabs_are_this_devices_alone_closed_at_once_sending_nothing_
     assert!(!effects.iter().any(|e| matches!(e, Effect::Arrange { .. })), "{effects:?}");
     assert_eq!(pair_panes(&w), [panes[0].clone()]);
     assert!(w.saved().layouts.iter().any(|l| l.session == "pair"), "kept while a tab shows it");
-    // The last one too: its copy goes from `layout.json`.
+    // The last one too: its copy goes from `window-state.json`.
     w.close_pane(panes[0][0].0).unwrap();
     let effects = w.take_effects();
     assert!(!effects.iter().any(|e| matches!(e, Effect::Arrange { .. })), "{effects:?}");
@@ -2783,7 +2691,7 @@ fn a_machine_forgotten_elsewhere_keeps_its_tabs_detached_saying_so_until_closed_
     w.on_pane_event(pane, Event::Output(Bytes::from_static(b"from-alice")));
     w.on_machine_pins(&build, None);
     w.run(Command::OpenFile, &["build".into(), "notes.txt".into()]).unwrap();
-    let viewer = w.layout.focused().unwrap();
+    let viewer = w.layout.stored_focus().unwrap();
     w.on_read(viewer, Ok(read_of("notes.txt", "first line\n", 1)));
     w.run(Command::StarMachine, &["build".into()]).unwrap();
     // Asked whether to end its terminal, unanswered as it goes.
@@ -2863,7 +2771,7 @@ fn a_machine_recorded_again_has_its_tabs_back_from_its_structure_in_place_of_tho
     w.on_machine_reach(&build, Reach::online(std::time::Duration::from_millis(5)));
     w.on_machine_sessions(&build, vec![terminal("far", TerminalState::Running)]);
     w.run(Command::OpenSession, &["far".into(), "build".into()]).unwrap();
-    let now = w.layout.focused().unwrap();
+    let now = w.layout.stored_focus().unwrap();
     assert_ne!(w.panes[&now].status.as_str(), "detached");
     assert!(w.take_effects().iter().any(|e| matches!(e, Effect::Attach { machine, .. } if *machine == build)));
     assert_eq!(w.groups().iter().filter(|g| label(g) == "far · build").count(), 1);
@@ -3128,7 +3036,7 @@ fn a_pin_shows_at_once_counts_its_tabs_and_a_refused_edit_is_undone_saying_why()
         kept_unseen: 0,
     };
     w.on_machine_pins(&local(), Some(pinned));
-    let pane = w.layout.focused().unwrap();
+    let pane = w.layout.stored_focus().unwrap();
     w.panes.get_mut(&pane).unwrap().folder = Some("/home/me/api".into());
     assert_eq!(w.tabs_in(&local(), std::path::Path::new("/home/me")), 1);
     assert_eq!(w.tabs_in(&local(), std::path::Path::new("/home/me/web")), 0);
@@ -3160,7 +3068,7 @@ fn a_pin_under_a_symlinked_path_shows_pinned_and_counts_its_tabs() {
         w.run(Command::Pin, &["box".into(), "proj/yori".into()]).unwrap_err().in_english().contains("pinned already")
     );
     // Terminals whose shells reached them through the links: counted.
-    let pane = w.layout.focused().unwrap();
+    let pane = w.layout.stored_focus().unwrap();
     w.panes.get_mut(&pane).unwrap().folder = Some("/home/me/api/src".into());
     assert_eq!(w.tabs_in(&local(), std::path::Path::new("/data/me/api")), 1);
     w.panes.get_mut(&pane).unwrap().folder = Some("/data/me/proj/yori".into());

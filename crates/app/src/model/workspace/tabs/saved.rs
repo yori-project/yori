@@ -1,4 +1,4 @@
-//! This device's own, in `layout.json`: the strip restored and kept, and part
+//! This device's own, in `window-state.json`: the strip restored and kept, and part
 //! 1's tabs migrated into their structures.
 
 use super::super::super::cache::tab::{tab_in, tab_out};
@@ -33,7 +33,7 @@ impl Workspace {
             .collect();
         // This device's own tabs of solo sessions: a tab this release
         // can't show (a later release's) is left out, and so is a layout of
-        // none; `layout.json` keeps both as they were.
+        // none; `window-state.json` keeps both as they were.
         for l in &saved.layouts {
             let place = Place::new(MachineId::new(l.machine.clone()), SessionId::new(l.session.clone()));
             let unknown: Vec<&serde_json::Value> = l
@@ -63,7 +63,7 @@ impl Workspace {
         }
     }
 
-    /// What `layout.json` keeps of this device's own tabs, in a stable
+    /// What `window-state.json` keeps of this device's own tabs, in a stable
     /// order: a session's layout while it has tabs of its own here or
     /// tabs a later release added (written back by the write, as kept).
     pub(in super::super) fn saved_layouts(&self) -> Vec<SavedLayout> {
@@ -95,7 +95,7 @@ impl Workspace {
         }
     }
 
-    /// What `layout.json` keeps of the strip.
+    /// What `window-state.json` keeps of the strip.
     pub(in super::super) fn saved_strip(
         &self,
     ) -> (Vec<SavedPlace>, Vec<SavedPlace>, Option<SavedTabRef>, Vec<SavedFocus>) {
@@ -113,7 +113,7 @@ impl Workspace {
             .iter()
             .filter_map(|t| {
                 let (place, tab) = self.strip.tab_keys.get(&t.id)?;
-                let (_, pane) = self.strip.pane_keys.get(&t.focus)?;
+                let (_, pane) = self.strip.pane_keys.get(&t.stored_focus())?;
                 (!is_provisional(place)).then(|| SavedFocus {
                     machine: place.machine.as_str().to_string(),
                     session: place.session.as_str().to_string(),

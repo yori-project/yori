@@ -6,50 +6,40 @@ use super::input::KeyPress;
 use super::viewer_keys::EditorMods;
 use super::{App, form};
 use crate::language::Said;
-use crate::model::commands::Command;
-use crate::model::jump::Target as JumpTarget;
-use crate::model::keymap::Platform;
+use crate::model::jump::{Mode, Target as JumpTarget};
 use crate::model::snippets::{Control, Draft};
 use crate::model::workspace::{Dropdown, DropdownRow, PaneMenu, PaneMenuAction, SnippetDropdown};
+use crate::model::{commands::Command, keymap::Platform};
 use yori_vt::KeyAction;
 
 impl App {
-    /// A key while Jump anywhere is open: it never reaches a program.
-    pub(super) fn jump_key(&mut self, press: &KeyPress) {
+    // Keep the release even if the press closed the menu.
+    fn menu_press(&mut self, press: &KeyPress) -> bool {
         if press.action == KeyAction::Release {
             self.app_keys.remove(&press.code);
-            return;
+            return false;
         }
-        // Its release too goes nowhere, even once it has closed the card.
         self.app_keys.insert(press.code);
         self.redraw();
-        if let Some(chord) = press.chord(self.platform) {
-            if let Some(command) = self.workspace.keymap.app_command(&chord) {
-                if press.action == KeyAction::Repeat && !command.repeats() {
-                    return;
-                }
-                match command {
-                    Command::Jump => self.workspace.win_mut().jump = None,
-                    Command::Paste => {
-                        let _ = self.paste_into_field();
-                    }
-                    other => {
-                        self.workspace.win_mut().jump = None;
-                        let args = self.workspace.keymap.args(&chord);
-                        let _ = self.run_command(other, &args);
-                    }
-                }
-                return;
-            }
-            if chord.cmd && self.platform == Platform::Mac {
-                return;
-            }
+        true
+    }
+
+    /// A key while Jump anywhere is open: it never reaches a program.
+    pub(super) fn jump_key(&mut self, press: &KeyPress) {
+        if !self.menu_press(press) || self.jump_shortcut(press) {
+            return;
         }
-        let recent = self.workspace.recent.clone();
-        let Some(jump) = self.workspace.win_mut().jump.as_mut() else { return };
         match press.chord_key() {
             Some("escape") => self.workspace.win_mut().jump = None,
             Some("enter") => self.jump_enter(press.action),
+            _ => self.jump_query_key(press),
+        }
+    }
+
+    fn jump_query_key(&mut self, press: &KeyPress) {
+        let recent = self.workspace.recent.clone();
+        let Some(jump) = self.workspace.win_mut().jump.as_mut() else { return };
+        match press.chord_key() {
             Some("up") => jump.step(-1),
             Some("down") => jump.step(1),
             Some("backspace") => jump.backspace(&recent),
@@ -61,13 +51,34 @@ impl App {
         }
     }
 
-    /// Enter in Jump anywhere. Only a new press runs something in a terminal:
-    /// not the Enter still held from what came before.
+    fn jump_shortcut(&mut self, press: &KeyPress) -> bool {
+        let Some(chord) = press.chord(self.platform) else { return false };
+        let Some(command) = self.workspace.keymap.app_command(&chord) else {
+            return chord.cmd && self.platform == Platform::Mac;
+        };
+        if press.action == KeyAction::Repeat && !command.repeats() {
+            return true;
+        }
+        match command {
+            Command::Jump => self.workspace.win_mut().jump = None,
+            Command::Paste => {
+                let _ = self.paste_into_field();
+            }
+            _ if self.layout_captures() => {}
+            other => {
+                self.workspace.win_mut().jump = None;
+                let args = self.workspace.keymap.args(&chord);
+                let _ = self.run_command(other, &args);
+            }
+        }
+        true
+    }
+
+    /// Holding Enter through a transition must not run a command or pick a layout.
     fn jump_enter(&mut self, action: KeyAction) {
-        let guarded = self.workspace.win().jump.as_ref().is_some_and(|j| {
-            j.selected_snippet().is_some()
-                || matches!(j.selected_item().map(|i| &i.target), Some(JumpTarget::QuickAction { .. }))
-        });
+        use JumpTarget::{Layout, NameLayout, QuickAction, Snippet};
+        let Some(item) = self.workspace.win().jump.as_ref().and_then(|jump| jump.selected_item()) else { return };
+        let guarded = matches!(item.target, Snippet { .. } | QuickAction { .. } | NameLayout(_) | Layout(_));
         if !(guarded && action == KeyAction::Repeat) {
             self.jump_pick();
         }
@@ -85,7 +96,15 @@ impl App {
         if let JumpTarget::Theme(id) = &target {
             return self.pick_theme(jump, id.clone());
         }
-        let result = self.go_to(&target);
+        let result = match (&jump.mode, &target) {
+            (_, JumpTarget::NameLayout(copying)) => self.workspace.copy_layout(*copying, &jump.query),
+            (Mode::Terminal(node), JumpTarget::Terminal { machine, session, terminal }) => {
+                use crate::model::machines::{MachineId, Place};
+                let place = Place::new(MachineId::new(machine), yori_client::SessionId::new(session));
+                self.workspace.choose(node, (place, yori_client::TerminalId::new(terminal)))
+            }
+            _ => self.go_to(&target),
+        };
         match result {
             Ok(()) => self.workspace.used(target),
             Err(why) => {
@@ -127,7 +146,7 @@ impl App {
                 .workspace
                 .check_quick_action_jump_target(id, target_key)
                 .and_then(|()| self.run_command(Command::RunQuickAction, std::slice::from_ref(id))),
-            _ => unreachable!("a command with arguments ran above, and a theme is `pick_theme`'s"),
+            _ => unreachable!("handled above"),
         }
     }
 
@@ -145,22 +164,20 @@ impl App {
         self.workspace.win_mut().jump = Some(jump);
         self.redraw();
     }
+    fn run_menu_shortcut(&mut self, press: &KeyPress, close: impl FnOnce(&mut Self)) -> bool {
+        let Some(chord) = press.chord(self.platform) else { return false };
+        let Some(command) = self.workspace.keymap.app_command(&chord) else { return false };
+        close(self);
+        let args = self.workspace.keymap.args(&chord);
+        let _ = self.run_command(command, &args);
+        true
+    }
+
     /// A key while the pane menu is open: it never reaches a program. The
     /// arrows move, Enter picks, Escape closes; an app key closes it and
     /// runs.
     pub(super) fn pane_menu_key(&mut self, press: &KeyPress) {
-        if press.action == KeyAction::Release {
-            self.app_keys.remove(&press.code);
-            return;
-        }
-        self.app_keys.insert(press.code);
-        self.redraw();
-        if let Some(chord) = press.chord(self.platform)
-            && let Some(command) = self.workspace.keymap.app_command(&chord)
-        {
-            self.workspace.win_mut().pane_menu = None;
-            let args = self.workspace.keymap.args(&chord);
-            let _ = self.run_command(command, &args);
+        if !self.menu_press(press) || self.run_menu_shortcut(press, |a| a.workspace.win_mut().pane_menu = None) {
             return;
         }
         match press.chord_key() {
@@ -175,18 +192,7 @@ impl App {
     /// A key while the sidebar context menu is open: arrows move, Enter picks,
     /// Escape closes; an app key closes it and runs.
     pub(super) fn sidebar_menu_key(&mut self, press: &KeyPress) {
-        if press.action == KeyAction::Release {
-            self.app_keys.remove(&press.code);
-            return;
-        }
-        self.app_keys.insert(press.code);
-        self.redraw();
-        if let Some(chord) = press.chord(self.platform)
-            && let Some(command) = self.workspace.keymap.app_command(&chord)
-        {
-            self.workspace.win_mut().sidebar_menu = None;
-            let args = self.workspace.keymap.args(&chord);
-            let _ = self.run_command(command, &args);
+        if !self.menu_press(press) || self.run_menu_shortcut(press, |a| a.workspace.win_mut().sidebar_menu = None) {
             return;
         }
         match press.chord_key() {
@@ -202,18 +208,7 @@ impl App {
     /// a program. Escape backs out of a Remove being asked, else closes
     /// it; an app key closes it and runs.
     pub(super) fn person_card_key(&mut self, press: &KeyPress) {
-        if press.action == KeyAction::Release {
-            self.app_keys.remove(&press.code);
-            return;
-        }
-        self.app_keys.insert(press.code);
-        self.redraw();
-        if let Some(chord) = press.chord(self.platform)
-            && let Some(command) = self.workspace.keymap.app_command(&chord)
-        {
-            self.workspace.close_person_card();
-            let args = self.workspace.keymap.args(&chord);
-            let _ = self.run_command(command, &args);
+        if !self.menu_press(press) || self.run_menu_shortcut(press, |a| a.workspace.close_person_card()) {
             return;
         }
         if press.chord_key() == Some("escape") {
@@ -267,12 +262,9 @@ impl App {
     /// The arrows move, Enter picks, 1–9 pick that agent, Escape closes;
     /// an app key closes it and runs (its own key closes it).
     pub(super) fn new_tab_menu_key(&mut self, press: &KeyPress) {
-        if press.action == KeyAction::Release {
-            self.app_keys.remove(&press.code);
+        if !self.menu_press(press) {
             return;
         }
-        self.app_keys.insert(press.code);
-        self.redraw();
         if self.new_tab_app_command(press) {
             return;
         }
@@ -324,28 +316,17 @@ impl App {
         }
     }
 
-    /// A key while a drop-down list is open: it never reaches a program.
-    /// The arrows move, Enter picks, Escape closes; an app key closes it
-    /// and runs, as does the key that saves the snippets' form over one of
-    /// its lists.
+    /// App shortcuts close the list and run only outside live editing.
     pub(super) fn dropdown_key(&mut self, press: &KeyPress) {
-        if press.action == KeyAction::Release {
-            self.app_keys.remove(&press.code);
+        if !self.menu_press(press) {
             return;
         }
-        self.app_keys.insert(press.code);
-        self.redraw();
         if self.saves_the_form(press) {
             self.workspace.win_mut().dropdown = None;
             self.workspace.save_draft(self.paste_reading);
             return;
         }
-        if let Some(chord) = press.chord(self.platform)
-            && let Some(command) = self.workspace.keymap.app_command(&chord)
-        {
-            self.workspace.win_mut().dropdown = None;
-            let args = self.workspace.keymap.args(&chord);
-            let _ = self.run_command(command, &args);
+        if self.dropdown_shortcut(press) {
             return;
         }
         match press.chord_key() {
@@ -358,6 +339,17 @@ impl App {
         }
     }
 
+    fn dropdown_shortcut(&mut self, press: &KeyPress) -> bool {
+        let Some(chord) = press.chord(self.platform) else { return false };
+        let Some(command) = self.workspace.keymap.app_command(&chord) else { return false };
+        if !self.layout_captures() {
+            self.workspace.win_mut().dropdown = None;
+            let args = self.workspace.keymap.args(&chord);
+            let _ = self.run_command(command, &args);
+        }
+        true
+    }
+
     /// Whether `press` saves the snippet being written, one of whose lists is
     /// open.
     fn saves_the_form(&self, press: &KeyPress) -> bool {
@@ -367,32 +359,32 @@ impl App {
             && EditorMods::of(press, self.platform).primary
     }
 
-    /// `row`'s button pressed: its list opens, or closes. What an input
-    /// method was composing in the snippets' form goes, so it can't be typed
-    /// under the list, and one of the form's own lists has the keys once it
-    /// closes.
+    /// Stop composition so no text can be typed under the list.
     pub(super) fn toggle_dropdown(&mut self, row: DropdownRow) {
         if self.workspace.snippets.draft.as_mut().is_some_and(Draft::stop_composing) {
             self.reset_ime();
         }
         self.snippet_press = None;
-        match row {
-            DropdownRow::Snippet(SnippetDropdown::Machine) => self.focus_snippet_control(Control::Machine),
-            DropdownRow::Snippet(SnippetDropdown::Target) => self.focus_snippet_control(Control::Target),
-            DropdownRow::Voice | DropdownRow::MicDevice | DropdownRow::Sound(_) | DropdownRow::QuickActionTarget => {}
+        if let DropdownRow::Snippet(field) = row {
+            self.focus_snippet_control(match field {
+                SnippetDropdown::Machine => Control::Machine,
+                SnippetDropdown::Target => Control::Target,
+            });
         }
         self.workspace.toggle_dropdown(row);
     }
 
-    /// Pick the open list's row `index` (the selected one, for `None`):
-    /// the list closes and the value is the snippet's being written, or the
-    /// setting, through the settings tab's one path, which previews it (a
-    /// voice says a line, a sound plays once, Off nothing).
+    /// Only settings go through the settings file. Layouts belong to the window.
     pub(super) fn dropdown_pick(&mut self, index: Option<usize>) {
         match self.workspace.dropdown_pick(index) {
-            Some((DropdownRow::Snippet(row), value)) => self.workspace.choose_for_snippet(row, &value),
-            Some((DropdownRow::QuickActionTarget, value)) => self.workspace.choose_quick_action_target(&value),
-            Some((row, value)) => self.choose(row.key(), form::Choice::Word(value)),
+            Some((DropdownRow::Layout, v)) => {
+                if let Err(why) = self.workspace.switch_layout(&v) {
+                    self.workspace.say(why);
+                }
+            }
+            Some((DropdownRow::Snippet(r), v)) => self.workspace.choose_for_snippet(r, &v),
+            Some((DropdownRow::QuickActionTarget, v)) => self.workspace.choose_quick_action_target(&v),
+            Some((r, v)) => self.choose(r.key(), form::Choice::Word(v)),
             None => {}
         }
         self.redraw();

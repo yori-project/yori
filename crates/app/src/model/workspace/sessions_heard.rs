@@ -94,6 +94,8 @@ impl Workspace {
         self.restore_if_ready();
         self.rebuild();
         self.send_ops();
+        self.finish_last_runs_closes(machine);
+        self.open_first_tab_if_due();
         self.after_listing(machine, ended);
         self.try_open_deferred_default_shell();
         self.read_waiting_viewers(machine);
@@ -149,7 +151,7 @@ impl Workspace {
         let sessions = self.held_listings.hold_back(machine, sessions)?;
         self.machines.get(machine)?;
         let listed: Vec<&TerminalId> = sessions.iter().flat_map(|s| &s.terminals).map(|t| &t.id).collect();
-        self.strip.endings.listed(machine, &listed);
+        self.layout_changed |= self.strip.endings.listed(machine, &listed);
         let ended = self.ended_lines(machine, &sessions);
         Some((sessions, ended))
     }

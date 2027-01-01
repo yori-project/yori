@@ -109,7 +109,7 @@ fn newer_serving_invalidates_old_replies_and_binds_mount_picker_epoch() {
     w.submit_sandbox_mount_for("/tmp/proj".into(), gen2_target);
     assert!(matches!(
         w.effects.last(),
-        Some(Effect::Sandbox { effect: SandboxEffect::AddMount { expected_generation: Some(2), .. }, .. })
+        Some(Effect::Sandbox(_, SandboxEffect::AddMount { expected_generation: Some(2), .. }))
     ));
 }
 
@@ -295,7 +295,7 @@ fn cached_sandbox_id_guards_clipboard_without_reclassifying_ordinary_machine() {
 
     // Open a pane on `ordinary` while cached `verified_id` restricts clipboard, then clear cache
     // via an authoritative Off snapshot with no generation; existing pane clipboard must unlock.
-    w.setup.clipboard_writes = true;
+    w.win_mut().screen_setup.clipboard_writes = true;
     {
         let m = w.machines.get_mut(&ordinary).unwrap();
         (m.reach, m.listed) = (crate::model::machines::Reach::Local, true);

@@ -10,9 +10,16 @@ pub(super) enum Focus {
 }
 
 pub(super) struct Origin {
+    pub requested_by: RequestedBy,
     pub place: Option<Place>,
     pub host: Option<PaneId>,
     pub focus: Focus,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+pub(super) enum RequestedBy {
+    Person,
+    Agent,
 }
 
 impl Workspace {
@@ -23,6 +30,9 @@ impl Workspace {
         }
         let caller = asked.terminal_id.map(|id| TerminalId::new(yori_proto::id_address(id)));
         let mut origin = self.origin_of(machine, caller.as_ref());
+        let caller =
+            origin.host.and_then(|pane| self.layout.window_of_pane(pane)).unwrap_or_else(|| self.front_window());
+        let Some(window) = self.place_unasked(&mut origin, caller) else { return };
         let requested = match &asked.target {
             OpenInApp::File(f) => f.focus,
             OpenInApp::Changes(c) => c.focus,
@@ -30,18 +40,51 @@ impl Workspace {
         if requested != Some(true) {
             origin.focus = Focus::Background;
         }
+        let before = self.layout.current();
+        self.enter(window);
         let result = match asked.target {
             OpenInApp::File(file) => self.present_file(machine, file, origin),
             // Changes always has its own tab. Only file viewers can split a terminal.
             OpenInApp::Changes(changes) => self.open_changes_of(machine, changes.folder.into(), origin, changes.file),
         };
+        self.enter(before);
         if let Err(why) = result {
-            self.say(why);
+            self.change_view(caller, |view| view.layout_notice = Some(why.clone()));
+            self.say_in(window, why);
         }
     }
 
+    /// A caller may split only its own pane. In another window the request
+    /// can open a background tab, never take the keyboard.
+    fn place_unasked(&mut self, origin: &mut Origin, preferred: WindowId) -> Option<WindowId> {
+        if self.panes_placed(preferred) {
+            return Some(preferred);
+        }
+        origin.host = None;
+        origin.focus = Focus::Background;
+        let room = self.layout.recent().iter().copied().find(|w| self.panes_placed(*w));
+        if room.is_none() {
+            let why = crate::language::messages::layouts::agent_no_panes();
+            self.change_view(preferred, |view| view.layout_notice = Some(why.into()));
+            self.version += 1;
+        }
+        room
+    }
+
+    pub(super) fn check_viewer(&self, pane: PaneId) -> Result<(), crate::language::Said> {
+        let window = self.layout.window_of_pane(pane);
+        if window.is_some_and(|id| self.panes_placed(id)) {
+            return Ok(());
+        }
+        Err(crate::language::messages::layouts::view_hidden().into())
+    }
+
+    pub(super) fn panes_placed(&self, window: WindowId) -> bool {
+        self.placement_of(window).is_some_and(|p| !p.in_view().is_empty())
+    }
+
     fn origin_of(&self, machine: &MachineId, caller: Option<&TerminalId>) -> Origin {
-        let mut origin = Origin { place: None, host: None, focus: Focus::Background };
+        let mut origin = Origin { requested_by: RequestedBy::Agent, place: None, host: None, focus: Focus::Background };
         let Some(mut id) = caller else { return origin };
         let sessions = self.sessions_of(machine);
         let terminals = || sessions.iter().flat_map(|s| &s.terminals);
@@ -61,13 +104,18 @@ impl Workspace {
         origin
     }
 
+    /// Window currently displaying `(machine, id)`, if any.
+    pub fn window_of_terminal(&self, machine: &MachineId, id: &TerminalId) -> Option<WindowId> {
+        self.open_host(machine, id).and_then(|pane| self.layout.window_of_pane(pane))
+    }
+
     fn open_host(&self, machine: &MachineId, id: &TerminalId) -> Option<PaneId> {
         let shown = self.shown_panes();
         self.layout
             .all_panes()
             .into_iter()
             .filter(|p| self.panes.get(p).is_some_and(|t| &t.machine == machine && t.terminal.as_ref() == Some(id)))
-            .min_by_key(|p| (Some(*p) != self.layout.focused(), !shown.contains(p)))
+            .min_by_key(|p| (Some(*p) != self.layout.stored_focus(), !shown.contains(p)))
     }
 
     fn caller_focused(&self, host: PaneId) -> bool {
@@ -107,8 +155,13 @@ impl Workspace {
 
     fn open_visible(&self, pane: PaneId) -> bool {
         self.windows().any(|(window, view)| {
+            if self.layout.groups.contains_key(&window) {
+                return view.window_shown && self.placement_of(window).is_some_and(|p| p.shown(pane).is_some());
+            }
             let Some(tab) = self.layout.active_in(window) else { return false };
-            view.window_shown && tab.root.contains(pane) && (view.zoomed != Some(tab.focus) || tab.focus == pane)
+            view.window_shown
+                && tab.root.contains(pane)
+                && (view.zoomed != Some(tab.stored_focus()) || tab.stored_focus() == pane)
         })
     }
 
@@ -119,7 +172,7 @@ impl Workspace {
     }
 
     pub(super) fn pane_active(&self, pane: PaneId) -> bool {
-        self.layout.windows().iter().any(|w| self.layout.active_in(*w).is_some_and(|t| t.focus == pane))
+        self.layout.windows().iter().any(|w| self.layout.active_in(*w).is_some_and(|t| t.stored_focus() == pane))
     }
 }
 

@@ -1,7 +1,8 @@
 //! File requests from commands, Jump anywhere and the daemon share one placement decision.
-use super::super::agent_tools::{Focus, Origin};
+use super::super::agent_tools::{Focus, Origin, RequestedBy};
 use super::{MachineId, PaneId, Said, Theirs, Workspace, refusals};
 use crate::language::messages::files;
+use crate::model::layout_card::Asked;
 use crate::model::viewer::markdown::{LinkTarget, link_target};
 use crate::model::viewer::{Cursor, MAX_VIEWERS, ReadMode, Viewer};
 use yori_client::{OpenFile, OpenPlacement};
@@ -32,7 +33,7 @@ impl Workspace {
     }
 
     pub(super) fn user_file(&mut self, machine: &MachineId, file: OpenFile) -> Result<(), Said> {
-        let focused = self.layout.focused();
+        let focused = self.layout.stored_focus();
         let place = focused
             .and_then(|p| self.place_of_pane(p).cloned().or_else(|| self.viewers.get(&p)?.place.clone()))
             .filter(|p| &p.machine == machine);
@@ -40,7 +41,7 @@ impl Workspace {
         let background =
             file.focus == Some(false) || (file.placement == OpenPlacement::Split && self.zoomed_pane().is_some());
         let focus = if background { Focus::Background } else { Focus::User };
-        self.present_file(machine, file, Origin { place, host, focus })
+        self.present_file(machine, file, Origin { requested_by: RequestedBy::Person, place, host, focus })
     }
 
     pub(in super::super) fn present_file(
@@ -49,15 +50,13 @@ impl Workspace {
         file: OpenFile,
         origin: Origin,
     ) -> Result<(), Said> {
-        if let Some(why) = self.refused_on(machine) {
-            return Err(why);
-        }
-        if file.path.is_empty() {
-            return Err(refusals::is_a_folder().into());
-        }
+        self.check_file_request(machine, &file.path, origin.requested_by)?;
         let existing = self.viewer_for(machine, &file.path);
         let (pane, cursor) = match existing {
-            Some(pane) => (pane, self.cursor_for(pane, origin.focus)),
+            Some(pane) => {
+                self.check_viewer(pane)?;
+                (pane, self.cursor_for(pane, origin.focus))
+            }
             None => (self.create_viewer(machine, &file, &origin)?, Cursor::Move),
         };
         let viewer = self.viewers.get_mut(&pane).expect("viewer just found or created");
@@ -71,6 +70,19 @@ impl Workspace {
         }
         self.present_pane(pane, origin.focus);
         self.refresh_visible(Some(pane));
+        Ok(())
+    }
+
+    fn check_file_request(&mut self, machine: &MachineId, path: &str, requested_by: RequestedBy) -> Result<(), Said> {
+        if requested_by == RequestedBy::Person {
+            self.place_for(Asked::file())?;
+        }
+        if let Some(why) = self.refused_on(machine) {
+            return Err(why);
+        }
+        if path.is_empty() {
+            return Err(refusals::is_a_folder().into());
+        }
         Ok(())
     }
 

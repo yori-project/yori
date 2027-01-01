@@ -289,6 +289,7 @@ pub(super) async fn remote(options: Options, machine: MachineId, ctx: RemoteCont
         pins(client.clone(), machine.clone(), notify.clone()),
         remote_opens(&client, machine.clone(), notify.clone(), machines),
         daemon_told(client.clone(), machine.clone(), notify.clone()),
+        super::app_bridge::host(client.clone(), machine.clone(), cdp.clone(), notify.clone()),
         super::browser::host(client.clone(), machine.clone(), cdp, notify.clone()),
     );
 }

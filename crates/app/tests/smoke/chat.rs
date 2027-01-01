@@ -62,9 +62,9 @@ fn eight(fingerprint: &str) -> String {
 
 /// A session's chat in the app. On a scratch peer,
 /// studio, this home one of its owners (trusted there by hand, so let into
-/// no chat by its record): the session's pane has the chat button, grey,
-/// before any chat opens, and studio's own `yori chat` opens the session's
-/// chat. The app opens the panel from the pane's chat button, pressed
+/// no chat by its record), and studio's own `yori chat` opens the session's
+/// chat. The session's pane has no chat button until the app shares it, with
+/// Mia, then has it, grey. The app opens the panel from the pane's chat button, pressed
 /// then, and waits to be let in;
 /// studio lets it in by hand, so studio's own device offers the chat, in
 /// the owner's words, and nothing reads until Accept; then the app reads
@@ -110,8 +110,8 @@ fn chat() {
     let first = on(&["hello from studio"]);
     studio_says(&studio_env, &first);
 
-    // An owner of studio, which relays chat: the pane's chat button, grey,
-    // before any chat opens here.
+    // The pane has the chat button, grey, once its session is shared.
+    share_with_mia(&mut app, studio, &api.session);
     app.until("the chat button on api's pane", |s| buttons(s) == [(0, false)]);
     // Opened from it, the panel: this home waits to be let in.
     app.click_button(CHAT_BUTTON);
@@ -151,7 +151,7 @@ fn chat() {
     assert!(code == 0 && out.contains("hello from the app"), "studio reads it ({code}): {out}{err}");
 
     // A link in a message opens as a pane's does: only with the link's
-    // modifier held, through the same opener (a harness build counts it).
+    // modifier held, and in the same place (`links.opened` counts it).
     studio_says(&studio_env, &on(&["the docs: https://example.com/docs."]));
     let url = "https://example.com/docs";
     let s =
@@ -164,8 +164,47 @@ fn chat() {
     let held = if cfg!(target_os = "macos") { "cmd" } else { "ctrl" };
     app.input(json!([{"type": "pointer", "action": "click", "x": x, "y": y, "mods": [held]}]));
     app.until("the link opened", |s| s["links"]["opened"] == 1 && s["links"]["last"] == url);
+    // In a browser tab of Yori's own, which has no chat; closed, the pane is
+    // back with its panel open as it was.
+    app.until("the browser tab shown, no panel beside it", |s| {
+        shown(s).is_null() && s["tabs"].as_array().unwrap().iter().any(|t| t["shown"] == true && t["session"].is_null())
+    });
+    app.key("cmd-w");
+    app.until("the panel again", |s| shown(s)["shows"] == "open" && shown(s)["standing"] == "inside");
 
     kai_joins_and_writes(&mut app, studio, &api.session, &name, &mine);
+}
+
+/// Share the focused pane's `session` (on `studio`) as a person does: a key
+/// code made in the Share dialog, mia joining with it, and "Let in". Its pane
+/// has no chat button before that.
+fn share_with_mia(app: &mut Smoke, studio: usize, session: &yori_client::SessionId) {
+    let mut mia = app.new_peer("mia");
+    app.click_button("Invite people");
+    app.until("the Share dialog, read", |s| s["share"]["session"] == session.as_str() && s["share"]["read"] == true);
+    app.click_button("Make key code");
+    let s = app.until("a key code", |s| s["share"]["code"].is_object());
+    let code = s["share"]["code"]["code"].as_str().unwrap().to_string();
+    let studio_at = app.peers[studio].listening();
+    let joiner = mia.client();
+    let joining = mia
+        .runtime
+        .block_on(async { tokio::time::timeout(WAIT, joiner.join(&code, &studio_at, Some("mia"))).await })
+        .expect("asked in time")
+        .expect("asked");
+    let s = app.until("mia asked about, its buttons taking a click", |s| {
+        s["share"]["question"]["name"] == "mia" && s["share"]["question"]["answerable"] == true
+    });
+    assert_eq!(buttons(&s), [], "no chat button before the session is shared");
+    app.click_button("Let in");
+    mia.runtime
+        .block_on(async { tokio::time::timeout(WAIT, joining.confirm(true)).await })
+        .expect("joined in time")
+        .expect("joined");
+    app.until("mia joined", |s| s["share"]["said"].as_str().is_some_and(|said| said.starts_with("mia joined ")));
+    app.key("Escape");
+    app.until("the dialog closed", |s| s["share"].is_null());
+    app.peers.push(mia);
 }
 
 /// Studio's `yori chat` says `args`'s message (exit 0).

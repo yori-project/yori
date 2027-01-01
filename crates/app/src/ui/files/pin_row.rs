@@ -53,7 +53,8 @@ pub(super) fn pin_row(c: &mut Canvas, w: &Workspace, row: Rect, p: &PinRow, e: &
     let more_open = w.win().quick_more.as_ref().is_some_and(|m| m.from == MoreAnchor::Row(action_row.clone()));
     let name = pin_name(p.folder);
     let on = w.machines.get(p.machine).map(|m| m.name.clone()).unwrap_or_default();
-    let placed = place_buttons(w, &action_row, r, &name, &on);
+    let buttons = ButtonsRow { row: &action_row, rect: r, name: &name, on: &on };
+    let placed = place_buttons(w, c.s.list_slot(), buttons);
     let hovered = row_menu_open || is_hovered(c.look, &row_target, &unpin_target, &placed);
     let lifted = e.dragging.is_some_and(|(d, _)| d == p.pin);
     let onto = e.dragging.is_some_and(|(d, over)| d != p.pin && over == Some(PinItem::Pin(p.pin)))
@@ -134,13 +135,25 @@ impl PlacedRow {
     }
 }
 
-/// Resolve and position the inline quick action buttons (plus `···` if
-/// overflowed) for `row` at the right edge of `rect`, left-to-right in list
-/// order.
-pub(in crate::ui) fn place_buttons(w: &Workspace, row: &ActionRow, rect: Rect, name: &str, on: &str) -> PlacedRow {
+/// A sidebar row that has buttons.
+pub(in crate::ui) struct ButtonsRow<'a> {
+    /// What they act on.
+    pub row: &'a ActionRow,
+    /// Where it is.
+    pub rect: Rect,
+    /// What it is called, and the machine it is on.
+    pub name: &'a str,
+    pub on: &'a str,
+}
+
+/// Resolve and position a row's inline quick action buttons (plus `···` if
+/// overflowed) at its right edge, left-to-right in list order: as many as fit
+/// in the `list` the row is being drawn in.
+pub(in crate::ui) fn place_buttons(w: &Workspace, list: Option<Rect>, buttons: ButtonsRow) -> PlacedRow {
+    let ButtonsRow { row, rect, name, on } = buttons;
     let at = PressedAt::Row(row.clone());
     let all = w.quick_buttons(row.surface(), &at);
-    let sw = w.sidebar_shown().width().unwrap_or(w.win().sidebar_width);
+    let sw = list.map_or(0.0, |list| list.w);
     let (inline, overflow) = split_inline(all, inline_cap(sw));
     let count = inline.len() + usize::from(!overflow.is_empty());
     if count == 0 {

@@ -132,10 +132,7 @@ impl Workspace {
             return (self.layout.window_of_pane(pane) == Some(self.layout.current())).then_some(pane);
         }
         if spot.new_tab_menu {
-            return self
-                .layout
-                .focused()
-                .filter(|p| self.panes.get(p).is_some_and(|pane| pane.machine == spot.machine));
+            return self.chosen_pane().filter(|p| self.panes.get(p).is_some_and(|pane| pane.machine == spot.machine));
         }
         None
     }
@@ -158,11 +155,8 @@ impl Workspace {
         if spot.row.is_some() {
             return self.path_target(&spot.machine, self.folder_at(spot));
         }
-        let pane = if spot.pane.is_some() || spot.new_tab_menu {
-            self.resolved_action_pane(spot)
-        } else {
-            self.layout.focused()
-        };
+        let pane =
+            if spot.pane.is_some() || spot.new_tab_menu { self.resolved_action_pane(spot) } else { self.chosen_pane() };
         pane.and_then(|id| self.panes.get(&id))
             .and_then(|p| p.folder.as_deref().map(|f| QuickTarget::Path(p.machine.clone(), PathBuf::from(f))))
             .unwrap_or(QuickTarget::Unresolved)

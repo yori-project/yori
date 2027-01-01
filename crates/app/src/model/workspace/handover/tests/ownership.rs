@@ -15,7 +15,7 @@ fn key(workspace: &T) -> Key {
 
 fn second_source(workspace: &mut T) -> (WindowId, PaneId) {
     let window = workspace.new_window().unwrap();
-    let pane = workspace.layout.focused().unwrap();
+    let pane = workspace.layout.stored_focus().unwrap();
     workspace.take_effects();
     workspace.on_started(
         pane,
@@ -50,7 +50,7 @@ impl Foreground {
             window: workspace.layout.current(),
             focus: workspace.windows().map(|(window, view)| (window, view.window_focused)).collect(),
             recent: workspace.layout.recent().to_vec(),
-            pane: workspace.layout.focused(),
+            pane: workspace.layout.stored_focus(),
         }
     }
 
@@ -130,7 +130,7 @@ fn foreground_switch_does_not_redirect_source_context_or_start() {
     let foreground = Foreground::capture(&workspace);
     workspace.perform_handover(identity, Operation::Include(Context::Recent)).unwrap();
     foreground.assert_unchanged(&mut workspace);
-    assert_eq!(workspace.layout.active_in(original).unwrap().focus, source);
+    assert_eq!(workspace.layout.active_in(original).unwrap().stored_focus(), source);
     assert_eq!(workspace.layout.current(), other);
     assert_eq!(workspace.handover_copy().unwrap(), other_text);
     let draft = workspace.view_of(original).unwrap().handover.as_ref().unwrap();
@@ -144,7 +144,7 @@ fn foreground_switch_does_not_redirect_source_context_or_start() {
     assert_eq!(workspace.layout.current(), other);
     let draft = workspace.view_of(original).unwrap().handover.as_ref().unwrap();
     let Phase::Starting(target) = draft.phase else { panic!("no pinned destination") };
-    assert_eq!(workspace.layout.active_in(original).unwrap().focus, target);
+    assert_eq!(workspace.layout.active_in(original).unwrap().stored_focus(), target);
     let tab = workspace.layout.tab_of(target).unwrap();
     assert!(workspace.layout.tabs_in(original).iter().any(|candidate| candidate.id == tab.id));
     let effects = workspace.take_effects();

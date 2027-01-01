@@ -19,7 +19,7 @@ project's own release, but for Manrope: its release is one variable
 font, and its three weights here are static instances of it at 400, 500
 and 600, made with fontTools' `varLib.instancer` (Manrope has no Reserved
 Font Name). Their licence files are beside them in
-`crates/app/fonts/`. The licence lets them be bundled with any software
+`crates/app/fonts/` or `crates/app/layouts/scene/fonts/`. The licence lets them be bundled with any software
 as long as they aren't sold on their own and keep their names and this
 licence; a modified version may not use a Reserved Font Name.
 
@@ -28,6 +28,7 @@ licence; a modified version may not use a Reserved Font Name.
 | JetBrains Mono (terminals) | `JetBrainsMono-Regular.ttf`, `-Bold.ttf`, `-Italic.ttf`, `-BoldItalic.ttf` | 2.304 | github.com/JetBrains/JetBrainsMono, release v2.304 (`fonts/ttf/`) | Copyright 2020 The JetBrains Mono Project Authors (https://github.com/JetBrains/JetBrainsMono) | OFL-1.1 (`JetBrainsMono-OFL.txt`) |
 | Manrope (the UI, by default) | `Manrope-Regular.ttf`, `-Medium.ttf`, `-SemiBold.ttf` | 4.505 | github.com/google/fonts, `ofl/manrope/Manrope[wght].ttf` (upstream github.com/sharanda/manrope) | Copyright 2018 The Manrope Project Authors (https://github.com/googlefonts/manrope) | OFL-1.1 (`Manrope-OFL.txt`) |
 | IBM Plex Sans (the UI, as a setting) | `IBMPlexSans-Regular.ttf`, `-Medium.ttf`, `-SemiBold.ttf` | 3.005 (package @ibm/plex-sans 1.1.0) | github.com/IBM/plex, release @ibm/plex-sans@1.1.0 (`fonts/complete/ttf/`) | Copyright © 2017 IBM Corp. with Reserved Font Name "Plex" | OFL-1.1 (`IBMPlexSans-OFL.txt`) |
+| IBM Plex Mono (Scene) | `IBMPlexMono-Regular.ttf`, `-Bold.ttf`, `-Italic.ttf`, `-BoldItalic.ttf` | 2.3 | IBM/plex via fonts-ibm-plex | Copyright 2017 IBM Corp. with Reserved Font Name "Plex" | OFL-1.1 (`layouts/scene/fonts/IBMPlexMono-OFL.txt`) |
 
 Characters these lack come from the fonts installed on the machine, which
 aren't shipped. On Linux, with no font for Japanese installed, the app offers

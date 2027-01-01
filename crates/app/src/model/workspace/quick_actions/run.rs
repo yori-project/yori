@@ -2,7 +2,7 @@
 //! again whether it can run, and run, or refused with why.
 
 use super::super::Workspace;
-use super::super::agent_tools::{Focus, Origin};
+use super::super::agent_tools::{Focus, Origin, RequestedBy};
 use super::snippet_plan::QuickSnippetPlan;
 use super::spot::{PressedAt, Spot};
 use super::target::QuickTarget;
@@ -93,7 +93,7 @@ impl Workspace {
                 if self.quick_actions.paste_reading || self.is_pasting() {
                     return Err("a paste is still being sent".into());
                 }
-                self.send_command(pane, &snippet.command);
+                self.send_command(pane, &snippet.command).map_err(|why| self.languages.show(&why).text().to_owned())?;
                 Ok(QuickOutcome::SentToPane(pane))
             }
             QuickSnippetPlan::OpenOn { machine, opens } => {
@@ -143,8 +143,7 @@ impl Workspace {
         let reroute_local = machine.is_none()
             && self.machines.local_launch_blocked()
             && self
-                .layout
-                .focused()
+                .chosen_pane()
                 .and_then(|p| self.panes.get(&p))
                 .is_some_and(|p| &p.machine == self.machines.local_id());
         let res = if reroute_local {
@@ -169,12 +168,22 @@ impl Workspace {
         let res = match &spot.row {
             Some(row) if row.surface == Surface::Machine => self.new_session_on(spot.machine.clone(), run).map(drop),
             Some(row) => self.new_tab_running_in(&spot.machine, &row.folder.clone()?, run),
+            None if spot.new_tab_menu => self.quick_tab_on(machine.unwrap_or(&spot.machine), run),
             None => match machine {
                 Some(m) => self.new_tab_in_focused_session_for(m.clone(), run),
                 None => self.new_tab_in_session(run),
             },
         };
         res.map_err(|why| self.languages.show(&why).text().to_owned())
+    }
+
+    /// Require a `+` menu launch to agree with the active tab destination's machine.
+    fn quick_tab_on(&mut self, machine: &MachineId, run: Run) -> Result<(), crate::language::Said> {
+        let destination = self.tab_destination()?;
+        if destination.machine() != machine {
+            return Err(crate::language::messages::refusals::no_machine_for_tab().into());
+        }
+        self.launch_tab(destination, run)
     }
 
     /// Build the command argv to run `snippet` in a new terminal on `machine`.
@@ -269,7 +278,7 @@ impl Workspace {
             Some(row) => self.open_changes_of(
                 &spot.machine,
                 row.folder.clone()?,
-                Origin { place: None, host: None, focus: Focus::User },
+                Origin { requested_by: RequestedBy::Person, place: None, host: None, focus: Focus::User },
                 None,
             ),
             None => {

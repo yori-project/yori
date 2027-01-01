@@ -21,6 +21,24 @@ impl App {
         Ok(())
     }
 
+    pub(crate) fn layout_text(&self, name: &str) -> Result<String> {
+        std::fs::read_to_string(self.layout_folder(name)?.join("layout.json")).context("reading the layout")
+    }
+
+    fn layout_folder(&self, name: &str) -> Result<std::path::PathBuf> {
+        if std::path::Path::new(name).file_name() != Some(name.as_ref()) {
+            bail!("expected a layout folder name");
+        }
+        Ok(self.dir.join("config/layouts").join(name))
+    }
+
+    /// Save a layout in this app person's config folder.
+    pub fn write_layout(&self, name: &str, text: &str) -> Result<()> {
+        let folder = self.layout_folder(name)?;
+        std::fs::create_dir_all(&folder)?;
+        std::fs::write(folder.join("layout.json"), text).context("saving the layout")
+    }
+
     /// Write `settings.toml` afresh, with `more` after what it starts with.
     pub fn writes_settings(&self, more: &str) -> Result<()> {
         let file = self.dir.join("config/settings.toml");
@@ -54,6 +72,14 @@ impl App {
         let file = self.dir.join("config/settings.toml");
         self.removes_settings()?;
         std::os::unix::fs::symlink(self.dir.join("not-mounted/settings.toml"), &file).context("linking the settings")
+    }
+
+    /// Let `layout.json` not be written, or `can` be again: a folder is in
+    /// the place of the file its new text goes to first.
+    pub fn layout_copy_can_be_written(&self, can: bool) -> Result<()> {
+        let new = self.dir.join("app/layout.json.new");
+        let done = if can { std::fs::remove_dir(&new) } else { std::fs::create_dir(&new) };
+        done.with_context(|| format!("the folder {}", new.display()))
     }
 
     /// Write `snippets.toml` in place, as an editor does.
@@ -98,5 +124,30 @@ impl App {
         let entries = std::fs::read_dir(self.dir.join("app")).context("the app's own folder")?;
         let names = entries.filter_map(|entry| Some(entry.ok()?.file_name().to_string_lossy().into_owned()));
         Ok(names.filter(|name| name.contains("usage")).collect())
+    }
+}
+
+impl App {
+    /// A downloaded layout whose picture may contain arbitrary bytes.
+    pub fn writes_layout_picture(&self, picture: &[u8]) -> Result<()> {
+        let folder = self.dir.join("config/layouts/hills");
+        std::fs::create_dir_all(&folder)?;
+        std::fs::write(folder.join("sky.png"), picture)?;
+        Ok(())
+    }
+
+    /// Give both sides of an image comparison identical font files.
+    pub fn writes_layout_fonts(&self, layout: &str) -> Result<()> {
+        let folder = self.dir.join("config/layouts").join(layout);
+        std::fs::create_dir_all(&folder)?;
+        for (name, bytes) in [
+            ("regular", include_bytes!("../../../app/fonts/JetBrainsMono-Regular.ttf").as_slice()),
+            ("bold", include_bytes!("../../../app/fonts/JetBrainsMono-Bold.ttf").as_slice()),
+            ("italic", include_bytes!("../../../app/fonts/JetBrainsMono-Italic.ttf").as_slice()),
+            ("both", include_bytes!("../../../app/fonts/JetBrainsMono-BoldItalic.ttf").as_slice()),
+        ] {
+            std::fs::write(folder.join(format!("{name}.ttf")), bytes)?;
+        }
+        Ok(())
     }
 }

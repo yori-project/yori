@@ -48,13 +48,15 @@ impl App {
                 .as_ref()
                 .and_then(|t| self.ui().scene.hits.iter().find(|h| &h.target == t))
                 .map(|h| h.label.text().to_string()),
-            members: self.theme.members,
-            accent: self.theme.ui.accent,
+            members: self.window_theme().members,
+            accent: self.window_theme().ui.accent,
             notifier: self.notifier.shows_with(),
             sound_player: self.sound.plays_with(),
             hover_link: self.ui().link.clone(),
             links: self.links_done(),
             reopens: self.reopen.asked,
+            raises: self.raises,
+            raised: self.raised,
         }
     }
 
@@ -66,9 +68,16 @@ impl App {
             return;
         }
         if request.body["cmd"] == "shot" {
+            self.measure();
             // On a narrow window the panel can cover a pane crop too.
             if self.workspace.win().panel.visible && !crate::panel::fixture() {
                 let _ = request.reply.send(automation::error("Hide the extension before taking a shot"));
+                return;
+            }
+            if self.ui().dressing.waiting() {
+                // A deferred request must survive focus changes, never a change of window.
+                let window = self.ui_current;
+                self.ui_mut().dressing.defer_shot(window, request);
                 return;
             }
             // Answered from a thread of its own once the PNG is written.
@@ -89,6 +98,7 @@ impl App {
     fn answer(&mut self, body: &Value) -> Value {
         match body["cmd"].as_str() {
             Some("state") => self.state_answer(body),
+            Some("layouts") => super::automation_layouts::list(&self.paths.config, &self.workspace),
             Some("do") => self.answer_do(body),
             Some("input") => {
                 let Some(events) = body["events"].as_array() else {
@@ -103,6 +113,7 @@ impl App {
                 }
                 json!({"ok": true})
             }
+            Some("raise") => self.raise_answer(body),
             Some("quit") => {
                 self.quit_asked = true;
                 json!({"ok": true})
@@ -139,8 +150,28 @@ impl App {
             "fallbacks": self.fonts.fallbacks(),
             "uncovered": self.fonts.uncovered.iter().map(|c| c.to_string()).collect::<Vec<_>>(),
         });
-        s["cell"] = json!({"width": self.cell.0, "height": self.cell.1});
+        let (width, height) = self.keyboard_cell();
+        s["cell"] = json!({"width": width, "height": height});
         let now = Instant::now();
+        #[cfg(feature = "harness")]
+        {
+            s["window"]["ime_allowed"] = json!(self.ui().ime_allowed);
+            s["window"]["focus_reported"] = json!(self.focus_reported.is_some());
+            s["window"]["files_over"] = json!(self.ui().os_over);
+            s["window"]["pictures"] = json!(self.ui().picture_frames);
+            s["window"]["pictures"]["playing"] = json!(self.ui().dressing.playback.playing);
+            s["window"]["viewer_preedit"] =
+                json!(self.workspace.shown_viewer().is_some_and(|(_, v)| v.marked().is_some()));
+            s["window"]["clear_alpha"] = json!(self.ui().scene.clear.a);
+            s["window"]["resize_handles"] =
+                json!(self.ui().scene.hits.iter().any(|h| matches!(h.target, super::scene::Target::ResizeWindow(_))));
+            s["window"]["pictures"]["font_blocked"] = json!(self.reader_blocked());
+            s["window"]["pictures"]["waiting"] = json!(self.ui().dressing.waiting());
+        }
+        let native = &self.ui().native;
+        s["window"]["requested"] = json!(native.requested.kind);
+        s["window"]["granted"] = json!(native.granted.kind);
+        s["window"]["reason"] = json!(native.granted.reason);
         s["window"]["cursor_blink"] = json!({"blinking": self.blink_wanted(now), "on": self.blink_on(now)});
         s["adapter"] = json!(self.gpu.as_ref().map(|g| g.adapter_name()));
         s["problems"] =
@@ -156,7 +187,7 @@ impl App {
         s["settings"]["editing"] = json!(self.font_field);
         s["settings"]["themes"] =
             self.workspace.themes.iter().map(|(id, name)| json!({"id": id, "name": name})).collect();
-        let mut theme = self.theme.to_json();
+        let mut theme = self.window_theme().to_json();
         theme["choice"] = json!(self.settings.theme.id());
         theme["system"] = json!(self.system_dark.map(|d| if d { "dark" } else { "light" }));
         s["theme"] = theme;
@@ -174,18 +205,23 @@ impl App {
     fn add_pane_fonts(&self, s: &mut Value, styles: bool) {
         if let Some(panes) = s["panes"].as_array_mut() {
             for p in panes.iter_mut() {
-                let Some(pane) = p["id"].as_str().and_then(PaneId::parse).and_then(|id| self.workspace.panes.get(&id))
+                let Some(pane) = p["id"].as_str().and_then(PaneId::parse).and_then(|id| self.workspace.seen_pane(id))
                 else {
                     continue;
                 };
-                let (fonts, missing) = self.terminals.fonts_of(pane);
+                #[cfg(feature = "harness")]
+                {
+                    p["size_events"] = json!(pane.counts.size_events);
+                }
+                let set = self.pane_set(pane.id).map_or(0, |s| s.id);
+                let (fonts, missing) = self.terminals.fonts_of(&pane, set);
                 let mut families: Vec<&str> = fonts.iter().map(|f| self.fonts.family_of(*f)).collect();
                 families.sort_unstable();
                 families.dedup();
                 p["drawn"]["fonts"] = json!(families);
                 p["drawn"]["missing"] = json!(missing);
                 if styles {
-                    p["drawn"]["runs"] = state::styled_rows(pane);
+                    p["drawn"]["runs"] = state::styled_rows(&pane);
                 }
             }
         }
@@ -236,7 +272,6 @@ impl App {
     /// Draw a shot on the window's thread, then read it back, encode it
     /// and write it on a thread of its own, which sends the reply.
     fn shot(&mut self, body: &Value, reply: std::sync::mpsc::Sender<Value>) {
-        self.measure();
         // The terminals as they are now, drawn as the window draws them.
         self.prepare();
         let deferred = self.fonts.deferred();
@@ -253,13 +288,7 @@ impl App {
                 }
             }
         };
-        let path = match body["path"].as_str() {
-            Some(p) => std::path::PathBuf::from(p),
-            None => {
-                self.shots += 1;
-                self.paths.app_home.join("shots").join(format!("shot-{}.png", self.shots))
-            }
-        };
+        let path = self.shot_path(body);
         let scale = self.ui().scale;
         let Some(gpu) = &mut self.gpu else {
             let _ = reply.send(automation::error("the window isn't open yet"));
@@ -291,5 +320,13 @@ impl App {
         if let Ok(thread) = spawned {
             self.shooting.push(thread);
         }
+    }
+
+    fn shot_path(&mut self, body: &Value) -> std::path::PathBuf {
+        if let Some(path) = body["path"].as_str() {
+            return path.into();
+        }
+        self.shots += 1;
+        self.paths.app_home.join("shots").join(format!("shot-{}.png", self.shots))
     }
 }

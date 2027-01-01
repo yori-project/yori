@@ -8,7 +8,7 @@
 mod card;
 mod list;
 #[cfg(test)]
-mod tests;
+pub(super) mod tests;
 
 use super::App;
 use super::scene::{Look, Scene, Target};

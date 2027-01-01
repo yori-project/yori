@@ -7,7 +7,7 @@
 //! per machine, its [`MachineId`] (what the bridge's client of it is kept
 //! under: effects that name a machine reach that client), its [`Reach`]
 //! and its session list. The star, the order and which machines are
-//! collapsed are this device's own, kept in `layout.json`.
+//! collapsed are this device's own, kept in `window-state.json`.
 
 use crate::language::Said;
 use crate::language::Theirs;
@@ -65,7 +65,7 @@ pub struct Machines {
     /// Whether this home's daemon has listed the machines it dials since
     /// the app opened (the star may name one not known before).
     pub listed: bool,
-    /// Every machine this device has listed before (kept in `layout.json`):
+    /// Every machine this device has listed before (kept in `window-state.json`):
     /// only one not among them is new here, and may start collapsed.
     pub known: BTreeSet<MachineId>,
     /// This machine's own home relay, as a person reads it, or why it has

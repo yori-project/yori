@@ -8,6 +8,7 @@ use super::super::Workspace;
 use crate::language::Said;
 use crate::language::Theirs;
 use crate::language::messages::refusals;
+use crate::model::layout_card::Asked;
 use crate::model::machines::SessionView;
 use yori_client::{Axis as SAxis, PaneId as SPaneId, Role, TabId as STabId, TerminalId, TerminalState};
 
@@ -16,16 +17,8 @@ impl Workspace {
     /// its own, side by side (a session with no structure gets one
     /// tab the first time it's opened).
     pub(in super::super) fn open_session(&mut self, id: &str, machine: Option<&MachineId>) -> Result<(), Said> {
-        // A machine forgotten: nothing of it is opened.
-        if let Some(why) = machine.and_then(|m| self.removed(m)) {
-            return Err(why);
-        }
-        // A machine not reached yet (a shared row clicked before it has
-        // listed) says why, rather than that it has no such session.
-        if let Some(m) = machine
-            && !self.sessions_of(m).iter().any(|s| s.id.as_str() == id)
-            && let Some(why) = self.refused_on(m)
-        {
+        self.place_for(Asked::terminal())?;
+        if let Some(why) = machine.and_then(|machine| self.cant_open_on(machine, id)) {
             return Err(why);
         }
         let (machine, session) = self.find_session(id, machine)?;
@@ -35,9 +28,7 @@ impl Workspace {
             self.layout_changed = true;
         }
         if let Some(tab) = self.layout.tabs().iter().find(|t| self.place_of_tab(t.id) == Some(&place)).map(|t| t.id) {
-            self.layout.show(tab);
-            self.relayout();
-            self.layout_changed = true;
+            self.show_tab(tab);
             return Ok(());
         }
         self.room_for_a_tab()?;
@@ -54,8 +45,7 @@ impl Workspace {
             self.rebuild();
             if let Some(tab) = self.layout.tabs().iter().find(|t| self.place_of_tab(t.id) == Some(&place)).map(|t| t.id)
             {
-                self.layout.show(tab);
-                self.relayout();
+                self.show_tab(tab);
             }
             self.layout_changed = true;
             return Ok(());
@@ -72,6 +62,14 @@ impl Workspace {
             self.layout.focus(app);
         }
         Ok(())
+    }
+
+    /// Why nothing opens for the session `id` on `machine`: the machine is
+    /// forgotten, or not reached yet (a shared row clicked before it has
+    /// listed), which is said rather than that it has no such session.
+    fn cant_open_on(&self, machine: &MachineId, id: &str) -> Option<Said> {
+        let is_listed = || self.sessions_of(machine).iter().any(|s| s.id.as_str() == id);
+        self.removed(machine).or_else(|| if is_listed() { None } else { self.refused_on(machine) })
     }
 
     /// Give `terminal` a tab of its own in `session` when it is listed there

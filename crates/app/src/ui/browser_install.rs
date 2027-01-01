@@ -6,14 +6,18 @@ mod macos;
 #[cfg(target_os = "windows")]
 mod windows;
 
+#[cfg(any(target_os = "macos", target_os = "windows"))]
 use crate::https;
 use crate::model::browser::BrowserInstallProgress;
+use crate::model::browser::manifest::{BUILT_IN_EXPIRES_AT, ExpiryState, now_unix_secs};
+#[cfg(any(target_os = "macos", target_os = "windows"))]
 use crate::model::browser::manifest::{
-    BUILT_IN_EXPIRES_AT, BrowserManifest, DEFAULT_MANIFEST_BASE_URL, ExpiryState, PlatformArchive, now_unix_secs,
-    verify_archive_file, verify_manifest,
+    BrowserManifest, DEFAULT_MANIFEST_BASE_URL, PlatformArchive, verify_archive_file, verify_manifest,
 };
+#[cfg(any(target_os = "macos", target_os = "windows"))]
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
+#[cfg(any(target_os = "macos", target_os = "windows"))]
 use yori_release::PublicKey;
 
 /// True on platforms whose browser runtime downloads on demand (Q4).
@@ -73,7 +77,7 @@ fn read_expires_at(app_home: &Path) -> Option<u64> {
         {
             return Some(ts);
         }
-        return Some(BUILT_IN_EXPIRES_AT);
+        Some(BUILT_IN_EXPIRES_AT)
     }
     #[cfg(not(target_os = "linux"))]
     {
@@ -136,6 +140,7 @@ pub(super) fn record_manifest(base: &Path, manifest: &BrowserManifest) {
     let _ = std::fs::write(base.join("manifest.version"), format!("{}\n", manifest.version));
 }
 
+#[cfg(any(target_os = "macos", target_os = "windows"))]
 const MAX_REDIRECTS: usize = 5;
 
 /// Download `archive` to `dest`, reporting size/progress, and verify exact size + SHA-256.

@@ -2,9 +2,9 @@
 //! window resized, and keys, selections and scrolling for the focused pane.
 
 use super::super::commands::Command;
-use super::super::layout::{Axis, PaneId, TabId};
+use super::super::layout::{Axis, PaneId, TabId, WindowId};
 use super::super::predict::Key;
-use super::{SIDEBAR_MAX, SIDEBAR_MIN, Workspace};
+use super::Workspace;
 use crate::language::Said;
 use crate::language::Theirs;
 use crate::language::messages::refusals;
@@ -12,14 +12,31 @@ use crate::language::messages::refusals;
 impl Workspace {
     /// Focus `pane` by click or keyboard.
     pub fn focus(&mut self, pane: PaneId) {
-        if self.layout.focused() != Some(pane) && self.layout.focus(pane) {
+        let chosen = match self.window_of_block(pane) {
+            Some(window) => self.layout.focus_aside(window, pane),
+            None => self.chosen_pane() != Some(pane) && self.layout.focus(pane),
+        };
+        if chosen {
             self.presentation.open_marks.remove(&pane);
             self.layout_changed = true;
         }
     }
 
+    /// A deliberate selection supersedes any window selection that is
+    /// still waiting for its machine's first listing.
+    pub(super) fn prepare_tab_choice(&mut self, window: WindowId) {
+        if window == self.layout.current() && self.win().tree.is_some() {
+            self.reveal_stacked(crate::model::blocks::Block::Panes);
+        }
+        self.prepare_groups(window);
+        self.strip.window_selected.retain(|(w, ..)| *w != window);
+    }
+
     /// Show tab `tab` (it was clicked).
     pub fn show_tab(&mut self, tab: TabId) {
+        if let Some(window) = self.layout.window_of(tab) {
+            self.prepare_tab_choice(window);
+        }
         if self.layout.show(tab) {
             self.relayout();
             self.layout_changed = true;
@@ -41,7 +58,8 @@ impl Workspace {
     pub fn drag_divider(&mut self, path: &[bool], at: f32) {
         let (Some(g), Some(tab)) = (self.win().geometry, self.layout.active()) else { return };
         let id = tab.id;
-        let Some(divider) = tab.root.dividers(g.pane_area, g.gap).into_iter().find(|d| d.path == path) else { return };
+        let Some(area) = g.pane_area else { return };
+        let Some(divider) = tab.root.dividers(area, g.gap).into_iter().find(|d| d.path == path) else { return };
         let ratio = match divider.axis {
             Axis::Right => (at - divider.area.x - g.gap / 2.0) / (divider.area.w - g.gap).max(1.0),
             Axis::Down => (at - divider.area.y - g.gap / 2.0) / (divider.area.h - g.gap).max(1.0),
@@ -60,12 +78,6 @@ impl Workspace {
         self.set_ratio_of(tab, path, ratio);
     }
 
-    /// Resize the sidebar (dragged), within 200–400 px.
-    pub fn set_sidebar_width(&mut self, width: f32) {
-        self.win_mut().sidebar_width = width.clamp(SIDEBAR_MIN, SIDEBAR_MAX);
-        self.layout_changed = true;
-    }
-
     /// The window was resized or moved.
     pub fn set_window(&mut self, size: (f32, f32), position: Option<(i32, i32)>) {
         if self.win().window != size || (position.is_some() && self.win().window_position != position) {
@@ -73,7 +85,7 @@ impl Workspace {
             if position.is_some() {
                 self.win_mut().window_position = position;
             }
-            self.sidebar_after_resize();
+            self.folds_after_resize();
             self.layout_changed = true;
         }
     }
@@ -83,13 +95,13 @@ impl Workspace {
     /// else drives they go nowhere, and the pane says so (D26). A key sent
     /// brings the pane's view back to the live screen. The pane they went to.
     pub fn type_bytes(&mut self, bytes: Vec<u8>) -> Option<PaneId> {
-        let pane = self.layout.focused()?;
+        let pane = self.keyboard_pane()?;
         let key = Key::of(&bytes);
         if !self.panes.get(&pane).is_some_and(|p| p.is_driving()) {
             // Nothing is predicted there.
             return self.typed_while_not_driving(pane, bytes).then_some(pane);
         }
-        let sent = self.send_to(pane, bytes, true);
+        let sent = self.keys_to(pane, bytes);
         if sent {
             let now = std::time::Instant::now();
             if let Some(p) = self.panes.get_mut(&pane) {
@@ -105,17 +117,17 @@ impl Workspace {
         if let Some((_, v)) = self.shown_viewer() {
             return v.selection_text().filter(|t| !t.is_empty());
         }
-        let pane = self.layout.focused().and_then(|p| self.panes.get(&p))?;
+        let pane = self.keyboard_pane().and_then(|p| self.panes.get(&p))?;
         pane.screen.selection_text().filter(|t| !t.is_empty())
     }
 
     /// Select the focused pane's screen and its scrollback (⌘A).
     pub(super) fn select_all(&mut self) -> Result<(), Said> {
-        if let Some(v) = self.layout.focused().and_then(|p| self.viewers.get_mut(&p)) {
+        if let Some(v) = self.keyboard_pane().and_then(|p| self.viewers.get_mut(&p)) {
             v.select_all();
             return Ok(());
         }
-        let pane = self.layout.focused().and_then(|p| self.panes.get_mut(&p)).ok_or(refusals::no_pane())?;
+        let pane = self.keyboard_pane().and_then(|p| self.panes.get_mut(&p)).ok_or(refusals::no_pane())?;
         pane.screen.select_all().map(|_| ()).map_err(|e| refusals::selecting(Theirs::error(e)).into())
     }
 
@@ -131,14 +143,14 @@ impl Workspace {
     /// Whether what has been asked for and not yet handed over types into the
     /// focused pane.
     pub fn types_into_focused(&self) -> bool {
-        let focused = self.layout.focused();
+        let focused = self.keyboard_pane();
         self.effects.iter().any(|effect| matches!(effect, super::Effect::Input { pane, .. } if Some(*pane) == focused))
     }
 
     /// Whether the focused pane is a terminal's (not a viewer's or a
     /// changes view's).
     pub fn terminal_focused(&self) -> bool {
-        self.layout.focused().is_some_and(|p| self.panes.contains_key(&p))
+        self.keyboard_pane().is_some_and(|p| self.panes.contains_key(&p))
     }
 
     /// A line key, or text of your own, for the focused pane's program,
@@ -156,7 +168,7 @@ impl Workspace {
     /// viewer's: nothing reaches a program, so it works while watching.
     pub(super) fn scroll_view(&mut self, command: Command) -> Result<(), Said> {
         use yori_vt::Scroll;
-        let pane = self.layout.focused().ok_or(refusals::no_pane())?;
+        let pane = self.keyboard_pane().ok_or(refusals::no_pane())?;
         if let Some(v) = self.viewers.get_mut(&pane) {
             let page = v.rows.max(2) as isize - 1;
             match command {

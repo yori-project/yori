@@ -10,6 +10,10 @@ use crate::model::layout::PaneId;
 
 /// What wakes the event loop besides the OS.
 pub enum UserEvent {
+    /// A picture read on the asset thread.
+    Picture,
+    /// A late animation frame or the desktop motion preference arrived.
+    Animation,
     /// The client thread has notices waiting (`Bridge::notices`).
     Wake,
     /// A private reply for the originating window.
@@ -33,6 +37,8 @@ pub enum UserEvent {
     Mono(text::MonoFaces),
     /// How finding or fetching the font a language needs goes.
     LanguageFont(crate::model::workspace::Attempt, super::language_font::Heard),
+    /// What is wrong with saving the windows, now that it changed.
+    Saving(Option<crate::language::Said>),
     /// What the desktop said of an agent's notification.
     Notification(notify::Heard),
     /// A usage report is due: the machines are to be gathered for this round.
@@ -110,12 +116,21 @@ impl UserEvent {
             UserEvent::Wake => "a notice",
             UserEvent::Panel(..) => "a panel reply",
             UserEvent::Extensions(_) => "the installed extensions",
-            UserEvent::Fonts => "the installed fonts read",
             UserEvent::Config(_) => "the settings",
-            UserEvent::Mono(_) => "the terminal font found",
-            UserEvent::LanguageFont(..) => "the language's font",
+            UserEvent::Saving(_) => "how saving goes",
             UserEvent::GatherUsage(_) => "a usage report due",
             UserEvent::Browser(_) => "a browser event",
+            _ => return self.asset_reason(),
+        })
+    }
+
+    fn asset_reason(&self) -> Option<&'static str> {
+        Some(match self {
+            UserEvent::Fonts => "the installed fonts read",
+            UserEvent::Animation => "a moving picture",
+            UserEvent::Picture => "a layout picture read",
+            UserEvent::Mono(_) => "the terminal font found",
+            UserEvent::LanguageFont(..) => "the language's font",
             _ => return None,
         })
     }

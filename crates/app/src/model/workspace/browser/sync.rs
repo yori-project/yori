@@ -1,5 +1,5 @@
 //! Browser helper synchronization, tab/tree overlay placement, viewport sizing,
-//! and device-local `layout.json` save/restore.
+//! and device-local `window-state.json` save/restore.
 
 use super::{LaunchRuntime, NewBrowser};
 use crate::model::browser::placement::{BesideOverlay, overlay_into_node};
@@ -82,7 +82,7 @@ impl Workspace {
             if let Some(b) = self.browsers.panes.get(pane)
                 && let BrowserPlace::Tab { tab, .. } = &b.place
             {
-                tabs.push(Tab { id: *tab, root: Node::Pane(*pane), focus: *pane });
+                tabs.push(Tab::new(*tab, Node::Pane(*pane), *pane));
             }
         }
     }
@@ -106,7 +106,7 @@ impl Workspace {
         }
     }
 
-    /// Serialize device-local browser panes for `layout.json` (throwaway Agent panes are never saved).
+    /// Serialize device-local browser panes for `window-state.json` (throwaway Agent panes are never saved).
     pub(in super::super) fn saved_browsers(&self) -> Vec<SavedBrowser> {
         self.browsers
             .order
@@ -116,7 +116,7 @@ impl Workspace {
             .collect()
     }
 
-    /// Restore device-local browsers from `layout.json`.
+    /// Restore device-local browsers from `window-state.json`.
     pub(in super::super) fn restore_browsers(&mut self, saved: &Saved) {
         for entry in &saved.browsers {
             self.restore_one_browser(entry);
@@ -352,7 +352,7 @@ impl Workspace {
         for (window, v) in self.windows() {
             let Some(g) = v.geometry else { continue };
             for tab in self.layout.tabs_in(window) {
-                for (pane, rect) in tab.root.rects(g.pane_area, g.gap) {
+                for (pane, rect) in g.pane_rects(&tab.root) {
                     if let Some(b) = self.browsers.panes.get(&pane) {
                         let w = ((rect.w - 2.0).floor() as u32).max(MIN_VIEW_PX);
                         let h = ((rect.h - b.chrome_height() - 2.0).floor() as u32).max(MIN_VIEW_PX);

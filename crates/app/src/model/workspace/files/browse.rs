@@ -15,6 +15,12 @@ impl Workspace {
         self.files.default_homes.get(machine).map(String::as_str).unwrap_or("")
     }
 
+    /// A machine row accepts files in its visible folder, or in its default
+    /// folder when the browser is closed.
+    pub(crate) fn machine_folder(&self, machine: &MachineId) -> String {
+        if self.needs_home(machine) { self.active_folder(machine) } else { self.default_folder(machine).to_string() }
+    }
+
     /// Current root folder displayed for `machine`'s folder browser: the
     /// session's browsed folder if navigated, otherwise the machine's default.
     pub fn active_folder(&self, machine: &MachineId) -> String {
@@ -50,7 +56,7 @@ impl Workspace {
                 if self.refused_on(&id).is_some() {
                     continue;
                 }
-                if self.folders_shown(&id) {
+                if self.needs_home(&id) {
                     let current = self.active_folder(&id);
                     let ask = self.files.list(&id, &current, Purpose::Drawn);
                     self.ask(ask);
@@ -91,7 +97,7 @@ impl Workspace {
                 }
             }
             None => {
-                if !self.folders_shown(machine) {
+                if !self.needs_home(machine) {
                     self.files.toggled.insert(machine.clone());
                     self.layout_changed = true;
                 }

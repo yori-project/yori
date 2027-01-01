@@ -1,4 +1,4 @@
-//! Local sandbox visibility and starring rules for [`Machines`] (Phase 1).
+//! Local sandbox visibility, ordering and clipboard restrictions.
 
 use super::{MachineId, Machines};
 

@@ -3,6 +3,8 @@
 //! the daemon's Owner socket). One JSON request a line, one JSON reply a
 //! line:
 //!
+//! - `{"cmd": "layouts"}`: the window's layout, available names and authoring paths.
+//! - `{"cmd": "check-layout", "text": "..."}` (or `name`): validate without switching.
 //! - `{"cmd": "state"}`: what the window shows (`model::state`).
 //! - `{"cmd": "do", "command": "pane.split-right", "args": []}`: any
 //!   command by its id, as Jump anywhere runs it.
@@ -12,10 +14,13 @@
 //!   delivered to the same code the OS's events reach, never through the
 //!   OS (`ui::input` lists them).
 //! - `{"cmd": "quit"}`: what closing the window does.
+//! - `{"cmd": "raise", "token": "…"}`: the front window comes forward, for a
+//!   second start (`ui::second_start`); `token` is a desktop's leave for it.
 //!
 //! Always on, and never the only way to do something a person can do.
-//! Requests are carried out on the window's event loop, in order. A line
-//! longer than [`MAX_LINE`] gets one error reply (the rest of it, up to
+//! Each connection waits for one reply before the next request. Layout checks
+//! stay on that thread. Other requests run on the window's event loop. A line
+//! over its limit gets one error reply (the rest of it, up to
 //! its newline, is read and dropped), as does one that isn't UTF-8 or
 //! JSON; the connection carries on. At most [`MAX_CONNECTIONS`] are served
 //! at once; one more is told so and closed. The [`Server`] owns its
@@ -49,8 +54,12 @@ pub struct Request {
 #[cfg(unix)]
 const REPLY_WITHIN: Duration = Duration::from_secs(30);
 
-/// The longest line read: a request is small.
+/// The longest ordinary request in bytes.
 pub const MAX_LINE: usize = 1 << 20;
+
+/// JSON quoting can double a layout's bytes. Leave room for the envelope.
+#[cfg(unix)]
+const MAX_CHECK_LINE: usize = 2 * crate::model::layouts::MAX_FILE as usize + 1024;
 
 /// The most connections served at once.
 pub const MAX_CONNECTIONS: usize = 16;
@@ -115,30 +124,35 @@ pub fn serve(path: &Path, deliver: impl Fn(Request) -> bool + Send + Sync + 'sta
                 if stopping.load(Ordering::SeqCst) {
                     break;
                 }
-                let Ok(mut stream) = stream else { continue };
-                let mut held = held.lock().unwrap();
-                let (done, running): (Vec<_>, Vec<_>) = held.drain(..).partition(|(_, t)| t.is_finished());
-                *held = running;
-                for (_, thread) in done {
-                    let _ = thread.join();
-                }
-                if held.len() >= MAX_CONNECTIONS {
-                    let reply = error(&format!("too many connections (at most {MAX_CONNECTIONS})"));
-                    let _ = writeln!(stream, "{reply}");
-                    continue;
-                }
-                let Ok(handle) = stream.try_clone() else { continue };
-                let deliver = deliver.clone();
-                let spawned = std::thread::Builder::new()
-                    .name("yori-app-automation-conn".into())
-                    .spawn(move || connection(stream, &*deliver));
-                if let Ok(thread) = spawned {
-                    held.push((handle, thread));
-                }
+                let Ok(stream) = stream else { continue };
+                accept(stream, &held, deliver.clone());
             }
         })
         .map_err(OpenError::Io)?;
     Ok(Server { path: path.to_path_buf(), stop, listener: Some(thread), connections })
+}
+
+#[cfg(unix)]
+fn accept(mut stream: UnixStream, connections: &Connections, deliver: Arc<dyn Fn(Request) -> bool + Send + Sync>) {
+    let mut held = connections.lock().unwrap();
+    let (done, running): (Vec<_>, Vec<_>) = held.drain(..).partition(|(_, t)| t.is_finished());
+    *held = running;
+    for (_, thread) in done {
+        let _ = thread.join();
+    }
+    if held.len() >= MAX_CONNECTIONS {
+        let reply = error(&format!("too many connections (at most {MAX_CONNECTIONS})"));
+        let _ = writeln!(stream, "{reply}");
+        return;
+    }
+    let Ok(handle) = stream.try_clone() else { return };
+
+    let spawned = std::thread::Builder::new()
+        .name("yori-app-automation-conn".into())
+        .spawn(move || connection(stream, &*deliver));
+    if let Ok(thread) = spawned {
+        held.push((handle, thread));
+    }
 }
 
 #[cfg(not(unix))]
@@ -172,7 +186,7 @@ enum Line {
     End,
     /// A whole line (without its newline).
     Whole(Vec<u8>),
-    /// A line longer than [`MAX_LINE`], read to its end and dropped.
+    /// A line longer than [`MAX_CHECK_LINE`], read to its end and dropped.
     TooLong,
 }
 
@@ -194,7 +208,7 @@ fn read_line(reader: &mut impl std::io::BufRead) -> std::io::Result<Line> {
             None => (available, None),
         };
         if !too_long {
-            if line.len() + part.len() > MAX_LINE {
+            if line.len() + part.len() > MAX_CHECK_LINE {
                 too_long = true;
                 line = Vec::new();
             } else {
@@ -214,27 +228,62 @@ fn read_line(reader: &mut impl std::io::BufRead) -> std::io::Result<Line> {
 fn reply_to(line: Line, deliver: &dyn Fn(Request) -> bool) -> Option<Value> {
     let bytes = match line {
         Line::End => return None,
-        Line::TooLong => return Some(error(&format!("the request is longer than {MAX_LINE} bytes"))),
+        Line::TooLong => return Some(too_long(MAX_CHECK_LINE)),
         Line::Whole(bytes) => bytes,
     };
     let text = match String::from_utf8(bytes) {
         Ok(t) => t,
         Err(_) => return Some(error("the request isn't UTF-8")),
     };
+    if text.len() > MAX_LINE {
+        return Some(match large_check(&text) {
+            Some(body) => dispatch(body, deliver),
+            None => too_long(MAX_LINE),
+        });
+    }
     if text.trim().is_empty() {
         return Some(Value::Null);
     }
     match serde_json::from_str::<Value>(&text) {
         Err(e) => Some(error(&format!("not JSON: {e}"))),
-        Ok(body) => {
-            let (tx, rx) = mpsc::channel();
-            if !deliver(Request { body, reply: tx }) {
-                Some(error("the app is closing"))
-            } else {
-                Some(rx.recv_timeout(REPLY_WITHIN).unwrap_or_else(|_| error("the app didn't answer in time")))
-            }
-        }
+        Ok(body) => Some(dispatch(body, deliver)),
     }
+}
+
+#[cfg(unix)]
+fn too_long(limit: usize) -> Value {
+    error(&format!("the request is longer than {limit} bytes"))
+}
+
+/// Above the ordinary limit only accept a text check. Never build an arbitrary
+/// JSON tree from the larger buffer.
+#[cfg(unix)]
+fn large_check(text: &str) -> Option<Value> {
+    #[derive(serde::Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct Check {
+        cmd: String,
+        text: String,
+    }
+    let request: Check = serde_json::from_str(text).ok()?;
+    if request.cmd != "check-layout" {
+        return None;
+    }
+    let mut body = serde_json::json!({"cmd": request.cmd});
+    body["text"] = Value::String(request.text);
+    Some(body)
+}
+
+#[cfg(unix)]
+fn dispatch(body: Value, deliver: &dyn Fn(Request) -> bool) -> Value {
+    let (reply, rx) = mpsc::channel();
+    if !deliver(Request { body, reply }) {
+        return closing();
+    }
+    rx.recv_timeout(REPLY_WITHIN).unwrap_or_else(|e| match e {
+        mpsc::RecvTimeoutError::Timeout => error("the app didn't answer in time"),
+        mpsc::RecvTimeoutError::Disconnected => closing(),
+    })
 }
 
 #[cfg(unix)]
@@ -259,6 +308,12 @@ pub fn error(why: &str) -> Value {
     serde_json::json!({"ok": false, "error": why})
 }
 
+/// The reply of an app that is closing, told apart from any other `error`: a
+/// second start waits for it to end.
+pub fn closing() -> Value {
+    serde_json::json!({"ok": false, "closing": true, "error": "the app is closing"})
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -277,12 +332,24 @@ mod tests {
 
     #[test]
     fn a_line_too_long_gets_one_error_and_the_next_line_is_answered() {
-        let mut input = vec![b'x'; MAX_LINE * 3 + 17];
+        let mut input = vec![b'x'; MAX_CHECK_LINE + 1];
         input.extend_from_slice(b"\n{\"cmd\":\"state\"}\n");
         let r = replies(&input);
         assert_eq!(r.len(), 2, "{r:?}");
         assert!(r[0]["error"].as_str().unwrap().contains("longer than"), "{r:?}");
         assert_eq!(r[1]["echo"]["cmd"], "state");
+    }
+
+    #[test]
+    fn only_text_checks_get_the_larger_envelope() {
+        let padding = " ".repeat(MAX_LINE);
+        let lines = format!(
+            "{{\"cmd\":\"state\"{padding}}}\n{{\"text\":\"{padding}\",\"cmd\":\"check-layout\"}}\n{{\"cmd\":\"state\"}}\n"
+        );
+        let replies = replies(lines.as_bytes());
+        assert_eq!(replies[0], too_long(MAX_LINE));
+        assert_eq!(replies[1]["echo"]["text"], padding);
+        assert_eq!(replies[2]["echo"]["cmd"], "state");
     }
 
     #[test]
@@ -292,5 +359,13 @@ mod tests {
         assert_eq!(r[0]["error"], "the request isn't UTF-8");
         assert!(r[1]["error"].as_str().unwrap().starts_with("not JSON"), "{r:?}");
         assert_eq!(r[2]["echo"]["cmd"], "quit");
+    }
+
+    #[test]
+    fn an_app_that_ends_before_it_reads_a_request_is_closing() {
+        let request = || Line::Whole(b"{\"cmd\":\"raise\"}".to_vec());
+        for deliver in [|_: Request| false, |_: Request| true] {
+            assert_eq!(reply_to(request(), &deliver).unwrap()["closing"], true);
+        }
     }
 }

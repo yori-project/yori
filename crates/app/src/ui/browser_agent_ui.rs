@@ -49,6 +49,8 @@ pub(super) fn draw_driving_controls(c: &mut Canvas, b: &BrowserPane, right: f32,
 /// Draw the inline per-pane consent strip below the toolbar when `Pending`.
 pub(super) fn draw_consent_banner(c: &mut Canvas, b: &BrowserPane, rect: Rect) {
     let AgentConsent::Pending { caller_terminal, .. } = &b.agent else { return };
+    let look = c.look.personal_panel(c.s, rect);
+    let c = &mut Canvas { s: c.s, look: &look, fonts: c.fonts };
     let ui = c.ui();
     let sz = c.look.ui_size * 12.0 / 13.0;
     c.s.rect(rect, over(ui.accent.with_alpha(0.10), ui.pane), 0.0);
@@ -58,15 +60,18 @@ pub(super) fn draw_consent_banner(c: &mut Canvas, b: &BrowserPane, rect: Rect) {
     let deny_lbl = c.look.show(words::agent_deny());
     let deny_w = c.fonts.measure(Face::UiSemibold, sz, deny_lbl.text()) + 18.0;
     let deny_at = Rect::new(rect.right() - PAD - deny_w, cy - 11.0, deny_w, 22.0);
-    draw_pill_btn(c, deny_at, deny_lbl, Hit::AgentDeny(b.pane), over(ui.text.with_alpha(0.10), ui.pane), ui.text);
 
     let allow_lbl = c.look.show(words::agent_allow());
     let allow_w = c.fonts.measure(Face::UiSemibold, sz, allow_lbl.text()) + 18.0;
     let allow_at = Rect::new(deny_at.x - GAP - allow_w, cy - 11.0, allow_w, 22.0);
+    let max_w = allow_at.x - rect.x - PAD * 2.0;
+    if max_w < 40.0 {
+        return;
+    }
+    draw_pill_btn(c, deny_at, deny_lbl, Hit::AgentDeny(b.pane), over(ui.text.with_alpha(0.10), ui.pane), ui.text);
     draw_pill_btn(c, allow_at, allow_lbl, Hit::AgentAllow(b.pane), ui.accent, ui.text_on_accent);
 
     let prompt = c.look.show(words::agent_wants(Theirs::name(caller_terminal.as_str())));
-    let max_w = (allow_at.x - rect.x - PAD * 2.0).max(40.0);
     let fitted = c.fonts.fit_shown(Face::UiSemibold, sz, prompt, max_w);
     c.s.items.push(Item::Text {
         x: rect.x + PAD,

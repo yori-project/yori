@@ -188,7 +188,7 @@ fn jump_anywhere_lists_each_pin_and_its_pick_opens_and_shows_it_at_the_top() {
     assert!(is_open(&w, &build, ci));
     assert!(!w.machines.collapsed.contains(&build) && !w.files.collapsed.contains(&(build.clone(), group)));
     assert_eq!(w.win().sidebar_anchor, Some((build.clone(), ci)));
-    w.scroll_sidebar(10.0);
+    w.scroll_list(&crate::model::blocks::MACHINES.into(), 10.0);
     assert_eq!(w.win().sidebar_anchor, None);
     // A pick that can't open changes nothing.
     w.machines.collapsed.insert(build.clone());

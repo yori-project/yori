@@ -71,8 +71,8 @@ impl Workspace {
             split.occurrence = host;
             let tab = &mut tabs[index];
             wrap(&mut tab.root, split);
-            if self.layout.tab(tab.id).is_some_and(|t| t.focus == viewer) {
-                tab.focus = viewer;
+            if self.layout.tab(tab.id).is_some_and(|t| t.stored_focus() == viewer) {
+                tab.focus_on(viewer);
             }
             self.presentation.splits.insert(key, split);
         }
@@ -110,8 +110,9 @@ impl Workspace {
     pub(super) fn detach_viewer(&mut self, viewer: PaneId) {
         let Some(split) = self.attachment(viewer) else { return };
         self.presentation.splits.retain(|_, s| s.viewer_pane != viewer);
-        if self.layout.focused() == Some(viewer) {
-            self.layout.focus(split.occurrence);
+        // Its tab's own focus alone: the keyboard may be in no tab.
+        if let Some(tab) = self.layout.active_mut().filter(|tab| tab.stored_focus() == viewer) {
+            tab.focus_on(split.occurrence);
         }
     }
 

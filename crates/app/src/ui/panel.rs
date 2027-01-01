@@ -16,7 +16,7 @@ use crate::panel::browser::Nav;
 mod surface;
 mod transfer;
 use crate::panel::{package::Scope, protocol::Action};
-pub(super) use surface::{beside, draw, extensions};
+pub(super) use surface::{draw, extensions};
 mod composition;
 #[cfg(test)]
 use composition::Composition;

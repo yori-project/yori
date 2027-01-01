@@ -53,3 +53,11 @@ async fn a_daemon_that_checks_ends_is_sent_the_checked_end_naming_them_and_never
     assert_eq!(named, Some(vec![yori_proto::PersonId::Owners]));
     assert!(matches!(outcome, EndOutcome::Failed(_)), "{outcome:?}");
 }
+
+#[test]
+fn an_end_never_answered_is_told_from_one_refused() {
+    for lost in [Error::Disconnected, Error::Closed, Error::Busy, Error::NotAnswered("no".into())] {
+        assert!(matches!(not_ended(lost), EndOutcome::NotAnswered(_)));
+    }
+    assert!(matches!(not_ended(Error::Refused("no".into())), EndOutcome::Failed(_)));
+}

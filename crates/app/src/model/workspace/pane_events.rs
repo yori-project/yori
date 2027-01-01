@@ -14,38 +14,33 @@ use yori_client::{Event, TerminalState};
 impl Workspace {
     /// Attaching `pane` failed, and why.
     pub fn on_attach_failed(&mut self, pane: PaneId, why: Said) {
-        if let Some(p) = self.panes.get_mut(&pane)
-            && !self.forgotten.contains_key(&p.machine)
-        {
+        if self.expects_events(pane) {
+            let p = self.panes.get_mut(&pane).expect("attached pane");
             p.status = Status::Failed(panes::attach_failed(why).into());
         }
     }
 
+    // A retired attachment can still have queued events. A waiting block
+    // or a forgotten machine keeps its last screen.
+    fn expects_events(&self, pane: PaneId) -> bool {
+        self.panes
+            .get(&pane)
+            .is_some_and(|p| !matches!(p.status, Status::Waiting(_)) && !self.forgotten.contains_key(&p.machine))
+    }
+
     /// `pane`'s attachment heard `event`.
     pub fn on_pane_event(&mut self, pane: PaneId, event: Event) {
+        if !self.expects_events(pane) {
+            return;
+        }
         // A call refused while this pane's paste was going out: some of it
         // may be lost, so the rest isn't sent and the paste is ended.
         if matches!(event, Event::Error(_) | Event::InputRefused(_))
-            && self.pasting.as_ref().is_some_and(|p| p.pane == pane)
+            && self.pasting.as_ref().is_some_and(|p| self.panes.are_one(p.pane, pane))
         {
             self.cut_paste();
         }
-        // Its machine was forgotten: it was let go, and keeps what it
-        // showed then, whatever its attachment still said.
-        if self.panes.get(&pane).is_some_and(|p| self.forgotten.contains_key(&p.machine)) {
-            return;
-        }
-        // An ask of a pane not shown: the footer says so,
-        // and its tab's label shows the asker.
-        if let Event::ControlRequested(by) = &event
-            && !self.is_shown(pane)
-            && let Some(p) = self.panes.get(&pane)
-        {
-            let what: Said =
-                p.address.as_ref().map_or_else(|| panes::a_terminal().into(), |a| Theirs::address(a).into());
-            let who = called(Some(&by.name));
-            self.say_short(panes::asks_to_drive(who.clone(), what.clone()), words::joined(panes::asks(who), what));
-        }
+        self.notice_control_request(pane, &event);
         let Some(p) = self.panes.get_mut(&pane) else { return };
         let driver_changed = matches!(event, Event::Driver(_) | Event::Lead(_) | Event::Redraw(_));
         // Every attach (and reattach) begins with a redraw.
@@ -62,6 +57,9 @@ impl Workspace {
             Event::Redraw(bytes) | Event::Output(bytes) | Event::History(bytes) => bytes.len(),
             _ => 0,
         };
+        if driver_changed {
+            p.counts.resize_revision += 1;
+        }
         p.apply(event);
         let (machine, tid) = (p.machine.clone(), p.terminal.clone());
         if let Some(reason) = mic_stopped {
@@ -104,6 +102,20 @@ impl Workspace {
         self.install_heard(pane);
         self.update_heard(pane);
         self.run_asks(pane);
+    }
+
+    fn notice_control_request(&mut self, pane: PaneId, event: &Event) {
+        // An ask of a pane not shown: the footer says so,
+        // and its tab's label shows the asker.
+        if let Event::ControlRequested(by) = event
+            && !self.is_shown(pane)
+            && let Some(p) = self.panes.get(&pane)
+        {
+            let what: Said =
+                p.address.as_ref().map_or_else(|| panes::a_terminal().into(), |a| Theirs::address(a).into());
+            let who = called(Some(&by.name));
+            self.say_short(panes::asks_to_drive(who.clone(), what.clone()), words::joined(panes::asks(who), what));
+        }
     }
 
     /// What `pane`'s output just signalled: a bell; a title-read agent's

@@ -54,7 +54,7 @@ fn view() -> (T, PaneId) {
     let (mut w, pane) = connected_one();
     super::super::super::tests::live(&mut w, pane, "/r");
     w.run(Command::Git(Git::OpenChanges), &[]).unwrap();
-    let view = w.layout.focused().unwrap();
+    let view = w.layout.stored_focus().unwrap();
     reads(&mut w, view, read_of("2222"));
     w.take_effects();
     (w, view)

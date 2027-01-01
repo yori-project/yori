@@ -1,3 +1,4 @@
+// Modified by Yori (see vendor/winit/YORI_PATCHES.md).
 //! The [`Event`] enum and assorted supporting types.
 //!
 //! These are sent to the closure given to [`EventLoop::run_app(...)`], where they get
@@ -150,6 +151,10 @@ pub enum StartCause {
 /// Describes an event from a [`Window`].
 #[derive(Debug, Clone, PartialEq)]
 pub enum WindowEvent {
+    /// The compositor changed its available background effects.
+    BlurCapabilitiesChanged,
+    /// The window manager changed maximization or fullscreen state.
+    DesktopStateChanged,
     /// The activation token was delivered back and now could be used.
     #[cfg_attr(not(any(x11_platform, wayland_platform)), allow(rustdoc::broken_intra_doc_links))]
     /// Delivered in response to [`request_activation_token`].

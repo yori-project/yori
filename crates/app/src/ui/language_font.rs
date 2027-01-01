@@ -45,19 +45,33 @@ fn considered(installed: Installed, region: FontRegion, offered: &Offered) -> In
 /// Start in `languages`, or in English while it waits for a font. Before the
 /// first frame, so the app never shows English first when there is one.
 pub(super) fn start_in(languages: Arc<Languages>, w: &mut Workspace, fonts: &mut Fonts, app_home: &Path) {
-    let Some(offered) = region_font::offered(languages.font_region()) else {
-        w.languages = languages;
-        return;
-    };
-    match found(Installed::of(fonts), &languages, &offered, app_home) {
-        Some(installed) => {
-            fonts.use_installed(installed);
-            w.languages = languages;
-        }
-        None => {
+    match lacks(&languages, fonts, app_home) {
+        None => w.languages = languages,
+        Some(offered) => {
             w.languages = Arc::new(languages.instead(&Tag::english()));
             w.language_font.wait(languages, asking(&offered, None));
         }
+    }
+}
+
+/// `languages`, or English where no font here can write them.
+pub(super) fn readable(languages: Arc<Languages>, fonts: &mut Fonts, app_home: &Path) -> Arc<Languages> {
+    match lacks(&languages, fonts, app_home) {
+        None => languages,
+        Some(_) => Arc::new(languages.instead(&Tag::english())),
+    }
+}
+
+/// The font to offer for `languages`, if there is none here to write them:
+/// one that is kept already is put to use in `fonts`.
+fn lacks(languages: &Languages, fonts: &mut Fonts, app_home: &Path) -> Option<Offered> {
+    let offered = region_font::offered(languages.font_region())?;
+    match found(Installed::of(fonts), languages, &offered, app_home) {
+        Some(installed) => {
+            fonts.use_installed(installed);
+            None
+        }
+        None => Some(offered),
     }
 }
 

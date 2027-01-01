@@ -181,3 +181,138 @@ fn a_picture_past_its_share_of_the_atlas_is_rasterised_smaller_in_its_own_shape(
     assert_eq!(raster_size(800, 2560), (400, 1280));
     assert_eq!(raster_size(0, 0), (0, 0));
 }
+
+#[test]
+#[ignore = "requires two graphics devices"]
+fn remade_device_keeps_uploaded_surfaces() {
+    let mut old = Gpu::new(wgpu::Instance::default(), None).unwrap();
+    old.upload_surface(1, 1, 1, &[1, 2, 3, 255]);
+    old.upload_surface(2, 1, 1, &[4, 5, 6, 255]);
+    old.remove_surface(2);
+    let mut new = Gpu::new(wgpu::Instance::default(), None).unwrap();
+    new.remade(&old).unwrap();
+    assert!(new.surfaces.bind_group(1).is_some());
+    assert!(new.surfaces.bind_group(2).is_none());
+    let mut scene = Scene { size: (10., 10.), ..Default::default() };
+    scene.items.push(crate::ui::scene::Item::Surface { id: 1, rect: Rect::new(0., 0., 10., 10.), radius: 0. });
+    let shot = new.shot(&scene, &mut Fonts::bundled(), 1., None).finish().unwrap().0;
+    assert_eq!(image::load_from_memory(&shot).unwrap().into_rgba8()[(5, 5)].0, [3, 2, 1, 255]);
+}
+
+#[test]
+#[ignore = "requires a graphics adapter"]
+fn gpu_uses_the_scene_clear_for_readability_and_drawing() {
+    let mut gpu = Gpu::new(wgpu::Instance::default(), None).unwrap();
+    let mut scene = Scene { size: (10., 10.), clear: crate::model::theme::Rgba::rgb(40, 50, 60), ..Default::default() };
+    scene.kind.behind = crate::model::layouts::window::Behind::SeeThrough;
+    let shot = gpu.shot(&scene, &mut Fonts::bundled(), 1., None).finish().unwrap().0;
+    assert_eq!(image::load_from_memory(&shot).unwrap().into_rgba8()[(5, 5)].0, [40, 50, 60, 255]);
+}
+
+#[test]
+#[ignore = "requires a graphics adapter"]
+fn device_initialization_contains_invalid_allocations() {
+    let gpu = Gpu::new(wgpu::Instance::default(), None).unwrap();
+    let invalid = gpu.device.limits().max_buffer_size + 1;
+    assert!(Gpu::allocate(gpu.instance, gpu.adapter, gpu.device, gpu.queue, invalid).is_err());
+}
+
+#[test]
+#[ignore = "requires a graphics adapter"]
+fn animation_replays_with_only_the_chosen_texture_changed_and_shots_keep_frame_one() {
+    use crate::model::look::{Fit, Paint, Picture, Plays};
+    use crate::ui::look_assets::{
+        Assets,
+        animation::Player,
+        tests::{picture, remove, upload},
+    };
+    use crate::ui::scene::{Ink, Item, Painted};
+    use std::sync::Arc;
+    let mut gpu = Gpu::new(wgpu::Instance::default(), None).unwrap();
+    let mut assets = Assets::default();
+    let key = picture("moving");
+    assets.plan(std::iter::once(&key), 32);
+    let mut source = |color| {
+        image::RgbaImage::from_pixel(4, 4, image::Rgba(color))
+            .save_with_format(std::env::temp_dir().join(&key.source.path), image::ImageFormat::Png)
+            .unwrap();
+        upload(&mut assets, &gpu, &key)
+    };
+    let first = source([255, 0, 0, 255]);
+    let next = source([0, 0, 255, 255]);
+    remove(&key);
+    let mut scene = Scene { size: (16., 8.), device_scale: 1., painted: 128., ..Default::default() };
+    let picture = Picture {
+        source: key.source.clone(),
+        position: 1,
+        plays: Plays::Always,
+        fit: Fit::Tile,
+        anchor: [0.5; 2],
+        scale: 1.,
+        opacity: 1.,
+    };
+    for position in [0, 1] {
+        scene.items.push(Item::Paint(Arc::new(Painted {
+            rect: Rect::new(8. * position as f32, 0., 8., 8.),
+            corners: [0.; 4],
+            ink: Ink::Layer(Arc::new(Paint::Image(Picture { position, ..picture.clone() }))),
+            texture: Some(Arc::downgrade(&first)),
+        })));
+    }
+    let target = replay_target(&gpu, 16);
+    let view = target.create_view(&Default::default());
+    let mut fonts = Fonts::bundled();
+    let mut frame = gpu.moving_frame(&scene, &mut fonts, &view, &[]);
+    gpu.change_picture(&mut frame, &Player::new(&picture, key, next)).unwrap();
+    let png = gpu.shot(&scene, &mut fonts, 1., None).finish().unwrap().0;
+    assert_eq!(image::load_from_memory(&png).unwrap().into_rgb8()[(12, 4)].0, [255, 0, 0]);
+    assert!(gpu.replay(&frame, &view));
+    let row = gpu.read_pixels(&target, wgpu::Origin3d::ZERO, 16, 1).pixels().unwrap();
+    assert_eq!(&row[16..20], &[255, 0, 0, 255]);
+    assert_eq!(&row[48..52], &[0, 0, 255, 255]);
+}
+
+fn replay_target(gpu: &Gpu, width: u32) -> wgpu::Texture {
+    gpu.device.create_texture(&wgpu::TextureDescriptor {
+        label: Some("replay"),
+        size: wgpu::Extent3d { width, height: 8, depth_or_array_layers: 1 },
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D2,
+        format: wgpu::TextureFormat::Rgba8Unorm,
+        usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
+        view_formats: &[],
+    })
+}
+
+#[test]
+#[ignore = "requires a graphics adapter"]
+fn replay_rejects_a_resized_view_or_replaced_frost_targets() {
+    use crate::ui::scene::{Ink, Item, Painted};
+    let mut gpu = Gpu::new(wgpu::Instance::default(), None).unwrap();
+    let mut fonts = Fonts::bundled();
+    let mut scene = Scene { size: (16., 8.), device_scale: 1., painted: 128., ..Default::default() };
+    scene.items.push(Item::Snapshot([4., 0.]));
+    scene.items.push(Item::Paint(std::sync::Arc::new(Painted {
+        rect: Rect::new(0., 0., 16., 8.),
+        corners: [0.; 4],
+        ink: Ink::Frost(0),
+        texture: None,
+    })));
+    let view = replay_target(&gpu, 16).create_view(&Default::default());
+    let wider = replay_target(&gpu, 32).create_view(&Default::default());
+    let frame = gpu.moving_frame(&scene, &mut fonts, &view, &[]);
+    assert!(gpu.replay(&frame, &view));
+    assert!(!gpu.replay(&frame, &wider));
+    gpu.moving_frame(&scene, &mut fonts, &wider, &[]);
+    gpu.moving_frame(&scene, &mut fonts, &view, &[]);
+    assert!(!gpu.replay(&frame, &view));
+    let frame = gpu.moving_frame(&scene, &mut fonts, &view, &[]);
+    let buffer = frame.uniforms.clone().unwrap();
+    gpu.recycle_frame(frame);
+    let frame = gpu.moving_frame(&scene, &mut fonts, &view, &[]);
+    assert_eq!(frame.uniforms.as_ref(), Some(&buffer));
+    gpu.forget_window(None);
+    gpu.moving_frame(&scene, &mut fonts, &view, &[]);
+    assert!(!gpu.replay(&frame, &view));
+}

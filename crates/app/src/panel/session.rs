@@ -44,7 +44,7 @@ pub(super) type Latest = Arc<Mutex<Draft>>;
 /// Disconnected once a worker has ended and let go of its panel's files.
 pub(super) type Ended = Mutex<mpsc::Receiver<()>>;
 /// One exchange in flight, a save and the panel's end.
-const CLOSING: Duration = Duration::from_secs(6);
+pub(crate) const CLOSING: Duration = Duration::from_secs(6);
 
 pub(crate) struct Session {
     pub(super) instance: Arc<()>,

@@ -71,9 +71,8 @@ struct Carrier {
     connecting: bool,
     tasks: Vec<tokio::task::JoinHandle<()>>,
     panes: HashMap<PaneId, mpsc::Sender<PaneCall>>,
-    // Sessions being left, until the daemon has answered: an attach to one
-    // waits, so the `Leave` can't close its new channel.
-    leaving: HashMap<yori_client::SessionId, watch::Receiver<bool>>,
+    leaving: HashMap<(MachineId, yori_client::SessionId), watch::Receiver<bool>>,
+    attachments: super::attached::Attachments,
     clients: Clients,
     dialing: Arc<tokio::sync::Semaphore>,
     // Each machine's list task takes its edits' answers, to say each after
@@ -148,6 +147,7 @@ impl Carrier {
             tasks,
             panes: HashMap::new(),
             leaving: HashMap::new(),
+            attachments: Default::default(),
             clients: Clients { client: None, local: None, daemonless: remote_only, machines: HashMap::new() },
             dialing: Arc::new(tokio::sync::Semaphore::new(DIALING)),
             answers: Arc::new(std::sync::Mutex::new(HashMap::new())),
@@ -187,6 +187,7 @@ impl Carrier {
             tasks,
             panes,
             leaving,
+            attachments: _,
             clients: Clients { client, local, daemonless: _, machines },
             dialing,
             answers,
@@ -214,8 +215,7 @@ impl Carrier {
         drop(dialing);
         drop(reached);
         drop(reached_tx);
-        drop(leaving);
-        drop(local);
+        drop((leaving, local));
         drop(client);
         drop(connected);
         drop(connected_tx);
@@ -262,6 +262,7 @@ impl Carrier {
                             updates::latest_release_of(c.clone(), notify.clone()),
                             updates::this_machine_s_relay(c.clone(), notify.clone()),
                             forwards::told(c.clone(), notify.clone()),
+                            super::app_bridge::host(c.clone(), id.clone(), cdp.clone(), notify.clone()),
                             browser::host(c.clone(), id.clone(), cdp, notify.clone()),
                             sandbox::watch(c.clone(), notify.clone(), sandbox_active),
                             machines_of(c.clone(), notify)
@@ -289,7 +290,7 @@ impl Carrier {
             self.handover(call).await;
             return;
         }
-        if let Effect::Sandbox { epoch, effect: call } = effect {
+        if let Effect::Sandbox(epoch, call) = effect {
             match &self.clients.client {
                 Some(_) => self.sandbox.send(epoch, call),
                 None => sandbox::not_connected(&self.notify, &mut self.tasks),
@@ -361,7 +362,7 @@ impl Carrier {
             Effect::Forwards(effect) => forwards::run(effect, here, &self.notify, &mut self.tasks),
             Effect::Browser(effect) if effect.is_bridge_effect() => self.browser_cdp_effect(effect),
             Effect::Mic(effect) => self.mic_effect(effect).await,
-            Effect::SystemOpen(_) | Effect::Handover(_) | Effect::Browser(_) | Effect::Sandbox { .. } => {
+            Effect::SystemOpen(_) | Effect::Handover(_) | Effect::Browser(_) | Effect::Sandbox(..) => {
                 unreachable!("system-open, handover, browser, and sandbox effects are routed before connected dispatch")
             }
         }

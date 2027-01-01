@@ -17,6 +17,7 @@ mod apps;
 mod display;
 mod end;
 mod font_publisher;
+mod older_app;
 mod person;
 mod prompted_agent;
 mod releases;

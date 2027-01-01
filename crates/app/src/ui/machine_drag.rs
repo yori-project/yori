@@ -25,18 +25,18 @@ impl App {
         if &id == self.workspace.machines.local_id() {
             return;
         }
-        if !moved && (x - from.0).hypot(y - from.1) <= 4.0 {
+        if !moved && (x - from.0).hypot(y - from.1) <= super::pointer_down::DRAG_THRESHOLD {
             return;
         }
-        let drop = machine_drop(&self.ui().scene, &self.workspace, &id, y);
+        let drop = machine_drop(&self.ui().scene, &self.workspace, &id, (x, y));
         self.ui_mut().pin_line = drop.map(|d| d.line);
         self.ui_mut().drag = Some(Drag::Machine(id, from, true));
         self.redraw();
     }
 
-    /// Complete a dragged machine drop at `y`, persisting the new device order.
-    pub(super) fn machine_dropped(&mut self, id: &MachineId, _x: f32, y: f32) {
-        if let Some(drop) = machine_drop(&self.ui().scene, &self.workspace, id, y)
+    /// Persist a reorder only when released in a visible machine list.
+    pub(super) fn machine_dropped(&mut self, id: &MachineId, x: f32, y: f32) {
+        if let Some(drop) = machine_drop(&self.ui().scene, &self.workspace, id, (x, y))
             && self.workspace.machines.move_row(id, drop.to)
         {
             self.workspace.layout_changed = true;
@@ -46,21 +46,24 @@ impl App {
     }
 }
 
-/// Compute where dragging `dragged` to vertical coordinate `y` would insert it
-/// among owned machines in the sidebar, returning `None` for no-op slots.
+/// Copies of a list scroll independently. Only the one under the pointer
+/// contributes headers, including when it floats over another list.
 pub(super) fn machine_drop(
     scene: &Scene,
     workspace: &crate::model::workspace::Workspace,
     dragged: &MachineId,
-    y: f32,
+    at: (f32, f32),
 ) -> Option<MachineDrop> {
+    let place = scene.places.at(at)?;
+    let view = scene.places.list_view(place, place.open()?);
     let from = workspace.machines.owned().position(|m| &m.id == dragged)?;
-    if from == 0 {
+    if from == 0 || !view.contains(at.0, at.1) {
         return None;
     }
     let mut headers: Vec<(MachineId, Rect, usize)> = scene
         .hits
         .iter()
+        .filter(|h| h.node.as_ref() == Some(&place.id))
         .filter_map(|h| match &h.target {
             Target::Machine(m) if h.rect.h > 0.0 => {
                 let idx = workspace.machines.owned().position(|o| &o.id == m)?;
@@ -71,7 +74,10 @@ pub(super) fn machine_drop(
         .collect();
     headers.sort_by(|a, b| a.1.y.total_cmp(&b.1.y));
     headers.dedup_by(|a, b| a.0 == b.0);
-    compute_slot(&headers, from, y)
+    let mut drop = compute_slot(&headers, from, at.1)?;
+    drop.line.y = drop.line.y.min(view.bottom() - drop.line.h).max(view.y);
+    drop.line = drop.line.shared(view);
+    Some(drop)
 }
 
 fn compute_slot(headers: &[(MachineId, Rect, usize)], from: usize, y: f32) -> Option<MachineDrop> {

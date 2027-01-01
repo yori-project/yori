@@ -30,6 +30,7 @@ impl App {
             }
             Hit::Pair(name) => self.run_command(Command::PairNearby, &[name]),
             Hit::AddHost(host) => w.install(&host, None),
+            Hit::AnotherWindow => w.move_connect(),
             Hit::AddAddress => {
                 let address = w.connect.field(FieldId::Address).to_string();
                 w.install(&address, None)
@@ -46,13 +47,7 @@ impl App {
                 Ok(())
             }
             Hit::Back | Hit::Done => w.connect_back(),
-            Hit::AddKey => match w.connect.add() {
-                Ok(effects) => {
-                    w.effects.extend(effects.into_iter().map(crate::model::workspace::Effect::Connect));
-                    Ok(())
-                }
-                Err(why) => Err(why),
-            },
+            Hit::AddKey => w.add_machine_by_key(),
             Hit::Run(asked, yes) => {
                 let command = if asked == Asked::GoOn { Command::GoOn } else { Command::Linger };
                 self.run_command(command, &[yes_no(yes)])

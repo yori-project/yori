@@ -10,6 +10,7 @@ mod input_error;
 mod remark;
 mod replies;
 mod screen_setup;
+mod seen;
 mod size;
 mod status;
 
@@ -23,11 +24,13 @@ use crate::language::Theirs;
 use crate::language::messages::panes;
 pub use announced::{ANNOUNCED, Announced};
 pub use control_words::called;
+pub use events::AttachmentCounts;
 pub use heard::Heard;
 pub use input_error::InputError;
 pub use remark::{DriveAction, Offer, Remark};
 pub use replies::{REPLY_BURST, REPLY_RATE, ReplyBudget, split_answers};
 pub use screen_setup::ScreenSetup;
+pub use seen::SeenPane;
 pub use status::Status;
 use yori_client::{Member, Presence, SessionId, Size, TerminalId};
 use yori_vt::{Screen, Scroll};
@@ -43,7 +46,9 @@ pub const REFUSAL_MARK: std::time::Duration = std::time::Duration::from_secs(5);
 
 /// One pane and its terminal.
 pub struct Pane {
-    /// Which pane.
+    /// The pane it was first shown in, whose name it keeps ([`Panes`]).
+    ///
+    /// [`Panes`]: super::panes::Panes
     pub id: PaneId,
     /// The machine its terminal is on.
     pub machine: MachineId,
@@ -51,7 +56,7 @@ pub struct Pane {
     /// answering or is offline ("build isn't answering"),
     /// over what the pane's own status says.
     pub machine_note: Option<Said>,
-    /// Its terminal, once started (or as `layout.json` named it).
+    /// Its terminal, once started (or as `window-state.json` named it).
     pub terminal: Option<TerminalId>,
     /// The session its terminal belongs to, once known.
     pub session: Option<SessionId>,
@@ -64,7 +69,7 @@ pub struct Pane {
     /// What the pane last drew of it.
     pub frame: Frame,
     /// How its screens are set up.
-    setup: ScreenSetup,
+    pub(super) setup: ScreenSetup,
     /// Where it is.
     pub status: Status,
     /// Who drives its terminal, whether this pane leads it (D26), who
@@ -73,7 +78,8 @@ pub struct Pane {
     pub presence: Presence,
     /// The terminal's real size (its driver's).
     pub terminal_size: Size,
-    /// The size of the pane itself, in cells.
+    /// The size of the pane itself, in cells: of the one that sizes the
+    /// terminal, where several show it.
     pub cells: Size,
     /// The size last sent to the daemon, while driving.
     pub sent: Option<Size>,
@@ -85,8 +91,8 @@ pub struct Pane {
     /// Text being composed by an input method, drawn at the cursor and
     /// never sent; only while this pane drives.
     pub marked: Option<String>,
-    /// Whether it has shown its terminal before (so a redraw is a reconnect's).
-    attached_before: bool,
+    /// Connections and messages from this pane's terminal.
+    pub counts: AttachmentCounts,
     /// History from before it attached has been fed to its screen, for the
     /// first redraw to follow.
     history: bool,
@@ -220,7 +226,7 @@ impl Pane {
             title: None,
             folder: None,
             marked: None,
-            attached_before: false,
+            counts: AttachmentCounts::default(),
             history: false,
             bells: 0,
             last_bell: None,

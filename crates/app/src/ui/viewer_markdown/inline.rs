@@ -104,8 +104,13 @@ impl MdCtx<'_, '_> {
         at.x + w
     }
 
+    fn line_height(&self, style: RunStyle) -> f32 {
+        let face = if style.heading { Face::UiSemibold } else { Face::Ui };
+        self.fonts.line_advance(face, style.size, 1.48)
+    }
+
     pub(super) fn runs(&mut self, runs: &[MdRun], col: Col, style: RunStyle) -> f32 {
-        let line_h = (style.size * 1.48).round();
+        let line_h = self.line_height(style);
         let mut cur = Cursor { x: col.x, y: col.y, text: self.next_text(), at: 0 };
         for run in runs {
             self.place_run_words(run, col, &mut cur, style);
@@ -114,8 +119,8 @@ impl MdCtx<'_, '_> {
     }
 
     fn place_run_words(&mut self, run: &MdRun, col: Col, cur: &mut Cursor, style: RunStyle) {
-        let line_h = (style.size * 1.48).round();
-        let (face, run_size) = run_face_size(run, style);
+        let line_h = self.line_height(style);
+        let (face, run_size) = run_face_size(run, style, self.fonts.set_id());
         let pad = if run.style.code || run.image_badge { 4.0 } else { 0.0 };
         let max_x = col.x + col.w;
         for piece in split_words(&run.text) {
@@ -182,14 +187,16 @@ impl MdCtx<'_, '_> {
     }
 }
 
-fn run_face_size(run: &MdRun, style: RunStyle) -> (Face, f32) {
-    if run.style.code {
+fn run_face_size(run: &MdRun, style: RunStyle, set: u64) -> (Face, f32) {
+    let (face, size) = if run.style.code {
         (Face::Mono, (style.size * 0.92).round())
     } else if style.heading || run.style.bold {
         (Face::UiSemibold, style.size)
     } else {
         (Face::Ui, style.size)
-    }
+    };
+    let face = if run.style.italic && set != 0 { face.italic(set) } else { face };
+    (face, size)
 }
 
 fn run_colour(look: &Look, run: &MdRun, heading: bool) -> Rgba {

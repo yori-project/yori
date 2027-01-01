@@ -91,7 +91,7 @@ pub enum DiffLayout {
 }
 
 impl DiffLayout {
-    /// How `layout.json` and `state` say it.
+    /// How `window-state.json` and `state` say it.
     pub fn word(self) -> &'static str {
         match self {
             DiffLayout::Unified => "unified",
@@ -109,7 +109,7 @@ impl DiffLayout {
     }
 }
 
-/// Read from its word in `layout.json`: a word this build doesn't know
+/// Read from its word in `window-state.json`: a word this build doesn't know
 /// isn't one, and is kept as it was.
 impl TryFrom<String> for DiffLayout {
     type Error = String;

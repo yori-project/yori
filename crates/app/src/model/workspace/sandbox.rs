@@ -93,6 +93,7 @@ impl Workspace {
         self.sync_sandbox_machine_state();
         if !was_loaded {
             self.restore_if_ready();
+            self.open_first_tab_if_due();
         }
         if terminal {
             self.try_open_deferred_default_shell();
@@ -318,10 +319,11 @@ impl Workspace {
 
     /// Retry opening the deferred startup shell once sandbox and connection readiness settle.
     pub(super) fn try_open_deferred_default_shell(&mut self) {
+        self.open_first_tab_if_due();
         if !self.restored || !self.sandbox.deferred_default_shell || self.machines.remote_only {
             return;
         }
-        if !self.layout.tabs().iter().all(|t| self.is_own_tab(t.focus)) {
+        if !self.layout.tabs().iter().all(|t| self.is_own_tab(t.stored_focus())) {
             self.sandbox.deferred_default_shell = false;
             return;
         }

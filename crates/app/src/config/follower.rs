@@ -2,7 +2,9 @@
 //! write what the window asks.
 
 use super::confirming::Confirming;
-use super::{Last, Notice, Request, action_icons, languages, load, quick_actions, set, snippets, watch};
+use super::{
+    Last, Notice, Request, action_icons, languages, layouts, load, quick_actions, settings_file, snippets, watch,
+};
 use crate::model::keymap::Platform;
 use crate::paths::Paths;
 use std::ops::ControlFlow;
@@ -30,7 +32,7 @@ impl<N: Fn(Notice)> Follower<N> {
             let again_at = self.confirming.read_again_at();
             match self.watcher.wait(again_at) {
                 watch::Woke::Changed => self.reload(),
-                watch::Woke::Asked if again_at.is_some_and(|at| at <= Instant::now()) => self.reload(),
+                watch::Woke::Asked if again_at.is_some_and(|at| at <= Instant::now()) => self.confirm(),
                 watch::Woke::Asked => {}
                 watch::Woke::Stop => return,
             }
@@ -56,7 +58,7 @@ impl<N: Fn(Notice)> Follower<N> {
     fn handle_request(&mut self, request: Request, reloaded: &mut bool) {
         match request {
             Request::Set { id, key, value } => {
-                let saved = set(&self.paths.config.join("settings.toml"), &key, &value);
+                let saved = settings_file::set(&self.paths.config.join("settings.toml"), &key, &value);
                 if saved.is_ok() {
                     self.reload();
                     *reloaded = true;
@@ -79,6 +81,20 @@ impl<N: Fn(Notice)> Follower<N> {
                 let added = action_icons::add(&self.paths.config, &path, &self.last.action_icons);
                 self.show_after(Notice::IconAdded(added), reloaded);
             }
+            Request::WriteLayout(file) => {
+                let result = layouts::write(&self.paths.config, &file);
+                // Adopt the verified bytes before a reload can treat this
+                // window's own write as an external edit.
+                (self.notify)(Notice::LayoutWritten(file.id, result));
+                self.reload();
+                *reloaded = true;
+            }
+            Request::RunLayoutWrite(work) => self.run_layout_write(work, reloaded),
+            Request::UseLayouts(names) => {
+                self.last.layouts.use_only(names);
+                self.reload();
+                *reloaded = true;
+            }
             Request::Reload if !*reloaded => {
                 self.reload();
                 *reloaded = true;
@@ -87,10 +103,32 @@ impl<N: Fn(Notice)> Follower<N> {
         }
     }
 
+    fn run_layout_write(&mut self, work: layouts::LayoutWriteWork, reloaded: &mut bool) {
+        let (saved, finish) = work(&self.paths.config);
+        if saved {
+            self.reload();
+            *reloaded = true;
+        }
+        (self.notify)(Notice::LayoutWriteDone(finish));
+    }
+
     fn show_after(&mut self, notice: Notice, reloaded: &mut bool) {
         self.reload();
         *reloaded = true;
         (self.notify)(notice);
+    }
+
+    /// Read `settings.toml` again for the usage reports it leaves out. An
+    /// app nobody is using draws nothing for it: the window is told of them
+    /// alone, unless something else in the file isn't as it was.
+    fn confirm(&mut self) {
+        let (read, _) = settings_file::load(&self.paths.config, &self.last.settings, &mut Vec::new());
+        if read != self.last.settings {
+            return self.reload();
+        }
+        let confirmed = self.confirming.applies(read.usage_reports, Instant::now());
+        self.last.settings.usage_reports = confirmed;
+        (self.notify)(Notice::UsageReports(confirmed));
     }
 
     /// Read the folder again and tell the window.
@@ -101,5 +139,17 @@ impl<N: Fn(Notice)> Follower<N> {
         self.last = loaded.last();
         self.watcher.watch_files(&self.paths.config, &loaded);
         (self.notify)(Notice::Loaded(Box::new(loaded)));
+    }
+}
+
+impl super::Config {
+    /// Run a validated layout write on the config worker thread, reloading
+    /// before invoking the returned completion callback on the UI thread.
+    pub(crate) fn run_layout_write(&self, work: layouts::LayoutWriteWork) -> Result<(), crate::language::Said> {
+        self.requests
+            .try_send(Request::RunLayoutWrite(work))
+            .map_err(|_| crate::language::Said::from(crate::language::messages::config::too_many_changes()))?;
+        self.waker.wake();
+        Ok(())
     }
 }

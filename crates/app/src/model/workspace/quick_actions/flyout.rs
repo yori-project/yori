@@ -35,8 +35,9 @@ impl GroupFlyout {
 impl Workspace {
     /// Open or clear the `+` menu's flyout when hovering row `index` at `rect`.
     pub fn hover_new_tab_row(&mut self, index: usize, rect: Rect) {
-        let Some(machine) = self.win().new_tab_menu.as_ref().map(|m| m.machine.clone()) else { return };
-        let rows = self.new_tab_rows(&machine);
+        let Some(menu) = &self.win().new_tab_menu else { return };
+        let machine = menu.machine.clone();
+        let rows = self.menu_rows(menu);
         let group_id = rows.get(index).and_then(|row| match &row.kind {
             NewTabRowKind::QuickAction(b) if b.does.is_group() => group_id_of(&b.placed),
             _ => None,
@@ -67,7 +68,7 @@ impl Workspace {
     /// (keyboard `→` or `Enter`), focusing its first sub-action.
     pub fn open_selected_new_tab_flyout(&mut self, row_rect: Rect) -> bool {
         let Some(menu) = self.win().new_tab_menu.clone() else { return false };
-        let rows = self.new_tab_rows(&menu.machine);
+        let rows = self.menu_rows(&menu);
         let Some(idx) = Self::new_tab_selected_index(&menu, &rows) else { return false };
         let Some(id) = rows.get(idx).and_then(|row| match &row.kind {
             NewTabRowKind::QuickAction(b) if b.does.is_group() => group_id_of(&b.placed),
@@ -131,6 +132,7 @@ impl Workspace {
         if let Some(dimmed) = &button.dimmed {
             return Err(dimmed.why.clone());
         }
+        self.check_menu_destination()?;
         self.win_mut().new_tab_menu = None;
         self.run_quick_action(&button.placed, &at)
     }

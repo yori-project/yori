@@ -2,7 +2,7 @@
 //! section's heading, the rail's Agents icon and Jump anywhere
 //! (`agents.view`), one per window, this device's own and in no session's
 //! group, closed like any tab. Its choices ("By urgency" or "By machine",
-//! "Mine only") are kept in `layout.json`; the tab itself isn't, as the
+//! "Mine only") are kept in `window-state.json`; the tab itself isn't, as the
 //! settings tab isn't.
 //!
 //! Its rows' buttons go to the agent's pane, opening its tab and attaching
@@ -17,6 +17,7 @@ use super::super::machines::MachineId;
 use super::{Effect, Workspace};
 use crate::language::Said;
 use crate::language::messages::refusals;
+use crate::model::layout_card::Asked;
 use yori_client::{SessionId, TerminalId};
 
 /// How long after its button an Agents view row's Take or Ask to drive
@@ -31,9 +32,9 @@ pub struct AgentsView {
     pub pane: Option<PaneId>,
     /// Its tab, while it's open.
     pub tab: Option<TabId>,
-    /// How it orders its rows (kept in `layout.json`).
+    /// How it orders its rows (kept in `window-state.json`).
     pub order: Order,
-    /// Only agents your person started (kept in `layout.json`).
+    /// Only agents your person started (kept in `window-state.json`).
     pub mine_only: bool,
     /// How far its rows are scrolled, in logical pixels: the window holds
     /// it within what there is when it draws.
@@ -56,6 +57,9 @@ impl Workspace {
     /// Go to the Agents view's tab, opening it at the strip's end, after
     /// every session's group: one per window.
     pub(super) fn open_agents_view(&mut self) {
+        if self.place_for(Asked::view()).is_err() {
+            return;
+        }
         if let Some(pane) = self.agents_view.pane
             && self.layout.focus(pane)
         {
@@ -90,7 +94,8 @@ impl Workspace {
     pub fn agents_view_shown(&self) -> bool {
         // Shown in whichever window holds it.
         self.agents_view.pane.is_some_and(|pane| {
-            self.windows().any(|(w, v)| v.window_shown && self.layout.active_in(w).is_some_and(|t| t.focus == pane))
+            self.windows()
+                .any(|(w, v)| v.window_shown && self.layout.active_in(w).is_some_and(|t| t.stored_focus() == pane))
         })
     }
 
@@ -99,7 +104,7 @@ impl Workspace {
         view::listing(agent_list::in_window(self), self.agents_view.order, self.agents_view.mine_only)
     }
 
-    /// "By urgency" or "By machine": kept in `layout.json`.
+    /// "By urgency" or "By machine": kept in `window-state.json`.
     pub fn set_agents_order(&mut self, order: Order) {
         if self.agents_view.order != order {
             self.agents_view.order = order;
@@ -108,7 +113,7 @@ impl Workspace {
         }
     }
 
-    /// "Mine only" on or off: kept in `layout.json`.
+    /// "Mine only" on or off: kept in `window-state.json`.
     pub fn toggle_mine_only(&mut self) {
         self.agents_view.mine_only = !self.agents_view.mine_only;
         self.agents_view.scroll = 0.0;
@@ -167,7 +172,8 @@ impl Workspace {
         // Only while the person is still there for it: the pane focused, a
         // moment after the click. A take that came minutes later, after
         // they had moved on, would take control from someone unasked.
-        if self.layout.focused() != Some(pane) || asked.elapsed() > DRIVE_WAIT {
+        let is_there = self.keyboard_pane().is_some_and(|there| self.panes.are_one(there, pane));
+        if !is_there || asked.elapsed() > DRIVE_WAIT {
             return;
         }
         if let Err(why) = self.drive_from_view(pane, drive) {

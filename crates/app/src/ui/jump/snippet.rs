@@ -2,9 +2,9 @@
 //! under the results more of the selected one's, since Enter runs it, and
 //! what Enter does in the footer.
 
-use crate::language::messages::{jump as opens, snippets as says};
+use crate::language::messages::{jump as opens, layouts, snippets as says};
 use crate::language::{Message, Shown, Theirs};
-use crate::model::jump::Jump;
+use crate::model::jump::{Jump, Mode};
 use crate::model::layout::Rect;
 use crate::model::snippets::shown_command;
 use crate::model::workspace::{Plan, Workspace};
@@ -74,6 +74,13 @@ pub(super) fn preview(c: &mut Canvas, jump: &Jump, at: Rect) {
 /// What Enter does with what is selected: a snippet runs where `w` says it
 /// would now; the rest opens.
 pub(in crate::ui) fn enter_does(jump: &Jump, w: &Workspace) -> Message {
+    if let Mode::Naming(copying) = jump.mode {
+        use crate::model::layouts::Copying;
+        return match copying {
+            Copying::AsShown => layouts::copy_key(),
+            Copying::AsWritten | Copying::ToEdit => layouts::duplicate_key(),
+        };
+    }
     let Some(handle) = jump.selected_handle() else { return opens::open_key() };
     let plan = w.snippets.find(handle).and_then(|snippet| w.snippet_plan(snippet).ok());
     let on = |machine| Theirs::name(w.machines.get(machine).map(|m| m.name.clone()).unwrap_or_default());
@@ -96,6 +103,15 @@ mod tests {
     use crate::model::snippets::{Snippet, SnippetTarget, Targeting};
     use crate::model::workspace::tests::connected_one;
     use yori_client::Program;
+
+    #[test]
+    fn naming_hints_match_the_operation() {
+        use crate::model::layouts::Copying;
+        let (w, _) = connected_one();
+        for (mode, hint) in [(Copying::AsShown, "save"), (Copying::AsWritten, "duplicate")] {
+            assert_eq!(enter_does(&Jump::naming(mode, &w.languages), &w).in_english(), hint);
+        }
+    }
 
     fn picking(target: Target, detail: &str) -> Jump {
         let detail = Some(Theirs::typed(detail).into());

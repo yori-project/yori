@@ -111,6 +111,32 @@ crates.
   plain-text file paths (`:line[:col]`) and OSC 8 `file://` hyperlinks in
   terminals to open them in Yori's file editor beside the terminal.
 
+## M5x — Layouts ([gate](gates/M5x.md), locked 2026-12-28)
+
+The panel API follows, in a gate of its own: a layout says where things go
+and how they look, and an extension is the only way to add a new thing (D40).
+
+- **T5x.1 Blocks, with no visible change** ([design](designs/window-blocks.md), built 2026-12-28):
+  one place works out every block's rectangle from a tree, and drawing,
+  clicks, scrolling, drags and `state` all use it.
+- **T5x.2 Layout files** ([design](designs/layout-files.md); **a**, **b** and the first slice of **c** built 2026-12-29), in four
+  parts, each merged alone: **a** the saved state moves to `window-state.json`
+  ([design](designs/layout-state.md), built 2026-12-28);
+  **b** the solver, the focus and the blocks take any tree, with Yori unchanged;
+  **c** the format and its schema, applying a file as it is saved, switching for
+  each window, the card for what has no place or is wrong, and the reset key;
+  **d** more than one `panes`, the `terminal` block, and the shipped layouts.
+- **T5x.3 The look**: images, gradients, fonts, borders, shadows and
+  see-through terminals and windows, for the window or one block
+  ([design](designs/layout-look.md)): **a1** the window's background and
+  colours; **a2** the same on any block; **b** borders,
+  corners, shadows and blur; **c** fonts, and Scene ships; **d** the window itself;
+  **e** animated images.
+- **T5x.4 Inside the blocks**: which pieces the pane bar, the sidebar and the
+  tab strip show, and in what order ([design](designs/layout-pieces.md)).
+- **T5x.5 Settings → Layouts**: pick, duplicate, edit and reset a layout,
+  writing the same file.
+
 ## M8: Anywhere, and the cloud tier (optional for users)
 
 Reshaped by the owner on 2026-11-17. The base app keeps working with no

@@ -22,6 +22,7 @@ use super::{Daemon, Effect, Workspace};
 use crate::language::messages::refusals;
 use crate::language::{Said, Theirs};
 use crate::model::commands::Command;
+use crate::model::layout_card::Asked;
 use std::path::PathBuf;
 
 impl Workspace {
@@ -146,6 +147,7 @@ impl Workspace {
     /// Open `machine`'s worktrees tab, or go to the one open (one per
     /// machine), and ask for its list.
     pub fn open_worktrees(&mut self, machine: &MachineId) -> Result<(), Said> {
+        self.place_for(Asked::view())?;
         if let Some(why) = self.worktrees_refused(machine) {
             return Err(why);
         }
@@ -178,7 +180,7 @@ impl Workspace {
     /// tabs, in the order opened.
     pub(super) fn place_worktrees_tabs(&self, tabs: &mut Vec<Tab>) {
         for (pane, view) in &self.worktrees.views {
-            tabs.push(Tab { id: view.tab, root: Node::Pane(*pane), focus: *pane });
+            tabs.push(Tab::new(view.tab, Node::Pane(*pane), *pane));
         }
     }
 
@@ -186,7 +188,7 @@ impl Workspace {
     /// labelled as the tab is titled ("studio · worktrees");
     /// the tabs before and after one keep `group`'s label.
     pub(super) fn worktrees_apart(&self, group: Group) -> Vec<Group> {
-        let view = |tab: &TabId| self.layout.tab(*tab).and_then(|t| self.worktrees.views.get(&t.focus));
+        let view = |tab: &TabId| self.layout.tab(*tab).and_then(|t| self.worktrees.views.get(&t.stored_focus()));
         let mut out: Vec<Group> = Vec::new();
         for tab in &group.tabs {
             match (view(tab), out.last_mut()) {
@@ -212,7 +214,7 @@ impl Workspace {
     /// The worktrees tab the commands act on: the one focused, else the
     /// one opened last.
     pub fn worktrees_view(&self) -> Option<(PaneId, &View)> {
-        let focused = self.layout.focused().and_then(|p| self.worktrees.views.get(&p).map(|v| (p, v)));
+        let focused = self.keyboard_pane().and_then(|p| self.worktrees.views.get(&p).map(|v| (p, v)));
         focused.or_else(|| self.worktrees.views.iter().next_back().map(|(p, v)| (*p, v)))
     }
 
@@ -241,7 +243,7 @@ impl Workspace {
 
     /// The focused pane's machine when this home owns it, else this one.
     fn focused_owned_machine(&self) -> MachineId {
-        let focused = self.layout.focused();
+        let focused = self.keyboard_pane();
         let of_pane = focused.and_then(|p| self.panes.get(&p)).map(|p| p.machine.clone());
         let of_tab = focused.and_then(|p| self.worktrees.views.get(&p)).map(|v| v.machine.clone());
         of_pane

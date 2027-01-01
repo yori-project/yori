@@ -105,7 +105,7 @@ impl Workspace {
     pub(super) fn create_snippet(&mut self) -> Result<(), Said> {
         let selected = self.selection_text().ok_or_else(says::select_first)?;
         let command = kept_command(&selected)?;
-        let pane = self.layout.focused().ok_or_else(refusals::no_pane)?;
+        let pane = self.keyboard_pane().ok_or_else(refusals::no_pane)?;
         self.start_draft(Start::Selection { command, pane });
         Ok(())
     }
@@ -230,7 +230,7 @@ impl Workspace {
     /// window in front, still has the focus.
     fn back_to(&mut self, pane: PaneId) {
         let window = self.front_window();
-        let in_settings = self.layout.active_in(window).map(|t| t.focus) == self.settings_tab;
+        let in_settings = self.layout.active_in(window).map(|t| t.stored_focus()) == self.settings_tab;
         if in_settings && self.layout.tab_of(pane).is_some() && self.layout.focus(pane) {
             self.relayout();
             self.layout_changed = true;
@@ -239,7 +239,7 @@ impl Workspace {
 
     /// Current Jump destination key for snippet `s`, matching what [`Self::snippet_items`] emits.
     pub(super) fn snippet_jump_key(&self, s: &Snippet) -> String {
-        let focused_pane = self.layout.focused();
+        let focused_pane = self.chosen_pane();
         let focused_folder = self.focused_folder();
         self.snippet_plan(s).map_or_else(
             |_| self.snippet_machine(s).map_or_else(|_| "unresolved".into(), |m| format!("unresolved:{}", m.as_str())),

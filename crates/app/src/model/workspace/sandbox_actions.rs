@@ -318,7 +318,7 @@ impl Workspace {
     fn queue_sandbox_effect(&mut self, effect: SandboxEffect) {
         self.sandbox.prepare_queued_effect(&effect);
         self.sync_sandbox_machine_state();
-        self.effects.push(Effect::Sandbox { epoch: self.sandbox.connection_epoch, effect });
+        self.effects.push(Effect::Sandbox(self.sandbox.connection_epoch, effect));
     }
 
     pub(super) fn sync_sandbox_machine_state(&mut self) {

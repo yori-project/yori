@@ -50,7 +50,7 @@ impl SurfaceStore {
                 sample_count: 1,
                 dimension: wgpu::TextureDimension::D2,
                 format: wgpu::TextureFormat::Bgra8Unorm,
-                usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+                usage: surface_usage(),
                 view_formats: &[],
             });
             let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
@@ -89,5 +89,30 @@ impl SurfaceStore {
     /// Look up the bind group for drawing `id` in the render pass.
     pub(super) fn bind_group(&self, id: u64) -> Option<&wgpu::BindGroup> {
         self.entries.get(&id).map(|e| &e.bind_group)
+    }
+}
+
+fn surface_usage() -> wgpu::TextureUsages {
+    use wgpu::TextureUsages as Usage;
+    let upload = Usage::TEXTURE_BINDING | Usage::COPY_DST;
+    if cfg!(any(windows, test, feature = "harness")) { upload | Usage::COPY_SRC } else { upload }
+}
+
+#[cfg(any(windows, test, feature = "harness"))]
+impl super::Gpu {
+    /// Move the last frame of each viewer and web page, including idle ones
+    /// that won't send another frame until their contents change.
+    pub(in crate::ui) fn remade(&mut self, old: &Self) -> Result<(), String> {
+        let device = self.device.clone();
+        for (&id, surface) in &old.surfaces.entries {
+            let (width, height) = (surface.width, surface.height);
+            let pixels =
+                super::checked(&old.device, || old.read_pixels(&surface.texture, wgpu::Origin3d::ZERO, width, height))
+                    .map_err(|_| format!("cannot read surface {id}"))?
+                    .pixels()?;
+            super::checked(&device, || self.upload_surface(id, width, height, &pixels))
+                .map_err(|_| format!("cannot restore surface {id}"))?;
+        }
+        Ok(())
     }
 }

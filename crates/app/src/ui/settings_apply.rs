@@ -6,7 +6,7 @@
 use super::event_loop::send;
 use super::text::Fonts;
 use super::user_event::UserEvent;
-use super::{App, chosen_theme, form, platform, scene, text};
+use super::{App, chosen_theme, form, platform, text};
 use crate::config;
 use crate::language::messages::{config as config_says, settings as says};
 use crate::language::{Said, Theirs};
@@ -28,6 +28,11 @@ impl App {
     pub(super) fn heard_config(&mut self, notice: config::Notice) {
         match notice {
             config::Notice::Loaded(loaded) => self.apply_config(*loaded),
+            // The settings tab shows them on either way: nothing to draw.
+            config::Notice::UsageReports(confirmed) => {
+                self.settings.usage_reports = confirmed;
+                self.reporting.follow(&self.settings);
+            }
             config::Notice::Saved { id, result } => self.saved(id, result),
             config::Notice::SnippetsChanged(result) => {
                 self.workspace.on_snippets_changed(result);
@@ -40,6 +45,14 @@ impl App {
             config::Notice::IconAdded(result) => {
                 let draft = self.workspace.quick_actions.pending_icon_draft.take();
                 self.workspace.on_action_icon_added(result, draft);
+                self.redraw_all();
+            }
+            config::Notice::LayoutWritten(id, result) => {
+                self.workspace.on_layout_copied(id, result);
+                self.redraw_all();
+            }
+            config::Notice::LayoutWriteDone(finish) => {
+                finish();
                 self.redraw_all();
             }
             config::Notice::LanguageFile(file) => {
@@ -61,6 +74,8 @@ impl App {
         themes.extend(self.user_themes.iter().map(|t| (t.id.clone(), t.theme.name.clone())));
         self.workspace.themes = themes;
         self.use_languages(loaded.languages);
+        self.workspace.layouts_read(loaded.layouts);
+        self.finish_bridge_switches();
         // Window titles, which only follow the model's version, say it too.
         self.workspace.version += 1;
         let old = std::mem::replace(&mut self.settings, loaded.settings);
@@ -104,7 +119,6 @@ impl App {
         {
             self.load_mono();
         }
-        self.cell = self.fonts.cell(self.settings.terminal_font_size, scene::size::LINE_HEIGHT);
         self.fonts.set_ui(self.settings.ui_font);
         self.apply_theme();
     }
@@ -125,39 +139,77 @@ impl App {
     /// Use the theme the settings choose, everywhere at once: the window,
     /// and every pane's defaults, palette and answers.
     fn apply_theme(&mut self) {
+        self.assets.revision += 1;
         let (theme, problems) = chosen_theme::resolve(&self.settings.theme, self.system_dark, &self.user_themes);
-        let dark = theme.scheme() == Scheme::Dark;
         self.theme = theme;
-        for window in self.os_windows() {
-            platform::set_window_theme(window, dark);
-        }
         self.theme_problems = problems;
-        self.workspace.content_margins = super::chrome::content_margins(&self.theme);
-        let mut all = self.launch_problems.clone();
-        all.extend(self.config_problems.iter().cloned());
-        all.extend(self.theme_problems.iter().cloned());
-        all.extend(self.font_problem.iter().cloned());
-        self.workspace.problems = all;
-        self.workspace.set_screen_setup(self.screen_setup());
+        self.workspace.use_look(super::chrome::look_numbers(&self.theme));
+        self.list_problems();
+
         self.workspace.refresh_jump();
         self.measure();
         self.rebuild();
         self.redraw_all();
     }
 
-    /// How every pane's screen is set up now.
-    pub(super) fn screen_setup(&self) -> ScreenSetup {
-        let px = |v: f32| (f64::from(v) * self.ui().scale).round().max(1.0) as u32;
+    /// What is wrong with saving the windows changed: `None` once nothing is.
+    pub(super) fn heard_saver(&mut self, problem: Option<Said>) {
+        self.saving_problem = problem;
+        self.list_problems();
+    }
+
+    /// Everything that's wrong, for the sidebar's footer.
+    pub(super) fn list_problems(&mut self) {
+        let mut all = self.launch_problems.clone();
+        all.extend(self.saving_problem.iter().cloned());
+        all.extend(self.config_problems.iter().cloned());
+        all.extend(self.theme_problems.iter().cloned());
+        all.extend(self.font_problem.iter().cloned());
+        all.extend(self.look_problems());
+        self.workspace.problems = all;
+    }
+
+    pub(super) fn window_theme(&self) -> &Theme {
+        self.ui().dressing.shown.as_ref().map_or(&self.theme, |d| &d.theme)
+    }
+
+    /// Refresh only windows whose answers or colours actually changed.
+    pub(super) fn setup_screen(&mut self) {
+        let window = self.workspace.layout.current();
+        let Some(ui) = self.wins.get(&window) else { return };
+        let theme = ui.dressing.shown.as_ref().map_or(&self.theme, |d| &d.theme);
+        let setup = self.screen_setup(theme, ui.scale, self.personal_cell());
+        if self.workspace.win().screen_setup != setup
+            && let Some(surface) = &ui.surface
+        {
+            platform::set_window_theme(&surface.window, theme.scheme() == Scheme::Dark);
+        }
+        use crate::model::blocks::Block;
+        let mut nodes = std::collections::HashMap::new();
+        if let Some(dressed) = &ui.dressing.shown {
+            for (id, node) in &dressed.nodes {
+                if !matches!(node.block, Some(Block::Terminal | Block::Panes)) {
+                    continue;
+                }
+                let cell = dressed.set(id).map_or_else(|| self.personal_cell(), |set| set.cell);
+                nodes.insert(id.clone(), self.screen_setup(&node.theme, ui.scale, cell));
+            }
+        }
+        self.workspace.set_node_screens(setup, nodes);
+    }
+
+    fn screen_setup(&self, theme: &Theme, scale: f64, cell: (f32, f32)) -> ScreenSetup {
+        let px = |v: f32| (f64::from(v) * scale).round().max(1.0) as u32;
         ScreenSetup {
-            colors: self.theme.look.default_colors(),
+            colors: theme.look.default_colors(),
             cursor: Some((self.settings.cursor_style, self.settings.cursor_blink)),
             clipboard_writes: self.settings.clipboard_writes,
             answers: Some(yori_vt::Answers {
-                scheme: match self.theme.scheme() {
+                scheme: match theme.scheme() {
                     Scheme::Dark => yori_vt::ColorScheme::Dark,
                     Scheme::Light => yori_vt::ColorScheme::Light,
                 },
-                cell_pixels: (px(self.cell.0), px(self.cell.1)),
+                cell_pixels: (px(cell.0), px(cell.1)),
                 version: format!("yori {}", yori_version::stamped!()),
             }),
         }
@@ -167,7 +219,11 @@ impl App {
     pub(super) fn system_appearance(&mut self, dark: Option<bool>) {
         if self.system_dark != dark {
             self.system_dark = dark;
-            if self.settings.theme == ThemeChoice::System {
+            let follows_system = self
+                .workspace
+                .windows()
+                .any(|(_, view)| view.layout.shown.as_ref().is_some_and(|layout| layout.follows_system()));
+            if self.settings.theme == ThemeChoice::System || follows_system {
                 self.apply_theme();
             }
         }
@@ -200,7 +256,6 @@ impl App {
         }
         let found = self.fonts.set_mono(faces);
         self.font_problem = (!found).then(|| font_missing(&family));
-        self.cell = self.fonts.cell(self.settings.terminal_font_size, scene::size::LINE_HEIGHT);
         self.apply_theme();
     }
 

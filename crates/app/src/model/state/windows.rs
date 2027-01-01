@@ -2,6 +2,7 @@
 
 use super::super::workspace::Workspace;
 use super::UiFacts;
+use crate::language::Said;
 use serde_json::{Value, json};
 
 /// Every window, in the order they were opened (`windows[]`).
@@ -36,8 +37,28 @@ pub(super) fn window_json(w: &Workspace, ui: &UiFacts) -> Value {
         "scale": ui.scale,
         "focused": ui.focused,
         "sidebar": w.sidebar_json(w.win()),
+        "layout": layout_json(w),
         // macOS's own buttons over the window, as measured.
         "buttons": w.win().window_buttons.map(|b| json!({"x": b.x, "y": b.y, "w": b.w, "h": b.h})),
+    })
+}
+
+/// The window's layout: the person's pick, the one whose blocks show, those
+/// they can pick, and the card about one.
+fn layout_json(w: &Workspace) -> Value {
+    let words = |said: &Said| w.languages.show(said).text().to_string();
+    let layout = &w.win().layout;
+    json!({
+        "name": layout.name,
+        "showing": layout.showing(),
+        "notice": w.win().layout_notice.as_ref().map(words),
+        "names": w.layout_names().collect::<Vec<_>>(),
+        "card": w.win().layout_card.as_ref().map(|card| json!({
+            "layout": card.layout,
+            "title": words(&card.title()),
+            "sentence": words(&card.sentence()),
+            "place": card.place().as_ref().map(words),
+        })),
     })
 }
 

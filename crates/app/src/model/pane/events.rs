@@ -6,6 +6,18 @@ use crate::language::messages::panes;
 use crate::language::{Said, Theirs};
 use yori_client::{Event, Size};
 
+/// Events counted over the lifetime of a pane.
+#[derive(Default)]
+pub struct AttachmentCounts {
+    /// Changes of measurement or authority since the pane opened.
+    pub(crate) resize_revision: u64,
+    /// Completed attachments, including reconnects. Each starts with one redraw.
+    pub attachments: u64,
+    /// Size messages received from the daemon.
+    #[cfg(feature = "harness")]
+    pub size_events: u64,
+}
+
 impl Pane {
     /// Take in what the attachment heard. Whether anything shown changed.
     pub fn apply(&mut self, event: Event) -> bool {
@@ -91,6 +103,10 @@ impl Pane {
 
     /// The terminal's size, as the daemon says it.
     fn sized(&mut self, cols: u16, rows: u16) {
+        #[cfg(feature = "harness")]
+        {
+            self.counts.size_events += 1;
+        }
         let size = clamp(Size::new(cols, rows));
         if self.sizes_it() && self.sent.is_some_and(|sent| sent != size) {
             // The daemon confirming an earlier size while this pane
@@ -104,7 +120,7 @@ impl Pane {
 
     /// The terminal's history, before its first redraw.
     fn took_history(&mut self, bytes: &[u8]) {
-        if self.attached_before {
+        if self.counts.attachments > 0 {
             // Never after a redraw: its screen keeps its own.
             return;
         }
@@ -121,7 +137,7 @@ impl Pane {
             // The history's screen: its rows into its scrollback,
             // the redraw drawn below them.
             self.screen.end_history();
-        } else if self.attached_before {
+        } else if self.counts.attachments > 0 {
             // A reconnect: keep the scrollback, and leave and clear
             // the alternate screen first, as `yori attach` prepares
             // a window.
@@ -133,7 +149,7 @@ impl Pane {
         }
         self.screen.feed(bytes);
         self.find.screen_changed();
-        self.attached_before = true;
+        self.counts.attachments += 1;
         self.status = Status::Live;
         self.take_screen_events(false);
         // Its status comes again after the redraw, if it has one;

@@ -1,4 +1,5 @@
-//! `layout.json`: what this device
+//! The saved state, `window-state.json` and its copy for older versions,
+//! `layout.json` ([`store`], [`mod@launch`]): what this device
 //! keeps of the window across quitting and reopening: the window and its
 //! sidebar, which sessions' groups the strip shows and their order,
 //! the selected tab and each tab's focused pane, and this device's own
@@ -27,12 +28,30 @@ use super::changes::DiffLayout;
 use serde::{Deserialize, Serialize};
 use yori_proto::keeping::{OrUnknown, OtherKeys};
 
+mod aside;
+mod block_views;
 mod carry;
+mod closing;
+mod launch;
+mod layout_change;
+mod lock;
+#[cfg(test)]
+mod made;
+mod merge;
+mod read;
 mod saver;
+mod stamp;
 mod store;
+mod windows;
+mod words;
 
+pub use block_views::{SavedPanes, SavedTerminal, SavedTurn};
+pub use closing::SavedClose;
+pub use layout_change::{SavedLayoutChange, SavedSays};
+pub use lock::{LOCK_FILE, StateLock};
 pub use saver::Saver;
-pub use store::{Loaded, Saving, Store, load, write};
+pub use store::{COPY_FILE, Opened, STATE_FILE, Saving, Store};
+pub use windows::SavedAppWindow;
 
 /// The format this app writes: 3 keeps every window.
 pub const VERSION: u32 = 3;
@@ -41,7 +60,7 @@ pub const ONE_WINDOW: u32 = 2;
 /// Part 1's format, read to move its tabs into the structures.
 pub const PART_1: u32 = 1;
 
-/// The features of `layout.json` this release knows: a file requiring
+/// The features of the saved state this release knows: a file requiring
 /// any other is left alone. None yet: a change that a release of format 3
 /// must not ignore comes with one.
 pub const KNOWS: &[&str] = &[];
@@ -94,39 +113,10 @@ pub struct Saved {
     /// Device-local embedded Browser panes (`required: []`, ignored by older releases).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub browsers: Vec<super::browser::state::SavedBrowser>,
-    /// The keys a later release added, written back as they were.
-    #[serde(flatten)]
-    pub other: OtherKeys,
-}
-
-/// One of the app's windows.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct SavedAppWindow {
-    /// Its id, `w1`…
-    pub id: String,
-    /// Logical width.
-    pub width: f32,
-    /// Logical height.
-    pub height: f32,
-    /// Its place on screen, where the platform says (not on Wayland).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub x: Option<i32>,
-    /// See `x`.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub y: Option<i32>,
-    /// Whether it was full screen.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub full_screen: bool,
-    /// Its sidebar's width.
-    pub sidebar_width: f32,
-    /// Whether its sidebar shows in full (else the rail).
-    pub sidebar_visible: bool,
-    /// The sessions' tabs it holds.
+    /// The closes asked for and not done yet, for the next launch to finish:
+    /// in `window-state.json` alone.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub tabs: Vec<SavedTabRef>,
-    /// The tab it shows.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub selected: Option<SavedTabRef>,
+    pub closing: Vec<SavedClose>,
     /// The keys a later release added, written back as they were.
     #[serde(flatten)]
     pub other: OtherKeys,
@@ -274,6 +264,12 @@ pub struct SavedWindow {
     /// agent for pin quick actions.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub preferred_agent_asked: bool,
+    /// Layouts whose missing driver or microphone indicator was pointed out.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub warned_layouts: Vec<String>,
+    /// Layouts whose text contrast has already been pointed out.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub low_contrast: Vec<String>,
     /// The setup steps the setup screen has opened for.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub setup_shown: Vec<super::setup::StepId>,

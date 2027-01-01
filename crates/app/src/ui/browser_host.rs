@@ -1,7 +1,5 @@
-//! Host-side lifecycle for two process-isolated `YoriBrowser` CEF 156 helpers:
-//! - **Personal helper (`Browse`)**: persistent profile, `remote_debugging_port = 0` always.
-//! - **Agent/Preview helper (`Agent` / `Preview`)**: wiped ephemeral profile, loopback
-//!   `--yori-cdp-port=<ephemeral>` spawned only on demand.
+//! Two isolated browser helpers. Personal browsing persists without remote debugging.
+//! Agents and previews share an ephemeral profile with a loopback CDP port.
 
 use super::browser_install::{auto_installs_on_demand, browser_expiry, find_helper_bin, install_runtime};
 use super::browser_job::{self, ChildJob};
@@ -376,6 +374,9 @@ impl BrowserHost {
         send(&self.proxy_tx, UserEvent::Browser(BrowserHostEvent::Notice(notice)));
     }
 }
+
+/// Shutdown waits for the two helpers in sequence.
+pub(super) const HELPERS_STOP_WITHIN: std::time::Duration = super::browser_shm::HELPER_STOPS_WITHIN.saturating_mul(2);
 
 impl Drop for BrowserHost {
     fn drop(&mut self) {

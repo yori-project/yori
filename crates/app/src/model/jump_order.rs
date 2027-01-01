@@ -49,6 +49,11 @@ pub fn group(target: &Target) -> Group {
         Target::QuickAction { .. } => Group::QuickActions,
         Target::Command(_)
         | Target::Theme(_)
+        | Target::StackNode(_)
+        | Target::Layout(_)
+        | Target::HideBlock(_)
+        | Target::ShowBlock(_)
+        | Target::NameLayout(_)
         | Target::SshAddress(_)
         | Target::HandOver(_)
         | Target::ToWindow(_)

@@ -2,20 +2,23 @@
 //! the fonts and the window opened, then winit's event loop until the last
 //! window closes. Its own module as the app's one way in.
 
+mod launch_catalog;
+
 use super::frame_pacing::FRAME;
+use super::second_start::{self, Start};
 use super::settings_apply::font_missing;
+use super::shutdown::shutdown;
 use super::text::{Fonts, Installed};
 use super::user_event::UserEvent;
 use super::{
-    App, chosen_theme, echo, input, link_opener, notify, platform, reopen, scene, sound, system_sounds, terminal, text,
-    usage, windows,
+    App, chosen_theme, echo, input, link_opener, not_answering, notify, platform, reopen, sound, system_sounds,
+    terminal, text, usage, windows,
 };
 use crate::automation;
 use crate::bridge::Bridge;
 use crate::config::{self, Config};
 use crate::language::Languages;
-use crate::language::Said;
-use crate::language::messages::refusals;
+use crate::language::messages::{refusals, second_start as second_start_words};
 use crate::model::keymap::Platform;
 use crate::model::persist;
 use crate::model::viewer::SvgFonts;
@@ -27,14 +30,29 @@ use std::time::Instant;
 use winit::event_loop::{ControlFlow, EventLoop, EventLoopProxy};
 use yori_vt::{KeyEncoder, MouseEncoder};
 
-/// Run the app until its window closes. The error says why it couldn't.
+/// Run the app until its window closes, or have the one that runs already
+/// come forward. The error says why neither could be done.
 pub fn run() -> Result<(), String> {
     let paths = Paths::from_env();
     paths.make_app_home().map_err(|e| format!("making {}: {e}", paths.app_home.display()))?;
+    match second_start::start(&paths) {
+        Start::Opens(lock) => run_with(paths, lock),
+        Start::IsRunning => Ok(()),
+        Start::NotAnswering => {
+            let why = Languages::english(&second_start_words::not_answering().into());
+            match not_answering::say(&paths) {
+                Ok(()) => Err(why),
+                Err(unshown) => Err(format!("{why} (and no window could say so: {unshown})")),
+            }
+        }
+    }
+}
+
+/// Run the app, which `lock` gives the state's folder.
+fn run_with(paths: Paths, lock: persist::StateLock) -> Result<(), String> {
     let platform = Platform::current();
-    // The config folder, read once before the window opens; from then on
-    // its own thread watches it (`config.rs`).
-    let loaded = config::load(&paths, platform, &config::Last::default());
+    // The config folder, read once before the window opens (`config.rs`).
+    let mut loaded = config::load(&paths, platform, &config::Last::default());
     let settings = loaded.settings.clone();
     let (theme, theme_problems) = chosen_theme::resolve(&settings.theme, None, &loaded.themes);
     for p in loaded.problems.iter().chain(&theme_problems) {
@@ -43,14 +61,7 @@ pub fn run() -> Result<(), String> {
     let mut fonts = Fonts::load(&settings.terminal_font)?;
     let font_problem = (!fonts.family(text::Face::Mono).eq_ignore_ascii_case(&settings.terminal_font))
         .then(|| font_missing(&settings.terminal_font));
-    let cell = fonts.cell(settings.terminal_font_size, scene::size::LINE_HEIGHT);
-    let (store, saved) = persist::Store::open(&paths.layout());
-    let mut launch_problems = Vec::new();
-    if let Some(why) = store.problem() {
-        eprintln!("yori-app: {}", Languages::english(why));
-        launch_problems.push(why.clone());
-    }
-    let saver = persist::Saver::start(store).map_err(|e| format!("starting the layout's saver: {e}"))?;
+    let persist::Opened { store, saved, said: mut launch_problems } = open_state(&paths);
     let mut workspace = Workspace::new(loaded.keymap.clone(), saved, platform::machine_name(), paths.home.clone());
     note_test_started(&mut workspace);
     super::language_font::start_in(loaded.languages.clone(), &mut workspace, &mut fonts, &paths.app_home);
@@ -61,40 +72,22 @@ pub fn run() -> Result<(), String> {
     offer_system_choices(&mut workspace);
     // An SSH run's events file goes in the app's own state folder.
     workspace.connect.events_dir = Some(paths.app_home.clone());
-    // The agent catalog, and the harness's test catalog after it.
-    // (Only a harness build reads it.)
-    let test_catalog = crate::model::catalog::test_catalog(std::env::var_os(crate::model::catalog::TEST_CATALOG));
-    let (catalog, problems) = crate::model::catalog::Catalog::load(test_catalog.as_deref());
-    for why in problems {
-        eprintln!("yori-app: the test catalog: {why}");
-        launch_problems.push(Said::AsSent(format!("the test catalog: {why}")));
-    }
-    workspace.catalog = catalog;
-    // The release a harness build is tested with, compared with its
-    // machines in place of its own version.
-    let release = std::env::var_os(crate::model::workspace::TEST_APP_RELEASE);
-    if let Some(release) = crate::model::workspace::test_app_release(release) {
-        eprintln!("yori-app: compares machines with release {release} (YORI_TEST_APP_RELEASE, for tests only)");
-        workspace.machine_settings.compared_as = Some(release);
-    }
-    // Marks of the person's own, over the catalog's.
-    workspace.own_icons = crate::model::own_icons::OwnIcons::new(paths.config.join(crate::model::own_icons::FOLDER));
-    let (_, problems) = workspace.own_icons.apply(&mut workspace.catalog);
-    for why in problems {
-        eprintln!("yori-app: {}", Languages::english(&why));
-        launch_problems.push(why);
-    }
+    launch_catalog::load(&mut workspace, &mut launch_problems);
+    compare_with_test_release(&mut workspace);
+    launch_catalog::load_own_icons(&mut workspace, &paths, &mut launch_problems);
     // What each machine last said, shown dimmed until it answers.
     let machines = crate::model::cache::folder(&paths.app_home);
     workspace.show_cached(crate::model::cache::load(&machines));
+    let layouts_told = workspace.layouts_in_use();
+    loaded.layouts = config::read_in_use(&paths.config, loaded.layouts, layouts_told.clone());
     let cache =
         crate::model::cache::Writer::start(machines).map_err(|e| format!("starting the cache's writer: {e}"))?;
-    let key_encoder = KeyEncoder::new().map_err(|e| format!("starting the key encoder: {e}"))?;
-    let mouse_encoder = MouseEncoder::new().map_err(|e| format!("starting the mouse encoder: {e}"))?;
+    let (key_encoder, mouse_encoder) = encoders()?;
 
-    let background = std::env::var_os("YORI_APP_BACKGROUND").is_some_and(|v| v == "1");
+    let background = platform::opens_in_background();
     let event_loop = build_event_loop(background)?;
     let proxy = Arc::new(Mutex::new(event_loop.create_proxy()));
+    let saver = start_saver(store, &proxy)?;
     let server = start_automation(&paths, &proxy)?;
     wake_for_fonts(&mut fonts, &proxy);
     let config = start_config(&paths, platform, loaded.last(), &proxy)?;
@@ -113,15 +106,16 @@ pub fn run() -> Result<(), String> {
         theme,
         settings,
         fonts,
-        cell,
         platform,
         browser_host: super::browser_host::BrowserHost::new(paths.app_home.clone(), proxy.clone()),
         paths,
         bridge,
         instance: None,
         gpu: None,
+        assets: Default::default(),
         modifiers: input::ModifierState::default(),
         locks: None,
+        reset_key_held: false,
         app_keys: HashSet::new(),
         key_encoder,
         mouse_encoder,
@@ -139,12 +133,7 @@ pub fn run() -> Result<(), String> {
         echo_due: None,
         mic_capture: None,
         mic_capture_gen: 0,
-        _mic_power: {
-            let p = proxy.clone();
-            super::mic::power::PowerWatcher::start(move || {
-                send(&p, UserEvent::Mic(super::mic::MicUiEvent::SystemSleepOrLock));
-            })
-        },
+        _mic_power: watch_mic_power(proxy.clone()),
         automation_request: false,
         seen_due: None,
         age_due: None,
@@ -168,6 +157,8 @@ pub fn run() -> Result<(), String> {
         background,
         shots: 0,
         quitting: false,
+        raises: 0,
+        raised: None,
         saver,
         cache,
         refusal_due: None,
@@ -203,7 +194,9 @@ pub fn run() -> Result<(), String> {
         theme_pick: None,
         mono_loading: false,
         launch_problems,
+        saving_problem: None,
         config_problems: Vec::new(),
+        layouts_told,
         theme_problems,
         font_problem,
         settings_file,
@@ -217,10 +210,12 @@ pub fn run() -> Result<(), String> {
         winit_ids: HashMap::new(),
         reviews: super::handover::ReviewWindows::default(),
         quit_asked: false,
+        quit_since: None,
         quit_menu: None,
         titled: None,
         browser_pointer: super::browser_input::BrowserPointerState::default(),
         viewer_surfaces: HashSet::new(),
+        bridge_switches: Vec::new(),
     };
     // Every pane's screen gets the theme's look, the cursor's default and
     // the answers to programs' queries.
@@ -228,7 +223,30 @@ pub fn run() -> Result<(), String> {
     app.discover_mic_devices();
     event_loop.set_control_flow(ControlFlow::Wait);
     let result = event_loop.run_app(&mut app);
-    shutdown(app, result)
+    shutdown(app, result, lock)
+}
+
+fn watch_mic_power(proxy: Arc<Mutex<EventLoopProxy<UserEvent>>>) -> super::mic::power::PowerWatcher {
+    super::mic::power::PowerWatcher::start(move || {
+        send(&proxy, UserEvent::Mic(super::mic::MicUiEvent::SystemSleepOrLock));
+    })
+}
+
+/// The release a harness build is tested with, compared with its machines in
+/// place of its own version.
+fn compare_with_test_release(workspace: &mut Workspace) {
+    let release = std::env::var_os(crate::model::workspace::TEST_APP_RELEASE);
+    if let Some(release) = crate::model::workspace::test_app_release(release) {
+        eprintln!("yori-app: compares machines with release {release} (YORI_TEST_APP_RELEASE, for tests only)");
+        workspace.machine_settings.compared_as = Some(release);
+    }
+}
+
+/// What turns keys and the mouse into what a terminal's program reads.
+fn encoders() -> Result<(KeyEncoder, MouseEncoder), String> {
+    let keys = KeyEncoder::new().map_err(|e| format!("starting the key encoder: {e}"))?;
+    let mouse = MouseEncoder::new().map_err(|e| format!("starting the mouse encoder: {e}"))?;
+    Ok((keys, mouse))
 }
 
 fn build_event_loop(background: bool) -> Result<EventLoop<UserEvent>, String> {
@@ -237,26 +255,27 @@ fn build_event_loop(background: bool) -> Result<EventLoop<UserEvent>, String> {
     event_loop.build().map_err(|e| format!("no display: {e}"))
 }
 
-fn shutdown(mut app: App, result: Result<(), winit::error::EventLoopError>) -> Result<(), String> {
-    app.workspace.mic_turn_off(None);
-    app.sync_mic();
-    app.save_now();
-    for thread in app.shooting.drain(..) {
-        let _ = thread.join();
+/// The saved state, this app's alone.
+fn open_state(paths: &Paths) -> persist::Opened {
+    let opened = persist::Store::open(&paths.app_home);
+    for why in &opened.said {
+        eprintln!("yori-app: {}", Languages::english(why));
     }
-    // Dropping the app writes the last layout, stops the socket's threads
-    // and removes it, and ends the client thread (every terminal keeps running).
-    let reopen = std::mem::take(&mut app.reopen);
-    let workers = std::mem::take(&mut app.panel_workers);
-    drop(app);
-    workers.finish();
-    result.map_err(|e| format!("the window's event loop: {e}"))?;
-    reopen.start_if_asked()
+    opened
+}
+
+/// The state's saver, telling the window what is wrong with saving.
+fn start_saver(store: persist::Store, proxy: &Arc<Mutex<EventLoopProxy<UserEvent>>>) -> Result<persist::Saver, String> {
+    let heard = proxy.clone();
+    persist::Saver::start(store, move |problem| {
+        send(&heard, UserEvent::Saving(problem));
+    })
+    .map_err(|e| format!("starting the saver: {e}"))
 }
 
 /// Where `name` is in the config folder, as the settings tab says it: from
 /// `~` in the person's home folder.
-fn config_file_shown(paths: &Paths, name: &str) -> String {
+pub(super) fn config_file_shown(paths: &Paths, name: &str) -> String {
     let file = paths.config.join(name).display().to_string();
     match paths.home.as_ref().map(|h| h.display().to_string()).filter(|h| !h.is_empty()) {
         Some(home) if file.starts_with(&format!("{home}/")) => format!("~{}", &file[home.len()..]),
@@ -304,8 +323,14 @@ fn start_automation(
     proxy: &Arc<Mutex<EventLoopProxy<UserEvent>>>,
 ) -> Result<automation::Server, String> {
     let deliver = proxy.clone();
-    automation::serve(&paths.socket(), move |request| send(&deliver, UserEvent::Automation(request)))
-        .map_err(|e| e.to_string())
+    let config = paths.config.clone();
+    automation::serve(&paths.socket(), move |request| {
+        if request.body["cmd"] == "check-layout" {
+            return request.reply.send(super::automation_layouts::check(&config, &request.body)).is_ok();
+        }
+        send(&deliver, UserEvent::Automation(request))
+    })
+    .map_err(|e| e.to_string())
 }
 
 fn start_config(

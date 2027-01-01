@@ -13,6 +13,7 @@ pub(in crate::ui) fn shift(body: &mut Scene, dy: f32) {
     let down = |r: &mut Rect| r.y += dy;
     for item in &mut body.items {
         match item {
+            Item::Paint(p) => down(&mut std::sync::Arc::make_mut(p).rect),
             Item::Rect { rect, .. } | Item::Svg { rect, .. } | Item::Surface { rect, .. } => down(rect),
             Item::Text { baseline, .. } | Item::Glyph { baseline, .. } => *baseline += dy,
             Item::Triangle { points, .. } => points.iter_mut().for_each(|p| p.1 += dy),
@@ -21,7 +22,7 @@ pub(in crate::ui) fn shift(body: &mut Scene, dy: f32) {
                 to.1 += dy;
             }
             Item::Clip(Some(r)) => down(r),
-            Item::Clip(None) => {}
+            Item::Clip(None) | Item::Snapshot(_) => {}
         }
     }
     for h in &mut body.hits {

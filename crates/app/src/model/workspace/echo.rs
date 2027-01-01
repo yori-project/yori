@@ -148,7 +148,7 @@ impl Workspace {
         if !self.echo_available() || self.mic.is_hot() {
             return Ok(());
         }
-        let Some(pane) = self.layout.focused() else { return Ok(()) };
+        let Some(pane) = self.keyboard_pane() else { return Ok(()) };
         // The app's own selection; else what the pane's program last
         // copied: its selection for as long as it copies
         // nothing else, so it is read again each time it is asked for.

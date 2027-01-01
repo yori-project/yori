@@ -121,6 +121,12 @@ impl App {
     /// nothing changed, and a picture stays where it was moved to: Escape, or
     /// the window losing the focus.
     pub(super) fn cancel_drag(&mut self) -> bool {
+        if matches!(self.ui().drag, Some(Drag::Layout(_))) {
+            self.ui_mut().drag = None;
+            self.workspace.layouts.copies.editor.cancel_drag();
+            self.redraw();
+            return true;
+        }
         if matches!(self.ui().drag, Some(Drag::Entry { .. } | Drag::ImagePan { .. })) {
             self.ui_mut().drag = None;
             self.ui_mut().entry_drop = None;

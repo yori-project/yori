@@ -352,6 +352,8 @@ pub enum Notice {
         /// Its usage ID and its system, each none where it has none to tell.
         facts: yori_client::UsageFacts,
     },
+    /// An allowlisted App Bridge call forwarded by an owned daemon.
+    AppBridgeAsk(MachineId, yori_client::AppAsk, tokio::sync::oneshot::Sender<yori_client::AppReply>),
     /// A browser agent control call (`cdp_open` / `cdp_http`) forwarded by an owned daemon.
     BrowserAsk {
         /// The machine whose daemon forwarded the call.

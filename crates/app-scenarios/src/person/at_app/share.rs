@@ -44,7 +44,7 @@ pub trait ShareSteps {
     fn sees_no_access_for(&self, name: &str) -> Expect<'_>;
 
     /// No file of theirs holds `secret` (a key code, never written down): not
-    /// the app's log, nor anything it wrote (`layout.json`, its caches and
+    /// the app's log, nor anything it wrote (`window-state.json`, its caches and
     /// state); and no daemon log of `machines` does either. Checks at once.
     fn keeps_no_key_code(&self, secret: &str, machines: &[&Machine]) -> Result<()>;
 }

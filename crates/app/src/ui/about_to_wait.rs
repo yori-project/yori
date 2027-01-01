@@ -7,7 +7,7 @@ use crate::model::pane::{ANNOUNCED, BELL_MARK, REFUSAL_MARK};
 use std::time::{Duration, Instant};
 use winit::event_loop::{ActiveEventLoop, ControlFlow};
 
-/// The most often `layout.json` is written.
+/// The most often `window-state.json` is written.
 const SAVE_EVERY: Duration = Duration::from_secs(1);
 
 /// How soon to try again to hand the client thread effects it had no room for.
@@ -16,7 +16,16 @@ const BACKLOG_RETRY: Duration = Duration::from_millis(5);
 impl App {
     /// Sizes are sent after a frame: with none coming, send them now.
     fn send_resizes_without_a_frame(&mut self) {
-        if !self.resizes.is_empty() && (self.ui().surface.is_none() || self.ui().occluded) {
+        // A reload can finish measuring during the last redraw. Its effects
+        // reach this queue after that frame has already been presented.
+        if self.resizes.is_empty() {
+            return;
+        }
+        let coming = self
+            .wins
+            .values()
+            .any(|ui| ui.surface.is_some() && !ui.occluded && (ui.frame_asked || ui.frame_due.is_some()));
+        if !coming {
             self.send_resizes();
         }
     }
@@ -27,6 +36,20 @@ impl App {
     fn read_locks(&mut self) {
         if let Some(locks) = self.locks.as_mut() {
             self.modifiers.locks = locks.now();
+        }
+    }
+
+    /// Save what changed: a close at once, so that a crash can't bring it
+    /// back, anything else at most every [`SAVE_EVERY`].
+    fn save_when_due(&mut self, now: Instant) {
+        if self.workspace.take_close_asked() {
+            self.save_due = Some(now);
+        } else if self.workspace.layout_changed && self.save_due.is_none() {
+            let next = self.last_save.map(|t| t + SAVE_EVERY).unwrap_or(now);
+            self.save_due = Some(next.max(now));
+        }
+        if self.save_due.is_some_and(|t| t <= now) {
+            self.save_now();
         }
     }
 
@@ -79,14 +102,9 @@ impl App {
         };
         let backlog = (!flushed).then(|| Instant::now() + BACKLOG_RETRY).or(pasting);
         let now = Instant::now();
-        if self.workspace.layout_changed && self.save_due.is_none() {
-            let next = self.last_save.map(|t| t + SAVE_EVERY).unwrap_or(now);
-            self.save_due = Some(next.max(now));
-        }
-        if self.save_due.is_some_and(|t| t <= now) {
-            self.save_now();
-        }
+        self.save_when_due(now);
         // Each window's paced frame, when it's due.
+        let pictures = earliest(self.pictures_turn(now), self.animations_due(now));
         let frames = self.frames_due(now);
         // The cursor's blink, and a frame held too long: a frame each.
         if self.blink_due.is_some_and(|t| t <= now) || self.hold_due.is_some_and(|t| t <= now) {
@@ -152,27 +170,15 @@ impl App {
             self.timer_frame("an agent's age moving on");
         }
         self.age_due = self.next_agent_age(now);
-        let window_due = self.window_turn(now);
+        let window_due = earliest(self.window_turn(now), self.quit_waits_until(now));
         // A tab or a group held at or past an end of the strip: it scrolls.
         let edge_due = self.strip_edge_turn(now);
-        // An agent working, shown: its spinner turns and its time counts.
-        if self.spin_due.is_some_and(|t| t <= now) {
-            self.spin_due = None;
-            self.timer_frame("an agent's spinner");
-        }
-        // So does the add-a-machine card's while a run's step is under way,
-        // the setup screen's, and a machine's mark while it moves to a direct
-        // path.
-        let working = self.any_spinner_active();
-        self.spin_due = match (working, self.spin_due) {
-            (false, _) => None,
-            (true, Some(t)) => Some(t),
-            (true, None) => Some(now + Duration::from_millis(125)),
-        };
+        self.update_spinner(now);
         let wall = std::time::SystemTime::now();
         self.seen_due =
             self.workspace.machines.next_change(wall).map(|at| now + at.duration_since(wall).unwrap_or_default());
         let due = [
+            pictures,
             frames,
             self.save_due,
             backlog,
@@ -208,33 +214,69 @@ impl App {
         });
     }
 
+    fn update_spinner(&mut self, now: Instant) {
+        // An agent working, shown: its spinner turns and its time counts.
+        if self.spin_due.is_some_and(|t| t <= now) {
+            self.spin_due = None;
+            self.timer_frame("an agent's spinner");
+        }
+        // So does the add-a-machine card's while a run's step is under way,
+        // and a machine's mark while it moves to a direct path.
+        let working = self.workspace.connect.spinning()
+            || self.workspace.machines.any_moving()
+            || self.workspace.setup_spins()
+            || self.workspace.sandbox_spins()
+            || self.workspace.browser_spins()
+            || (self.workspace.outside().first(crate::model::blocks::Block::Agents).is_some()
+                && crate::model::sidebar::agents(&self.workspace)
+                    .iter()
+                    .any(|a| a.state == yori_client::agents::State::Working));
+        self.spin_due = match (working, self.spin_due) {
+            (false, _) => None,
+            (true, Some(t)) => Some(t),
+            (true, None) => Some(now + Duration::from_millis(125)),
+        };
+    }
+
     /// Quit, if that was asked for and no snippet being written holds it, or
-    /// if one did and has let it go.
+    /// if one did and has let it go; once the closes under way are done.
     fn quit_if_asked(&mut self, event_loop: &ActiveEventLoop) {
+        let was_going = self.quit_since.is_some();
         let asked = std::mem::take(&mut self.quit_asked);
-        let now = asked && self.workspace.may_quit();
-        match self.workspace.take_quit() {
-            Some(false) => self.reopen.forget(),
-            held if now || held == Some(true) => self.quit(event_loop),
-            _ => {}
+        self.settle_quit(asked);
+        if self.quit_since.is_some() != was_going {
+            self.show_second_starts();
+        }
+        if self.quit_since.is_some() && self.quit_waits_until(Instant::now()).is_none() {
+            self.quit(event_loop);
         }
         if asked {
             self.redraw_all();
         }
     }
 
-    /// Whether any visible spinner or indeterminate progress bar needs the
-    /// 8 Hz animation tick.
-    fn any_spinner_active(&self) -> bool {
-        self.workspace.connect.spinning()
-            || self.workspace.machines.any_moving()
-            || self.workspace.setup_spins()
-            || self.workspace.sandbox_spins()
-            || self.workspace.browser_spins()
-            || (self.workspace.sidebar_shown() != crate::model::workspace::ShownSidebar::Rail
-                && crate::model::sidebar::agents(&self.workspace)
-                    .iter()
-                    .any(|a| a.state == yori_client::agents::State::Working))
+    /// Whether a quit goes on, `asked` for now or held until now: since when it
+    /// may, or no longer.
+    fn settle_quit(&mut self, asked: bool) {
+        let may_go = asked && self.workspace.may_quit();
+        if asked && !may_go {
+            self.quit_since = None;
+        }
+        match self.workspace.take_quit() {
+            Some(false) => {
+                self.quit_since = None;
+                self.reopen.forget();
+            }
+            held if may_go || held == Some(true) => {
+                self.quit_since.get_or_insert_with(Instant::now);
+            }
+            _ => {}
+        }
+    }
+
+    /// Until when a quit waits for the closes under way, while one does.
+    fn quit_waits_until(&self, now: Instant) -> Option<Instant> {
+        self.quit_since.and_then(|asked| self.workspace.quit_waits_until(asked, now))
     }
 
     /// When a row of the Agents view next says another "2m", while the view

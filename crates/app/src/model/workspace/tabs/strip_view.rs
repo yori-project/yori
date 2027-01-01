@@ -17,9 +17,9 @@ impl Workspace {
         self.strip.tab_keys.get(&tab).map(|(p, _)| p)
     }
 
-    /// The place of pane `pane`, if it is a session's.
+    /// The place of pane `pane`, if it is a session's, in a tab or not.
     pub fn place_of_pane(&self, pane: PaneId) -> Option<&Place> {
-        self.strip.pane_keys.get(&pane).map(|(p, _)| p)
+        self.strip.pane_keys.get(&pane).map(|(p, _)| p).or_else(|| self.place_of_block(pane))
     }
 
     /// The structure's id of tab `tab`.
@@ -77,7 +77,7 @@ impl Workspace {
         let mine = self.layout.window_tabs();
         for tab in mine.iter().copied() {
             // A viewer's tab: in its session's group, or under "files · build".
-            let viewer = self.viewers.get(&tab.focus).filter(|_| self.tab_key(tab.id).is_none());
+            let viewer = self.viewers.get(&tab.stored_focus()).filter(|_| self.tab_key(tab.id).is_none());
             let files = viewer.map(|v| v.machine.clone());
             let place = match viewer {
                 Some(v) => v.place.clone().filter(|p| mine.iter().any(|t| self.place_of_tab(t.id) == Some(p))),
@@ -142,15 +142,30 @@ impl Workspace {
         self.place_session(place).is_some_and(|s| s.shared)
     }
 
-    /// What `place`'s tabs look like now: the daemon's (or, for a solo
-    /// session, this device's own), with this app's edits drawn over them.
+    /// What `place`'s tabs look like now: those kept, with this app's edits
+    /// drawn over them, less the panes of closes the last run didn't finish.
     pub(super) fn shown_tabs(&self, place: &Place) -> Vec<STab> {
-        let base = if self.machine_keeps(place) {
+        let mut tabs = self.tabs_with_edits(place);
+        for pane in self.strip.endings.waiting.iter().filter(|c| &c.place == place).flat_map(|c| &c.panes) {
+            st::apply(&mut tabs, &st::Op::ClosePane(*pane));
+        }
+        tabs
+    }
+
+    /// `place`'s tabs as they are kept: by its machine or, for a solo
+    /// session, by this device.
+    pub(in super::super) fn kept_tabs(&self, place: &Place) -> Vec<STab> {
+        if self.machine_keeps(place) {
             self.machine_tabs(place)
         } else {
             self.strip.own.get(place).map(|o| o.tabs.clone()).unwrap_or_default()
-        };
-        let mut tabs = base;
+        }
+    }
+
+    /// `place`'s tabs as they are kept, with this app's edits drawn over
+    /// them.
+    pub(in super::super) fn tabs_with_edits(&self, place: &Place) -> Vec<STab> {
+        let mut tabs = self.kept_tabs(place);
         for p in self.strip.pending.iter().filter(|p| &p.place == place) {
             st::apply(&mut tabs, &p.op);
         }

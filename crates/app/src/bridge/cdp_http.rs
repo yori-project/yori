@@ -37,7 +37,7 @@ pub(super) fn http_get(client: Option<Arc<Client>>, spec: HttpSpec, tasks: &mut 
             Some(url) => wait_for_cdp_ready(spec.port, url).await,
             None => fetch_json_reply(spec.port, &spec.path).await,
         };
-        let _ = client.respond_browser_ask(spec.call_id, reply).await;
+        super::app_bridge::send_browser_reply(&client, spec.call_id, reply).await;
     }));
 }
 
@@ -136,7 +136,7 @@ async fn loopback_http_get(port: u16, path: &str) -> std::io::Result<(u16, Strin
 }
 
 async fn loopback_http_get_inner(port: u16, path: &str) -> std::io::Result<(u16, String, String)> {
-    let safe_path = if path.starts_with('/') { path } else { "/json/version" };
+    let safe_path = if crate::model::browser::agent::is_safe_cdp_path(path) { path } else { "/json/version" };
     let mut stream = TcpStream::connect(("127.0.0.1", port)).await?;
     let _ = stream.set_nodelay(true);
     let req = format!("GET {safe_path} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nConnection: close\r\n\r\n");

@@ -13,24 +13,33 @@ impl App {
     /// arrows over an edge, the I-beam over a field, the pointing hand over
     /// what's clicked.
     pub(super) fn cursor_now(&self) -> CursorIcon {
+        if let Some(Drag::Layout(held)) = &self.ui().drag
+            && let Some(side) = held.resize_side()
+        {
+            return super::layout_editor::resize_cursor(side);
+        }
         if self.drags_something() {
             return CursorIcon::Grabbing;
+        }
+        if let Some(Target::ResizeWindow(direction)) = self.ui().hover {
+            return direction.into();
         }
         if self.ui().link.is_some() {
             return CursorIcon::Pointer;
         }
-        if self.ui().hover.is_none()
-            && !self.overlay_open()
-            && let (x, y) = self.ui().pointer
-            && let Some(pane) = self.ui().scene.hits.iter().rev().find_map(|h| match h.target {
-                Target::Pane(p) if h.rect.contains(x, y) => Some(p),
-                _ => None,
-            })
-            && self.workspace.viewers.get(&pane).is_some_and(|v| v.is_editable())
-        {
+        if self.ui().hover.is_none() && !self.overlay_open() && self.over_editable_viewer() {
             return CursorIcon::Text;
         }
         hover_cursor(self.ui().hover.as_ref())
+    }
+
+    fn over_editable_viewer(&self) -> bool {
+        let (x, y) = self.ui().pointer;
+        let pane = self.ui().scene.hits.iter().rev().find_map(|h| match h.target {
+            Target::Pane(p) if h.rect.contains(x, y) => Some(p),
+            _ => None,
+        });
+        pane.and_then(|id| self.workspace.viewers.get(&id)).is_some_and(|viewer| viewer.is_editable())
     }
 
     /// Whether something is moved about, held.
@@ -45,7 +54,8 @@ impl App {
                         | Drag::PinGroup(.., true)
                         | Drag::Entry { moved: true, .. }
                         | Drag::Machine(_, _, true)
-                        | Drag::Group(_),
+                        | Drag::Group(_)
+                        | Drag::Layout(_),
                 )
             )
     }
@@ -69,29 +79,17 @@ impl App {
 fn hover_cursor(hover: Option<&Target>) -> CursorIcon {
     match hover {
         Some(Target::QuickActionsSettings(hit)) => hit.cursor(),
+        Some(Target::SettingsAction(super::form::Action::Layout(hit))) => hit.cursor(),
         _ => cursor_over(hover),
     }
 }
 
-fn is_draggable(target: &Target) -> bool {
-    matches!(target, Target::QuickActionsSettings(hit) if hit.draggable())
-        || matches!(
-            target,
-            Target::Tab(..)
-                | Target::GroupLabel(_)
-                | Target::Pin { .. }
-                | Target::Group { .. }
-                | Target::Machine(_)
-                | Target::Entry { .. }
-        )
-}
-
 fn cursor_over(hover: Option<&Target>) -> CursorIcon {
     match hover {
-        Some(t) if is_draggable(t) || matches!(t, Target::PaneBar(_)) => CursorIcon::Grab,
+        Some(t) if t.draggable() || matches!(t, Target::PaneBar(_)) => CursorIcon::Grab,
         other => match other {
-            Some(Target::Divider(_, Axis::Right)) | Some(Target::SidebarEdge) => CursorIcon::ColResize,
-            Some(Target::Divider(_, Axis::Down)) => CursorIcon::RowResize,
+            Some(Target::Divider(_, Axis::Right)) | Some(Target::Edge { across: true, .. }) => CursorIcon::ColResize,
+            Some(Target::Divider(_, Axis::Down)) | Some(Target::Edge { across: false, .. }) => CursorIcon::RowResize,
             Some(
                 Target::JumpOutside
                 | Target::JumpCard
@@ -100,6 +98,7 @@ fn cursor_over(hover: Option<&Target>) -> CursorIcon {
                 | Target::Share(share::Hit::Outside | share::Hit::Card)
                 | Target::NewTabOutside
                 | Target::NewTabCard
+                | Target::DriverCard
                 | Target::PaneMenuOutside
                 | Target::PaneMenuCard
                 | Target::SidebarMenu(super::sidebar_menu::Hit::Outside | super::sidebar_menu::Hit::Card)
@@ -112,6 +111,7 @@ fn cursor_over(hover: Option<&Target>) -> CursorIcon {
             ) => CursorIcon::Default,
             Some(Target::Connect(connect::Hit::Outside | connect::Hit::Card))
             | Some(Target::QuickStart(crate::model::quick_start::Hit::Card))
+            | Some(Target::LayoutCard(super::layout_card::Hit::Card))
             | Some(Target::GroupMenu(
                 super::quick_actions_group::GroupHit::Card
                 | super::quick_actions_group::GroupHit::Outside

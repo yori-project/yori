@@ -48,7 +48,7 @@ below them should they ever reach lower, at most 88 px down:
    latency, relay, offline), the **star** for your key machine [14], and a
    button that shows or hides its folders. Under each machine:
    - **Folders** (the file viewer [5]): a lazy tree of that machine's
-     folders, starting at home. Clicking a file opens it in a viewer tab.
+     folders, starting at the machine’s default folder. Clicking a file opens it in a viewer tab.
      Any folder can be pinned.
    - **Pins and groups** [5, 6]: pinned folders, and groups made by
      dragging a pin onto another pin (drag out to ungroup; double-click to
@@ -86,7 +86,7 @@ the answers.
 
 - **Every machine**: this machine, then each machine this
   home is an Owner of, in the order they were added unless a row was
-  dragged (this device's own, kept in `layout.json` with the star and
+  dragged (this device's own, kept in `window-state.json` with the star and
   which machines are collapsed). The app keeps a client (`connect_to`) of
   each, and of each machine that shares sessions with it: dialed at
   launch, again 250 ms doubling to 30 s while it can't be reached, never
@@ -101,7 +101,7 @@ the answers.
   the expanded ones in the sidebar's order; the rest are "not checked" until
   expanded or given a tab. A machine new to this device past the 32nd, in
   its order, starts collapsed; one it knew keeps whether it was collapsed
-  (`layout.json` keeps which machines it has listed). Which machines this
+  (`window-state.json` keeps which machines it has listed). Which machines this
   home dials is read at launch and again whenever its daemon says they
   changed (`Change::Machines`; the client crate's
   `Client::machine_list` reads them again and tells the app), so `yori
@@ -370,7 +370,7 @@ the answers.
   them that, down to its 200 px least; narrower, the rail. Widening the
   window brings the chosen width back: what shows is worked out from the
   choice and the window each time (`model::workspace::sidebar_fit`),
-  never stored, so `layout.json` keeps the width and shown-or-rail the
+  never stored, so `window-state.json` keeps the width and shown-or-rail the
   person chose and a narrow window never writes over them. Dragging the
   edge sets the width chosen. Asked for where even 200 px would leave the
   panes less than 392 (⌘⇧B on the rail, a click on the rail's machines or
@@ -470,7 +470,7 @@ the answers.
   key. `Workspace::tabbed` and `keep_machines()` let tabs that hold no
   panes (the cached, dimmed ones) count as tabs for what is kept.
   Every machine's tabs come from its structure, and
-  `layout.json` keeps only this device's own (The app (part 1), the
+  `window-state.json` keeps only this device's own (The app (part 1), the
   layout).
 
 ### The Agents view (built)
@@ -485,7 +485,7 @@ and Jump anywhere's "Agents view" (`agents.view`; no key of its own); a
 click on a notification whose agent is no longer listed opens it too
 ("Notifications", below). It is
 closed like any tab (⌘W, its x), can't be split, and isn't kept in
-`layout.json` as a tab (as the settings tab isn't): the next launch opens
+`window-state.json` as a tab (as the settings tab isn't): the next launch opens
 without it.
 
 - **What it shows**: the board's title, **Agents**, and its line, "Every
@@ -507,7 +507,7 @@ without it.
   a client of and in sessions shared with you. **Mine only** keeps the
   agents your person started, and their helpers (started by their
   parent's starter). Both choices are this device's own, kept in
-  `layout.json` (`window.agents_order`, `window.agents_mine_only`;
+  `window-state.json` (`window.agents_order`, `window.agents_mine_only`;
   neither written while it is the default).
 - **A row** (radius 12, the dialog colour on the strip's divider colour,
   padding 14 × 16; the selected colour while hovered): the state's dot
@@ -591,7 +591,7 @@ taking a shared session's pane into a private session (below).
 **Two homes** (built; `model/workspace/tabs.rs`): a
 session's tabs and splits are its machine's structure only while it is
 **shared**, as its daemon says (`Session::shared`, never worked out
-here); a **solo** session's are this device's own, kept in `layout.json`
+here); a **solo** session's are this device's own, kept in `window-state.json`
 (`layouts`), never sent. Every edit to a solo session (a split, a new tab,
 closing a pane or a tab, moving a tab, a divider's ratio) is drawn and
 kept here at once, as soon as the terminal it starts has started, and is
@@ -612,13 +612,17 @@ a forgotten machine's tabs are. It
 stays as that copy last had them (or side by side, as they saw it if no
 Owner's device had given it tabs), to be detached saying why, never dropped
 first; it never follows the session's terminals or gains a tab; each pane or
-tab closed goes at once, sending nothing; and its copy leaves `layout.json`
+tab closed goes at once, sending nothing; and its copy leaves `window-state.json`
 with the last one closed. When it becomes shared its machine has no tabs of
 it: an Owner's device that keeps a layout of it gives it that as its first
 (`Begin`), once, before any edit of its own waiting there; the first the
-daemon hears from wins. Until then a member (Viewer or Editor) opening it
+daemon hears from wins. What this person closes in a shared session leaves
+this device's copy as the close is sent (and is in it again if the machine
+refuses), so a session they emptied, its terminal still running, is given
+nothing back, now or at the next launch; one emptied by anyone else is, by
+each device that still keeps a layout. Until then a member (Viewer or Editor) opening it
 sees its terminals side by side, read-only, in their strip only. A solo
-session this strip showed before two homes (a group of `layout.json`'s, its
+session this strip showed before two homes (a group of `window-state.json`'s, its
 machine's structure now dropped) shows its terminals
 side by side; one never opened here stays out of the strip until opened, as
 before. A session its machine hasn't listed yet (one just started
@@ -836,9 +840,10 @@ folder drops first, then the title shortens.
 ### The pane bar in part 2
 
 Built, with its git reads (the
-Workspace board's two bars). `model::panebar` says what a bar shows,
-`ui::panebar` draws it; 40 px (the theme's `bar_height`, 20 to 48),
-padding 0 8px 0 10px, gap 8px. From the left:
+Workspace board's two bars). `model::panebar` says what a bar shows.
+`ui::panebar` draws it at 40 px by default, with padding 0 8px 0 10px
+and gap 8px. A theme or layout can set `pane.bar_height` from 0 to 10,000.
+From the left:
 
 - the **program's icon**, 12 px: the catalog's mark for a program the
   catalog knows while it runs (the daemon's foreground program,
@@ -1148,7 +1153,10 @@ the app asks and words what happened, guessing none of it.
   hands over to the first asker of the focused pane, saying "nobody asks
   to drive this pane" with none. The askers come in the order the daemon
   keeps their asks, one per person (`Present`'s `ask_order`). The card goes
-  when the ask ends.
+  when the ask ends. Clicks on the rest of it do nothing. For a terminal nobody
+  can see in this layout, or with too little in view to read the card over, it is
+  in the middle of the window and says which terminal it is about ("api/1 · zsh");
+  ⌘Y answers it there unless someone asks for the focused pane too.
   `panes[].card`. An ask on a pane not shown: its tab's label shows the
   asker's avatar in place of its icon (`tabs[].asker`) and the footer says
   "mia asks to drive api/1".
@@ -1325,7 +1333,7 @@ what its controls do, `bridge::share` asks the session's machine, and
   and opens the session's history tab (its label `Open
   the session's history`).
 - **Security**: the code is in the dialog and on the clipboard only
-  when copied; never in a log, the app's files or `layout.json` (the
+  when copied; never in a log, the app's files or `window-state.json` (the
   `share` smoke check and S-061 look).
 - **A member's role in the app** follows the session's machine: the role
   its daemon says this home has in that session now and keeps current
@@ -1374,7 +1382,7 @@ apart. The app works nothing out.
   after the session's tabs and its changes and history tabs, as the
   changes view's (at the strip's end where the session has no tab here).
   One per session: opening it again goes to it. This device's own: never
-  in the session's structure nor `layout.json`, so it isn't there after
+  in the session's structure nor `window-state.json`, so it isn't there after
   a relaunch. Closing it (⌘W, its x) ends it; nothing else does.
 - **What it shows**: "History of api" and "studio · newest first" ("this
   machine" for this one's), then the entries newest first under each
@@ -1508,9 +1516,10 @@ its person hasn't read are the status's.
   pressed while the session's panel is open in the window. On every pane
   of the session, each with the same count, where the chat's last status
   told where this home stands (any standing, "no chat yet" too), or where
-  the session's listing gives this app a role (an owner's every session,
-  a member's from their join) once the app has reached that machine;
-  else not there. It never drops in a narrow pane, as close doesn't.
+  the session's listing gives this app a role once the app has reached that
+  machine, and only while the session is shared (an owner's once someone
+  has joined, a member's from their join); else not there. It never drops
+  in a narrow pane, as close doesn't.
 - **The chat view**: "Chat · api" and "3 people · end-to-end encrypted";
   the people strip ("you, kai, sam", "5 devices ›", which opens people
   and devices); the entries in the client crate's order
@@ -1802,15 +1811,23 @@ Only an Owner of a machine browses its files: machines under
 "Shared with you" have no folders button, `file.open` there says "only
 an owner of kai-box can use its files", and the daemon refuses anyway.
 
-- **Folders under each machine.** The board's folders button (right of
-  the star) shows or hides a machine's folder tree: its home's contents,
-  at once, at the first level (no "~ (all folders)" row, and
-  no "Pinned" label: pins show whether or not). Hidden by default, this
-  machine's too; this device's own
-  (`layout.json`'s `files`). "Show hidden files" in any of its rows'
-  menus, or `folder.hidden`, shows or hides hidden entries.
-- **The tree** starts at the machine's
-  home, lazily: a folder is listed by its machine's daemon
+- **Folders under each machine.** The folders button shows or hides a
+  machine’s folders. They start hidden, including on This machine. Yori
+  saves the switch on this device in `window-state.json` under `files`.
+  A separate `files` block shows folders independently of this switch.
+  Both lists start at the default folder and always show pins, without a
+  "Pinned" label or a "~ (all folders)" row. "Show hidden files" in a row’s
+  menu or `folder.hidden` shows or hides hidden entries.
+- **Default folder.** Settings → Machines lets an owner enter a path for
+  each machine or choose a local folder with the system picker. The path is
+  kept on this device in `window-state.json`. The default is `~`. If the path
+  cannot be listed, **Go to ~** leaves the saved default alone.
+- **Folder mode.** In Settings → Appearance, **Browse** opens one folder
+  at a time, with a clickable path for each machine and open pin. A drop on
+  a path segment goes to that folder. Browsing in a `files` block leaves
+  the folders switch in `machines` alone. The insertion line when reordering
+  machines stays in the list under the pointer.
+- **Tree**, the default mode, lists folders lazily. A machine’s daemon lists a folder
   (`Client::list_folder`) when it is expanded, at most 4 listings in
   flight per machine and 64 waiting (the oldest waiting goes), at most
   64 folders expanded (the oldest collapses). Folders first, then files,
@@ -1827,7 +1844,8 @@ an owner of kai-box can use its files", and the daemon refuses anyway.
   none. By row: show or hide its files, "New file…" and "New folder…" (in
   that folder, a file's in the one it is in), "Rename…" and "Delete…" (a
   folder or file), hidden files, "Refresh", a terminal there, an editor, a
-  pin, "Copy path". New file, New folder, Rename and Delete are dimmed on a
+  pin, "Copy path". A pin’s menu offers both "Unpin" and "Delete…". Deleting
+  the folder also removes its pin. New file, New folder, Rename and Delete are dimmed on a
   machine whose daemon hasn't the `file-ops` capability, whose tooltip says
   to update it, and on one that can't be reached.
 - **Naming a file or folder**: in a field in the tree itself. For a new entry
@@ -1891,7 +1909,7 @@ an owner of kai-box can use its files", and the daemon refuses anyway.
   ⌘F and ⌘G follow focus between viewers, Changes and terminals (see "Find in a terminal").
   ⌘W closes just the viewer after confirming any discarded edits. At 32 viewers the least
   recently shown hidden clean viewer closes. Standalone viewer tabs return at launch
-  (`layout.json`) once their machine lists its sessions.
+  (`window-state.json`) once their machine lists its sessions.
   Use `--split` beside the focused terminal and `--background` to keep typing there.
   Asked for at a line, a file with a preview opens as its source there.
   One-based inclusive lines get a tint without selection. See [agent requests](app-agents.md#opening-files-and-changes).
@@ -1991,7 +2009,7 @@ an owner of kai-box can use its files", and the daemon refuses anyway.
   quick-start right away. The new-tab menu lists every installed
   agent either way.
   The most-used agent is the catalog agent started most often on
-  that machine from this device (`layout.json`'s `agent_starts`, counting
+  that machine from this device (`window-state.json`'s `agent_starts`, counting
   starts from the pins and the new-tab menu) among those installed there,
   the first in catalog order among equals, or the first installed before
   any start; it starts in a new tab in the pin's folder, in the session
@@ -2056,7 +2074,7 @@ offer none of it.
 
 **The changes view** opens from the pane bar's diff (or `changes.open`)
 as a tab of its own after its session's tabs, titled "api · changes";
-this device's own, never in a structure nor in `layout.json`; one
+this device's own, never in a structure nor in `window-state.json`; one
 per repository. Left, the board's card: the **branch button** (the
 branch, or "detached at 3f2a9c1"; "↑2 ↓0 vs origin/feat" against its
 upstream, as the repository already knows it, nothing fetched; it opens
@@ -2284,7 +2302,7 @@ of kai-box lists its worktrees", and asks nothing of that machine.
 this home owns it, else this machine), titled
 "studio · worktrees", at the strip's end before the Agents view and
 settings, in a group of its own with that label; one per machine; this
-device's own, never in a structure nor in `layout.json`, so it
+device's own, never in a structure nor in `window-state.json`, so it
 isn't there after a relaunch. It isn't split.
 
 **The list**, on the left (the whole tab until a
@@ -2480,7 +2498,7 @@ The app renders the guest’s controls even with no daemon or panes.
 | Hand over to the asker | ⌘Y | Ctrl+Shift+Y |
 | Share session: the Share dialog (`session.share`) | ⌘S | Ctrl+Shift+S |
 | Session history: the focused pane's session's history tab (`session.history`, Jump anywhere only) | none | none |
-| Quick start: interactive first-launch guide (`quick-start.open`, Jump anywhere only; opens automatically on a fresh install with no `layout.json` until dismissed) | none | none |
+| Quick start: interactive first-launch guide (`quick-start.open`, Jump anywhere only; opens automatically on a fresh install with no saved windows until dismissed) | none | none |
 | Set up your machines: the setup screen (`setup.open`, Jump anywhere only) | none | none |
 | Chat: the focused pane's session's chat panel, open with its composer (`chat.toggle`) | ⌘⇧C | Ctrl+Shift+Alt+C |
 | Expand the chat panel, or put it back beside the panes; collapse it, which closes it (`chat.expand`, `chat.collapse`; Jump anywhere, rebindable) | none | none |
@@ -3639,7 +3657,7 @@ the app shows that and sends the answers
 `state`'s `setup` is null while it is closed, else whether it opened
 `by_itself`, its `steps`, its `rows` (`machine`, and `state`: `ticked`,
 `unticked`, `unavailable`, `working`, `done`, `declined` or `failed`) and
-whether `changes` are shown. The steps it has opened for are `layout.json`'s
+whether `changes` are shown. The steps it has opened for are `window-state.json`'s
 `window.setup_shown`.
 
 ## Settings
@@ -3707,8 +3725,8 @@ releases](designs/usage-system.md)).
   shows off, and the usage ID is kept. Left out (no file, or no such line) it
   shows on, but nothing is sent until a second read, 10 s or more after the
   first, agrees (`config/confirming.rs`): the file may be missing only while
-  it is saved or synced. The switch writes `true` or `false`, never takes the
-  line out. Turned off there, reports are off from the press, before it is
+  it is saved or synced. That read draws nothing unless the file changed.
+  The switch writes `true` or `false`, never takes the line out. Turned off there, reports are off from the press, before it is
   saved.
 - **Use** is a key press, a click or text from an input method in any window,
   from the window system, counted once it has done its work. Being open
@@ -3746,7 +3764,8 @@ every machine, sessions shared with you included) plays the
 its tab unless that tab is being viewed.
 
 - **Viewed** means the tab is selected while the window has focus (not
-  minimised or hidden).
+  minimised or hidden). Where the window's layout hides one of its panes, as
+  under a float, that pane isn't viewed: it marks the tab and notifies.
 - **The bell mark**: a filled dot, about 5 px, in the theme's accent
   colour, at the top-right corner of the tab's icon; the tab stays 32 px
   wide. It goes when the tab is viewed. A bell in the viewed tab adds
@@ -4264,6 +4283,63 @@ app, is kept in `YORI_APP_HOME/fonts/`, and the app then changes to Japanese
 with no restart. `state` has `language.chosen`, `language.in_use` and
 `language.font` (`looking`, `asking`, `downloading` or null).
 
+### Layouts
+
+A layout of the person's own is `layouts/<name>/layout.json` in the config
+folder ([layout-format.md](designs/layout-format.md) has every field; Yori's
+own is `crates/app/layouts/yori/layout.json`). This one has the terminals over
+the tabs, and the lists on the right:
+
+```json
+{
+  "format": 1,
+  "root": {
+    "type": "row",
+    "children": [
+      { "type": "column", "children": [{ "type": "panes" }, { "type": "tabs" }] },
+      {
+        "type": "column", "id": "right", "size": 260, "drag-edge": "left",
+        "children": [
+          { "type": "machines", "padding": { "top": 8 } }, { "type": "agents" }, { "type": "account" }
+        ]
+      }
+    ]
+  }
+}
+```
+
+- **Pick a layout** in Settings → Layouts or Appearance, or choose **Switch layout** in Jump anywhere.
+  The searchable list marks the current layout and keeps every match. All three lists offer
+  Yori, Focus, Agents, Scene, Zen Cockpit, Command Deck and Glass, followed by your
+  layouts by folder name. Each window remembers its pick, sizes and folds across
+  launches. Editing a size in the file overrides a drag.
+- **[Edit in window](designs/layout-editor.md)** starts editing in Settings → Layouts.
+  Use **Duplicate to edit** for a built-in layout. Browsing a layout without
+  `panes` leaves a floating picker. Choose a layout with panes to return to Settings.
+  Select blocks directly, through **All blocks** or in the miniature. Click a parent
+  in the inspector heading to select it. The inspector moves aside until you drag it.
+  Drag a block in the live window or the list to move it. Drag a double arrow to
+  resize adjacent open blocks or click **+** to add a neighbor.
+  **Pieces** marks where a drop will go. Edits save immediately. **Undo** restores
+  the previous file. **Save to layout** includes window changes. **Back to Settings**
+  exits. With no panes, **Done** closes Settings. Escape cancels a drag or menu first.
+- **Saved, it applies at once.** A file with a mistake changes nothing: a card
+  says what is wrong and where, and copies it for an agent.
+- **"Save as layout…"** in Jump anywhere makes what the window shows, sizes
+  dragged and all, a layout of your own under the name you type, and shows it.
+  **"Duplicate layout…"** copies its file as it is, to edit. Both work from Yori's
+  own layout. Replacing an existing file asks for confirmation. The read-only
+  names `yori`, `focus`, `agents`, `scene`, `zen-cockpit`, `command-deck` and
+  `glass` are reserved regardless of case.
+- **Ctrl+Alt+Shift+Escape** shows Yori's own layout again, whatever is open or
+  has the keyboard. Jump anywhere and the card have "Reset layout" too.
+- **A terminal is typed into only while some of it can be seen.** One that a
+  layout leaves no size, puts past the window's edge or covers with a float has
+  no keyboard and keeps its size. A question about it is asked in the middle of
+  the window.
+- **Something the layout has no block for** starts nothing, and the card names
+  the block.
+
 ### Jump anywhere, settings and themes in part 1
 
 Status: **Built** (`crates/app/src/model/jump.rs`,
@@ -4299,8 +4375,9 @@ on a keycap, the selected one lime as the sidebar's current row.
   list's own order; the letters that matched are drawn brighter. In a
   language other than English, a command is also found by its English
   title and by its id (`pane.split-right`), whatever is drawn. With
-  nothing typed, what was used last comes first. ↑ and ↓ move (wrapping),
-  Enter or a click picks, Escape, ⌘K again or a click outside closes.
+  nothing typed, what was used last comes first. Wheel or trackpad scrolling clears a
+  selection that leaves view. ↑ and ↓ wrap and reveal the selection. Enter or a click
+  picks. Escape, ⌘K again or a click outside closes.
   Keys never reach a program while it's open, nor does the pointer
   (motion, buttons or the wheel: the same under the end-terminal
   question; a button held over a program that has the mouse when one
@@ -4355,9 +4432,9 @@ on a keycap, the selected one lime as the sidebar's current row.
   is a card of rows, a setting's name and what it does at the left and
   its control at the right (pills on a track, a switch, round − and +,
   a field, a drop-down): General has the language and its file ("Languages", above), Yori's version and Update all, Keep
-  terminals and Programs may copy; Appearance the theme (Dark, Light,
-  System, then the person's themes), the interface font and its size;
-  Terminal the terminal font (a field: click, type, Enter applies), its
+  terminals and Programs may copy. Appearance has Theme (Dark, Light, System, then your themes),
+  Layout for this window, the interface font and its size.
+  Terminal has the terminal font (click, type, Enter applies), its
   size, cursor style, cursor blink, Option as Alt (the Mac's) and local
   echo; Agents & sounds the favourite agent, notifications, Sounds (one
   switch: `sounds`), Bell sound, Needs you sound and Finished sound
@@ -4372,9 +4449,8 @@ on a keycap, the selected one lime as the sidebar's current row.
   trackpad over it, and, while the tab is shown, ↑ and ↓, Page Up and Page
   Down (and Space), Home and End, as in a viewer; held within what there
   is, and only what is in view can be clicked (`state`'s
-  `settings.scroll`). It isn't
-  kept in `layout.json`, can't be split, and closes like a pane (⌘W). A
-  choice is written to `settings.toml` on the config thread: the top
+  `settings.scroll`). The tab can't be split or saved and closes like a pane (⌘W).
+  Layout belongs to the window. For changes written to `settings.toml` by the config thread, the top
   right says "Saving…", then "Saved" only once it was written (Machines
   says each change's outcome on its card), or "couldn't save: …" and why (the file isn't TOML, or couldn't be written); the
   form shows the settings that apply, which change once the file has.
@@ -5010,7 +5086,7 @@ says the place: not on Wayland), at least 640 × 400.
 with its own sidebar (shown, rail or hidden, its width, its scroll), strip
 (its tabs, its scroll, the tab it shows), panes, size and place. The app
 keeps one of everything else: connections, settings, the sounds, the
-launch cache, `layout.json`, and one settings tab, Agents view and history
+launch cache, `window-state.json`, and one settings tab, Agents view and history
 tab, in whichever window they were opened. Which window holds a tab is this
 device's own, never in a structure, never sent.
 - **What each sidebar lists**: every window's lists the
@@ -5060,15 +5136,20 @@ device's own, never in a structure, never sent.
   with its tabs, as ⌘W closes each pane, ending the terminals nobody else
   is on; it asks first when any would end ("Close 4 tabs? 3 terminals
   end."), and closes at once when none would. Closing the last window
-  quits, as before: nothing ends, every window is saved. A snippet not
+  quits, as before: nothing ends, every window is saved. A quit asked
+  for while something just closed is still ending waits for it, 2 s at
+  most, and for no machine that isn't answering; the next launch finishes
+  what is left ("Closing and ending"). A snippet not
   saved yet is asked about before either ("Snippets"). A window left
   with no tab (its last tab closed, closed elsewhere, or moved away) closes
-  at once, unless it is the only one.
-- **Relaunching**: `layout.json` format 3 keeps every window, back to
+  at once, unless it is the only one. Having no tab isn't a reason by
+  itself: a window saved without one stays, until it has had one.
+- **Relaunching**: `window-state.json` (format 3) keeps every window, back to
   front, each with its size, place (none on Wayland), full screen, sidebar,
   tabs and the tab it shows; the app-wide parts, and the front window's
   size and sidebar, stay where format 2 had them. Every window opens again,
-  the front one in front; a window none of whose tabs come back doesn't.
+  the front one in front; a window none of whose tabs come back doesn't, nor
+  one that held only tabs not kept across launches (settings).
   A format 2 file is read as one window, then written as 3; an older build
   leaves a format 3 file alone, as it does any newer one.
 - **Bounds**: 128 tabs on the device, across every
@@ -5092,6 +5173,22 @@ device's own, never in a structure, never sent.
   window's edge. `do` has `window.new`, `window.close [window]`,
   `window.next`, `window.previous`, `window.focus <window>`,
   `tab.to-new-window [tab]` and `tab.to-window <window> [tab]`.
+- **Where a window's blocks are**: `state`'s `blocks` lists that window's
+  tree as it was drawn, each row and column before what is in it: `id`;
+  `kind` (`row`, `column`, `machines`, `agents`, `account`, `tabs`,
+  `files`, `panes`, `chat`, `shells`, `extension`, `empty`, `stack`); `slot`, its part of the window,
+  margins included, which is what the pointer goes by; `content`, the slot
+  less its margins, where all but the extension draw (its card is placed
+  from its slot's right and the window's top); and `folded`. In a folded column (the rail) what is in it has null
+  for both rectangles. A block that is closed, or has no room, isn't
+  listed. A list also has `scroll`, how far it is scrolled, and the panes
+  that the keyboard types in have `keyboard` true. The tree is
+  `model::blocks` ([window-blocks.md](designs/window-blocks.md)).
+- **A window's layout** is `state`'s `window.layout`: `name`, the person's
+  pick; `showing`, the one whose blocks show (`yori` until the pick's file has
+  been right once); `names`, all there are; and `card`, null or its `layout`,
+  `title`, `sentence` and `place`. `do` has `layout.switch [name]` (opens the list without a name),
+  `layout.save-as [name]`, `layout.duplicate [name]` and `layout.reset`.
 
 **The sidebar** is this machine only: the logo and the Jump
 anywhere button (its key shown; it opens Jump anywhere; both gone
@@ -5111,8 +5208,8 @@ command, until the next one runs (one saying a machine can't be reached
 now, "lab isn't answering", only until that machine's state changes,
 however the window came to say it); otherwise what's wrong in
 the person's files (a bad line in `settings.toml`, `keys.toml`,
-`snippets.toml`, `actions.toml` or a language file, a
-`layout.json` it can't read), the one problem or how many there are, until
+`snippets.toml`, `actions.toml` or a language file, a file of
+the saved windows it can't read or write), the one problem or how many there are, until
 they're fixed; otherwise, once a newer build has been installed over the one
 running, "quit and reopen Yori to use the new build", until it's quit.
 What is cut to fit is whole in a tooltip.
@@ -5207,7 +5304,16 @@ own other devices; from a daemon that doesn't say who ends terminals,
 "`cargo run` in api ended". Nothing is said when they ended it on this
 device, or, from a daemon that says who, when its program exited by
 itself. An exited pane stays with its last screen until closed, and closing
-it removes the exited terminal. Closing the last pane that shows a
+it removes the exited terminal. A close that isn't
+done when the app goes (a program slow to stop, a crash) is remembered in
+`window-state.json` (`closing`) and finished at the next launch: its pane
+stays away, and once its machine answers the terminal is ended if nobody
+else is on it and its session isn't shared (somebody may have worked in it
+since, and left). If it isn't ended, the pane is back, with nothing asked; for
+a window's close the pane stays closed and the terminal keeps running, as when
+the app does finish it. With no other tab, a new one opens only once it is
+clear that none comes back; a window whose only tab may come back is there,
+empty, until then. Closing the last pane that shows a
 session leaves the session, so the app is no longer listed among its
 members; a pane opened on that session meanwhile attaches only once the
 daemon has answered the `Leave`. A pane whose attachment is closed by
@@ -5247,8 +5353,9 @@ notices), taken from in turns, so one pane's flood never holds up
 another's echo.
 Panes in a tab not shown keep feeding their screens and draw nothing.
 
-**The layout** is saved to `layout.json` in `YORI_APP_HOME` at most
-once a second after a change, and on quitting. It
+**The layout** is saved to `window-state.json` in `YORI_APP_HOME` at most
+once a second after a change, and on quitting, with a copy for older
+versions ("Going back a version", below). It
 keeps only this device's own: the window, the sidebar, the strip's groups in
 this device's order, groups a Viewer hid, the tab shown and each tab's
 focused pane (format 2); and each solo session's
@@ -5267,17 +5374,80 @@ device's own for a solo session; written to a shared session's structure
 if that has none yet); where it has, the machine's
 wins and the tab kept here is dropped, saying so once in the footer
 ("the tabs kept here for docs were dropped: this machine already has its
-own"); panes whose terminals have gone are left out; then the
-file is written again as format 2. With no tab at all once this machine
-has answered, one tab opens with a new terminal in the home folder. A `layout.json` this
+own"); panes whose terminals have gone are left out; then it
+is saved in today's format. With no tab at all once this machine
+has answered, one tab opens with a new terminal in the home folder. A `window-state.json` this
 version can't read (a newer format, one that lists in its `required` a
 feature this release lacks, or damaged) is left as it is and
-never written over: the window opens fresh, doesn't save its layout, and
-says why in the sidebar's footer ("… is from a newer Yori (a, b), so it's
-left as it is and changes aren't saved"). Writing happens on a thread of its own,
+never written over: the window opens as `layout.json` has it, or fresh if
+that can't be read either, nothing is saved in that run, and
+the sidebar's footer says why ("… is from a newer Yori (a, b), so it's
+left as it is and changes aren't saved"). While the state can't be written
+at all the footer says that too. Writing happens on a thread of its own,
 so the window never waits on the disk.
 
-**What a later release wrote** in a `layout.json` of this format (3) is
+**Going back a version** loses no window, tab or split. Versions before
+`window-state.json` know only `layout.json`, so each save writes that
+after `window-state.json`, with the same content but `closing`, which an older
+version can't finish, and the same `save` (a random id for each save). `window-state.json` also has `copies`: the `save`,
+the SHA-256 and the time of the `layout.json` last known to be on the disk
+and of the one about to be written. If the first write fails, the second
+isn't tried. At a launch:
+
+| `window-state.json` | `layout.json` | Then |
+|---|---|---|
+| none | none | A first launch |
+| none | there | It is read, and the next save writes both |
+| there | gone, or one of `copies` | `window-state.json` is read |
+| there | changed, with `window-state.json`'s `save` | An older version was used: its windows and tabs are taken, and what it can't hold (a window without tabs, keys it doesn't know) comes from `window-state.json` |
+| there | changed, with any other `save` or none | An older version was used on a copy that was behind, so what it lacks may be closed or never known: the windows and tabs of both are taken |
+| there | can't be read | `window-state.json` is read, `layout.json` isn't written in this run, and the footer says so |
+| can't be read | can be read | `layout.json` is read, and neither is written in this run |
+| can't be read | gone, or can't | A fresh window, and neither is written in this run |
+
+When both are taken, the footer says so once ("An older Yori was used with
+windows saved at 14:02. What you had since is put back, so a tab you closed
+may be there again.") and how many windows and open files didn't fit, if any,
+and before the next save the `window-state.json` that
+was there is kept beside it as `window-state.<save>.json`, the newest three
+of them; until that is done nothing is saved. While `layout.json` can't be
+written, each save tries again and the footer says "layout.json couldn't be
+written, so an older Yori would show your windows as they were at 14:02".
+
+**One app at a time** has that folder: it locks `window-state.lock` there
+before it reads either file, and lets go once its last save is on the disk
+and its socket and threads are gone, before "Reopen Yori" starts the new
+one. The system lets go for an app that crashed. A folder that can't be locked
+(some network drives) doesn't stop the app: it goes on without, and its log
+says so.
+
+**Opening Yori while it runs** brings the running app's front window forward,
+out of being minimised, and the second start ends at once with success. It
+asks the running app over the automation socket, which only this person's
+programs can open, with a request that does nothing else (`raise`). What the
+app says decides:
+
+| The running app | The second start |
+|---|---|
+| brings its window forward | ends |
+| says it is closing, or can't be reached (starting, or nearly ended) | waits for the lock and opens, or asks again, for as long as closing can take (12.4 s, the bounds of what it waits for added up) |
+| says nothing for 5 s, or is a version from before `raise`, or that wait runs out | shows a small window, "Yori is already running, but it isn't answering.", in the app's language and theme, and ends with an error once it is closed (its button, Enter, Space or Escape) |
+
+How far a window comes forward is the system's to say. **X11**: the window
+manager is asked, and may only mark the window. **Wayland**: only with the
+token a launcher gives (`XDG_ACTIVATION_TOKEN`; the installed launcher asks for
+one, `StartupNotify=true`); without one, as from a terminal, the window asks
+for attention. **macOS**: Finder and the Dock bring a running app forward by
+themselves and start no second one; from a terminal the app activates itself,
+which macOS may refuse. **Windows** has no automation socket: each window of a
+running app carries a property named after its `YORI_APP_HOME`, gone once the
+app is closing, and the second start raises the frontmost such window itself,
+as Windows lets the program a person just started. The launch's own tokens
+don't reach the daemon, its terminals or what the app opens, and on X11 the
+second start itself tells the desktop that the launch is over. An app opened in the background
+(`YORI_APP_BACKGROUND=1`, every test's) answers and raises nothing.
+
+**What a later release wrote** in either file of this format (3) is
 kept: a later release adds to the format only what an earlier one can
 pass over, and lists in `required` (written empty by this release) any
 feature a reader must have. Every key this release doesn't know, at
@@ -5297,7 +5467,10 @@ kept without understanding replaces it, and the app's log says so
 kept it, was replaced by this one's"), so no change is dropped
 silently. The file 0.1.1 writes is kept as a test's golden copy
 (`crates/app/golden/0.1.1/layout.json`), read and written back
-unchanged.
+unchanged. So are both files as 0.2.0, which knows only
+`layout.json`, left them after it was used between two launches of this
+one (`crates/app/golden/0.2.0/`): with the latest copy, and with a stale
+one.
 
 **The log** is the app's stderr: its own lines start `yori-app:`, and
 the libraries' warnings and errors (the client crate's, which it says
@@ -5307,7 +5480,7 @@ shows.
 
 **Drawing.** winit's event loop waits for events: output and input ask
 for a frame, at most one per display refresh while output keeps coming,
-and an idle window wakes for nothing (the only timers are `layout.json`'s
+and an idle window wakes for nothing (the only timers are `window-state.json`'s
 write, the cursor's blink and the synchronized-output limit, each only
 while needed; while a pane's queue still holds output the loop goes
 straight round). Text is IBM Plex Sans and JetBrains Mono, bundled (D32),
@@ -5346,9 +5519,10 @@ latest release's), then restarts the daemon onto that `yori`:
   and `scalable/apps/yori.svg`) and a launcher, `applications/yori.desktop`
   (`TryExec` the installed binary; `Exec=env YORI_APP_YORI=<folder>/yori
   <folder>/yori-app`, so the app finds the `yori` installed with it;
-  `StartupWMClass=yori`, the window's app id and class), in
-  `$XDG_DATA_HOME`, else `~/.local/share`; then, last, `yori-app` in the
-  install folder beside `yori`. Each is written beside the old one and
+  `StartupWMClass=yori`, the window's app id and class, and
+  `StartupNotify=true`), in `$XDG_DATA_HOME`, else `~/.local/share`; then,
+  last, `yori-app` in the install folder beside `yori`. Each is written
+  beside the old one and
   renamed over it, so if anything fails the old binary is still there,
   and the error names the path it couldn't write. Half-written files a
   crashed install left beside them are removed the same way.
@@ -5438,15 +5612,29 @@ mode 0600 in a 0700 folder; `input` reaches the same code the OS's events
 reach, never through the OS, so a test never needs focus.
 
 Status: **Built**. One JSON request a line, one JSON reply a line,
-each with `"ok"` (and `"error"` when false); requests run on the window's
-event loop, in order; a `shot` is drawn there, then read back, encoded
-and written on a thread of its own. A line longer than 1 MiB gets one
-error reply (the rest of it is read and dropped), as does one that isn't
-UTF-8 or JSON, and the connection carries on. At most 16 connections at
+each with `"ok"` (and `"error"` when false). Each connection processes requests
+in order. Layout checks run on its thread. Other requests run on the window's
+event loop. A `shot` is drawn there, then read back, encoded and written on a
+thread of its own. Lines can hold 1 MiB, or 8 MiB plus 1 KiB for a quoted
+layout text check. The app discards oversized lines through the newline.
+Oversized lines, invalid UTF-8 and malformed JSON each get one error reply
+and the connection carries on. At most 16 connections at
 once; one more is told so and closed. A second app with the same
-`YORI_APP_HOME` finds the socket answering and exits ("Yori is already
-running"); a socket nothing answers on is replaced.
+`YORI_APP_HOME` asks over it for the window and ends ("Opening Yori while it
+runs"); a socket nothing answers on is replaced. An app that is closing answers
+`"closing": true` with its error.
 
+- `{"cmd":"layouts"}` returns the layouts folder (`dir`), paths to the
+  `guide` and `schema`, the layout actually `showing` in this window, and
+  the picker’s `built_in` and `custom` names in order. Use these names with
+  `{"cmd":"do","command":"layout.switch","args":["focus"]}`.
+- `{"cmd":"check-layout","name":"work"}` checks the custom file on disk.
+  Links under the config folder are refused. Alternatively send
+  `{"cmd":"check-layout","text":"…"}` with up to 4 MiB of UTF-8 layout text.
+  Neither changes the window. Success includes English `notices` and, when
+  truncated, a `more_notices` count. A mistake includes an English `error`
+  and, when located, `path`, `line` and `column` (both numbers start at 1).
+  A JSON syntax error has an empty path. Checking reads no fonts or images.
 - `{"cmd": "state"}`: the `language` (`chosen`, `name`, and `own_file`:
   whether a file of the person's changes it), the window (size, scale, focus, the sidebar's
   width, and `buttons`: where macOS draws its window buttons over it, as
@@ -5619,6 +5807,9 @@ running"); a socket nothing answers on is replaced.
   "over" | "leave" | "drop", "x": 10, "y": 20, "paths": ["/tmp/a.txt"]}`
   (files dragged from the system over that point, taken away again, or let go
   there together; `leave` needs neither a point nor paths).
+- `{"cmd": "raise", "token": "…"}`: the front window comes forward, by the
+  activation token if there is one; counted in `state`'s `raises`, the window
+  in `raised`.
 - `{"cmd": "quit"}`: what closing the window does (the layout is saved;
   every terminal keeps running); like it, it waits for the answer about a
   snippet not saved yet.

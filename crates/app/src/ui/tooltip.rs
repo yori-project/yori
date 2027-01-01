@@ -30,15 +30,15 @@ pub(super) fn has_tooltip(target: &Target) -> bool {
         Target::Jump
             | Target::Settings
             | Target::NewTab
-            | Target::PinTerminal { .. }
+            | Target::PinTerminal(..)
             | Target::PinUnpin { .. }
-            | Target::PinAgent { .. }
-            | Target::PinEditor { .. }
+            | Target::PinAgent(..)
+            | Target::PinEditor(..)
             | Target::QuickAction(..)
             | Target::QuickGroup(..)
             | Target::MoreActions(..)
-            | Target::GroupTerminal { .. }
-            | Target::GroupEditor { .. }
+            | Target::GroupTerminal(..)
+            | Target::GroupEditor(..)
             | Target::EntryPin { .. }
             | Target::EntryTerminal { .. }
             | Target::EntryCopy { .. }
@@ -63,7 +63,9 @@ pub(super) fn has_tooltip(target: &Target) -> bool {
             | Target::MachineTerminal(_)
             | Target::MachineWorktrees(_)
             | Target::RailShared
+            | Target::WindowButton(_)
             | Target::ToggleSidebar
+            | Target::TurnFold(_)
             | Target::RailAgents
             | Target::AddMachine
             | Target::UpdatePill

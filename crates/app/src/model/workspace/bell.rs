@@ -138,12 +138,6 @@ impl Workspace {
         (self.win().window_focused && self.win().window_shown).then(|| self.layout.active().map(|t| t.id)).flatten()
     }
 
-    /// The panes of every tab viewed: each shown window's
-    /// tab shown, while one of the app's windows has the focus.
-    fn viewed_panes(&self) -> Vec<PaneId> {
-        self.viewed_tabs().into_iter().filter_map(|t| self.layout.tab(t)).flat_map(|t| t.root.panes()).collect()
-    }
-
     /// Whether `tab` has the bell mark: one of its panes rang while it
     /// wasn't viewed, and it hasn't been viewed since.
     pub fn tab_bell(&self, tab: TabId) -> bool {
@@ -161,7 +155,7 @@ impl Workspace {
     /// and its tab's mark, unless that tab is viewed.
     pub(super) fn on_bell(&mut self, pane: PaneId) {
         self.note_viewed();
-        let viewed = self.viewed_panes().contains(&pane);
+        let viewed = self.is_among(pane, &self.viewed_panes());
         let Some(p) = self.panes.get_mut(&pane) else { return };
         if !viewed {
             p.bell_unseen = true;
@@ -192,7 +186,7 @@ impl Workspace {
     /// off or it repeats too soon.
     pub(super) fn on_agent(&mut self, pane: PaneId, heard: Heard, now: Instant) {
         self.note_viewed();
-        let viewed = self.viewed_panes().contains(&pane);
+        let viewed = self.is_among(pane, &self.viewed_panes());
         // The turn whose being seen anywhere takes the mark away: this one,
         // if its daemon doesn't list it seen yet. One it does (an agent
         // asking again with no turn ended since it was seen) is taken away
@@ -386,5 +380,7 @@ impl Workspace {
 
 mod agent_sound;
 
+#[cfg(test)]
+mod covered_tests;
 #[cfg(test)]
 pub(super) mod tests;

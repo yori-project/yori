@@ -15,6 +15,8 @@ use yori_client::PinId;
 /// Which sidebar row a context menu was opened on.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SidebarMenuTarget {
+    /// An agent, including one in a session shared with this device.
+    Agent { machine: MachineId, session: yori_client::SessionId, terminal: yori_client::TerminalId },
     /// An owned machine header row.
     Machine(MachineId),
     /// A pinned folder row.
@@ -29,7 +31,8 @@ impl SidebarMenuTarget {
     /// The machine this menu target belongs to.
     pub fn machine(&self) -> &MachineId {
         match self {
-            SidebarMenuTarget::Machine(m)
+            SidebarMenuTarget::Agent { machine: m, .. }
+            | SidebarMenuTarget::Machine(m)
             | SidebarMenuTarget::Pin { machine: m, .. }
             | SidebarMenuTarget::Folder(InTree { machine: m, .. })
             | SidebarMenuTarget::File(InTree { machine: m, .. }) => m,
@@ -41,7 +44,7 @@ impl SidebarMenuTarget {
         match self {
             SidebarMenuTarget::File(at) | SidebarMenuTarget::Folder(at) => at.path.clone(),
             SidebarMenuTarget::Pin { folder, .. } => folder.display().to_string(),
-            SidebarMenuTarget::Machine(_) => String::new(),
+            SidebarMenuTarget::Agent { .. } | SidebarMenuTarget::Machine(_) => String::new(),
         }
     }
 }
@@ -82,6 +85,7 @@ pub struct SidebarMenuItem {
 /// Open sidebar context menu state in a window.
 #[derive(Debug, Clone, PartialEq)]
 pub struct SidebarMenu {
+    fixed_folders: bool,
     /// Row that opened the menu.
     pub target: SidebarMenuTarget,
     /// Logical pointer coordinates where the menu opened.
@@ -92,15 +96,19 @@ pub struct SidebarMenu {
 
 impl Workspace {
     /// Open the sidebar right-click context menu for `target` at `at`.
-    /// Ignored for machines shared with this home (no owner file tree).
+    /// Only an agent row has a menu on a machine shared with this home.
     pub fn open_sidebar_menu(&mut self, target: SidebarMenuTarget, at: (f32, f32)) {
-        if self.machines.get(target.machine()).is_none_or(|m| m.is_shared()) {
+        if !matches!(target, SidebarMenuTarget::Agent { .. })
+            && self.machines.get(target.machine()).is_none_or(|m| m.is_shared())
+        {
             return;
         }
         self.win_mut().pane_menu = None;
         self.win_mut().quick_more = None;
         self.win_mut().quick_group = None;
-        self.win_mut().sidebar_menu = Some(SidebarMenu { target, at, selected: None });
+        let fixed_folders =
+            matches!(target, SidebarMenuTarget::Machine(_)) && self.places().at(at).is_some_and(|p| p.fixed_folders());
+        self.win_mut().sidebar_menu = Some(SidebarMenu { target, at, selected: None, fixed_folders });
     }
 
     /// Move the keyboard selection in the open sidebar context menu.
@@ -130,7 +138,19 @@ impl Workspace {
             if hidden { files::hide_hidden_menu().into() } else { files::show_hidden_menu().into() };
         let op_dim = self.refuses_file_ops(machine);
         match &menu.target {
-            SidebarMenuTarget::Machine(m) => self.machine_menu_items(m, hidden_label, op_dim),
+            SidebarMenuTarget::Agent { .. } => vec![row(
+                SidebarMenuAction::Open,
+                crate::language::messages::commands::open_in_panes().into(),
+                None,
+                false,
+            )],
+            SidebarMenuTarget::Machine(m) => {
+                let mut items = self.machine_menu_items(m, hidden_label, op_dim);
+                if menu.fixed_folders {
+                    items.retain(|item| item.action != SidebarMenuAction::ToggleFolders);
+                }
+                items
+            }
             SidebarMenuTarget::Pin { machine, pin, .. } => self.pin_menu_items(machine, *pin, hidden_label, op_dim),
             SidebarMenuTarget::Folder(at) => self.folder_menu_items(at, hidden_label, op_dim),
             SidebarMenuTarget::File(_) => self.file_menu_items(hidden_label, op_dim),
@@ -223,11 +243,8 @@ impl Workspace {
     /// Resolve the parent folder and optional pin for creating a new entry from `target`.
     pub fn creation_target(&self, target: &SidebarMenuTarget) -> (MachineId, Option<PinId>, String) {
         match target {
-            SidebarMenuTarget::Machine(m) => {
-                let folder =
-                    if self.folders_shown(m) { self.active_folder(m) } else { self.default_folder(m).to_string() };
-                (m.clone(), None, folder)
-            }
+            SidebarMenuTarget::Agent { machine, .. } => (machine.clone(), None, String::new()),
+            SidebarMenuTarget::Machine(m) => (m.clone(), None, self.machine_folder(m)),
             SidebarMenuTarget::Pin { machine, pin, folder } => {
                 let path = self.active_pin_folder(machine, *pin).unwrap_or_else(|| folder.display().to_string());
                 (machine.clone(), Some(*pin), path)

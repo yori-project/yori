@@ -42,6 +42,10 @@ pub struct Fit {
 /// later in [`DROP_ORDER`]. Whatever remains is `text`, in which the title
 /// and the note shorten.
 pub fn fit(widths: &Widths, room: f32) -> Fit {
+    fit_in_order(widths, room, &DROP_ORDER)
+}
+
+pub(crate) fn fit_in_order(widths: &Widths, room: f32, order: &[Piece]) -> Fit {
     let width_of = |p: Piece| widths.pieces.iter().find(|(q, _)| *q == p).map(|(_, w)| *w).unwrap_or(0.0);
     let (inline_w, menu_w) = (width_of(Piece::QuickActionsInline), width_of(Piece::QuickActionsMenu));
     // Only fold inline quick actions into the `⚡` menu when the menu is
@@ -57,7 +61,7 @@ pub fn fit(widths: &Widths, room: f32) -> Fit {
     let mut dropped = Vec::new();
     let used = |shown: &[Piece]| widths.fixed + shown.iter().map(|p| width_of(*p)).sum::<f32>();
     let title_floor = widths.title.min(room.max(0.0) * TITLE_LEAST_SHARE);
-    for piece in DROP_ORDER {
+    for &piece in order {
         if used(&shown) + title_floor + widths.note <= room {
             break;
         }

@@ -49,11 +49,17 @@ impl App {
     /// button.
     pub(super) fn press_drive_button(&mut self, target: Target) {
         match target {
-            // The bar's "ask", "take", "cancel" or "hand back", and the card's
-            // buttons: on that pane.
+            // The bar's "ask", "take", "cancel" or "hand back": on that pane.
             Target::DriveLink(id) => self.drive_from(id, Command::TakeOrHandBack),
-            Target::HandOver(id) => self.drive_from(id, Command::HandOver),
-            Target::NotNow(id) => self.drive_from(id, Command::NotNow),
+            Target::HandOver(id) => {
+                let done = self.workspace.hand_over_in(id);
+                self.say_refused(done);
+            }
+            Target::NotNow(id) => {
+                let done = self.workspace.not_now_in(id);
+                self.say_refused(done);
+            }
+            Target::DriverCard => {}
             // The pane bar's invite button: its session's Share dialog, as ⌘S
             // there.
             Target::Invite(id) => self.drive_from(id, Command::Share),

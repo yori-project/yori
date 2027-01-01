@@ -41,7 +41,7 @@ fn live_shell_pane(w: &mut Workspace) -> PaneId {
     };
     w.on_sessions(vec![session]);
     w.open_terminal(local.as_str(), "s1", "t1").unwrap();
-    let pane = w.layout.focused().unwrap();
+    let pane = w.layout.stored_focus().unwrap();
     w.panes.get_mut(&pane).unwrap().status = crate::model::pane::Status::Live;
     pane
 }
@@ -324,4 +324,26 @@ machine = [\"panel:folders\", \"builtin:new-terminal\", \"ops\"]
         "expected snippet to start a new session on that machine: {:?}",
         w.effects
     );
+}
+
+#[test]
+fn regression_a_quick_action_cannot_run_on_a_different_machine_to_its_menu() {
+    use crate::model::commands::Command;
+    use crate::model::machines::Reach;
+    use crate::model::workspace::tests::{started, with_machines};
+    let (mut w, build, _) = with_machines();
+    w.run(Command::NewSession, &[]).unwrap();
+    started(&mut w);
+    w.on_machine_reach(&build, Reach::online(Default::default()));
+    w.on_machine_connected(&build);
+    w.on_machine_sessions(&build, vec![]);
+    super::super::agents::tests::with_stand_in(&mut w);
+    let mut installed = Installed { shell: Some("/bin/sh".into()), ..Default::default() };
+    installed.paths.insert("yori-fake-agent".into(), "/bin/yori-fake-agent".into());
+    w.on_looked(&build, Ok(installed));
+    w.take_effects();
+    let at = PressedAt::NewTabMenu(build);
+    let action = Placed::Agent("yori-fake-agent".into());
+    assert!(w.run_quick_action(&action, &at).is_err());
+    assert!(!w.take_effects().iter().any(|e| matches!(e, Effect::Start { .. })));
 }

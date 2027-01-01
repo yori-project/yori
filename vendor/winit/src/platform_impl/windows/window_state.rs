@@ -404,7 +404,11 @@ impl WindowFlags {
 
                 // This condition is necessary to avoid having an unrestorable window
                 if !new.contains(WindowFlags::MINIMIZED) {
-                    SetWindowLongW(window, GWL_STYLE, style as i32);
+                    // Preserve EnableWindow(false) while a replacement restores
+                    // its bounds. It must remain ineligible for activation.
+                    let disabled = GetWindowLongW(window, GWL_STYLE) as u32
+                        & windows_sys::Win32::UI::WindowsAndMessaging::WS_DISABLED;
+                    SetWindowLongW(window, GWL_STYLE, (style | disabled) as i32);
                     SetWindowLongW(window, GWL_EXSTYLE, style_ex as i32);
                 }
 

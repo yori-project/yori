@@ -1,15 +1,19 @@
 //! Agents as `state` says them: the agents section's rows and the Agents view.
 
 use super::super::workspace::Workspace;
+use super::super::{agent_list, sidebar};
 use crate::language::Said;
+use crate::model::blocks::Block;
 use serde_json::{Value, json};
 
-/// The agents section's rows (`sidebar.agents[]`): each
+/// The rows of the window's first list of agents (`sidebar.agents[]`): each
 /// agent (a catalog program, or one that reports), by its
 /// catalog id (null outside the catalog), where it runs and its state.
 /// The UI adds each drawn row's `rect`.
 pub(super) fn agents(w: &Workspace) -> Value {
-    super::super::sidebar::agents(w).iter().map(|a| agent(w, a)).collect()
+    let every_agent = w.first_block(Block::Agents).is_some_and(|list| list.draws.every_agent);
+    let agents = if every_agent { agent_list::unhidden(w) } else { sidebar::agents(w) };
+    agents.iter().map(|a| agent(w, a)).collect()
 }
 
 /// One agent as `state` says it, in the agents section and the Agents

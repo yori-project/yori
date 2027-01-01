@@ -13,14 +13,26 @@ use std::time::Instant;
 
 impl App {
     pub(super) fn run_command(&mut self, command: Command, args: &[String]) -> Result<(), Said> {
-        let result = match command {
+        let result = self.dispatch_command(command, args);
+        if let Err(why) = &result {
+            self.workspace.refuse(why.clone());
+        }
+        self.close_find_without_text();
+        // "Copy path": onto the clipboard.
+        self.flush_copy_out();
+        if result.is_ok() && self.finish_input_command(command) {
+            return result;
+        }
+        self.redraw();
+        result
+    }
+
+    fn dispatch_command(&mut self, command: Command, args: &[String]) -> Result<(), Said> {
+        match command {
             // With no text, ⌘F opens the viewer's find field.
             Command::ViewerFind if args.is_empty() => self.open_viewer_find(),
-            // Closing the last window quits, as its close
-            // button does: nothing ends and every window is saved.
-            Command::CloseWindow if args.is_empty() && self.workspace.layout.windows().len() < 2 => {
-                self.quit_asked = true;
-                Ok(())
+            Command::CloseWindow | Command::MinimizeWindow | Command::MaximizeWindow => {
+                self.control_window(command, args)
             }
             Command::Jump => {
                 self.read_installed_extensions();
@@ -34,18 +46,28 @@ impl App {
             Command::RunQuickAction => self.run_quick_action_command(args).map_err(Said::AsSent),
             Command::AddQuickActionIcon => self.add_quick_action_icon_command(args).map_err(Said::AsSent),
             _ => self.run_in_model(command, args),
-        };
-        if let Err(why) = &result {
-            self.workspace.say(why.clone());
         }
-        self.close_find_without_text();
-        // "Copy path": onto the clipboard.
-        self.flush_copy_out();
-        if result.is_ok() && self.finish_input_command(command) {
-            return result;
+    }
+
+    fn control_window(&mut self, command: Command, args: &[String]) -> Result<(), Said> {
+        if command == Command::CloseWindow {
+            // Closing the last window quits, saving every window without ending its terminals.
+            if args.is_empty() && self.workspace.layout.windows().len() < 2 {
+                self.quit_asked = true;
+                return Ok(());
+            }
+            return self.run_in_model(command, args);
         }
-        self.redraw();
-        result
+        if !args.is_empty() {
+            return Err(refusals::usage(Theirs::code(command.id())).into());
+        }
+        let surface = self.ui_mut().surface.as_mut().ok_or_else(refusals::needs_window)?;
+        match command {
+            Command::MinimizeWindow => surface.window.set_minimized(true),
+            Command::MaximizeWindow => surface.toggle_maximized(),
+            _ => unreachable!("only native window controls"),
+        }
+        Ok(())
     }
 
     /// Open the shown viewer's find field: over an SVG's preview, its source
@@ -110,7 +132,7 @@ impl App {
         // A snippet may have opened a tab of its own instead.
         let ran_here = command == Command::RunSnippet && self.workspace.types_into_focused();
         if (is_input || ran_here)
-            && let Some(pane) = self.workspace.layout.focused()
+            && let Some(pane) = self.workspace.keyboard_pane()
         {
             self.sent_input(pane, Instant::now());
             return true;
@@ -178,12 +200,18 @@ impl App {
         self.redraw();
     }
 
-    /// A click on a pane's control (its bar's link, its card's buttons):
-    /// `command` on that pane, focused first; a refusal in the footer.
+    /// A click on a control of a pane's bar: `command` on that pane, focused
+    /// first; a refusal in the footer.
     pub(super) fn drive_from(&mut self, pane: PaneId, command: Command) {
         self.workspace.focus(pane);
-        if let Err(why) = self.workspace.run(command, &[]) {
-            self.workspace.say(why);
+        let done = self.workspace.run(command, &[]);
+        self.say_refused(done);
+    }
+
+    /// What a click did: why not in the footer, where it was refused.
+    pub(super) fn say_refused(&mut self, done: Result<(), Said>) {
+        if let Err(why) = done {
+            self.workspace.refuse(why);
         }
         self.redraw();
     }

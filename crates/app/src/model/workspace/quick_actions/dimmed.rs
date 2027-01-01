@@ -81,7 +81,7 @@ impl Workspace {
     }
 
     fn pane_split_check(&self, pane: PaneId, axis: Axis) -> Option<String> {
-        if self.layout.focused() == Some(pane) {
+        if self.layout.stored_focus() == Some(pane) {
             return self.split_check(axis).err().map(|why| self.languages.show(&why).text().to_owned());
         }
         None
@@ -116,7 +116,7 @@ impl Workspace {
 
     /// Why the focused pane's session takes no new tab from this app.
     fn takes_no_tab(&self) -> Option<String> {
-        let pane = self.layout.focused()?;
+        let pane = self.chosen_pane()?;
         self.pane_takes_no_tab(pane)
     }
 
@@ -363,7 +363,7 @@ impl Workspace {
 
     /// The focused pane, if it shows a terminal.
     fn quick_focused_terminal(&self) -> Option<&crate::model::pane::Pane> {
-        self.panes.get(&self.layout.focused()?)
+        self.panes.get(&self.keyboard_pane()?)
     }
 
     /// The session `spot` is about: its pane's, else the focused pane's.

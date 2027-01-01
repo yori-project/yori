@@ -4,7 +4,7 @@ use crate::model::sandbox::HostVisibility;
 #[test]
 fn problems_surface_even_when_last_operation_was_already_seen_and_on_machines_enforces_osc52() {
     let mut w = tests::test_workspace();
-    w.setup.clipboard_writes = true;
+    w.win_mut().screen_setup.clipboard_writes = true;
     let mut state = tests::running_state("2222222222222222");
     state.last_operation =
         Some(OperationOutcome { id: 3, kind: crate::model::sandbox::SandboxOperation::Start, ok: true, error: None });
@@ -86,7 +86,7 @@ fn sandbox_only_startup_workspace() -> super::super::tests::T {
     w.restored = false;
     w.layout = crate::model::layout::Layout::new();
     w.strip = Default::default();
-    w.panes.clear();
+    w.panes = Default::default();
     w.sandbox.supported = true;
     w.sandbox.visibility = HostVisibility::SandboxOnly;
     w.sandbox.initial_loaded = false;
@@ -101,16 +101,16 @@ fn deferred_default_shell_resolves_on_terminal_watch_failure_and_waits_for_sandb
     w1.on_sandbox(SandboxNotice::WatchStopped(Some("refused".into())));
     assert!(w1.restored);
     assert!(!w1.sandbox.deferred_default_shell);
-    assert!(!w1.panes.is_empty(), "terminal watch failure must open fallback shell");
+    assert!(w1.panes.values().next().is_some(), "terminal watch failure must open fallback shell");
 
     // Case 2: Running snapshot arrives before sandbox machine is listed/reachable.
     let mut w2 = sandbox_only_startup_workspace();
     w2.on_sandbox(SandboxNotice::Unavailable("daemon restarting".into()));
-    assert!(w2.restored && w2.sandbox.deferred_default_shell && w2.panes.is_empty());
+    assert!(w2.restored && w2.sandbox.deferred_default_shell && w2.panes.values().next().is_none());
 
     let sb_id = MachineId::new("2222222222222222");
     w2.on_sandbox(SandboxNotice::State(Box::new(tests::running_state("2222222222222222"))));
-    assert!(w2.sandbox.deferred_default_shell && w2.panes.is_empty());
+    assert!(w2.sandbox.deferred_default_shell && w2.panes.values().next().is_none());
 
     w2.on_machines(vec![yori_client::Machine {
         name: "Mac Sandbox".into(),
@@ -123,7 +123,7 @@ fn deferred_default_shell_resolves_on_terminal_watch_failure_and_waits_for_sandb
         relay: None,
         is_sandbox: true,
     }]);
-    assert!(w2.sandbox.deferred_default_shell && w2.panes.is_empty());
+    assert!(w2.sandbox.deferred_default_shell && w2.panes.values().next().is_none());
 
     w2.on_machine_reach(&sb_id, crate::model::machines::Reach::Local);
     w2.on_machine_sessions(&sb_id, vec![]);
@@ -136,14 +136,14 @@ fn deferred_default_shell_resolves_on_terminal_watch_failure_and_waits_for_sandb
     assert!(w3.sandbox.deferred_default_shell);
     w3.press_sandbox(crate::model::sandbox::SandboxHit::Visibility(HostVisibility::Both));
     assert!(!w3.sandbox.deferred_default_shell);
-    assert!(!w3.panes.is_empty(), "switching to Both must open deferred host shell immediately");
+    assert!(w3.panes.values().next().is_some(), "switching to Both must open deferred host shell immediately");
 
     // Case 4: Starting snapshot under SandboxOnly keeps shell deferred until Running.
     let mut w4 = sandbox_only_startup_workspace();
     let mut starting = tests::running_state("");
     starting.phase = SandboxPhase::Starting;
     w4.on_sandbox(SandboxNotice::State(Box::new(starting)));
-    assert!(w4.restored && w4.sandbox.deferred_default_shell && w4.panes.is_empty());
+    assert!(w4.restored && w4.sandbox.deferred_default_shell && w4.panes.values().next().is_none());
 
     // Case 5: failed optimistic Start rollback under SandboxOnly retries deferred shell.
     let mut w5 = sandbox_only_startup_workspace();
@@ -151,14 +151,14 @@ fn deferred_default_shell_resolves_on_terminal_watch_failure_and_waits_for_sandb
     off.phase = SandboxPhase::Off;
     off.config.enabled = false;
     w5.on_sandbox(SandboxNotice::State(Box::new(off)));
-    w5.panes.clear();
+    w5.panes = Default::default();
     w5.layout = crate::model::layout::Layout::new();
     w5.sandbox.deferred_default_shell = true;
     w5.press_sandbox(crate::model::sandbox::SandboxHit::Start);
     assert_eq!(w5.sandbox.phase, SandboxPhase::Starting);
     w5.on_sandbox(SandboxNotice::Failed("start refused".into()));
     assert!(!w5.sandbox.deferred_default_shell);
-    assert!(!w5.panes.is_empty(), "rollback to Off must retry deferred default shell");
+    assert!(w5.panes.values().next().is_some(), "rollback to Off must retry deferred default shell");
 
     // Case 6: transient connection loss preserves deferred shell until local connection serves again.
     let mut w6 = sandbox_only_startup_workspace();
@@ -166,10 +166,10 @@ fn deferred_default_shell_resolves_on_terminal_watch_failure_and_waits_for_sandb
     w6.on_local_connection(yori_client::Connection::Lost);
     w6.press_sandbox(crate::model::sandbox::SandboxHit::Visibility(HostVisibility::Both));
     assert!(w6.sandbox.deferred_default_shell, "lost connection must keep deferred shell pending");
-    assert!(w6.panes.is_empty());
+    assert!(w6.panes.values().next().is_none());
     w6.on_local_connection(yori_client::Connection::Serving { nth: 2 });
     assert!(!w6.sandbox.deferred_default_shell);
-    assert!(!w6.panes.is_empty(), "reconnected local daemon must open preserved deferred shell");
+    assert!(w6.panes.values().next().is_some(), "reconnected local daemon must open preserved deferred shell");
 }
 
 #[test]
@@ -197,10 +197,10 @@ fn confirm_reset_clears_on_generation_change_and_rejects_stale_clicks() {
     w.press_sandbox(crate::model::sandbox::SandboxHit::ConfirmReset);
     assert!(matches!(
         w.effects.last(),
-        Some(crate::model::workspace::Effect::Sandbox {
-            effect: crate::model::sandbox::SandboxEffect::ResetDisk { expected_generation: Some(2) },
-            ..
-        })
+        Some(crate::model::workspace::Effect::Sandbox(
+            _,
+            crate::model::sandbox::SandboxEffect::ResetDisk { expected_generation: Some(2) },
+        ))
     ));
 }
 

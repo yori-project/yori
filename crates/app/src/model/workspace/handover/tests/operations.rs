@@ -168,7 +168,7 @@ fn missing_destination_is_not_replaced_by_the_focused_pane() {
     let mut target = destination(&workspace, source);
     target.pane = crate::model::layout::PaneId(u64::MAX);
     workspace.win_mut().handover.as_mut().unwrap().phase = Phase::Destination(target);
-    assert_eq!(workspace.layout.focused(), Some(source));
+    assert_eq!(workspace.layout.stored_focus(), Some(source));
     assert!(workspace.paste_handover().unwrap_err().contains("destination"));
     assert!(workspace.take_effects().is_empty());
 }

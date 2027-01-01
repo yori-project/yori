@@ -17,6 +17,8 @@ pub(crate) use by_key::is_sound;
 pub use choices::{AgentRepeat, CursorStyle, FolderMode, LinkBrowser, LocalEcho, Notify, OptionAsAlt, UsageReports};
 pub use edit::edit;
 
+pub(crate) const FONT_BASE: f32 = 13.;
+
 /// The app's settings.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Settings {
@@ -94,8 +96,8 @@ impl Default for Settings {
             language: Tag::english(),
             theme: ThemeChoice::Dark,
             terminal_font: "JetBrains Mono".into(),
-            terminal_font_size: 13.0,
-            ui_font_size: 13.0,
+            terminal_font_size: FONT_BASE,
+            ui_font_size: FONT_BASE,
             ui_font: UiFont::default(),
             option_as_alt: OptionAsAlt::Off,
             cursor_style: CursorStyle::Block,

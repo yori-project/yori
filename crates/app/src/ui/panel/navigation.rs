@@ -12,7 +12,7 @@ impl App {
         let changes: Vec<_> = w
             .windows()
             .filter_map(|(id, window)| {
-                let shown = pane.is_some_and(|p| w.layout.active_in(id).is_some_and(|t| t.focus == p));
+                let shown = pane.is_some_and(|p| w.layout.active_in(id).is_some_and(|t| t.stored_focus() == p));
                 let browser = &window.panel.browser;
                 let wanted = shown && browser.wanted.is_some() && browser.loading.is_none();
                 (shown != browser.open || wanted).then_some((id, shown))

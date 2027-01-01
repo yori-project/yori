@@ -20,7 +20,7 @@ pub(in crate::model::workspace) fn tab_of(w: &T, pane: PaneId) -> TabId {
 }
 
 /// `pane`'s program rings the bell; the turn ends.
-fn ring(w: &mut T, pane: PaneId) {
+pub(super) fn ring(w: &mut T, pane: PaneId) {
     w.on_pane_event(pane, Event::Output(Bytes::from_static(b"\x07")));
     w.take_effects();
 }
@@ -33,7 +33,7 @@ pub(in crate::model::workspace) fn show(w: &mut T, n: u8) {
 
 /// The daemon says `pane`'s agent is `state` at `turn`, as a change
 /// (`live`) or as it was on attaching; the turn ends.
-fn agent(w: &mut T, pane: PaneId, state: Option<yori_client::AgentState>, turn: u64, live: bool) {
+pub(super) fn agent(w: &mut T, pane: PaneId, state: Option<yori_client::AgentState>, turn: u64, live: bool) {
     let status = yori_client::AgentStatus { state, needs: None, app: Some("cargo".into()), turn, live };
     w.on_pane_event(pane, Event::Agent(status));
     w.take_effects();
@@ -42,7 +42,7 @@ fn agent(w: &mut T, pane: PaneId, state: Option<yori_client::AgentState>, turn: 
 /// [`two_tabs`], with the agent's sounds on, repeating `repeat`, and both
 /// terminals listed as this person's, as a daemon lists them: so `"mine"`
 /// (the default) covers them.
-fn agent_tabs(repeat: AgentRepeat) -> (T, PaneId, PaneId) {
+pub(super) fn agent_tabs(repeat: AgentRepeat) -> (T, PaneId, PaneId) {
     let (mut w, a, b) = two_tabs();
     w.agent_sounds = AgentSounds { needs_you: Some("Blow".into()), finished: Some("Glass".into()), repeat };
     let mut sessions = crate::model::workspace::tests::listed_again(w.local_sessions());

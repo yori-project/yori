@@ -4,6 +4,8 @@
 //! by a close the daemon refused. A held pane keeps its screen and
 //! attachment while it waits, so a refusal brings it back as it was.
 
+mod asked;
+mod last_run;
 mod state;
 
 use super::super::layout::{PaneId, TabId};
@@ -15,9 +17,16 @@ use super::end_question::onlooker::Onlooker;
 use crate::language::Said;
 use crate::language::Theirs;
 use crate::language::messages::refusals;
+pub(super) use asked::AskedClose;
 pub use state::EndOutcome;
-pub(super) use state::{EndFor, Ending, Endings, OnRefusal, Refused, Removing, ShellTarget};
+pub(super) use state::{EndFor, Ending, Endings, HeldClose, OnRefusal, PaneClose, Refused, Removing, ShellTarget};
+use std::time::{Duration, Instant};
 use yori_client::{SessionId, TerminalId};
+
+/// The longest a quit waits for the closes under way: many times what an
+/// end takes (about 0.2 s), and short enough that quitting never seems stuck
+/// on a program that is slow to stop.
+pub const QUIT_WAITS: Duration = Duration::from_secs(2);
 
 /// What a close that ends its terminal names: who it asked about, and the
 /// tab's close it is part of.
@@ -46,12 +55,19 @@ impl Workspace {
         }
         let id = self.strip.endings.number();
         let machine = place.machine.clone();
+        let close = AskedClose {
+            place: place.clone(),
+            terminal: terminal.clone(),
+            panes: vec![sp],
+            on_refusal: asked.on_refusal,
+        };
+        self.strip.endings.newly_asked = true;
         // Hidden before the close is drawn, so the rebuild keeps the pane.
         self.strip.endings.list.push(Ending {
             id,
             machine: machine.clone(),
             terminal: terminal.clone(),
-            what: EndFor::Close { pane, riders: Vec::new(), tab, op: 0 },
+            what: EndFor::Close(PaneClose { pane, riders: Vec::new(), tab, held: HeldClose { op: 0, asked: close } }),
             on_refusal: asked.on_refusal,
             batch: asked.batch,
         });
@@ -63,10 +79,11 @@ impl Workspace {
     /// Hide `pane` (`sp` in `place`) and hold its close on end `ending`.
     fn hold_on(&mut self, ending: u64, pane: PaneId, (place, sp): (Place, yori_client::PaneId)) {
         // Hidden before the close is drawn, so the rebuild keeps the pane.
-        if let Some(EndFor::Close { riders, .. }) =
+        if let Some(EndFor::Close(close)) =
             self.strip.endings.list.iter_mut().find(|e| e.id == ending).map(|e| &mut e.what)
         {
-            riders.push(pane);
+            close.riders.push(pane);
+            close.held.asked.panes.push(sp);
         }
         let op = self.push_held_op(place, Op::ClosePane(sp), ending);
         self.last_held_close(ending, op);
@@ -74,10 +91,10 @@ impl Workspace {
 
     /// `op` is the last close held on end `ending`.
     fn last_held_close(&mut self, ending: u64, op: u64) {
-        if let Some(EndFor::Close { op: last, .. }) =
+        if let Some(EndFor::Close(close)) =
             self.strip.endings.list.iter_mut().find(|e| e.id == ending).map(|e| &mut e.what)
         {
-            *last = op;
+            close.held.op = op;
         }
     }
 
@@ -118,7 +135,8 @@ impl Workspace {
         let Some(i) = self.strip.endings.list.iter().position(|e| e.id == ending) else { return };
         let done = self.strip.endings.list.remove(i);
         match &done.what {
-            EndFor::Close { pane, riders, op, .. } => self.close_answered(&done, (*pane, riders), *op, outcome),
+            EndFor::Close(close) => self.close_answered(&done, close, outcome),
+            EndFor::LastRuns(held) => self.last_runs_close_answered(done.id, held, outcome),
             EndFor::Command { pane } => self.command_answered(&done, *pane, outcome),
             EndFor::Shell { session, what } => self.shell_end_answered(&done, session, what, outcome),
         }
@@ -128,38 +146,38 @@ impl Workspace {
         self.layout_changed = true;
     }
 
-    /// A close's end answered: its closes go on (and the terminal is
-    /// removed after the last, `op`) once ended; refused, its panes (`pane`
-    /// and the riders) come back.
-    fn close_answered(&mut self, done: &Ending, (pane, riders): (PaneId, &[PaneId]), op: u64, outcome: EndOutcome) {
+    /// The end `done` of `close` answered: its closes go on (and the
+    /// terminal is removed after the last) once ended; refused, its panes
+    /// come back.
+    fn close_answered(&mut self, done: &Ending, close: &PaneClose, outcome: EndOutcome) {
         let keep_running = done.on_refusal == OnRefusal::KeepRunning;
         match outcome {
-            EndOutcome::Ended => {
-                self.strip.endings.removing.push(Removing {
-                    op: Some(op),
-                    machine: done.machine.clone(),
-                    terminal: done.terminal.clone(),
-                });
-                self.release_held(done.id);
-            }
+            EndOutcome::Ended => self.close_after_end(done.id, &close.held),
             _ if keep_running => self.release_held(done.id),
             EndOutcome::Watched(people) => {
                 self.drop_held(done.id);
                 match done.batch {
                     Some(batch) => {
-                        for pane in std::iter::once(pane).chain(riders.iter().copied()) {
+                        for pane in close.panes() {
                             let (machine, people) = (done.machine.clone(), people.clone());
                             self.strip.endings.refused.push(Refused { batch, machine, pane, people });
                         }
                     }
-                    None => self.ask_refused(pane, &done.terminal, people),
+                    None => self.ask_refused(close.pane, &done.terminal, people),
                 }
             }
-            EndOutcome::Failed(why) => {
+            EndOutcome::Failed(why) | EndOutcome::NotAnswered(why) => {
                 self.drop_held(done.id);
-                self.say_in_bar(pane, why);
+                self.say_in_bar(close.pane, why);
             }
         }
+    }
+
+    /// The terminal of `held`, whose end was `ending`, has ended: its closes
+    /// go on, and it is removed after the last.
+    fn close_after_end(&mut self, ending: u64, held: &HeldClose) {
+        self.strip.endings.removing.push(Removing { op: Some(held.op), asked: held.asked.clone() });
+        self.release_held(ending);
     }
 
     /// End terminal's end answered: nothing more once ended; asked again
@@ -168,7 +186,7 @@ impl Workspace {
         match outcome {
             EndOutcome::Ended => {}
             EndOutcome::Watched(people) => self.ask_end_again(pane, &done.machine, &done.terminal, people),
-            EndOutcome::Failed(why) => self.say(refusals::ending_terminal(why)),
+            EndOutcome::Failed(why) | EndOutcome::NotAnswered(why) => self.say(refusals::ending_terminal(why)),
         }
     }
 
@@ -184,7 +202,9 @@ impl Workspace {
                 };
                 self.ask_end_shell_again(target, people);
             }
-            EndOutcome::Failed(why) => self.say(refusals::ending(Theirs::name(what), why)),
+            EndOutcome::Failed(why) | EndOutcome::NotAnswered(why) => {
+                self.say(refusals::ending(Theirs::name(what), why));
+            }
         }
     }
 
@@ -234,20 +254,32 @@ impl Workspace {
             return true;
         }
         removing[i].op = None;
-        let (machine, terminal) = (removing[i].machine.clone(), removing[i].terminal.clone());
+        let (machine, terminal) = (removing[i].asked.machine().clone(), removing[i].asked.terminal.clone());
         self.effects.push(Effect::Remove { machine, terminal });
         true
+    }
+
+    /// Until when a quit asked for at `asked` waits, at `now`, for the closes
+    /// under way: none once it may go. What isn't done by then the next
+    /// launch finishes ([`last_run`]).
+    pub fn quit_waits_until(&self, asked: Instant, now: Instant) -> Option<Instant> {
+        let until = asked + QUIT_WAITS;
+        (now < until && self.is_closing()).then_some(until)
+    }
+
+    /// Whether an end or a removal is still to be answered by a machine that
+    /// is answering.
+    fn is_closing(&self) -> bool {
+        let endings = &self.strip.endings;
+        let ending = endings.list.iter().map(|e| &e.machine);
+        ending.chain(endings.removing.iter().map(|r| r.asked.machine())).any(|machine| !self.dulled(machine))
     }
 
     /// Whether `session` on `machine` still has a pane hidden while its
     /// terminal's end is answered: it isn't left meanwhile.
     pub(super) fn hides_in(&self, machine: &MachineId, session: &SessionId) -> bool {
-        self.strip.endings.list.iter().any(|e| match e.what {
-            EndFor::Close { pane, .. } => {
-                self.place_of_pane(pane).is_some_and(|p| &p.machine == machine && &p.session == session)
-            }
-            EndFor::Command { .. } | EndFor::Shell { .. } => false,
-        })
+        let mut asked = self.strip.endings.list.iter().filter_map(|e| e.what.asked());
+        asked.any(|a| a.machine() == machine && &a.place.session == session)
     }
 }
 

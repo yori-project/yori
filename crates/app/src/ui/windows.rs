@@ -23,13 +23,19 @@ use crate::model::layout::WindowId as Win;
 /// [`App::wins`]: what draws in it, and what the pointer and keyboard do in
 /// it.
 pub(super) struct WinUi {
+    pub(super) native: super::window_kind::Native,
+    #[cfg(feature = "harness")]
+    pub(super) picture_frames: super::surface::PictureFrames,
+    pub(super) dressing: super::dressed::Dressing,
     pub(super) surface: Option<Surface>,
     pub(super) scene: Scene,
     pub(super) scale: f64,
     pub(super) pointer: (f32, f32),
     pub(super) drag: Option<Drag>,
-    pub(super) last_click: Option<(Instant, Target)>,
+    pub(super) last_click: Option<super::pointer_down::Click>,
     pub(super) hover: Option<Target>,
+    /// The node of the window what the pointer is over is in.
+    pub(super) hover_in: Option<crate::model::blocks::NodeId>,
     pub(super) focused: bool,
     pub(super) occluded: bool,
     /// Whether the window takes input methods now: only while the focused
@@ -57,11 +63,7 @@ pub(super) struct WinUi {
     /// A Control-click on macOS is held: it went down as a right click,
     /// and comes up as one.
     pub(super) ctrl_click: bool,
-    /// Trackpad scrolling not yet a whole row.
-    pub(super) scroll_pixels: f32,
-    /// Wheel steps not yet a whole row (X11's smooth scrolling gives
-    /// fractions of a notch).
-    pub(super) scroll_rows: f32,
+    pub(super) wheel: super::wheel::Wheel,
     pub(super) frame_due: Option<Instant>,
     pub(super) last_frame: Option<Instant>,
     /// The pane the mouse encoder last reported for.
@@ -71,6 +73,7 @@ pub(super) struct WinUi {
     /// The model's version this window last drew: it
     /// draws again of itself once the model is newer.
     pub(super) drawn: u64,
+    pub(super) presented_layout: u64,
     /// A frame has been asked of the window and not drawn yet.
     pub(super) frame_asked: bool,
     /// The pointer it was last given.
@@ -89,13 +92,18 @@ pub(super) struct WinUi {
 impl Default for WinUi {
     fn default() -> WinUi {
         WinUi {
+            native: Default::default(),
             surface: None,
             scene: Scene::default(),
+            #[cfg(feature = "harness")]
+            picture_frames: Default::default(),
+            dressing: Default::default(),
             scale: 1.0,
             pointer: (-1.0, -1.0),
             drag: None,
             last_click: None,
             hover: None,
+            hover_in: None,
             focused: false,
             occluded: false,
             ime_allowed: None,
@@ -110,13 +118,13 @@ impl Default for WinUi {
             os_over: false,
             os_dropped: None,
             ctrl_click: false,
-            scroll_pixels: 0.0,
-            scroll_rows: 0.0,
+            wheel: Default::default(),
             frame_due: None,
             last_frame: None,
             mouse_pane: None,
             title: String::new(),
             drawn: 0,
+            presented_layout: 0,
             frame_asked: false,
             cursor: None,
             pane_onto: None,
@@ -254,29 +262,11 @@ impl App {
         }
         let raise = self.workspace.take_raise();
         let open: Vec<Win> = self.workspace.layout.windows().to_vec();
-        // Closed by the model: its OS window goes with what it had.
-        let gone: Vec<Win> = self.wins.keys().copied().filter(|w| !open.contains(w)).collect();
-        for w in gone {
-            let Some(ui) = self.wins.remove(&w) else { continue };
-            if let Some(s) = &ui.surface {
-                self.winit_ids.remove(&s.window.id());
-            }
-            // A tab it was dragging goes with it: the window it was over
-            // draws no gap for it any more.
-            if let Some(over) = ui.drag_out.and_then(|d| d.over)
-                && let Some(o) = self.wins.get_mut(&over)
-            {
-                o.foreign = None;
-                if let Some(s) = &o.surface {
-                    s.window.request_redraw();
-                    o.frame_asked = true;
-                    self.asks += 1;
-                }
-            }
-        }
+        self.close_gone_windows(&open);
         // Opened by the model: each window's own OS window.
         for w in open {
             if self.wins.get(&w).is_some_and(|u| u.surface.is_some()) {
+                self.sync_window_kind(event_loop, w);
                 continue;
             }
             if let Err(why) = self.open_os_window(event_loop, w) {
@@ -297,6 +287,34 @@ impl App {
         self.retitle();
         self.redraw_stale();
         self.sync_review_windows(event_loop);
+    }
+
+    fn close_gone_windows(&mut self, open: &[Win]) {
+        // Closed by the model: its OS window goes with what it had.
+        let gone: Vec<Win> = self.wins.keys().copied().filter(|w| !open.contains(w)).collect();
+        for w in gone {
+            let Some(ui) = self.wins.remove(&w) else { continue };
+            ui.dressing.window_closed(w);
+            self.release_fonts();
+            if let Some(gpu) = &mut self.gpu {
+                gpu.forget_window(Some(w));
+            }
+            if let Some(s) = &ui.surface {
+                self.winit_ids.remove(&s.window.id());
+            }
+            // A tab it was dragging goes with it: the window it was over
+            // draws no gap for it any more.
+            if let Some(over) = ui.drag_out.and_then(|d| d.over)
+                && let Some(o) = self.wins.get_mut(&over)
+            {
+                o.foreign = None;
+                if let Some(s) = &o.surface {
+                    s.window.request_redraw();
+                    o.frame_asked = true;
+                    self.asks += 1;
+                }
+            }
+        }
     }
 
     /// Each window's title, for the Dock's list, Mission Control and

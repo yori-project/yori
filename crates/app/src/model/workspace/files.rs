@@ -25,10 +25,12 @@ pub use ops::{DropOutcome, FileOpEffect, FileOpError, FileOpNotice};
 pub use sidebar_menu::{SidebarMenu, SidebarMenuAction, SidebarMenuItem, SidebarMenuTarget};
 
 use super::super::files::{self as f, Ask, Asker, Purpose, Refusal};
+use super::reveal::ScrolledList;
 use super::*;
 use crate::language::Said;
 use crate::language::Theirs;
 use crate::language::messages::refusals;
+use crate::model::blocks::Block;
 use std::path::Path;
 pub(super) use viewer_tabs::give_read;
 pub use viewer_work::{ViewerJob, ViewerMade, ViewerWork, ViewerWorkDone};
@@ -97,11 +99,28 @@ impl Workspace {
         owned && self.files.toggled.contains(machine)
     }
 
-    /// The folders button shows the machine's starting folder directly: while
-    /// `machine`'s folders are shown its tree is open (starting folder listed,
-    /// once it can be); hidden, it's closed.
+    /// A files list needs home independently of the saved machine toggle.
+    pub(super) fn sync_file_lists(&mut self) {
+        let visible = self
+            .windows()
+            .any(|(id, state)| state.tree.is_some() && self.placement_of(id).is_some_and(|p| p.places().shows_files()));
+        if self.files.list_visible == visible {
+            return;
+        }
+        self.files.list_visible = visible;
+        let machines: Vec<_> = self.machines.visible_owned().map(|m| m.id.clone()).collect();
+        for machine in machines {
+            self.sync_tree(&machine);
+        }
+    }
+
+    pub(super) fn needs_home(&self, machine: &MachineId) -> bool {
+        self.folders_shown(machine)
+            || (self.files.list_visible && self.machines.visible_owned().any(|m| &m.id == machine))
+    }
+
     pub(super) fn sync_tree(&mut self, machine: &MachineId) {
-        let shown = self.folders_shown(machine);
+        let shown = self.needs_home(machine);
         let open = self.files.trees.get(machine).is_some_and(|t| t.open);
         if shown == open || (shown && self.refused_on(machine).is_some()) {
             return;
@@ -201,12 +220,12 @@ impl Workspace {
         let visible = on_screen.then(|| self.folders_on_screen());
         for id in shown {
             let pins_open = self.files.trees.get(&id).is_some_and(|t| t.open_pins().next().is_some());
-            if !(self.folders_shown(&id) || pins_open) || self.refused_on(&id).is_some() {
+            if !(self.needs_home(&id) || pins_open) || self.refused_on(&id).is_some() {
                 continue;
             }
             let only = visible.as_ref().map(|v| v.get(&id).cloned().unwrap_or_default());
             self.read_again(&id, only.as_ref());
-            if self.folders_shown(&id) {
+            if self.needs_home(&id) {
                 self.sync_tree(&id);
                 self.check_pins(&id);
             }
@@ -227,13 +246,23 @@ impl Workspace {
     /// key: an entry's folder, an open folder itself, an open pin's
     /// folder, and the folder a note row speaks for.
     fn folders_on_screen(&self) -> BTreeMap<MachineId, BTreeSet<String>> {
+        let mut out: BTreeMap<MachineId, BTreeSet<String>> = BTreeMap::new();
+        for list in self.scrolled_lists(&self.list_ids(&[Block::Machines, Block::Files])) {
+            for (machine, folders) in self.folders_in_view(&list) {
+                out.entry(machine).or_default().extend(folders);
+            }
+        }
+        out
+    }
+
+    /// Those of [`Workspace::folders_on_screen`] in the list `list`.
+    fn folders_in_view(&self, list: &ScrolledList) -> BTreeMap<MachineId, BTreeSet<String>> {
         use super::super::sidebar::Row;
-        let (rows, _) = super::super::sidebar::rows(self);
-        let view = super::super::sidebar::split(self, self.win().window.1).machines;
-        let (top, bottom) = (self.win().sidebar_scroll, self.win().sidebar_scroll + view);
+        let top = self.win().scroll_of(&list.id);
+        let bottom = top + list.view;
         let parent = |path: &str| Path::new(path).parent().map(|p| p.display().to_string()).unwrap_or_default();
         let mut out: BTreeMap<MachineId, BTreeSet<String>> = BTreeMap::new();
-        for p in rows.iter().filter(|p| p.y + p.h > top && p.y < bottom) {
+        for p in list.rows.placed.iter().filter(|p| p.y + p.h > top && p.y < bottom) {
             let (machine, folders) = match &p.row {
                 Row::FolderNav { machine, current, .. } => (machine, vec![current.clone()]),
                 Row::Entry { machine, path, folder: true, expanded: true, .. } => {

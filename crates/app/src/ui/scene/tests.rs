@@ -1,7 +1,19 @@
+mod access;
+mod asked;
+mod backgrounds;
+mod empty_blocks;
+mod recorded;
+mod terminal_sizes;
+mod worst_layout;
+
 use super::*;
+use crate::model::blocks::LookNumbers;
 use crate::model::files::InTree;
 use crate::model::keymap::Keymap;
+use crate::model::layouts::read;
 use crate::model::strip;
+use crate::model::workspace::tests::{T, connected, terminal};
+use yori_client::TerminalState;
 
 fn workspace(sidebar: bool) -> Workspace {
     let mut w = Workspace::new(Keymap::defaults(Platform::Mac), None, "box".into(), None);
@@ -15,12 +27,15 @@ fn the_window_follows_the_design_with_nothing_across_the_top_or_bottom() {
     let g = geometry(&w, &Theme::dark(), (8.0, 20.0));
     // The sidebar's card (4 px short of its 260 px), then one 10 px gap
     // between every card: the edges, the strip's 36 px card, the panes.
-    assert_eq!(g.pane_area, Rect::new(256.0 + 10.0, 10.0 + 36.0 + 10.0, 1440.0 - 266.0 - 10.0, 900.0 - 20.0 - 46.0));
+    assert_eq!(
+        g.pane_area,
+        Some(Rect::new(256.0 + 10.0, 10.0 + 36.0 + 10.0, 1440.0 - 266.0 - 10.0, 900.0 - 20.0 - 46.0))
+    );
     assert_eq!(g.gap, 10.0);
     assert_eq!(g.bar, 41.0);
     // Collapsed, the rail's 44 px moved one inset in, then the gap.
     let rail = geometry(&workspace(false), &Theme::dark(), (8.0, 20.0));
-    assert_eq!(rail.pane_area.x, 6.0 + 44.0 - 4.0 + 10.0);
+    assert_eq!(rail.pane_area.unwrap().x, 6.0 + 44.0 - 4.0 + 10.0);
 }
 
 #[test]
@@ -34,12 +49,14 @@ fn jump_anywhere_ends_the_strip_and_the_sidebar_starts_level_with_the_panes() {
         let look = Look {
             languages: &crate::language::Languages::default(),
             theme: &theme,
+            dressed: None,
             mono_size: 13.0,
             ui_size: 13.0,
             cell: (8.0, 20.0),
             platform: Platform::Mac,
             focused: true,
             hover: None,
+            hover_in: None,
             pointer: (-1.0, -1.0),
             terminals: &terminals,
             blink_on: true,
@@ -62,8 +79,9 @@ fn jump_anywhere_ends_the_strip_and_the_sidebar_starts_level_with_the_panes() {
         assert_eq!((b.y, b.h), (10.0, 36.0), "a card as tall as the strip's");
         assert!(b.x >= s.new_tab.unwrap().right() + strip::GAP, "after `+`");
         // The sidebar's logo from the panes' top, its rows under it.
-        let logo = crate::model::sidebar_top::rows_top(&w) - crate::model::sidebar_top::LOGO_ROW;
-        assert_eq!(logo, g.pane_area.y, "sidebar {sidebar}");
+        let logo =
+            crate::model::sidebar_top::rows_top(&w, s.places.sidebar().unwrap()) - crate::model::sidebar_top::LOGO_ROW;
+        assert_eq!(logo, g.pane_area.unwrap().y, "sidebar {sidebar}");
     }
 }
 
@@ -115,7 +133,7 @@ fn a_question_asked_in_a_view_is_drawn_at_its_foot() {
     let mut w = workspace(true);
     w.set_geometry(geometry(&w, &Theme::dark(), (8.0, 20.0)));
     w.run(Command::Settings, &[]).unwrap();
-    let pane = w.layout.focused().unwrap();
+    let pane = w.layout.stored_focus().unwrap();
     let action = Asked::Forget { machine: MachineId::new("aaaa"), leave: None, forget: true };
     let (text, confirm) = ("Discard the changes to notes.txt? This can't be undone.".into(), "Discard changes".into());
     w.win_mut().prompt = Some(Prompt { text, confirm, dimmed: None, action, pane: Some(pane) });
@@ -145,18 +163,44 @@ fn a_question_longer_than_its_box_is_drawn_whole() {
     assert_eq!(drawn.collect::<Vec<_>>().join(" "), question);
 }
 
+/// A window with two terminals, measured, whose layout is the file's with
+/// `root`.
+fn showing(root: &str) -> T {
+    let mut w = connected(None, vec![terminal("a", TerminalState::Running), terminal("b", TerminalState::Running)]);
+    let layout = read(&format!(r#"{{ "format": 1, "root": {root} }}"#)).expect(root);
+    w.layouts.yoris = layout.tree(&LookNumbers::default()).into();
+    w.set_window((1440.0, 900.0), None);
+    let measured = geometry(&w, &Theme::dark(), (8.0, 20.0));
+    w.set_geometry(measured);
+    w.take_effects();
+    w
+}
+
 fn scene(w: &Workspace) -> Scene {
+    scene_in(w, None)
+}
+
+fn scene_in(w: &Workspace, dressed: Option<&crate::ui::dressed::Dressed>) -> Scene {
+    with_look(dressed, |look, fonts| build(w, look, fonts))
+}
+
+pub(in crate::ui) fn with_look<R>(
+    dressed: Option<&crate::ui::dressed::Dressed>,
+    draw: impl FnOnce(&Look, &mut Fonts) -> R,
+) -> R {
     let theme = Theme::dark();
     let terminals = super::super::terminal::Terminals::default();
     let look = Look {
         languages: &crate::language::Languages::default(),
-        theme: &theme,
+        theme: dressed.map_or(&theme, |d| &d.theme),
+        dressed: dressed.map(|d| d.root()),
         mono_size: 13.0,
         ui_size: 13.0,
         cell: (8.0, 20.0),
         platform: Platform::Mac,
         focused: true,
         hover: None,
+        hover_in: None,
         pointer: (-1.0, -1.0),
         terminals: &terminals,
         blink_on: true,
@@ -166,7 +210,7 @@ fn scene(w: &Workspace) -> Scene {
         find: None,
         link: None,
     };
-    build(w, &look, &mut Fonts::bundled())
+    draw(&look, &mut Fonts::bundled())
 }
 
 fn at(s: &Scene, x: f32, y: f32) -> Option<Target> {
@@ -190,8 +234,11 @@ fn only_the_band_above_the_sidebars_rows_and_the_strips_empty_end_move_the_windo
     assert_eq!(at(&s, 20.0, 10.0), Some(Target::MoveWindow));
     let jump = s.hits.iter().find(|h| h.target == Target::Jump).unwrap().rect;
     assert_eq!(at(&s, jump.x + 4.0, jump.y + 4.0), Some(Target::Jump));
-    assert_eq!(at(&s, 260.0, 10.0), Some(Target::SidebarEdge));
-    assert_ne!(at(&s, 20.0, crate::model::sidebar_top::ROWS_TOP + 1.0), Some(Target::MoveWindow));
+    assert_eq!(at(&s, 260.0, 10.0), Some(Target::Edge { node: "sidebar".into(), across: true }));
+    assert_ne!(
+        at(&s, 20.0, s.places.spot(crate::model::blocks::MACHINES).unwrap().slot.y + 1.0),
+        Some(Target::MoveWindow)
+    );
     // The rail's top, above its first machine; the box is the strip's.
     let rail = scene(&workspace(false));
     assert_eq!(at(&rail, 20.0, 10.0), Some(Target::MoveWindow));
@@ -211,7 +258,7 @@ fn an_open_extension_beside_the_panes_leaves_jump_anywhere_at_the_right_edge() {
     let mut w = workspace(true);
     let drawn = |w: &mut Workspace| {
         w.set_geometry(geometry(w, &Theme::dark(), (8.0, 20.0)));
-        (w.win().geometry.unwrap().pane_area.w, scene(w).jump.unwrap().0)
+        (w.win().geometry.unwrap().pane_area.unwrap().w, scene(w).jump.unwrap().0)
     };
     let (panes, jump) = drawn(&mut w);
     w.win_mut().panel.run_sample();

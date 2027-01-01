@@ -100,7 +100,7 @@ impl Workspace {
             Ok(()) => return Ok(Lift::Own),
             Err(why) => why,
         };
-        let Some(place) = self.place_of_pane(pane).cloned() else { return Err(stays) };
+        let Some((place, _)) = self.strip.pane_keys.get(&pane).cloned() else { return Err(stays) };
         let shared = self.place_session(&place).is_some_and(|s| s.shared);
         if is_provisional(&place) || !shared || self.role(&place) != Role::Owner || self.alone_in_its_tab(pane) {
             return Err(stays);
@@ -128,7 +128,8 @@ impl Workspace {
     /// ([`Workspace::on_moved_private`]), and the pane stays as it is
     /// until its machine lists the terminal in its new session.
     pub fn move_to_private(&mut self, pane: PaneId, slot: PrivateSlot) -> Result<(), Said> {
-        let Some(place) = self.place_of_pane(pane).cloned() else {
+        self.require_tab_pane(pane)?;
+        let Some((place, _)) = self.strip.pane_keys.get(&pane).cloned() else {
             return Err(refusals::only_session_panes().into());
         };
         if is_provisional(&place) {
@@ -149,14 +150,7 @@ impl Workspace {
         if self.strip.going_private.len() >= MAX_GOING {
             return Err(refusals::too_many_moves().into());
         }
-        let at = match slot {
-            PrivateSlot::AfterItsGroup => At::After(place.clone()),
-            PrivateSlot::BeforeGroupOf(tab) => match self.place_of_tab(tab) {
-                Some(before) => At::Before(before.clone()),
-                None => At::End,
-            },
-            PrivateSlot::End => At::End,
-        };
+        let at = self.private_tab_position(slot, &place);
         self.strip.next_op += 1;
         let op = self.strip.next_op;
         let window = self.layout.current();
@@ -170,6 +164,17 @@ impl Workspace {
         });
         self.effects.push(Effect::MovePrivate { machine: place.machine, terminal, op });
         Ok(())
+    }
+
+    fn private_tab_position(&self, slot: PrivateSlot, from: &Place) -> At {
+        match slot {
+            PrivateSlot::AfterItsGroup => At::After(from.clone()),
+            PrivateSlot::BeforeGroupOf(tab) => match self.place_of_tab(tab) {
+                Some(before) => At::Before(before.clone()),
+                None => At::End,
+            },
+            PrivateSlot::End => At::End,
+        }
     }
 
     /// The machine answered ask `op` ([`Effect::MovePrivate`]): the new

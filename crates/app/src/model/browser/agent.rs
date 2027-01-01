@@ -15,7 +15,7 @@ pub struct PendingAsk {
 
 /// Ephemeral consent state for one Preview or Agent browser pane.
 ///
-/// Never persisted to `layout.json` and never granted on `BrowserMode::Browse`.
+/// Never persisted to `window-state.json` and never granted on `BrowserMode::Browse`.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub enum AgentConsent {
     /// No agent has asked to drive this pane.
@@ -79,4 +79,43 @@ pub fn err_reply(message: impl Into<String>) -> BrowserReply {
 /// Build a success [`BrowserReply`] from a JSON value.
 pub fn ok_reply(value: &serde_json::Value) -> BrowserReply {
     BrowserReply { ok: true, result_json: value.to_string(), error: String::new() }
+}
+
+/// Whether `path` is a safe DevTools discovery HTTP request target (`/json...`
+/// without whitespace or ASCII control characters).
+pub(crate) fn is_safe_cdp_path(path: &str) -> bool {
+    path.starts_with("/json") && path.bytes().all(|b| b > 0x20 && b != 0x7f)
+}
+
+/// Extract a sanitized DevTools discovery path from JSON params, defaulting to
+/// `"/json/version"` whenever missing or unsafe.
+pub(crate) fn sanitize_cdp_path(params_json: &str) -> String {
+    serde_json::from_str::<serde_json::Value>(params_json)
+        .ok()
+        .and_then(|v| v.get("path").and_then(serde_json::Value::as_str).map(str::to_string))
+        .filter(|p| is_safe_cdp_path(p))
+        .unwrap_or_else(|| "/json/version".into())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sanitize_cdp_path_rejects_control_chars_whitespace_and_non_json_paths() {
+        assert_eq!(sanitize_cdp_path(r#"{"path":"/json/list"}"#), "/json/list");
+        assert_eq!(sanitize_cdp_path(r#"{"path":"/json/version"}"#), "/json/version");
+        for bad in [
+            r#"{"path":"/json/list HTTP/1.1\r\nX-Injected: 1"}"#,
+            r#"{"path":"/json/list\r\n"}"#,
+            r#"{"path":"/json/list\n"}"#,
+            r#"{"path":"/json/list\tfoo"}"#,
+            r#"{"path":"/json/list\u007f"}"#,
+            r#"{"path":"/etc/passwd"}"#,
+            r#"{"path":"http://evil/json"}"#,
+            r#"{}"#,
+        ] {
+            assert_eq!(sanitize_cdp_path(bad), "/json/version", "expected fallback for {bad}");
+        }
+    }
 }

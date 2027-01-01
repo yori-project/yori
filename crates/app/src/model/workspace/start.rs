@@ -1,12 +1,13 @@
-//! A new workspace, and how it restores what `layout.json` kept: the window,
+//! A new workspace, and how it restores what `window-state.json` kept: the window,
 //! the strip and the files at once, a session's tabs once this machine has
 //! listed its sessions.
 
+use super::super::blocks::Block;
 use super::super::connect::Connect;
 use super::super::keymap::Keymap;
 use super::super::layout::{Layout, WindowId};
 use super::super::machines::{MachineId, Machines, Place};
-use super::super::pane::ScreenSetup;
+use super::super::panes::Panes;
 use super::super::persist::Saved;
 use super::super::run::Run;
 use super::super::settings::LocalEcho;
@@ -36,7 +37,7 @@ impl Workspace {
         let before = saved.as_ref().filter(|s| !s.tabs.is_empty()).map(|s| (s.tabs.clone(), s.active));
         let mut w = Workspace {
             layout: Layout::new(),
-            panes: BTreeMap::new(),
+            panes: Panes::default(),
             browsers: super::super::browser::state::BrowserState::default(),
             machines,
             sandbox,
@@ -75,7 +76,6 @@ impl Workspace {
             editor_opens: 0,
             #[cfg(test)]
             replies_at: None,
-            setup: ScreenSetup::default(),
             recent: Vec::new(),
             extensions: Vec::new(),
             settings_tab: None,
@@ -112,7 +112,7 @@ impl Workspace {
             bell_asks: BTreeMap::new(),
             settings_section: Section::General,
             settings_menu: SectionMenu::Idle,
-            content_margins: 0.0,
+            layouts: super::layouts::Layouts::default(),
             settings_scroll: 0.0,
             settings_page: 0.0,
             settings_most: 0.0,
@@ -156,13 +156,16 @@ fn initial_machines_and_sandbox(
 impl Workspace {
     fn restore_saved(&mut self, saved: &Saved) {
         self.restore_strip(saved);
+        self.restore_closes(saved);
+        self.layouts.warned.clone_from(&saved.window.warned_layouts);
+        self.layouts.low_contrast.clone_from(&saved.window.low_contrast);
         self.restore_windows(saved);
         self.restore_files(saved);
         self.restore_browsers(saved);
         self.machine_settings.setup.shown.clone_from(&saved.window.setup_shown);
     }
 
-    /// What `layout.json` kept of files: which machines show their
+    /// What `window-state.json` kept of files: which machines show their
     /// folders, hidden files, collapsed groups, and the viewer tabs, each
     /// read once its machine lists its sessions.
     fn restore_files(&mut self, saved: &Saved) {
@@ -199,8 +202,7 @@ impl Workspace {
     }
 
     /// Once this machine has listed its sessions: part 1's tabs move into
-    /// their structures, and with no tab at all the first
-    /// launch opens one, with a new terminal in the home folder.
+    /// their structures, and a first tab is due if there is none.
     pub(super) fn restore_if_ready(&mut self) {
         if self.restored
             || self.win().geometry.is_none()
@@ -216,21 +218,31 @@ impl Workspace {
         }
         self.rebuild();
         self.send_ops();
-        let no_terminal_tabs = self.layout.tabs().iter().all(|t| self.is_own_tab(t.focus));
-        let local_lost = matches!(self.local_connection, Some(yori_client::Connection::Lost));
-        if !self.machines.remote_only
-            && no_terminal_tabs
-            && (self.should_defer_default_shell()
-                || (self.new_session(Run::Shell).is_err() && (self.sandbox.hides_local() || local_lost)))
-        {
-            self.sandbox.deferred_default_shell = true;
-        }
+        self.strip.endings.first_tab_due = !self.machines.remote_only;
         self.settle_kept_selections();
         self.keep_machines();
     }
 
     pub(super) fn should_defer_default_shell(&self) -> bool {
         sandbox_routing_pending(&self.sandbox)
+    }
+
+    /// With no tab at all a launch opens one, with a new terminal in the home
+    /// folder, once no close of the last run can bring one back.
+    pub(super) fn open_first_tab_if_due(&mut self) {
+        if !self.strip.endings.first_tab_due || self.strip.endings.may_bring_back() {
+            return;
+        }
+        self.strip.endings.first_tab_due = false;
+        let has_panes = self.has_block(self.layout.current(), Block::Panes);
+        if has_panes && self.layout.tabs().iter().all(|t| self.is_own_tab(t.stored_focus())) {
+            let local_lost = matches!(self.local_connection, Some(yori_client::Connection::Lost));
+            if self.should_defer_default_shell()
+                || (self.new_session(Run::Shell).is_err() && (self.sandbox.hides_local() || local_lost))
+            {
+                self.sandbox.deferred_default_shell = true;
+            }
+        }
     }
 
     pub(super) fn listed_terminal(&self, machine: &MachineId, id: &TerminalId) -> Option<(SessionId, TerminalState)> {

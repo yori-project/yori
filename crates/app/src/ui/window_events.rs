@@ -5,6 +5,7 @@
 use super::ime::{ImeEvent, Source};
 use super::user_event::{UserEvent, automation_reason, window_event_reason};
 use super::{App, input, platform};
+use crate::config;
 use crate::model::keymap::Platform;
 use winit::application::ApplicationHandler;
 use winit::event::{ElementState, Ime, MouseButton, WindowEvent};
@@ -31,7 +32,7 @@ impl ApplicationHandler<UserEvent> for App {
         if self.ui().surface.is_some() {
             return;
         }
-        // The front window first, then every other one `layout.json` kept; the
+        // The front window first, then every other one `window-state.json` kept; the
         // front one ends up current.
         let front = self.ui_current;
         platform::no_os_tabs(event_loop);
@@ -64,9 +65,11 @@ impl ApplicationHandler<UserEvent> for App {
         let everywhere = !matches!(
             event,
             UserEvent::Wake
+                | UserEvent::Animation
                 | UserEvent::Paste { .. }
                 | UserEvent::Automation(_)
                 | UserEvent::GatherUsage(_)
+                | UserEvent::Config(config::Notice::UsageReports(_))
                 | UserEvent::Mic(_)
         );
         self.turn(event_loop, event.reason(), |app| {
@@ -132,8 +135,9 @@ impl App {
             }
             // More of the installed fonts is known: rows drawn without some for now again.
             UserEvent::Fonts if self.provisional => self.redraw(),
-            UserEvent::Fonts => {}
+            UserEvent::Fonts | UserEvent::Picture | UserEvent::Animation => {}
             UserEvent::Config(notice) => self.heard_config(notice),
+            UserEvent::Saving(problem) => self.heard_saver(problem),
             UserEvent::Mono(faces) => self.mono_loaded(faces),
             UserEvent::GatherUsage(round) => self.reporting.gather(round),
             other => self.picker_event(other),
@@ -182,12 +186,6 @@ impl App {
         match event {
             // Its close button.
             WindowEvent::CloseRequested => self.close_requested(),
-            WindowEvent::Resized(size) => self.resized(size),
-            WindowEvent::Moved(position) => {
-                self.workspace.set_window(self.workspace.win().window, Some((position.x, position.y)));
-                // Perhaps onto another display, of another refresh rate.
-                self.measure_refresh();
-            }
             WindowEvent::MouseWheel { delta, .. } if self.over_strip() => {
                 self.forget_panel_input();
                 // Over the strip, the wheel or trackpad scrolls it sideways,
@@ -207,15 +205,6 @@ impl App {
             WindowEvent::ScaleFactorChanged { scale_factor, .. } => self.scale_factor_changed(scale_factor),
             WindowEvent::ThemeChanged(theme) => self.system_appearance(Some(theme == winit::window::Theme::Dark)),
             WindowEvent::Focused(focused) => self.focused_changed(focused),
-            WindowEvent::Occluded(occluded) => {
-                self.ui_mut().occluded = occluded;
-                self.note_shown();
-                if occluded {
-                    self.workspace.win_mut().panel.cancel_paste();
-                } else {
-                    self.redraw();
-                }
-            }
             WindowEvent::ModifiersChanged(m) => self.modifiers_changed(&m),
             WindowEvent::KeyboardInput { event, is_synthetic: false, .. } => {
                 if event.state == ElementState::Pressed
@@ -263,29 +252,51 @@ impl App {
                     ElementState::Released => self.pointer_up(button),
                 }
             }
-            WindowEvent::RedrawRequested => {
-                // Given: drawn now, or nothing while hidden. One the app
-                // didn't ask for is the display server's: the window
-                // uncovered or shown (X11's Expose), which no other event says.
-                if !std::mem::take(&mut self.ui_mut().frame_asked) {
-                    self.because("the display server (exposed)");
+            WindowEvent::RedrawRequested => self.redraw_requested(),
+            other => self.desktop_event(other),
+        }
+    }
+
+    fn desktop_event(&mut self, event: WindowEvent) {
+        match event {
+            WindowEvent::Resized(size) => self.resized(size),
+            WindowEvent::Moved(position) => self.window_moved(position),
+            WindowEvent::DesktopStateChanged => {
+                self.note_shown();
+                if let Some(surface) = self.ui_mut().surface.as_mut() {
+                    surface.confirm_placement();
                 }
-                if !self.ui().occluded {
-                    // Exposed again after being minimised: shown again.
-                    if !self.workspace.win().window_shown {
-                        self.note_shown();
-                    }
-                    self.frame();
-                }
+                self.redraw_now();
             }
+            WindowEvent::BlurCapabilitiesChanged => self.blur_capabilities_changed(),
+            WindowEvent::Occluded(occluded) => self.occluded_changed(occluded),
             other => self.os_file_event(other),
+        }
+    }
+
+    pub(super) fn occluded_changed(&mut self, occluded: bool) {
+        if let Some(s) = self.ui_mut().surface.as_mut() {
+            s.mapped();
+        }
+        self.ui_mut().occluded = occluded;
+        self.note_shown();
+        if occluded {
+            self.workspace.win_mut().panel.cancel_paste();
+        } else {
+            self.redraw();
         }
     }
 
     fn focused_changed(&mut self, focused: bool) {
         self.ui_mut().focused = focused;
+        #[cfg(target_os = "linux")]
+        if focused && self.ui().native.requested.kind.behind != crate::model::layouts::window::Behind::Solid {
+            self.ui_mut().native.recheck = true;
+        }
         self.workspace.win_mut().window_focused = focused;
         if focused {
+            #[cfg(target_os = "linux")]
+            self.assets.motion.revisit();
             self.workspace.layout.touch(self.ui_current);
         }
         self.note_shown();
@@ -314,6 +325,9 @@ impl App {
 
     /// Handle vertical and horizontal wheel/trackpad scrolling over panes.
     fn mouse_wheel(&mut self, delta: winit::event::MouseScrollDelta) {
+        if self.layout_in_transition() {
+            return;
+        }
         let (cols, rows) = self.wheel_delta(delta);
         let (x, y) = self.ui().pointer;
         let shift = self.modifiers.held.shift;
@@ -333,33 +347,29 @@ impl App {
         }
     }
 
-    pub(super) fn wheel_delta(&mut self, delta: winit::event::MouseScrollDelta) -> (isize, isize) {
-        match delta {
-            winit::event::MouseScrollDelta::LineDelta(x, y) => {
-                // Fractions of a notch add up, never each rounded.
-                self.ui_mut().scroll_rows -= y * 3.0;
-                let rows = self.ui().scroll_rows.trunc();
-                self.ui_mut().scroll_rows -= rows;
-                ((-x * 4.0).round() as isize, rows as isize)
-            }
-            winit::event::MouseScrollDelta::PixelDelta(p) => {
-                let logical = p.to_logical::<f64>(self.ui_mut().scale);
-                self.ui_mut().scroll_pixels -= logical.y as f32;
-                let rows = (self.ui().scroll_pixels / self.cell.1).trunc();
-                self.ui_mut().scroll_pixels -= rows * self.cell.1;
-                ((-logical.x as f32 / self.cell.0.max(1.0)).round() as isize, rows as isize)
-            }
-        }
+    fn wheel_delta(&mut self, delta: winit::event::MouseScrollDelta) -> (isize, isize) {
+        let (x, y) = self.ui().pointer;
+        let scale = self.ui().scale;
+        let cell = if self.overlay_open() { self.personal_cell() } else { self.cell_there(x, y) };
+        let target = self.ui().scene.hit(x, y).map(|hit| (hit.node.clone(), hit.target.clone()));
+        self.ui_mut().wheel.convert(delta, scale, cell, target)
     }
 
     /// The current window is now `size`: its surface, the model's window
     /// and the frame follow.
     pub(super) fn resized(&mut self, size: winit::dpi::PhysicalSize<u32>) {
+        if matches!(self.ui().drag, Some(super::Drag::Layout(_))) {
+            self.cancel_drag();
+        }
         let cur = self.ui_current;
         if let (Some(s), Some(gpu)) = (self.wins.get_mut(&cur).and_then(|u| u.surface.as_mut()), &self.gpu) {
-            s.config.width = size.width.max(1);
-            s.config.height = size.height.max(1);
-            s.surface.configure(&gpu.device, &s.config);
+            s.resize(gpu, size);
+            if size.width > 0
+                && size.height > 0
+                && let Some(bounds) = s.normal_bounds()
+            {
+                bounds.size = size;
+            }
         }
         let logical = size.to_logical::<f64>(self.ui().scale);
         self.workspace.set_window((logical.width as f32, logical.height as f32), None);
@@ -381,7 +391,7 @@ impl App {
     fn scale_factor_changed(&mut self, scale_factor: f64) {
         self.ui_mut().scale = scale_factor;
         self.workspace.browsers.scale = scale_factor as f32;
-        self.workspace.set_screen_setup(self.screen_setup());
+        self.setup_screen();
         self.redraw();
     }
 }

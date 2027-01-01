@@ -33,12 +33,14 @@ fn on_canvas<T>(draw: impl FnOnce(&mut Canvas) -> T) -> (Scene, T) {
     let look = Look {
         languages: &crate::language::Languages::default(),
         theme: &theme,
+        dressed: None,
         mono_size: 13.,
         ui_size: 13.,
         cell: (8., 20.),
         platform: Platform::Mac,
         focused: true,
         hover: None,
+        hover_in: None,
         pointer: (-1., -1.),
         terminals: &terminals,
         blink_on: true,
@@ -147,7 +149,7 @@ fn a_review_asks_before_it_shows_fingerprints_and_fits_the_page() {
 
 #[test]
 fn beside_the_panes_there_is_only_ever_a_running_extension_under_its_name() {
-    let side = |p: &Panel| on_canvas(|c| crate::ui::panel::draw(c.s, p, c.look, c.fonts)).0;
+    let side = |p: &Panel| on_canvas(|c| crate::ui::panel::draw(c.s, p, VIEW, c.look, c.fonts)).0;
     let mut panel = Panel::reviewing(package::fixtures().remove(0));
     panel.browser.open = false;
     assert!(!panel.running());

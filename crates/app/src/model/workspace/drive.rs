@@ -18,7 +18,11 @@ use yori_client::{Member, Role};
 impl Workspace {
     /// The focused pane, if its terminal runs, or why not.
     fn drivable_pane(&self) -> Result<&Pane, Said> {
-        let Some(pane) = self.layout.focused().and_then(|p| self.panes.get(&p)) else {
+        self.drivable(self.keyboard_pane())
+    }
+
+    fn drivable(&self, pane: Option<PaneId>) -> Result<&Pane, Said> {
+        let Some(pane) = pane.and_then(|p| self.panes.get(&p)) else {
             return Err(refusals::no_terminal().into());
         };
         if !pane.status.takes_keys() {
@@ -73,11 +77,44 @@ impl Workspace {
     /// ⌘Y and `drive.hand-over [person]`: to `who`
     /// (their name, and their fingerprint's ends where two share it), who
     /// watches the focused pane's terminal and may drive; with nobody
-    /// named, to the first who asks. Only on the focused pane: nothing
-    /// falls back to another (product.md, "Unknown input never falls back
-    /// to the current thing").
+    /// named, to the first who asks ([`Workspace::pane_answered`]).
     pub(super) fn hand_over(&mut self, who: Option<&str>) -> Result<(), Said> {
-        let pane = self.drivable_pane()?;
+        self.give(self.pane_answered(who), who)
+    }
+
+    /// The card's "Hand over": `pane`, to the first who asks.
+    pub fn hand_over_in(&mut self, pane: PaneId) -> Result<(), Said> {
+        self.answer_in(pane, |w| w.give(Some(pane), None))
+    }
+
+    /// The card's "Not now": turn down the first who asks to drive `pane`.
+    pub fn not_now_in(&mut self, pane: PaneId) -> Result<(), Said> {
+        self.answer_in(pane, |w| w.turn_down(Some(pane), None))
+    }
+
+    /// A click on the driver's card of `pane`, which is chosen if a person can
+    /// see it: the keyboard stays where it is for one they can't.
+    fn answer_in(&mut self, pane: PaneId, answer: impl FnOnce(&mut Self) -> Result<(), Said>) -> Result<(), Said> {
+        if self.is_shown(pane) {
+            self.focus(pane);
+        }
+        self.run_checked(answer)
+    }
+
+    /// The pane an answer to an ask is about: the focused one, or, where
+    /// nobody asks for that and nobody is named, the one whose card is in the
+    /// middle of the window. Nothing falls back to a pane whose card is over
+    /// it (product.md, "Unknown input never falls back to the current thing").
+    fn pane_answered(&self, who: Option<&str>) -> Option<PaneId> {
+        let focused = self.keyboard_pane();
+        if who.is_some() || focused.is_some_and(|pane| self.is_asked_for(pane)) {
+            return focused;
+        }
+        self.asked_for_without_room().or(focused)
+    }
+
+    fn give(&mut self, pane: Option<PaneId>, who: Option<&str>) -> Result<(), Said> {
+        let pane = self.drivable(pane)?;
         if !pane.is_driving() {
             return Err(refusals::you_dont_drive().into());
         }
@@ -90,10 +127,13 @@ impl Workspace {
         Ok(())
     }
 
-    /// The card's "Not now" and `drive.not-now [person]`:
-    /// turn down `who`'s ask, else the first's.
+    /// `drive.not-now [person]`: turn down `who`'s ask, else the first's.
     pub(super) fn not_now(&mut self, who: Option<&str>) -> Result<(), Said> {
-        let pane = self.drivable_pane()?;
+        self.turn_down(self.pane_answered(who), who)
+    }
+
+    fn turn_down(&mut self, pane: Option<PaneId>, who: Option<&str>) -> Result<(), Said> {
+        let pane = self.drivable(pane)?;
         if !pane.is_driving() {
             return Err(refusals::you_dont_drive().into());
         }
@@ -154,9 +194,15 @@ impl Workspace {
         out
     }
 
-    /// Whether `pane` is shown now: in the tab shown.
+    /// Whether `pane`, or another with its terminal, is shown now: in the tab
+    /// shown, where a person can see it.
     pub fn is_shown(&self, pane: PaneId) -> bool {
-        self.layout.active().is_some_and(|t| t.root.panes().contains(&pane))
+        self.is_among(pane, self.placement().in_view())
+    }
+
+    /// Whether `pane`, or another with its terminal, is one of `panes`.
+    pub(super) fn is_among(&self, pane: PaneId, panes: &[PaneId]) -> bool {
+        panes.iter().any(|one| *one == pane || self.panes.are_one(*one, pane))
     }
 
     /// Whom `tab`'s label shows asking to drive: the first
@@ -182,11 +228,11 @@ impl Workspace {
             return false;
         }
         if self.takes_typing(pane) {
+            let Some(to) = self.shown_pane(pane) else { return false };
             if let Some(p) = self.panes.get_mut(&pane) {
                 p.scroll_to_bottom();
             }
-            self.effects.push(Effect::Input { pane, bytes });
-            return true;
+            return self.type_into(&to, bytes);
         }
         self.say_keys_go_nowhere(pane);
         false

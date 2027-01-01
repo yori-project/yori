@@ -1,0 +1,35 @@
+{
+  "$schema": "../layout-schema-1.json",
+  "format": 1,
+  "root": {
+    "type": "row", "id": "window", "padding": 0,
+    "children": [
+      {
+        "type": "column", "id": "sidebar", "size": 260, "min": 200, "max": 400,
+        "if-no-room": "fold", "drag-edge": "right", "head": ["logo", "collapse"],
+        "padding": { "left": "inset", "top": "inset", "bottom": "inset" },
+        "children": [
+          { "type": "machines", "id": "machines" },
+          { "type": "agents", "id": "agents", "gap": 12, "lists": "window" },
+          { "type": "account", "id": "account", "gap": 0 }
+        ]
+      },
+      {
+        "type": "column", "id": "main", "min": { "inside": 392 }, "gap": "inset",
+        "padding": { "top": "inset", "right": "inset", "bottom": "inset" },
+        "children": [
+          { "type": "tabs", "id": "tabs" },
+          {
+            "type": "row", "id": "beside", "gap": "inset", "min": 0,
+            "children": [
+              { "type": "panes", "id": "panes", "min": 360 },
+              { "type": "chat", "id": "chat", "min": 360 },
+              { "type": "shells", "id": "shells", "min": 360 },
+              { "type": "extension", "id": "extension", "priority": 1, "if-no-room": { "cover": 684 } }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

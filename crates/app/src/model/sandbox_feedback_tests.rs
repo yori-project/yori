@@ -1188,6 +1188,7 @@ fn folder_picker_hit_targets_change_on_vm_replacement_and_new_terminal_honors_re
         rtt: std::time::Duration::from_millis(5),
         path: yori_client::Path::Direct { at: "10.0.0.2:4710".parse().unwrap(), lan: true },
     };
+    w.machines.set_star(&srv_id);
     w.effects.clear();
     w.run_quick_action(
         &Placed::Builtin(crate::model::quick_actions::Builtin::NewTerminal),
@@ -1202,8 +1203,7 @@ fn folder_picker_hit_targets_change_on_vm_replacement_and_new_terminal_honors_re
 
 fn test_geometry() -> crate::model::workspace::Geometry {
     crate::model::workspace::Geometry {
-        pane_area: crate::model::layout::Rect::new(268.0, 44.0, 1164.0, 848.0),
-        strip_right: 1432.0,
+        pane_area: Some(crate::model::layout::Rect::new(268.0, 44.0, 1164.0, 848.0)),
         cell_w: 8.0,
         cell_h: 20.0,
         gap: 6.0,
@@ -1213,6 +1213,7 @@ fn test_geometry() -> crate::model::workspace::Geometry {
         pad_x: 14.0,
         chat: None,
         shells: None,
+        theme_bar: 0.0,
     }
 }
 
@@ -1248,7 +1249,7 @@ fn new_terminal_respects_sandbox_only_routing_from_focused_host_pane() {
     w.on_connected();
     w.on_sessions(vec![]);
     w.run(crate::model::commands::Command::NewSession, &[]).unwrap();
-    let host_pane = w.layout.focused().unwrap();
+    let host_pane = w.layout.active().unwrap().stored_focus();
     let (sb_fp, sb_id) = ("2222222222222222", crate::model::machines::MachineId::new("2222222222222222"));
     w.on_machines(vec![sandbox_machine(sb_fp)]);
     let sb = w.machines.get_mut(&sb_id).unwrap();
@@ -1304,10 +1305,7 @@ fn unreachable_supervisor_stop_button_dispatches_stop_rpc_and_ignores_start() {
     w.press_sandbox(SandboxHit::Start);
     assert!(w.effects.is_empty());
     w.press_sandbox(SandboxHit::Stop);
-    assert!(matches!(
-        w.effects.as_slice(),
-        [Effect::Sandbox { effect: SandboxEffect::Action(SandboxOperation::Stop), .. }]
-    ));
+    assert!(matches!(w.effects.as_slice(), [Effect::Sandbox(_, SandboxEffect::Action(SandboxOperation::Stop))]));
 }
 
 #[test]
@@ -1385,7 +1383,7 @@ fn pane_dependent_quick_actions_bind_rendered_pane_and_reject_focus_change() {
     .unwrap()
     .surfaces;
     w.run(crate::model::commands::Command::NewSession, &[]).unwrap();
-    let pane_a = w.layout.focused().unwrap();
+    let pane_a = w.layout.active().unwrap().stored_focus();
     let drawn = w
         .quick_buttons(Surface::TopBar, &PressedAt::TopBar)
         .into_iter()
@@ -1397,7 +1395,7 @@ fn pane_dependent_quick_actions_bind_rendered_pane_and_reject_focus_change() {
     );
 
     w.run(crate::model::commands::Command::NewSession, &[]).unwrap();
-    let pane_b = w.layout.focused().unwrap();
+    let pane_b = w.layout.active().unwrap().stored_focus();
     assert_ne!(pane_a, pane_b);
     let err = w.run_quick_action_for(&drawn.placed, &PressedAt::TopBar, Some(&drawn.target)).unwrap_err();
     assert!(err.contains("target changed"), "expected stale target refusal, got: {err}");
@@ -1429,7 +1427,7 @@ fn split_and_folder_quick_actions_bind_rendered_pane_and_path() {
         crate::model::quick_actions::QuickActions { actions: parsed.actions, surfaces: parsed.surfaces };
 
     w.run(crate::model::commands::Command::NewSession, &[]).unwrap();
-    let pane_a = w.layout.focused().unwrap();
+    let pane_a = w.layout.active().unwrap().stored_focus();
     w.panes.get_mut(&pane_a).unwrap().folder = Some("/tmp/proj-a".into());
     let buttons = w.quick_buttons(Surface::TopBar, &PressedAt::TopBar);
     let split_btn = buttons.iter().find(|b| b.placed == Placed::Action("split-agent".into())).unwrap();

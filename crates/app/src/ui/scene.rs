@@ -3,9 +3,17 @@
 //! each clickable thing is. No GPU here, so layout is tested without a
 //! window; `gpu` turns a scene into pixels, for the window and for `shot`.
 
+mod access;
+mod background;
+pub(super) use background::Ink;
+pub use background::Painted;
+mod draggable;
+mod driver_card;
 mod frame;
 mod icons;
 mod item;
+mod items;
+mod layers;
 mod lifted;
 mod pane_card;
 mod pane_overlays;
@@ -13,17 +21,21 @@ mod strip_drag;
 mod tab_strip;
 mod target;
 
-use super::chrome;
 use super::text::{Face, Fonts};
 use crate::language::{Languages, Shown};
+use crate::model::blocks::{Block, NodeId, Places};
 use crate::model::keymap::Platform;
 use crate::model::layout::{PaneId, Rect, TabId};
 use crate::model::theme::{Rgba, Theme};
 use crate::model::workspace::{Geometry, Workspace};
+use crate::model::{chat, shells};
 pub(super) use frame::Frame;
 pub use frame::build;
+pub(super) use frame::{Drawing, build_at_scale};
 pub(super) use icons::{cog, globe, half_disc, magnifier, mark, note, rings, screen};
 pub use item::Item;
+pub(super) use layers::Layer;
+use std::sync::Arc;
 pub use strip_drag::{StripDrag, StripDrop};
 pub use target::Target;
 
@@ -52,19 +64,39 @@ pub struct Hit {
     pub target: Target,
     /// Its name, for a tooltip and screen readers; empty for none.
     pub label: Shown,
+    /// The node of the window it is in, where that may be drawn twice.
+    pub node: Option<NodeId>,
 }
 
 /// One frame.
 #[derive(Debug, Clone, Default)]
 pub struct Scene {
+    pub(super) layout_overlay: Option<super::layout_editor::Overlay>,
+    pub(super) backdrops: Vec<super::readable::Layer>,
+    pub(super) reading: Vec<super::readable::Area>,
+    pub(super) access: access::Access,
+    pub(super) window_id: Option<crate::model::layout::WindowId>,
+    pub(super) painted: f64,
+    pub(super) paint_commands: usize,
+    pub(super) device_scale: f32,
+    pub(super) pane_start: usize,
+    pub(super) over_budget: bool,
     /// The window's logical size.
     pub size: (f32, f32),
     /// The background.
     pub clear: Rgba,
+    pub(super) kind: crate::model::layouts::window::WindowKind,
+    /// Where each block was drawn: what the pointer goes by, as it does by
+    /// `hits`, whatever the model has come to since.
+    pub places: Arc<Places>,
     /// What to draw, back to front.
-    pub items: Vec<Item>,
+    pub items: items::Items,
     /// What can be clicked, later ones on top.
     pub hits: Vec<Hit>,
+    /// The pane that has the keyboard, whose row is lit in every list.
+    pub(super) keyboard: Option<PaneId>,
+    /// The node being drawn, which the hits then added are in.
+    pub(super) drawing: Option<NodeId>,
     /// Terminal rows drawn.
     pub rows_drawn: u64,
     /// The focused pane's cursor cell, for the input method's candidate window.
@@ -152,9 +184,22 @@ pub struct Scene {
 }
 
 impl Scene {
+    pub(super) fn transparent(&self) -> bool {
+        self.kind.behind != crate::model::layouts::window::Behind::Solid
+    }
+
+    pub(super) fn clear_color(&self) -> Rgba {
+        if self.transparent() { Rgba::default() } else { Rgba { a: 255, ..self.clear } }
+    }
+
     /// The topmost thing at `(x, y)`.
     pub fn hit(&self, x: f32, y: f32) -> Option<&Hit> {
         self.hits.iter().rev().find(|h| h.rect.contains(x, y))
+    }
+
+    /// The part of the window of the list being drawn.
+    pub(super) fn list_slot(&self) -> Option<Rect> {
+        Some(self.places.spot(self.drawing.as_ref()?)?.slot)
     }
 
     pub(super) fn rect(&mut self, rect: Rect, fill: Rgba, radius: f32) {
@@ -184,7 +229,8 @@ impl Scene {
     }
 
     pub(super) fn hit_area(&mut self, rect: Rect, target: Target, label: impl Into<Shown>) {
-        self.hits.push(Hit { rect, target, label: label.into() });
+        let node = self.drawing.clone();
+        self.hits.push(Hit { rect, target, label: label.into(), node });
     }
 
     /// A place to click with nothing to call it: a card's own background,
@@ -202,12 +248,8 @@ pub(super) fn baseline(fonts: &Fonts, face: Face, size: f32, y: f32, height: f32
 
 /// The look's sizes, in logical pixels.
 pub mod size {
-    /// Around the content area.
-    pub const EDGE: f32 = 8.0;
     /// The tab strip's height.
     pub const TAB_STRIP: f32 = 30.0;
-    /// Between the tab strip and the panes.
-    pub const STRIP_TO_PANES: f32 = 6.0;
     /// A tab.
     pub const TAB: f32 = 26.0;
     /// A pane's border.
@@ -219,21 +261,24 @@ pub mod size {
 /// Where everything goes for a window of `window` logical pixels: the
 /// pane area and a pane's insides, for the model.
 pub fn geometry(w: &Workspace, theme: &Theme, cell: (f32, f32)) -> Geometry {
-    let (width, height) = w.win().window;
-    let sidebar = chrome::sidebar_extent(w, theme);
-    let (left, edge) = chrome::content_offsets(theme);
-    let content =
-        Rect::new(sidebar + left, edge, (width - sidebar - left - edge).max(0.0), (height - 2.0 * edge).max(0.0));
-    let (band, under) = chrome::strip_band(theme);
-    let top = band + under;
-    let area = Rect::new(content.x, content.y + top, content.w, (content.h - top).max(0.0));
-    let strip_right = area.right();
-    let area = if w.win().panel.side_visible() { super::panel::beside(area) } else { area };
-    let (pane_area, chat) = super::chat::place(w, theme, area);
-    let (pane_area, shells) = if chat.is_some() { (pane_area, None) } else { super::shells::place(w, theme, area) };
-    Geometry {
-        pane_area,
-        strip_right,
+    let placement = w.placement();
+    let places = placement.places();
+    let content = |block| places.first(block).map(|spot| spot.content);
+    // Closed for want of room, or in none of the layout's blocks.
+    let closed = |block| {
+        let kept = places.drawn.iter().any(|place| place.block == Some(block));
+        places.closed_blocks.contains(&block) || !kept
+    };
+    let chat = match (content(Block::Chat), w.chat_shown()) {
+        (Some(rect), Some((_, panel))) => Some(chat::panel::PanelPlace::Beside(rect, panel.shows)),
+        (_, shown) => (shown.is_some() && closed(Block::Chat)).then_some(chat::panel::PanelPlace::NoRoom),
+    };
+    let shells = match content(Block::Shells) {
+        Some(rect) => Some(shells::PanelPlace::Beside(rect)),
+        None => (w.shells_shown().is_some() && closed(Block::Shells)).then_some(shells::PanelPlace::NoRoom),
+    };
+    let measured = Geometry {
+        pane_area: None,
         chat,
         shells,
         cell_w: cell.0,
@@ -241,13 +286,18 @@ pub fn geometry(w: &Workspace, theme: &Theme, cell: (f32, f32)) -> Geometry {
         gap: theme.pane.gap,
         border: size::BORDER,
         bar: theme.pane.bar_height + 1.0,
+        theme_bar: theme.pane.bar_height + 1.0,
         pad_y: theme.pane.padding_y,
         pad_x: theme.pane.padding_x,
-    }
+    };
+    let measured = placement.views().tab.as_ref().map_or(measured, |v| measured.at_node(w.win(), v.node()));
+    Geometry { pane_area: placement.pane_area(&measured.insides()), ..measured }
 }
 
 /// Everything the scene needs besides the model.
+#[derive(Clone)]
 pub struct Look<'a> {
+    pub(super) dressed: Option<super::dressed::AtNode<'a>>,
     /// The language the app is in, and what makes its messages into words.
     pub languages: &'a Languages,
     /// The theme.
@@ -264,6 +314,8 @@ pub struct Look<'a> {
     pub focused: bool,
     /// What the pointer is over.
     pub hover: Option<Target>,
+    /// The node of the window that is in.
+    pub hover_in: Option<NodeId>,
     /// Where the pointer is, in the window (off it: `(-1, -1)`): which of
     /// two rows with one target it is over.
     pub pointer: (f32, f32),
@@ -292,4 +344,4 @@ pub(super) fn over(top: Rgba, below: Rgba) -> Rgba {
 }
 
 #[cfg(test)]
-mod tests;
+pub(in crate::ui) mod tests;

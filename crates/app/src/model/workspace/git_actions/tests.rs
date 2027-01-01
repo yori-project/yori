@@ -25,7 +25,7 @@ pub(crate) fn opened(read: Changes) -> (T, PaneId) {
     let (mut w, pane) = connected_one();
     live(&mut w, pane, "/r");
     w.run(Command::Git(Git::OpenChanges), &[]).unwrap();
-    let view = w.layout.focused().unwrap();
+    let view = w.layout.stored_focus().unwrap();
     reads(&mut w, view, read);
     w.take_effects();
     (w, view)
@@ -66,7 +66,7 @@ fn a_git_command_from_a_terminals_pane_opens_its_changes_view_and_runs_there_onc
     let (mut w, pane) = connected_one();
     live(&mut w, pane, "/r");
     run(&mut w, GitCommand::Fetch, &[]).unwrap();
-    let view = w.layout.focused().unwrap();
+    let view = w.layout.stored_focus().unwrap();
     assert_ne!(view, pane, "its changes view opened, focused");
     assert!(actions_asked(&w.take_effects()).is_empty(), "nothing before it has read");
     reads(&mut w, view, read_of(tracking()));
@@ -75,7 +75,7 @@ fn a_git_command_from_a_terminals_pane_opens_its_changes_view_and_runs_there_onc
     let (mut w, pane) = connected_one();
     live(&mut w, pane, "/r");
     run(&mut w, GitCommand::Pull, &[]).unwrap();
-    let view = w.layout.focused().unwrap();
+    let view = w.layout.stored_focus().unwrap();
     reads(&mut w, view, read_of(crate::model::git_menu::tests::view()));
     assert!(actions_asked(&w.take_effects()).is_empty());
     let outcome = w.changes[&view].actions.outcome.clone().unwrap();

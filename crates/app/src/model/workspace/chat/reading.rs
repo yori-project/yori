@@ -51,8 +51,7 @@ impl Workspace {
         }
         let mut seen = Vec::new();
         for (w, v) in self.windows().filter(|(_, v)| v.window_shown) {
-            let Some(tab) = self.layout.active_in(w) else { continue };
-            let Some(pane) = self.panes.get(&tab.focus) else { continue };
+            let Some(pane) = self.chosen_pane_in(w).and_then(|pane| self.panes.get(&pane)) else { continue };
             let Some(session) = pane.session.clone() else { continue };
             let key = ChatKey { machine: pane.machine.clone(), session };
             let Some(panel) = v.chat.get(&key) else { continue };

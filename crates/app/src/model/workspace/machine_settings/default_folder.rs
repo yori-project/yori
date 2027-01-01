@@ -95,7 +95,7 @@ impl Workspace {
             tree.browsing = None;
         }
         self.layout_changed = true;
-        if self.folders_shown(machine) && self.refused_on(machine).is_none() {
+        if self.needs_home(machine) && self.refused_on(machine).is_none() {
             let ask = self.files.list(machine, &normalized, Purpose::Drawn);
             if let Some(ask) = ask {
                 self.effects.push(super::super::Effect::ListFolder {

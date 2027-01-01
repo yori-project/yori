@@ -1,10 +1,15 @@
 //! Tests of the sidebar's rows: what is listed, in what order and how far down, and what rows say.
 
+mod row_kinds;
+mod sections;
+
 use super::*;
+use crate::model::blocks::{AGENTS, MACHINES, PANES};
 use crate::model::keymap::{Keymap, Platform};
 use crate::model::machines::tests_support::fingerprint;
 use crate::model::sidebar_top::rows_top;
-use crate::model::sidebar_top::{LOGO_ROW, PANES_TOP, ROWS_TOP, ROWS_TOP_MOST};
+use crate::model::sidebar_top::{LOGO_ROW, ROWS_TOP_MOST};
+use row_kinds::kinds;
 use yori_client::Role;
 use yori_client::SessionId;
 use yori_client::agents::State;
@@ -92,36 +97,6 @@ fn workspace() -> Workspace {
     w
 }
 
-fn kinds(rows: &[Placed]) -> Vec<String> {
-    rows.iter()
-        .map(|p| match &p.row {
-            Row::Section(s) => s.label().in_english(),
-            Row::Machine(m) => format!("machine {}", &m.as_str()[..2]),
-            Row::SessionsLabel(_) => "Sessions".into(),
-            Row::Session { session, pin, .. } => {
-                format!("{}session {session}", if pin.is_some() { "    " } else { "" })
-            }
-            Row::Terminal { terminal, pin, .. } => {
-                format!("{}term {terminal}", if pin.is_some() { "    " } else { "" })
-            }
-            Row::AgentGroup(g) => heading(*g).in_english(),
-            Row::More { hidden, .. } => format!("{hidden} more"),
-            Row::KeptUnseen { .. } => p.row.note().unwrap().in_english(),
-            Row::Shared { session, .. } => format!("shared {session}"),
-            Row::Agent(a) => format!("agent {} {}", a.program.as_deref().unwrap_or("-"), a.place().in_english()),
-            Row::Pin { folder, group, .. } => {
-                format!("{}pin {}", if group.is_some() { "  " } else { "" }, folder.display())
-            }
-            Row::Group { name, .. } => format!("group {name}"),
-            Row::Entry { path, folder, .. } => format!("{} {path}", if *folder { "folder" } else { "file" }),
-            Row::EntryMore { hidden, .. } => format!("{hidden} more files"),
-            Row::EntryNote { text, .. } => format!("note {}", text.in_english()),
-            Row::FolderNav { current, .. } => format!("nav {current}"),
-            Row::EntryGoHome { .. } => "go_home".into(),
-        })
-        .collect()
-}
-
 #[test]
 fn machines_then_their_sessions_then_shared_with_you_then_agents() {
     let w = workspace();
@@ -155,7 +130,7 @@ fn machines_then_their_sessions_then_shared_with_you_then_agents() {
     w.on_machine_sessions(&build, vec![session("deploy", &[("d/1", TerminalState::Running)])]);
     let (plain, total) = super::agent_rows(&w);
     assert!(plain.is_empty() && total == 0.0);
-    assert_eq!(split(&w, 800.0).agents, 0.0, "no panel, all the room the machines'");
+    assert_eq!(w.places().spot(AGENTS), None, "no panel, all the room the machines'");
 }
 
 #[test]
@@ -178,8 +153,7 @@ fn what_a_machine_keeps_unseen_is_said_first_under_it_and_hidden_with_it() {
 
 #[test]
 fn a_machines_folders_show_its_pins_groups_and_tree_and_only_an_owners() {
-    use crate::model::files::{Listed, MAX_ROWS};
-    use yori_client::files::{Entry, EntryKind, Listing};
+    use crate::model::files::Listed;
     use yori_client::{Group, Pin, Pins};
     let mut w = workspace();
     let build = MachineId::of(&fingerprint(3));
@@ -209,23 +183,12 @@ fn a_machines_folders_show_its_pins_groups_and_tree_and_only_an_owners() {
     // Shown, home is listed at once: no "~ (all folders)" to open.
     w.run(crate::model::commands::Command::ToggleFolders, &["build".into()]).unwrap();
     assert!(w.files.trees[&build].open);
-    let mut entries: Vec<Entry> = (0..MAX_ROWS + 2)
-        .map(|i| Entry { name: format!("f{i:04}"), kind: EntryKind::File, size: 1, link: false })
-        .collect();
-    entries.push(Entry { name: "src".into(), kind: EntryKind::Folder, size: 1, link: false });
-    entries.push(Entry { name: ".git".into(), kind: EntryKind::Folder, size: 1, link: false });
-    w.on_listed(
-        &build,
-        "",
-        crate::model::files::Asker::Sidebar,
-        Ok(Listing { folder: "/home/b".into(), entries, cut: true }),
-    );
+    sections::list_home(&mut w, &build);
     let (shown, _) = rows(&w);
     let k = kinds(&shown);
-    // Its folders first, under its row, then its pins
-    // and sessions.
     let at = k.iter().position(|r| r == "machine 03").unwrap();
     assert_eq!(&k[at..at + 3], ["machine 03", "folder src", "file f0000"]);
+    sections::check_folder_order(&w);
     let pins = k.iter().position(|r| r == "pin /home/b/ci").unwrap();
     assert!(pins > at + 3);
     assert_eq!(
@@ -377,45 +340,43 @@ fn the_agents_panel_grows_up_from_the_foot_then_keeps_its_share_and_scrolls() {
     };
     // A few agents: the panel is as tall as its rows, at the foot.
     w.on_machine_sessions(&build, agents(2));
-    let height = 2000.0;
+    w.win_mut().window.1 = 2000.0;
+    let slots = |w: &Workspace| [MACHINES, AGENTS].map(|id| w.places().spot(id).unwrap().slot);
     let (_, total) = agent_rows(&w);
-    let sp = split(&w, height);
-    assert_eq!(sp.agents, total);
-    assert_eq!(sp.agents_top + sp.agents, ROWS_TOP + view_height(ROWS_TOP, height), "at the foot");
-    assert!(sp.machines + SECTION_GAP + sp.agents <= view_height(ROWS_TOP, height) + 0.01);
+    let [machines, agents_at] = slots(&w);
+    assert_eq!((agents_at.h, agents_at.bottom()), (total, 2000.0 - FOOTER), "at the foot");
+    assert_eq!(machines.bottom(), agents_at.y);
     // Many: it meets the machines' rows and keeps its share, scrolling.
     w.on_machine_sessions(&build, agents(200));
-    let sp = split(&w, 800.0);
-    let (_, total) = agent_rows(&w);
-    assert!(total > sp.agents, "its rows scroll in it");
-    assert!((sp.agents - view_height(ROWS_TOP, 800.0) * AGENTS_SHARE).abs() < 0.01, "{sp:?}");
     w.win_mut().window.1 = 800.0;
-    w.scroll_sidebar_at(sp.agents_top + 10.0, 100.0);
-    assert_eq!((w.win().agents_scroll, w.win().sidebar_scroll), (100.0, 0.0), "the wheel over the panel scrolls it");
+    let [machines, agents_at] = slots(&w);
+    let (_, total) = agent_rows(&w);
+    assert!(total > agents_at.h, "its rows scroll in it");
+    assert!((agents_at.h - (800.0 - FOOTER - machines.y) * 0.4).abs() < 0.01, "{agents_at:?}");
+    w.scroll_list(&AGENTS.into(), 100.0);
+    let scrolls = ["agents", "machines"].map(|list| w.win().scroll_of(list));
+    assert_eq!(scrolls, [100.0, 0.0], "the wheel over the panel scrolls it");
 }
 
 #[test]
 fn the_rows_start_level_with_the_panes_and_below_the_window_buttons() {
-    // Under the logo's row, itself where the panes' cards start: the
-    // content area's 8 px, the 30 px strip and 6 px.
     let mut w = workspace();
-    assert_eq!(ROWS_TOP, PANES_TOP + LOGO_ROW);
-    assert_eq!(rows_top(&w), ROWS_TOP, "no window buttons over the window");
+    let top = |w: &Workspace| rows_top(w, w.outside().sidebar().unwrap());
+    let level = w.outside().spot(PANES).unwrap().content.y + LOGO_ROW;
+    assert_eq!(top(&w), level, "no window buttons over the window");
     // macOS's window buttons, as measured: 28 px high from the top,
     // well above the rows.
     w.win_mut().window_buttons = Some(crate::model::layout::Rect::new(7.0, 0.0, 70.0, 28.0));
-    assert_eq!(rows_top(&w), ROWS_TOP, "clear of buttons 28 px high");
+    assert_eq!(top(&w), level, "clear of buttons 28 px high");
     // Buttons reaching lower push the logo and the rows down, the logo
     // 8 px under them.
-    w.win_mut().window_buttons = Some(crate::model::layout::Rect::new(7.0, 10.0, 70.0, 30.5));
-    assert_eq!(rows_top(&w), 49.0 + LOGO_ROW);
-    let top = rows_top(&w);
-    let sp = split(&w, 900.0);
-    assert_eq!(sp.agents_top + sp.agents, top + view_height(top, 900.0), "the view starts where the rows do");
+    w.win_mut().window_buttons = Some(crate::model::layout::Rect::new(7.0, 20.0, 70.0, 30.5));
+    assert_eq!(top(&w), 59.0 + LOGO_ROW);
+    assert_eq!(w.places().spot(MACHINES).unwrap().slot.y, top(&w), "the view starts where the rows do");
     // A mismeasure far down the window moves them no further than
-    // twice the usual top.
+    // the lowest they go.
     w.win_mut().window_buttons = Some(crate::model::layout::Rect::new(7.0, 400.0, 70.0, 28.0));
-    assert_eq!(rows_top(&w), ROWS_TOP_MOST);
+    assert_eq!(top(&w), ROWS_TOP_MOST);
 }
 
 #[test]
@@ -440,6 +401,7 @@ fn agents_are_grouped_working_idle_done_by_their_titles_spinner() {
         kinds(&rows),
         ["Agents", "Working", "agent yori-fake-agent busy · build", "Idle", "agent yori-fake-agent waiting · build"]
     );
+    sections::check_agent_order(&w);
     let working = agents(&w).into_iter().find(|a| a.state == State::Working).unwrap();
     assert!(working.held.is_some(), "timed from when the app first saw its spinner");
     assert_eq!(working.line.in_english(), "Writing tests", "its spinner isn't in its title");

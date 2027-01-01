@@ -6,6 +6,7 @@
 use super::drag::Drag;
 use super::scene::{Look, Scene};
 use super::{App, Field, FieldFor, files, form, scene, terminal, viewer, windows};
+use crate::model::layout::Rect;
 use crate::model::workspace::Section;
 use std::time::{Duration, Instant};
 
@@ -27,39 +28,41 @@ impl App {
 
     /// The scene for the model as it is now.
     pub(super) fn build(&mut self) -> Scene {
-        super::sidebar::note::measure(&mut self.workspace, &self.theme, self.settings.ui_font_size, &mut self.fonts);
+        self.build_for(self.ui().native.granted.kind)
+    }
+
+    pub(super) fn build_for(&mut self, kind: crate::model::layouts::window::WindowKind) -> Scene {
+        #[cfg(feature = "harness")]
+        {
+            self.ui_mut().picture_frames.scene_builds += 1;
+        }
+        super::sidebar::note::measure(&mut self.workspace, self.settings.ui_font_size, &mut self.fonts);
         // The rows as laid out now: a pin kept at their top follows its row.
         self.workspace.settle_sidebar_anchor();
         // This window's own, borrowed apart from the fonts the scene uses.
         static NONE: std::sync::OnceLock<windows::WinUi> = std::sync::OnceLock::new();
         let ui = self.wins.get(&self.ui_current).unwrap_or_else(|| NONE.get_or_init(windows::WinUi::default));
-        let snippets_status = self.workspace.snippets.said.as_ref().map(form::SaveOutcome::of);
-        let quick_actions_status = quick_actions_outcome(self.workspace.quick_actions.wrote());
-        let (file, status, saving) = match self.workspace.settings_section {
-            Section::Snippets => (&self.snippets_file, snippets_status.as_ref(), self.workspace.snippets.is_writing()),
-            Section::QuickActions => {
-                (&self.quick_actions_file, quick_actions_status.as_ref(), self.workspace.quick_actions.is_writing())
-            }
-            _ => (&self.settings_file, self.settings_status.as_ref(), self.saving > 0),
-        };
+        let header = self.workspace.settings_tab.map(|_| self.settings_header());
         let look = Look {
             languages: &self.workspace.languages,
-            theme: &self.theme,
+            theme: ui.dressing.shown.as_ref().map_or(&self.theme, |d| &d.theme),
+            dressed: ui.dressing.shown.as_ref().map(|d| d.root()),
             mono_size: self.settings.terminal_font_size,
             ui_size: self.settings.ui_font_size,
-            cell: self.cell,
+            cell: self.personal_cell(),
             platform: self.platform,
             focused: ui.focused,
             hover: ui.hover.clone(),
+            hover_in: ui.hover_in.clone(),
             pointer: ui.pointer,
             terminals: &self.terminals,
             blink_on: self.blink_on(Instant::now()),
             dragging: self.strip_drag(),
-            form: self.workspace.settings_tab.map(|_| form::Form {
+            form: header.as_ref().map(|(file, status, saving)| form::Form {
                 settings: &self.settings,
                 themes: &self.workspace.themes,
-                status,
-                saving,
+                status: status.as_ref(),
+                saving: *saving,
                 editing: self.font_field.as_deref(),
                 file,
                 problems: &self.workspace.problems,
@@ -74,9 +77,45 @@ impl App {
             find: self.find_field(ui),
             link: ui.link.as_ref(),
         };
-        let scene = scene::build(&self.workspace, &look, &mut self.fonts);
+        let scene = scene::build_at_scale(&self.workspace, &look, &mut self.fonts, ui.scale as f32, ui.drawing(kind));
+        self.check_text(&scene);
+        self.note_paint_cost(&scene);
         self.keep_what_was_drawn(&scene);
         scene
+    }
+
+    fn settings_header(&self) -> (String, Option<form::SaveOutcome>, bool) {
+        let w = &self.workspace;
+        match w.settings_section {
+            Section::Layouts => {
+                let name = w.win().layout.showing();
+                let path = if w.editable_layout() { format!("layouts/{name}/layout.json") } else { "layouts".into() };
+                let file = super::event_loop::config_file_shown(&self.paths, &path);
+                let status = w.layouts.copies.editor.outcome.as_ref().map(form::SaveOutcome::of);
+                (file, status, w.editing_layout())
+            }
+            Section::Snippets => (
+                self.snippets_file.clone(),
+                w.snippets.said.as_ref().map(form::SaveOutcome::of),
+                w.snippets.is_writing(),
+            ),
+            Section::QuickActions => (
+                self.quick_actions_file.clone(),
+                quick_actions_outcome(w.quick_actions.wrote()),
+                w.quick_actions.is_writing(),
+            ),
+            _ => (self.settings_file.clone(), self.settings_status.clone(), self.saving > 0),
+        }
+    }
+
+    fn note_paint_cost(&mut self, scene: &Scene) {
+        if scene.snapshots() && self.gpu.as_mut().is_some_and(super::gpu::Gpu::slow_blur) {
+            self.workspace.say_in(self.ui_current, crate::language::messages::layouts::blur_slow());
+        }
+        if scene.over_budget != self.ui().dressing.over_budget {
+            self.ui_mut().dressing.over_budget = scene.over_budget;
+            self.list_problems();
+        }
     }
 
     /// What drawing `scene` settled, kept in the model: each scrolled
@@ -86,6 +125,11 @@ impl App {
         // and so the selected tab is in view.
         self.workspace.win_mut().strip_scroll = scene.strip_scroll;
         self.workspace.win_mut().sidebar_fields = scene.sidebar_fields;
+        if let Some(overlay) = scene.layout_overlay {
+            let editor = &mut self.workspace.layouts.copies.editor;
+            editor.scroll = overlay.body.offset;
+            editor.menu_scroll = overlay.menu.map_or(0., |menu| menu.offset);
+        }
         self.settle_settings(scene);
         if let Some(drawn) = &scene.quick_actions {
             self.workspace.quick_actions.panel_scroll = drawn.panel_scroll.0;
@@ -162,10 +206,14 @@ impl App {
         let Some((id, at)) = self.workspace.win().quick_group.as_ref().map(|m| (m.id.clone(), m.at.clone())) else {
             return;
         };
-        let found = scene.hits.iter().find_map(|h| match &h.target {
+        let anchor = self.workspace.win().quick_group.as_ref().map(|menu| menu.anchor).unwrap_or_default();
+        let far = |rect: &Rect| (rect.x - anchor.x).abs() + (rect.y - anchor.y).abs();
+        // Two lists can have its row: the menu stays by the one it opened at.
+        let buttons = scene.hits.iter().filter_map(|h| match &h.target {
             scene::Target::QuickGroup(gid, gat, rect) if *gid == id && *gat == at => Some(*rect),
             _ => None,
         });
+        let found = buttons.min_by(|a, b| far(a).total_cmp(&far(b)));
         match found {
             Some(rect) => {
                 if let Some(menu) = self.workspace.win_mut().quick_group.as_mut() {
@@ -190,7 +238,7 @@ impl App {
         }
         self.fonts.set_region(self.workspace.languages.font_region());
         let metrics = terminal::Metrics {
-            cell: self.cell,
+            cell: self.personal_cell(),
             size: self.settings.terminal_font_size,
             fonts: self.fonts.generation(),
         };
@@ -202,7 +250,17 @@ impl App {
 
     /// Hit-testing follows what's drawn: build the scene again after a change.
     pub(super) fn rebuild(&mut self) {
-        self.ui_mut().scene = self.build();
+        if !self.layout_in_transition() {
+            self.ui_mut().scene = self.build();
+        }
+    }
+
+    /// A click on an old control must never be converted with the pending tree.
+    pub(super) fn layout_in_transition(&self) -> bool {
+        let ui = self.ui();
+        ui.dressing.loading_fonts()
+            || ui.dressing.unpresented
+            || ui.presented_layout != self.workspace.win().layout.presentation
     }
 
     /// Measure the window for the model.
@@ -211,12 +269,30 @@ impl App {
     pub(super) fn measure(&mut self) {
         self.keep_window_buttons_seated();
         let here = self.ui_current;
+        let dressed = self.wins.values().any(|ui| ui.dressing.selected());
         for w in self.workspace.layout.windows().to_vec() {
             self.workspace.enter(w);
-            let g = scene::geometry(&self.workspace, &self.theme, self.cell);
+            self.dress_window(w);
+            if self.wins[&w].dressing.loading_fonts() {
+                continue;
+            }
+            self.setup_screen();
+            self.workspace.measure_lists();
+            let theme = self.wins.get(&w).and_then(|ui| ui.dressing.shown.as_ref()).map_or(&self.theme, |d| &d.theme);
+            if self.workspace.win().layout.shown.is_some() {
+                let dressing = &self.wins[&w].dressing;
+                self.workspace.measure_layout(super::chrome::look_numbers(theme), dressing.dimensions());
+            }
+            let g = scene::geometry(&self.workspace, theme, self.personal_cell());
             self.workspace.set_geometry(g);
         }
         self.workspace.enter(here);
+        if dressed {
+            self.release_fonts()
+        }
+        if dressed || self.wins.values().any(|ui| ui.dressing.selected()) {
+            self.list_problems();
+        }
     }
 }
 

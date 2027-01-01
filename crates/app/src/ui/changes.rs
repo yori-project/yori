@@ -183,8 +183,7 @@ pub fn draw(
 ) {
     let Some(view) = w.changes.get(&id) else { return };
     let ui = &look.theme.ui;
-    let border = if focused { super::scene::over(ui.focus, ui.pane) } else { ui.border };
-    s.boxed(rect, ui.pane, border, 1.0, look.theme.pane.radius);
+    s.pane_card(look, rect, focused);
     let (rect, gap) = (rect.inset(blocks::PAD, blocks::PAD, blocks::PAD, blocks::PAD), blocks::PAD);
     let left_w = (rect.w * 0.3).clamp(240.0, 360.0).min(rect.w * 0.5);
     let left = Rect::new(rect.x, rect.y, left_w, rect.h);

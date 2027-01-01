@@ -139,6 +139,11 @@ impl Side {
 }
 
 impl Op {
+    /// Whether it closes a tab or a pane.
+    pub fn closes(&self) -> bool {
+        matches!(self, Op::CloseTab(_) | Op::ClosePane(_))
+    }
+
     /// Whether it is this device's own alone, never sent to a machine: a
     /// solo session's.
     pub fn local(&self) -> bool {

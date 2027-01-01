@@ -84,7 +84,7 @@ fn a_pin_offers_the_most_used_installed_agent_and_the_editor_installed_here() {
     assert_eq!(w.most_used_agent(&local).map(|e| e.id.as_str()), Some("yori-fake-agent-b"));
     w.started_agent(&local, "yori-fake-agent-c");
     assert_eq!(w.most_used_agent(&local).map(|e| e.id.as_str()), Some("yori-fake-agent-c"));
-    // Kept in `layout.json`, this device's own.
+    // Kept in `window-state.json`, this device's own.
     assert_eq!(w.saved().window.agent_starts[local.as_str()]["yori-fake-agent-c"], 1);
     // The editor: with no setting, the catalog's first; installed, here.
     assert_eq!(w.editor, None);
@@ -231,7 +231,7 @@ fn a_running_tool_shows_in_pane_bar_tabs_and_sidebar_but_never_as_an_agent() {
     let (mut w, _) = connected_one();
     with_fake_tools(&mut w);
     let local = w.machines.local_id().clone();
-    let pane_id = w.layout.focused().unwrap();
+    let pane_id = w.layout.stored_focus().unwrap();
     let mut sessions = crate::model::workspace::tests::listed_again(w.local_sessions());
     let tid = sessions[0].terminals[0].id.clone();
 
@@ -258,7 +258,7 @@ fn a_tool_without_an_icon_or_after_exit_reverts_to_the_terminal_icon() {
     let (mut w, _) = connected_one();
     with_fake_tools(&mut w);
     let local = w.machines.local_id().clone();
-    let pane_id = w.layout.focused().unwrap();
+    let pane_id = w.layout.stored_focus().unwrap();
     let mut sessions = crate::model::workspace::tests::listed_again(w.local_sessions());
     let tid = sessions[0].terminals[0].id.clone();
 
@@ -310,4 +310,42 @@ fn the_new_tab_menu_lists_a_terminal_then_the_installed_agents_and_starts_the_on
     assert!(
         w.run(Command::StartAgent, &["yori-fake-editor".into()]).unwrap_err().in_english().contains("no agent called")
     );
+}
+
+#[test]
+fn regression_agent_menu_does_not_follow_focus_to_another_session() {
+    let (mut w, first) = connected_one();
+    w.run(Command::NewSession, &[]).unwrap();
+    super::super::tests::started(&mut w);
+    with_stand_in(&mut w);
+    found(&mut w);
+    w.run(Command::NewTabMenu, &[]).unwrap();
+    w.focus(first);
+    w.take_effects();
+    assert!(w.new_tab_menu_pick_digit(1).is_err());
+    assert!(!w.take_effects().iter().any(|e| matches!(e, Effect::Start { .. })));
+}
+
+#[test]
+fn inline_agent_digit_keeps_its_number_and_checks_its_group() {
+    let (mut w, _) = connected_one();
+    let layout = r#"{"format":1,"root":{"type":"row","children":[
+        {"type":"panes","id":"left"},{"type":"panes","id":"middle"},{"type":"panes","id":"right"}
+    ]}}"#;
+    super::super::layouts::tests::show(&mut w, layout);
+    with_stand_in(&mut w);
+    found(&mut w);
+    let before = w.layout.active().unwrap().id;
+    let button = w.outside().spot("middle").unwrap().content;
+    w.open_block_menu("middle".into(), button).unwrap();
+    w.focus_group(&"right".into());
+    w.take_effects();
+    assert!(w.new_tab_menu_pick_digit(1).is_err());
+    assert!(!w.take_effects().iter().any(|e| matches!(e, Effect::Start { .. })));
+    w.open_block_menu("middle".into(), button).unwrap();
+    w.new_tab_menu_pick_digit(1).unwrap();
+    let pane = super::super::tests::started(&mut w);
+    assert_eq!(w.tab_shown_by(&"left".into()), Some(before));
+    assert_eq!(w.tab_shown_by(&"middle".into()), Some(w.layout.tab_of(pane).unwrap().id));
+    assert!(w.tab_shown_by(&"right".into()).is_none());
 }

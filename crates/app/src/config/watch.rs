@@ -151,78 +151,7 @@ use other::Os;
 /// inotify on the folder and its folders: entries written, created,
 /// moved and removed (an editor's save, or ours, is one of those).
 #[cfg(target_os = "linux")]
-mod linux {
-    use super::{Event, FOLDERS, drain};
-    use std::os::fd::{AsRawFd as _, FromRawFd as _, OwnedFd, RawFd};
-    use std::path::Path;
-
-    pub struct Os {
-        fd: Option<OwnedFd>,
-    }
-
-    // Content and names only: never attributes, which the thread's own
-    // reads could change (access times), waking it again and again.
-    const MASK: u32 = libc::IN_CLOSE_WRITE
-        | libc::IN_MOVED_TO
-        | libc::IN_MOVED_FROM
-        | libc::IN_CREATE
-        | libc::IN_DELETE
-        | libc::IN_DELETE_SELF
-        | libc::IN_MOVE_SELF;
-
-    impl Os {
-        pub fn new(config: &Path) -> Os {
-            // SAFETY: plain flags; the fd is checked.
-            let fd = unsafe { libc::inotify_init1(libc::IN_NONBLOCK | libc::IN_CLOEXEC) };
-            // SAFETY: a fresh fd, ours alone.
-            let fd = (fd >= 0).then(|| unsafe { OwnedFd::from_raw_fd(fd) });
-            let mut os = Os { fd };
-            os.add_all(config);
-            os
-        }
-
-        fn add(&mut self, dir: &Path) {
-            let (Some(fd), Ok(path)) = (&self.fd, std::ffi::CString::new(dir.as_os_str().as_encoded_bytes().to_vec()))
-            else {
-                return;
-            };
-            // SAFETY: a valid fd and NUL-terminated path; a path watched
-            // already, or missing, is fine (the call fails or reuses it).
-            unsafe { libc::inotify_add_watch(fd.as_raw_fd(), path.as_ptr(), MASK) };
-        }
-
-        fn add_all(&mut self, config: &Path) {
-            self.add(config);
-            for folder in FOLDERS {
-                self.add(&config.join(folder));
-            }
-        }
-
-        pub fn watch_files(&mut self, config: &Path, _: &super::Loaded) {
-            // A folder may have been made or made again since.
-            self.add_all(config);
-        }
-
-        pub fn wait(&mut self, wake: RawFd, timeout: Option<std::time::Duration>) -> Event {
-            let inotify = self.fd.as_ref().map_or(-1, |f| f.as_raw_fd());
-            let mut fds = [
-                libc::pollfd { fd: wake, events: libc::POLLIN, revents: 0 },
-                libc::pollfd { fd: inotify, events: libc::POLLIN, revents: 0 },
-            ];
-            let ms = timeout.map_or(-1, |t| t.as_millis().min(i32::MAX as u128) as i32);
-            // SAFETY: two valid pollfds (a negative fd is ignored by poll).
-            let n = unsafe { libc::poll(fds.as_mut_ptr(), 2, ms) };
-            if n <= 0 {
-                return Event::Quiet;
-            }
-            if fds[0].revents != 0 {
-                return Event::Woken;
-            }
-            drain(inotify);
-            Event::Changed
-        }
-    }
-}
+mod linux;
 
 /// kqueue on the folder, its folders and each file in them: a folder says
 /// when its entries change (an editor's or our save, renaming over),
@@ -230,8 +159,9 @@ mod linux {
 #[cfg(target_os = "macos")]
 mod macos {
     use super::{Event, FOLDERS, Loaded};
+    use crate::model::layouts::FILE;
     use crate::model::quick_actions::icon_file;
-    use std::os::fd::{AsRawFd as _, FromRawFd as _, OwnedFd, RawFd};
+    use std::os::fd::{AsRawFd, FromRawFd as _, OwnedFd, RawFd};
     use std::path::{Path, PathBuf};
 
     pub struct Os {
@@ -253,7 +183,7 @@ mod macos {
 
         fn rewatch(&mut self, paths: &[PathBuf]) {
             self.watched.clear();
-            let Some(kq) = &self.kq else { return };
+            let Some(kq) = self.kq.as_ref().map(AsRawFd::as_raw_fd) else { return };
             for path in paths {
                 let Ok(c) = std::ffi::CString::new(path.as_os_str().as_encoded_bytes().to_vec()) else { continue };
                 // SAFETY: a NUL-terminated path; O_EVTONLY opens for events only.
@@ -263,19 +193,23 @@ mod macos {
                 }
                 // SAFETY: a fresh fd, ours alone.
                 let fd = unsafe { OwnedFd::from_raw_fd(fd) };
-                let change = libc::kevent {
-                    ident: fd.as_raw_fd() as usize,
-                    filter: libc::EVFILT_VNODE,
-                    flags: libc::EV_ADD | libc::EV_CLEAR,
-                    // Content and names only, never attributes (as on Linux).
-                    fflags: libc::NOTE_WRITE | libc::NOTE_EXTEND | libc::NOTE_DELETE | libc::NOTE_RENAME,
-                    data: 0,
-                    udata: std::ptr::null_mut(),
-                };
-                // SAFETY: a valid kqueue and one change; no events asked for.
-                unsafe { libc::kevent(kq.as_raw_fd(), &change, 1, std::ptr::null_mut(), 0, std::ptr::null()) };
-                self.watched.push(fd);
+                self.observe(fd, kq);
             }
+        }
+
+        fn observe(&mut self, fd: OwnedFd, kq: RawFd) {
+            let change = libc::kevent {
+                ident: fd.as_raw_fd() as usize,
+                filter: libc::EVFILT_VNODE,
+                flags: libc::EV_ADD | libc::EV_CLEAR,
+                // Content and names only, never attributes (as on Linux).
+                fflags: libc::NOTE_WRITE | libc::NOTE_EXTEND | libc::NOTE_DELETE | libc::NOTE_RENAME,
+                data: 0,
+                udata: std::ptr::null_mut(),
+            };
+            // SAFETY: a valid kqueue and one change; no events asked for.
+            unsafe { libc::kevent(kq, &change, 1, std::ptr::null_mut(), 0, std::ptr::null()) };
+            self.watched.push(fd);
         }
 
         pub fn watch_files(&mut self, config: &Path, loaded: &Loaded) {
@@ -288,7 +222,12 @@ mod macos {
             paths.extend(icons.into_iter().map(|name| config.join(icon_file::FOLDER).join(name)));
             paths.extend(loaded.themes.iter().map(|t| config.join("themes").join(format!("{}.toml", t.id))));
             paths.extend(loaded.language_files.iter().map(|file| file.path.clone()));
+            let in_use = crate::config::layouts::folders(config, &loaded.layouts);
+            paths.extend(in_use.into_iter().flat_map(|folder| [folder.join(FILE), folder]));
             self.rewatch(&paths);
+            if let Some(kq) = self.kq.as_ref().map(AsRawFd::as_raw_fd) {
+                crate::config::layout_files::watch_assets(&loaded.layouts, |file| self.observe(file.into(), kq));
+            }
         }
 
         pub fn wait(&mut self, wake: RawFd, timeout: Option<std::time::Duration>) -> Event {

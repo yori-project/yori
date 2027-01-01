@@ -156,9 +156,7 @@ impl Workspace {
         self.connect.fields.insert(FieldId::Key, key.clone());
         self.connect.fields.insert(FieldId::KeyAddress, address.clone());
         self.connect.fields.insert(FieldId::KeyName, rest.first().cloned().unwrap_or_default());
-        let effects = self.connect.add()?;
-        self.connect_effects(effects);
-        Ok(())
+        self.add_machine_by_key()
     }
 }
 

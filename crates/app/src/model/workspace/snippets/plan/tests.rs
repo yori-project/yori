@@ -364,7 +364,7 @@ fn run_where_it_is_it_types_and_opens_nothing() {
     let (ran, effects) = desk.run(&in_target(SnippetTarget::Shell));
     assert_eq!(ran, Ok(()));
     let typed: Vec<_> = effects.iter().filter(|effect| starts_or_types(std::slice::from_ref(effect))).collect();
-    assert_eq!(typed, [&Effect::Input { pane: desk.pane, bytes: b"go now\r".to_vec() }]);
+    assert_eq!(typed, [&Effect::Input { pane: desk.pane, bytes: b"go now\r"[..].into() }]);
     desk.w.effects = effects;
     assert!(desk.w.types_into_focused());
 }

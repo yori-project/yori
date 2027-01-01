@@ -1,4 +1,4 @@
-//! What a write of `layout.json` carries forward of the layout it last
+//! What a write of the saved state carries forward of the state it last
 //! read or wrote: everything a later release of its format wrote that this
 //! release doesn't understand, written back as it was.
 //!
@@ -20,9 +20,12 @@
 //!   understanding replaces it, and says so in the notes returned, so no
 //!   change is dropped silently.
 
+mod block_views;
+mod layout_changes;
+
 use super::{
-    CTab, Saved, SavedAppWindow, SavedFiles, SavedFocus, SavedGroup, SavedLayout, SavedPlace, SavedTabRef, SavedViewer,
-    SavedWindow,
+    CTab, Saved, SavedAppWindow, SavedClose, SavedFiles, SavedFocus, SavedGroup, SavedLayout, SavedPlace, SavedTabRef,
+    SavedViewer, SavedWindow,
 };
 use crate::model::cache::tab::CNode;
 use std::collections::HashMap;
@@ -44,6 +47,7 @@ pub(super) fn carried(mut new: Saved, last: &Saved) -> (Saved, Vec<String>) {
     new.focus = carry_refs(std::mem::take(&mut new.focus), &last.focus, &kept, &mut notes);
     carry_app_windows(&mut new.windows, &last.windows, &kept, &mut notes);
     carry_keyed(&mut new.browsers, &last.browsers, &mut notes);
+    carry_keyed(&mut new.closing, &last.closing, &mut notes);
     (new, notes)
 }
 
@@ -52,7 +56,7 @@ pub(super) fn carried(mut new: Saved, last: &Saved) -> (Saved, Vec<String>) {
 struct KeptTabs(Vec<TabKey>);
 
 /// A tab's machine, session and id.
-type TabKey = (String, String, String);
+pub(super) type TabKey = (String, String, String);
 
 impl KeptTabs {
     fn of(layouts: &[SavedLayout]) -> KeptTabs {
@@ -72,7 +76,7 @@ impl KeptTabs {
 }
 
 /// An item that names a session's tab.
-trait NamesTab {
+pub(super) trait NamesTab {
     fn tab_key(&self) -> TabKey;
 }
 
@@ -132,6 +136,10 @@ fn carry_app_windows(new: &mut [SavedAppWindow], last: &[SavedAppWindow], kept: 
     for window in new {
         let Some(old) = last.iter().find(|old| old.id == window.id) else { continue };
         window.other = old.other.clone();
+        layout_changes::carry(window, old, notes);
+        carry_keyed(&mut window.block_terminals, &old.block_terminals, notes);
+        carry_keyed(&mut window.block_tabs, &old.block_tabs, notes);
+        carry_keyed(&mut window.stack_turns, &old.stack_turns, notes);
         window.tabs = carry_refs(std::mem::take(&mut window.tabs), &old.tabs, kept, notes);
         let what = format!("the tab window {} shows", window.id);
         carry_selected(&mut window.selected, &old.selected, kept, &what, notes);
@@ -267,7 +275,7 @@ fn carry_parts(node: &mut CNode, by_id: &HashMap<&str, &OtherKeys>) {
 }
 
 /// A tab's id: a kept one's as it was written, if it has one.
-fn tab_id(tab: &OrUnknown<CTab>) -> Option<&str> {
+pub(super) fn tab_id(tab: &OrUnknown<CTab>) -> Option<&str> {
     match tab {
         OrUnknown::Known(tab) => Some(&tab.id),
         OrUnknown::Unknown(value) => value.get("id").and_then(serde_json::Value::as_str),
@@ -356,6 +364,16 @@ impl Keyed for SavedViewer {
     }
 }
 
+impl Keyed for SavedClose {
+    fn same_key(&self, other: &Self) -> bool {
+        (&self.machine, &self.terminal) == (&other.machine, &other.terminal)
+    }
+
+    fn carry(&mut self, last: &Self, _: &mut Vec<String>) {
+        self.other = last.other.clone();
+    }
+}
+
 impl Keyed for crate::model::browser::state::SavedBrowser {
     fn same_key(&self, other: &Self) -> bool {
         self.id == other.id
@@ -366,5 +384,7 @@ impl Keyed for crate::model::browser::state::SavedBrowser {
     }
 }
 
+#[cfg(test)]
+mod changes;
 #[cfg(test)]
 mod tests;

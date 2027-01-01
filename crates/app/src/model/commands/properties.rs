@@ -13,6 +13,8 @@ impl Command {
         !matches!(
             self,
             Command::Paste
+                | Command::MinimizeWindow
+                | Command::MaximizeWindow
                 | Command::SendText
                 | Command::RunSnippet
                 | Command::CreateSnippet
@@ -20,6 +22,9 @@ impl Command {
                 | Command::AddQuickActionIcon
                 | Command::ForkConversation
                 | Command::MicToggle
+                | Command::SwitchLayout
+                | Command::SaveLayoutAs
+                | Command::DuplicateLayout
         )
     }
 
@@ -42,6 +47,9 @@ impl Command {
                 | Command::FocusWindow
                 | Command::TabToWindow
                 | Command::SwitchTheme
+                | Command::HideBlock
+                | Command::ShowBlock
+                | Command::TurnStack
                 | Command::StarMachine
                 | Command::CollapseMachine
                 | Command::RemoveMachine

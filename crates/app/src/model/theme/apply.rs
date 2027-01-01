@@ -9,6 +9,15 @@ use crate::model::highlight::Role;
 use crate::model::presence::COLOURS;
 
 impl Theme {
+    /// A validated dotted name, through the same tables as a theme file.
+    pub(crate) fn set_layout_value(&mut self, name: &str, mut value: toml::Value) {
+        let (table, keys) = name.split_once('.').expect("a qualified theme key");
+        for key in keys.rsplit('.') {
+            value = toml::Value::Table(toml::Table::from_iter([(key.to_string(), value)]));
+        }
+        let problems = self.set(table, &value, "");
+        debug_assert!(problems.is_empty(), "{name}: {problems:?}");
+    }
     /// Apply what `text` sets; refuse what can't apply, keeping the rest.
     pub fn apply(&mut self, text: &str) -> Vec<Problem> {
         let table: toml::Table = match text.parse() {
@@ -17,7 +26,7 @@ impl Theme {
         };
         let mut problems = Vec::new();
         for (key, value) in &table {
-            problems.extend(self.apply_key(key, value, text));
+            problems.extend(self.set(key, value, text));
         }
         problems.sort_by_key(|p| p.line);
         problems
@@ -25,7 +34,7 @@ impl Theme {
 
     /// One top-level key of a theme file: its name, or one of its tables;
     /// anything else is the rest of the theme's ([`Theme::apply_rest`]).
-    fn apply_key(&mut self, key: &str, value: &toml::Value, text: &str) -> Vec<Problem> {
+    fn set(&mut self, key: &str, value: &toml::Value, text: &str) -> Vec<Problem> {
         match (key, value) {
             ("name", toml::Value::String(name)) => {
                 self.name = name.clone();
@@ -128,11 +137,11 @@ impl PaneMetrics {
     /// Metric `key`, and the range it may be set within.
     fn slot(&mut self, key: &str) -> Option<(&mut f32, f32, f32)> {
         match key {
-            "radius" => Some((&mut self.radius, 0.0, 18.0)),
-            "gap" => Some((&mut self.gap, 0.0, 32.0)),
-            "padding_y" => Some((&mut self.padding_y, 0.0, 40.0)),
-            "padding_x" => Some((&mut self.padding_x, 0.0, 40.0)),
-            "bar_height" => Some((&mut self.bar_height, 20.0, 48.0)),
+            "radius" => Some((&mut self.radius, 0.0, super::MAX_SIZE)),
+            "gap" => Some((&mut self.gap, 0.0, super::MAX_SIZE)),
+            "padding_y" => Some((&mut self.padding_y, 0.0, super::MAX_SIZE)),
+            "padding_x" => Some((&mut self.padding_x, 0.0, super::MAX_SIZE)),
+            "bar_height" => Some((&mut self.bar_height, 0.0, super::MAX_SIZE)),
             _ => None,
         }
     }
@@ -140,7 +149,7 @@ impl PaneMetrics {
 
 impl Look {
     /// Colour `key`; the palette isn't one.
-    fn slot(&mut self, key: &str) -> Option<&mut Rgba> {
+    pub(crate) fn slot(&mut self, key: &str) -> Option<&mut Rgba> {
         match key {
             "foreground" => Some(&mut self.foreground),
             "background" => Some(&mut self.background),

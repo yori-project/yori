@@ -262,8 +262,9 @@ pub(super) fn build_frame<C, T>(
 /// of the key; the sum over a set is the same in any order).
 fn fingerprint(key: GlyphKey) -> u64 {
     let bits = match key {
-        GlyphKey::Glyph(FontId(font), glyph, size) => u64::from(font) << 48 | u64::from(glyph) << 32 | u64::from(size),
-        // A mark's: its own top bit, never a glyph's (a font's id is far below 2^15).
+        GlyphKey::Glyph(FontId(font), glyph, size) => {
+            (font as u64).rotate_left(48) ^ (u64::from(glyph) << 32 | u64::from(size))
+        }
         GlyphKey::Mark(id, w, h, dulled) => {
             1 << 63
                 | u64::from(id & 0x3fff) << 49

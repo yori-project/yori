@@ -99,6 +99,8 @@ pub(crate) struct App {
     tracker: Tracker,
     /// What it is started with beside every other app's environment.
     environment: Mutex<BTreeMap<&'static str, String>>,
+    /// The program it is, where that isn't the app under test.
+    program: Mutex<Option<PathBuf>>,
     /// The running app, if it is open.
     child: Mutex<Option<Child>>,
     /// The last `state` it gave a wait.

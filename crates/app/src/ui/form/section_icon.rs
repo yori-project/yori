@@ -20,6 +20,11 @@ pub(super) fn draw(s: &mut Scene, icon: SectionIcon, x: f32, row: Rect, colour: 
     match icon {
         SectionIcon::Rings => scene::rings(s, at.x, at.y, SIZE, colour),
         SectionIcon::HalfDisc => scene::half_disc(s, at.x, at.y, SIZE, colour),
+        SectionIcon::Layout => {
+            s.boxed(at, Rgba::default(), colour, 1.4, 2.5);
+            s.line((at.x + 5., at.y + 1.), (at.x + 5., at.bottom() - 1.), 1.4, colour);
+            s.line((at.x + 5., at.y + 6.), (at.right() - 1., at.y + 6.), 1.4, colour);
+        }
         SectionIcon::Terminal => crate::ui::files::terminal_icon(s, at.x, at.y, SIZE, colour),
         SectionIcon::Note => scene::note(s, at.x, at.y, SIZE, colour),
         SectionIcon::Screen => scene::screen(s, at.x, at.y, SIZE, colour),
@@ -31,10 +36,12 @@ pub(super) fn draw(s: &mut Scene, icon: SectionIcon, x: f32, row: Rect, colour: 
         SectionIcon::Bolt => {
             crate::ui::quick_actions::draw_glyph(s, crate::model::quick_actions::Glyph::Bolt, at, colour);
         }
-        SectionIcon::Grid => {
-            for (x, y) in [(0., 0.), (9., 0.), (0., 9.), (9., 9.)] {
-                s.rect(Rect::new(at.x + x, at.y + y, 6., 6.), colour, 1.5);
-            }
-        }
+        SectionIcon::Grid => grid(s, at, colour),
+    }
+}
+
+fn grid(s: &mut Scene, at: Rect, colour: Rgba) {
+    for (x, y) in [(0., 0.), (9., 0.), (0., 9.), (9., 9.)] {
+        s.rect(Rect::new(at.x + x, at.y + y, 6., 6.), colour, 1.5);
     }
 }

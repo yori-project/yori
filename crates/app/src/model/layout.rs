@@ -8,6 +8,8 @@
 //! reading order of panes, dividers and the smallest pane can be tested
 //! without a window.
 
+mod groups;
+pub(crate) use groups::Groups;
 mod node;
 mod tabs;
 mod window;
@@ -60,7 +62,7 @@ pub enum Axis {
 }
 
 impl Axis {
-    /// As `layout.json` and `state` say it.
+    /// As `window-state.json` and `state` say it.
     pub fn as_str(self) -> &'static str {
         match self {
             Axis::Right => "right",
@@ -96,6 +98,13 @@ impl Rect {
     /// The rectangle shrunk by `top`, `right`, `bottom` and `left`.
     pub fn inset(&self, top: f32, right: f32, bottom: f32, left: f32) -> Rect {
         Rect::new(self.x + left, self.y + top, (self.w - left - right).max(0.0), (self.h - top - bottom).max(0.0))
+    }
+
+    /// The part of it in `outer`: of no size where it is all outside.
+    pub fn shared(&self, outer: Rect) -> Rect {
+        let (x, y) = (self.x.max(outer.x), self.y.max(outer.y));
+        let (right, bottom) = (self.right().min(outer.right()), self.bottom().min(outer.bottom()));
+        Rect::new(x, y, (right - x).max(0.0), (bottom - y).max(0.0))
     }
 
     /// The right edge.
@@ -156,7 +165,25 @@ pub struct Tab {
     /// Its panes.
     pub root: Node,
     /// The pane with focus; always one of `root`'s.
-    pub focus: PaneId,
+    focus: PaneId,
+}
+
+impl Tab {
+    /// A tab of `root`, with focus on `focus`, one of its panes.
+    pub fn new(id: TabId, root: Node, focus: PaneId) -> Tab {
+        Tab { id, root, focus }
+    }
+
+    /// Give `pane`, one of its own, the focus.
+    pub fn focus_on(&mut self, pane: PaneId) {
+        self.focus = pane;
+    }
+
+    /// The pane with focus, on screen or not
+    /// ([`Layout::stored_focus`]).
+    pub fn stored_focus(&self) -> PaneId {
+        self.focus
+    }
 }
 
 /// Every tab of every window, in strip order; which window holds each, and
@@ -171,10 +198,14 @@ pub struct Layout {
     window_of: std::collections::HashMap<TabId, WindowId>,
     /// The tab each window shows.
     active: std::collections::HashMap<WindowId, TabId>,
+    pub(crate) groups: std::collections::HashMap<WindowId, Groups>,
     /// The open windows, in the order they were opened.
     windows: Vec<WindowId>,
     /// The window the app acts in now.
     current: WindowId,
+    /// The pane in none of its tabs that the person last chose in a window,
+    /// while they have chosen no tab or pane of one since.
+    aside: std::collections::HashMap<WindowId, PaneId>,
     /// The windows by when they last had the focus, the latest first.
     recent: Vec<WindowId>,
     /// The last window's number.
@@ -198,6 +229,8 @@ impl Layout {
             next: 1,
             window_of: Default::default(),
             active: Default::default(),
+            groups: Default::default(),
+            aside: Default::default(),
             windows: vec![WindowId::FIRST],
             current: WindowId::FIRST,
             recent: vec![WindowId::FIRST],

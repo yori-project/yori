@@ -104,7 +104,7 @@ fn a_click_opens_the_panel_for_its_pane_and_a_pressed_one_closes_it() {
     assert_eq!(button(&w, other), None, "solo session hides the chat button");
     w.focus(other);
     w.chat_button_click(a);
-    assert_eq!(w.layout.focused(), Some(a), "its pane focused, so the panel is its session's");
+    assert_eq!(w.layout.stored_focus(), Some(a), "its pane focused, so the panel is its session's");
     assert_eq!(w.chat_shown().map(|(k, p)| (k, p.shows)), Some((key.clone(), Shows::Open)));
     assert!(w.chat_typing(), "the composer has the keyboard");
     assert_eq!(button(&w, b), Some((0, true)), "pressed on the session's other pane too");

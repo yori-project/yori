@@ -1,4 +1,4 @@
-//! Tabs a later release added to `layout.json`, through a restore and
+//! Tabs a later release added to `window-state.json`, through a restore and
 //! the next write: kept while their session lasts, and the tab a window
 //! showed, if one of them, kept as shown until the person shows another.
 

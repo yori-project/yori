@@ -9,7 +9,7 @@ use crate::model::share::tests_support::previewed;
 /// remove him: the window and build.
 async fn asking_on_build() -> (T, MachineId) {
     let (mut w, build) = sharing_far();
-    let far = w.layout.focused().unwrap();
+    let far = w.layout.stored_focus().unwrap();
     w.on_pane_event(
         far,
         Event::Watchers(vec![member(1, "box", Role::Owner, true), member(2, "kai", Role::Editor, false)]),

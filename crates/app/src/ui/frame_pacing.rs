@@ -29,7 +29,7 @@ impl App {
     pub(super) fn blink_wanted(&self, now: Instant) -> bool {
         self.ui().focused
             && now.duration_since(self.activity) < self.blink_for
-            && self.workspace.layout.focused().and_then(|p| self.workspace.panes.get(&p)).is_some_and(|p| {
+            && self.workspace.keyboard_pane().and_then(|p| self.workspace.panes.get(&p)).is_some_and(|p| {
                 let c = p.frame.cursor;
                 p.is_driving() && p.status.takes_keys() && c.blinking && c.visible && c.position.is_some()
             })
@@ -166,5 +166,103 @@ impl App {
         if self.ui().drawn != self.workspace.version {
             self.redraw();
         }
+    }
+}
+
+#[test]
+fn hidden_unfocused_reduced_and_still_windows_schedule_no_animation_wakes() {
+    use crate::model::look::Plays::*;
+    for plays in [Always, Focused, Never] {
+        for visible in [false, true] {
+            for focused in [false, true] {
+                for reduced in [false, true] {
+                    let state = Motion { visible, focused, reduced };
+                    let expected = visible && !reduced && (plays == Always || (focused && plays == Focused));
+                    assert_eq!(state.plays(plays), expected);
+                }
+            }
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+pub(super) struct Motion {
+    pub(super) visible: bool,
+    pub(super) focused: bool,
+    pub(super) reduced: bool,
+}
+
+impl Motion {
+    pub(super) fn plays(self, plays: crate::model::look::Plays) -> bool {
+        use crate::model::look::Plays;
+        self.visible
+            && !self.reduced
+            && match plays {
+                Plays::Always => true,
+                Plays::Focused => self.focused,
+                Plays::Never => false,
+            }
+    }
+}
+
+impl App {
+    /// One outstanding request per window. On Wayland a compositor can hold
+    /// that request indefinitely, so no timer runs until it is answered.
+    pub(super) fn animations_due(&mut self, now: Instant) -> Option<Instant> {
+        let mut slots = super::look_assets::animation::LIMIT;
+        let mut earliest = None;
+        let mut changed = false;
+        for (window, state) in self.workspace.windows() {
+            let Some(ui) = self.wins.get_mut(&window) else { continue };
+            if ui.dressing.playback.players.is_empty() {
+                continue;
+            }
+            let motion = Motion {
+                visible: ui.surface.is_some() && state.window_shown && !ui.occluded,
+                focused: ui.focused,
+                reduced: self.assets.motion.reduced(&self.proxy),
+            };
+            let dressing = &mut ui.dressing;
+            changed |= dressing.allocate_playback(&mut slots, motion);
+            let before = dressing.problem_count();
+            let at = dressing.animation_due(now, &mut self.assets, &self.proxy);
+            changed |= before != dressing.problem_count();
+            if let Some(at) = ui.request_animation(now, at) {
+                earliest = Some(earliest.map_or(at, |other: Instant| other.min(at)));
+            }
+        }
+        // Paused readers can retain their place only while nobody needs the slot.
+        for ui in self.wins.values_mut() {
+            ui.dressing.playback.pause_ungranted(now, &mut slots);
+        }
+        if changed {
+            self.list_problems();
+            self.redraw_all();
+        }
+        earliest
+    }
+}
+
+impl super::windows::WinUi {
+    fn request_animation(&mut self, now: Instant, due: Option<Instant>) -> Option<Instant> {
+        let playback = &mut self.dressing.playback;
+        let Some(at) = due else {
+            playback.requested = false;
+            return None;
+        };
+        if playback.requested {
+            return None;
+        }
+        if at > now {
+            return Some(at);
+        }
+        let surface = self.surface.as_ref()?;
+        playback.requested = true;
+        #[cfg(feature = "harness")]
+        {
+            self.picture_frames.animation_wakes += 1;
+        }
+        surface.window.request_redraw();
+        None
     }
 }

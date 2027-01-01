@@ -418,8 +418,16 @@ impl Window {
     }
 
     #[inline]
+    pub fn blur_supported(&self) -> bool {
+        self.window_state.lock().unwrap().blur_supported()
+    }
+
     pub fn set_blur(&self, blur: bool) {
-        self.window_state.lock().unwrap().set_blur(blur);
+        self.try_set_blur(blur);
+    }
+
+    pub fn try_set_blur(&self, blur: bool) -> bool {
+        self.window_state.lock().unwrap().set_blur(blur)
     }
 
     #[inline]

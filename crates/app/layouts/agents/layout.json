@@ -1,0 +1,12 @@
+{
+  "$schema": "../layout-schema-1.json",
+  "format": 1,
+  "note": "Agents — pick an agent from the list to see its terminal.",
+  "root": {
+    "type": "row",
+    "children": [
+      { "type": "agents", "size": 320, "drag-edge": "right", "lists": "all" },
+      { "type": "terminal", "id": "picked", "shows": "picked" }
+    ]
+  }
+}

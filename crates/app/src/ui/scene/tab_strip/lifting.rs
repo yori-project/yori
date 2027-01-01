@@ -15,7 +15,7 @@ pub(super) struct Lift {
     /// Its group.
     group: usize,
     /// Its width.
-    width: f32,
+    pub(super) width: f32,
     /// The pointer's x.
     x: f32,
     /// A tab's id, title and place among its group's tabs; `None` for a pane.

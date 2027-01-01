@@ -65,6 +65,17 @@ pub(crate) fn draw_inline(s: &mut Scene, look: &Look, fonts: &mut Fonts, plan: &
     }
     let ui = &look.theme.ui;
     s.rect(Rect::new((rect.x - 1.0).round(), rect.y + 5.0, 1.0, (rect.h - 10.0).max(8.0)), ui.border, 0.0);
+    draw_control(s, look, fonts, plan, InlineMicSlot { rect, radius });
+}
+
+pub(super) fn draw_standalone(s: &mut Scene, look: &Look, fonts: &mut Fonts, plan: &MicPillPlan, rect: Rect) {
+    let (fill, border, radius) = super::chrome::jump_style(s, look, rect);
+    s.boxed(rect, fill, border, 1., radius);
+    draw_control(s, look, fonts, plan, InlineMicSlot { rect, radius });
+}
+
+fn draw_control(s: &mut Scene, look: &Look, fonts: &mut Fonts, plan: &MicPillPlan, slot: InlineMicSlot) {
+    let InlineMicSlot { rect, radius } = slot;
     let target = Target::Mic(MicHit::TopPill);
     let hovered = look.hover.as_ref() == Some(&target);
     let (fill, fg) = inline_colours(look, &plan.state, hovered);
@@ -143,7 +154,7 @@ pub(crate) fn draw_mini_meter(s: &mut Scene, x: f32, mid: f32, level: f32, colou
     }
 }
 
-fn hidden() -> MicPillPlan {
+pub(super) fn hidden() -> MicPillPlan {
     MicPillPlan {
         visible: false,
         state: MicState::Off,

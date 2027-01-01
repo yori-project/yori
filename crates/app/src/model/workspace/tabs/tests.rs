@@ -23,7 +23,7 @@ fn homes(saved: Option<Saved>, sessions: Vec<Session>) -> T {
 
 /// `session`'s tabs as the window shows them: each tab's terminals, in
 /// its tree's order.
-fn shown(w: &Workspace, session: &str) -> Vec<Vec<String>> {
+pub(super) fn shown(w: &Workspace, session: &str) -> Vec<Vec<String>> {
     let place = Place::new(w.machines.local_id().clone(), SessionId::new(session));
     w.layout
         .tabs()
@@ -41,17 +41,17 @@ fn shown(w: &Workspace, session: &str) -> Vec<Vec<String>> {
 
 /// What the model asked for, its edits to a structure among them (none
 /// answered by a daemon).
-fn raw(w: &mut T) -> Vec<Effect> {
+pub(super) fn raw(w: &mut T) -> Vec<Effect> {
     Workspace::take_effects(w)
 }
 
-fn sends_nothing(effects: &[Effect]) {
+pub(super) fn sends_nothing(effects: &[Effect]) {
     assert!(!effects.iter().any(|e| matches!(e, Effect::Arrange { .. })), "nothing is sent: {effects:?}");
 }
 
 /// This machine lists `sessions`, as they are (no structure kept from
 /// before, as the test daemon's listing would).
-fn lists(w: &mut T, sessions: Vec<Session>) {
+pub(super) fn lists(w: &mut T, sessions: Vec<Session>) {
     Workspace::on_sessions(w, sessions);
 }
 
@@ -74,7 +74,7 @@ fn a_solo_sessions_tabs_are_this_devices_own_kept_at_once_never_sent_and_kept_wh
     w.close_pane(new).unwrap();
     sends_nothing(&raw(&mut w));
     assert_eq!(shown(&w, "api"), [["api-1"]]);
-    // In `layout.json`, and back from it at the next launch, its other
+    // In `window-state.json`, and back from it at the next launch, its other
     // terminal (known here) not placed again.
     let saved = w.saved();
     let kept: Vec<&str> = saved.layouts.iter().map(|l| l.session.as_str()).collect();
@@ -169,11 +169,11 @@ fn becoming_shared_this_owners_layout_is_its_first_and_going_solo_keeps_a_copy()
 }
 
 /// The pane showing `terminal`.
-fn pane_of(w: &Workspace, terminal: &str) -> PaneId {
+pub(super) fn pane_of(w: &Workspace, terminal: &str) -> PaneId {
     w.panes
-        .iter()
+        .shown()
         .find(|(_, p)| p.terminal.as_ref().is_some_and(|t| t.as_str() == terminal))
-        .map(|(id, _)| *id)
+        .map(|(id, _)| id)
         .unwrap()
 }
 
@@ -186,7 +186,7 @@ fn a_pane_to_a_tab_of_its_own_in_a_solo_session_keeps_its_pane_and_terminal_and_
     let (one, two) = (pane_of(&w, "api-1"), pane_of(&w, "api-2"));
     // In a solo session's split the zoom button's place is the way out
     // to a tab, and its bar lifts it.
-    let bar = crate::model::panebar::bar(&w, &w.panes[&two]);
+    let bar = crate::model::panebar::bar(&w, &w.seen_pane(two).unwrap());
     assert!(bar.to_tab && !bar.zoomable && bar.movable.is_ok(), "{bar:?}");
     let tab = w.pane_to_tab(two, TabSlot::AfterItsTab).unwrap();
     sends_nothing(&raw(&mut w));
@@ -194,11 +194,11 @@ fn a_pane_to_a_tab_of_its_own_in_a_solo_session_keeps_its_pane_and_terminal_and_
     // The same pane, so the same attachment and screen: nothing detached.
     assert_eq!(pane_of(&w, "api-2"), two);
     assert_eq!(w.layout.tab_of(two).map(|t| t.id), Some(tab));
-    assert_eq!(w.layout.focused(), Some(two), "the new tab is shown, its pane focused");
+    assert_eq!(w.layout.stored_focus(), Some(two), "the new tab is shown, its pane focused");
     assert!(!w.take_effects().iter().any(|e| matches!(e, Effect::Detach { .. })));
     // Now its tab's only pane: nothing to leave, and no button.
     assert_eq!(w.pane_to_tab(two, TabSlot::End).in_english(), Err("it's its tab's only pane".to_string()));
-    let bar = crate::model::panebar::bar(&w, &w.panes[&two]);
+    let bar = crate::model::panebar::bar(&w, &w.seen_pane(two).unwrap());
     assert!(!bar.to_tab && !bar.zoomable);
     // Kept as this device's own, so the next launch has it.
     let saved = w.saved();
@@ -226,7 +226,7 @@ fn a_pane_dropped_on_another_of_its_tab_goes_beside_it_or_swaps_this_devices_own
     assert_eq!((pane_of(&w, "api-1"), pane_of(&w, "api-3")), (one, three), "the same panes, moved");
     w.move_pane(one, three, Side::Left).unwrap();
     assert_eq!(shown(&w, "api"), [["api-1", "api-3", "api-2"]]);
-    assert_eq!(w.layout.focused(), Some(one), "focus goes with it");
+    assert_eq!(w.layout.stored_focus(), Some(one), "focus goes with it");
     w.move_pane(two, one, Side::Up).unwrap();
     let tab = w.layout.tab_of(one).unwrap();
     let rects = tab.root.rects(Rect::new(0.0, 0.0, 900.0, 600.0), 0.0);
@@ -256,7 +256,7 @@ fn a_shared_sessions_panes_stay_in_their_tabs_saying_why_and_keep_the_zoom_butto
     assert_eq!(w.move_pane(two, one, Side::Swap).in_english(), Err(why.clone()));
     assert_eq!(w.run(Command::PaneToTab, &[]).in_english(), Err(why.clone()));
     sends_nothing(&raw(&mut w));
-    let bar = crate::model::panebar::bar(&w, &w.panes[&two]);
+    let bar = crate::model::panebar::bar(&w, &w.seen_pane(two).unwrap());
     assert!(bar.zoomable && !bar.to_tab, "zoom stays where panes can't move: {bar:?}");
     assert_eq!(bar.movable.in_english(), Err(why));
 }
@@ -318,7 +318,7 @@ fn an_owner_takes_a_shared_sessions_pane_private_and_it_lands_in_a_tab_of_its_ow
     // Its bar lifts it, to go private; a tab of its own stays out.
     assert_eq!(w.lifts(two), Ok(Lift::Private));
     assert!(w.pane_lifts(two) && w.movable(two).is_err());
-    let bar = crate::model::panebar::bar(&w, &w.panes[&two]);
+    let bar = crate::model::panebar::bar(&w, &w.seen_pane(two).unwrap());
     assert!(bar.private && bar.zoomable && !bar.to_tab, "{bar:?}");
     // Dropped before api's group: only asked of its machine, nothing drawn.
     let first = w.layout.tabs()[0].id;
@@ -352,19 +352,19 @@ fn an_owner_takes_a_shared_sessions_pane_private_and_it_lands_in_a_tab_of_its_ow
         "{effects:?}"
     );
     sends_nothing(&effects);
-    assert_eq!(w.layout.focused(), Some(two));
+    assert_eq!(w.layout.stored_focus(), Some(two));
     assert_eq!(labels(&w)[..2], ["api-2", "api"]);
     // Its machine's answer changes nothing more; in its new session it
     // is a solo session's pane, this device's own.
     w.on_moved_private(op, Ok(SessionId::new("api-2")));
     assert_eq!(shown(&w, "api-2"), [vec!["api-2"]]);
     assert_eq!(w.lifts(two), Ok(Lift::Own));
-    assert!(w.saved().layouts.iter().any(|l| l.session == "api-2"), "kept in layout.json");
+    assert!(w.saved().layouts.iter().any(|l| l.session == "api-2"), "kept in window-state.json");
     // A tab's only pane never goes private:
     // neither lifted for it nor asked of its machine.
     for alone in [pane_of(&w, "api-1"), pane_of(&w, "api-3")] {
         assert_eq!(w.lifts(alone).in_english(), Err("api is shared: its panes stay in their tabs".to_string()));
-        assert!(!crate::model::panebar::bar(&w, &w.panes[&alone]).private);
+        assert!(!crate::model::panebar::bar(&w, &w.seen_pane(alone).unwrap()).private);
         assert_eq!(
             w.run(Command::PaneToPrivate, &[alone.to_string()]).in_english(),
             Err("it's its tab's only pane".to_string())
@@ -403,7 +403,7 @@ fn only_an_owners_pane_lifts_to_go_private_and_a_refusal_is_said_on_its_bar_in_t
     // An editor's pane stays, its bar saying why; the command still asks:
     // its machine decides.
     assert_eq!(w.lifts(two).in_english(), Err("api is shared: its panes stay in their tabs".to_string()));
-    assert!(!w.pane_lifts(two) && !crate::model::panebar::bar(&w, &w.panes[&two]).private);
+    assert!(!w.pane_lifts(two) && !crate::model::panebar::bar(&w, &w.seen_pane(two).unwrap()).private);
     w.run(Command::PaneToPrivate, &[two.to_string()]).unwrap();
     let effects = raw(&mut w);
     let Some(Effect::MovePrivate { op, .. }) = effects.iter().find(|e| matches!(e, Effect::MovePrivate { .. })) else {

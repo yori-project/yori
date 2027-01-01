@@ -13,16 +13,19 @@ use crate::language::Said;
 use crate::language::Theirs;
 use crate::language::messages::panes;
 use crate::language::messages::refusals;
+use crate::model::layout_card::Asked;
 use std::path::PathBuf;
 use yori_client::{Axis as SAxis, PaneId as SPaneId, SessionId, StartTerminal, Started, TabId as STabId, TerminalId};
 
 impl Workspace {
-    /// The focused pane's session and its id there, and the tab's.
-    fn focused_key(&self) -> Option<(Place, SPaneId, STabId)> {
-        let pane = self.layout.focused()?;
-        let (place, sp) = self.strip.pane_keys.get(&pane)?.clone();
-        let tab = self.layout.active().and_then(|t| self.tab_key(t.id))?;
-        Some((place, sp, tab))
+    /// A pane on `machine` that shows nothing yet.
+    pub(in super::super) fn new_pane_on(&self, id: PaneId, machine: MachineId) -> crate::model::pane::Pane {
+        let mut pane = crate::model::pane::Pane::new(id, yori_client::Size::new(80, 24));
+        let owner = self.layout.window_of_pane(id).and_then(|w| self.view_of(w)).unwrap_or_else(|| self.win());
+        let setup = self.restricted_screen_setup(&machine, &owner.screen_setup);
+        pane.machine = machine;
+        pane.set_setup(&setup);
+        pane
     }
 
     pub(in super::super) fn room_for_a_tab(&self) -> Result<(), Said> {
@@ -104,6 +107,7 @@ impl Workspace {
 
     /// Ask once, using the new pane's size even when the source is split.
     pub(in super::super) fn fork_conversation(&mut self, machine: MachineId, terminal: TerminalId) -> Result<(), Said> {
+        self.place_for(Asked::conversation())?;
         let pane = self.provisional_tab(&machine, true)?;
         let size = self.panes[&pane].cells;
         let keep = self.keep_terminals;
@@ -153,6 +157,9 @@ impl Workspace {
 
     /// Reserve the new session's place before asking its machine to start it.
     pub(in super::super) fn provisional_tab(&mut self, machine: &MachineId, show: bool) -> Result<PaneId, Said> {
+        if show {
+            self.place_for(Asked::terminal())?;
+        }
         self.reachable(machine)?;
         self.room_for_a_terminal(machine)?;
         self.room_for_a_tab()?;
@@ -163,31 +170,6 @@ impl Workspace {
             self.show_key(&place, tab);
         }
         self.strip.pane_ids.get(&(place, pane)).copied().ok_or_else(|| refusals::tab_not_drawn().into())
-    }
-
-    /// ⌘T: a new tab in the focused pane's session, after the tab shown,
-    /// running `run`.
-    pub(in super::super) fn new_tab_in_session(&mut self, run: Run) -> Result<(), Said> {
-        let Some((place, _, shown)) = self.focused_key() else { return self.new_session(run) };
-        if self.machines.local_launch_blocked() && &place.machine == self.machines.local_id() {
-            return self.new_session(run);
-        }
-        let folder = self.focused_folder();
-        self.new_tab_after(place, folder, Some(shown), run).map(drop)
-    }
-
-    /// Open a new tab in the focused session when it already belongs to the
-    /// explicitly resolved `machine`, else open a new session on `machine`.
-    pub(in super::super) fn new_tab_in_focused_session_for(
-        &mut self,
-        machine: MachineId,
-        run: Run,
-    ) -> Result<(), Said> {
-        let Some((place, _, shown)) = self.focused_key().filter(|(p, _, _)| p.machine == machine) else {
-            return self.new_session_on(machine, run).map(drop);
-        };
-        let folder = self.focused_folder();
-        self.new_tab_after(place, folder, Some(shown), run).map(drop)
     }
 
     /// A new tab in `place`'s session, in `folder`, at the end of its tabs
@@ -205,13 +187,14 @@ impl Workspace {
 
     /// A new tab in `place`'s session, after its tab `shown` (at the end if
     /// `None`), in `folder`, running `run`: the new tab's pane.
-    fn new_tab_after(
+    pub(super) fn new_tab_after(
         &mut self,
         place: Place,
         folder: Option<PathBuf>,
         shown: Option<STabId>,
         run: Run,
     ) -> Result<PaneId, Said> {
+        self.place_for(Asked::terminal())?;
         self.editable(&place)?;
         // Its new terminal starts on its machine, solo session or not.
         self.reachable(&place.machine)?;
@@ -237,8 +220,7 @@ impl Workspace {
     /// Show `place`'s tab `tab`, if drawn.
     pub(super) fn show_key(&mut self, place: &Place, tab: STabId) {
         if let Some(id) = self.strip.tab_ids.get(&(place.clone(), tab)).copied() {
-            self.layout.show(id);
-            self.relayout();
+            self.show_tab(id);
         }
     }
 
@@ -246,17 +228,8 @@ impl Workspace {
     /// is in its session's structure: the refusal `split` would give,
     /// with nothing changed (the pane menu dims a split by it).
     pub(in super::super) fn split_check(&self, axis: Axis) -> Result<(Place, SPaneId), Said> {
-        let Some(focused) = self.layout.focused() else { return Err(refusals::no_pane().into()) };
-        if self.settings_tab == Some(focused) {
-            return Err(refusals::cant_split().into());
-        }
-        if self.is_agents_view(focused) {
-            return Err(refusals::cant_split().into());
-        }
-        if self.viewers.contains_key(&focused) {
-            return Err(refusals::cant_split().into());
-        }
-        let Some((place, sp, _)) = self.focused_key() else { return Err(refusals::cant_split().into()) };
+        let focused = self.chosen_pane().ok_or_else(refusals::no_pane)?;
+        let (place, sp) = self.split_target(focused)?;
         if self.machines.local_launch_blocked() && &place.machine == self.machines.local_id() {
             return Err(if self.machines.local_hidden() {
                 refusals::cant_split().into()
@@ -278,6 +251,14 @@ impl Workspace {
         Ok((place, sp))
     }
 
+    fn split_target(&self, focused: PaneId) -> Result<(Place, SPaneId), Said> {
+        self.require_tab_pane(focused)?;
+        if self.settings_tab == Some(focused) || self.is_agents_view(focused) || self.viewers.contains_key(&focused) {
+            return Err(refusals::cant_split().into());
+        }
+        self.strip.pane_keys.get(&focused).cloned().ok_or_else(|| refusals::cant_split().into())
+    }
+
     /// ⌘D and ⌘⇧D: a new terminal beside the focused pane, in its session.
     pub(in super::super) fn split(&mut self, axis: Axis) -> Result<(), Said> {
         self.split_running(axis, Run::Shell)
@@ -286,6 +267,10 @@ impl Workspace {
     /// A new terminal beside the focused pane running `run` (a plain shell, a
     /// catalog agent, or a snippet command).
     pub(in super::super) fn split_running(&mut self, axis: Axis, run: Run) -> Result<(), Said> {
+        if self.chose_a_block() {
+            return Err(refusals::terminal_block().into());
+        }
+        self.place_for(Asked::terminal())?;
         let (place, sp) = self.split_check(axis)?;
         let folder = self.focused_folder();
         let (split, new) = (yori_client::SplitId::fresh(), SPaneId::fresh());
@@ -325,20 +310,7 @@ impl Workspace {
                     let (from, to) = (place.clone(), real.clone());
                     self.rekey_maps(|p| *p == from, |_| to.clone());
                 }
-                if let Some(p) = self.panes.get_mut(&pane) {
-                    p.terminal = Some(started.terminal.clone());
-                    p.session = Some(started.session.clone());
-                    p.status = Status::Attaching;
-                    p.attach_sent = true;
-                    let (session, machine) = (p.session.clone(), p.machine.clone());
-                    self.effects.push(Effect::Attach {
-                        machine,
-                        pane,
-                        terminal: started.terminal,
-                        session,
-                        size: p.cells,
-                    });
-                }
+                self.started_terminal(pane, Place::new(place.machine, started.session), started.terminal);
                 self.layout_changed = true;
                 self.rebuild();
                 self.send_ops();

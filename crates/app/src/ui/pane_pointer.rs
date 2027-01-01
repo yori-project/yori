@@ -34,11 +34,10 @@ impl App {
     /// point is outside it (a drag that leaves the pane, or its release),
     /// with where in the cell, as fractions.
     pub(super) fn cell_in(&self, pane: PaneId, x: f32, y: f32) -> Option<CellHit> {
-        let g = self.workspace.win().geometry?;
-        let (_, rect) = self.workspace.pane_rects().into_iter().find(|(p, _)| *p == pane)?;
-        let p = self.workspace.panes.get(&pane)?;
+        let (rect, g) = self.workspace.pane_at(pane, Some((x, y)))?;
+        let p = self.workspace.panes.get(&pane)?.seen_in(pane, g.cells(rect));
         let t = g.terminal_rect(rect);
-        let (cw, ch) = self.cell;
+        let (cw, ch) = (g.cell_w, g.cell_h);
         let (cols_shown, rows_shown) = (f32::from(p.cells.cols.max(1)), f32::from(p.cells.rows.max(1)));
         // Just inside the last cell, so a point past the edge is on it.
         let fx = ((x - t.x) / cw).clamp(0.0, cols_shown - 0.001);
@@ -76,7 +75,8 @@ impl App {
         // Whole cells in device pixels, so every report names exactly the
         // cell the pointer is on whatever the cell's fractional size.
         let k = self.ui().scale as f32;
-        let (cw, ch) = (((self.cell.0 * k).round() as u32).max(1), ((self.cell.1 * k).round() as u32).max(1));
+        let Some((_, g)) = self.workspace.pane_at(pane, Some((x, y))) else { return };
+        let (cw, ch) = (((g.cell_w * k).round() as u32).max(1), ((g.cell_h * k).round() as u32).max(1));
         let (cols, rows) = p.screen.size();
         // One encoder for every pane: what it remembers of the last cell
         // reported (motion in a cell it already named isn't sent again)
@@ -104,7 +104,7 @@ impl App {
             y: (f32::from(cell.1) + frac.1) * ch as f32,
         };
         let bytes = self.mouse_encoder.encode(&event).unwrap_or_default();
-        self.workspace.send_to(pane, bytes, false);
+        self.workspace.report_to(pane, bytes);
     }
 
     /// A button went down over `pane`: the program's, if it has the
@@ -216,14 +216,14 @@ impl App {
     /// Tell the pane that has the keyboard, and the one that just lost
     /// it, when its program asked (mode 1004), while it drives.
     pub(super) fn report_focus(&mut self) {
-        let now = if self.ui().focused { self.workspace.layout.focused() } else { None };
+        let now = if self.ui().focused && !self.layout_captures() { self.workspace.keyboard_pane() } else { None };
         if now == self.focus_reported {
             return;
         }
         for (pane, gained) in [(self.focus_reported, false), (now, true)] {
             let Some(pane) = pane else { continue };
             if let Some(bytes) = self.workspace.panes.get(&pane).and_then(|p| p.screen.focus_report(gained)) {
-                self.workspace.send_to(pane, bytes, false);
+                self.workspace.report_to(pane, bytes);
             }
         }
         self.focus_reported = now;

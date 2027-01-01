@@ -2,14 +2,14 @@
 
 use super::canvas::Canvas;
 use super::find_box;
-use super::scene::{Item, Look, Scene, Target, baseline, over};
+use super::scene::{Item, Look, Scene, Target, baseline};
 use super::text::{Face, Fonts};
 use super::viewer_controls::{BarRoom, bar_notes, draw_bar_controls};
 use crate::language::messages::{commands, files, words as says};
 use crate::language::{Message, Said, Shown as Words, Theirs};
 use crate::model::layout::{PaneId, Rect};
 use crate::model::viewer::{Shown, Viewer};
-use crate::model::workspace::{Geometry, Workspace};
+use crate::model::workspace::Workspace;
 
 /// The gutter's width for a file of `lines` lines: its widest number and
 /// 12 px after it.
@@ -31,33 +31,55 @@ pub fn position(v: &Viewer, inner: Rect, cell: (f32, f32), x: f32, y: f32) -> (u
 }
 
 /// The find field drawn over a viewer, while open: what is typed.
+#[derive(Clone, Copy)]
 pub struct FindField<'a> {
     /// The text so far.
     pub text: &'a str,
 }
 
-#[allow(clippy::too_many_arguments)] // one card: its model, where it goes and how it looks
-pub(super) fn draw(
-    s: &mut Scene,
-    w: &Workspace,
-    look: &Look,
-    fonts: &mut Fonts,
-    g: &Geometry,
-    pane: PaneId,
-    v: &Viewer,
-    rect: Rect,
-    focused: bool,
-    find: Option<&FindField>,
-) {
-    let theme = look.theme;
-    let ui = &theme.ui;
-    let border = if focused { over(ui.focus, ui.pane) } else { ui.border };
-    s.boxed(rect, ui.pane, border, 1.0, theme.pane.radius);
-    s.unnamed_area(rect, Target::Pane(pane));
+pub(super) struct FilePane<'a> {
+    pub pane: PaneId,
+    pub viewer: &'a Viewer,
+    pub rect: Rect,
+    pub focused: bool,
+}
 
-    // The bar: as a terminal pane's (24 px, padding 0 6px 0 10px, gap 10px).
+pub(super) fn draw(s: &mut Scene, fonts: &mut Fonts, f: &super::scene::Frame, file: FilePane) {
+    let (w, look, g) = (f.w, f.look, f.g);
+    let FilePane { pane, viewer: v, rect, focused } = file;
+    let find = look.find.as_ref().filter(|_| focused);
+    s.pane_card(look, rect, focused);
+    s.unnamed_area(rect, Target::Pane(pane));
+    let machine = w.machines.get(&v.machine).map(|m| m.name.clone()).unwrap_or_default();
+    if g.bar > 0. {
+        file_bar(Canvas { s, look, fonts }, w, file, &machine);
+    }
+
+    // The file, under the bar, with the terminal's padding.
+    let inner = g.terminal_rect(rect);
+    if inner.w <= 0. || inner.h <= 0. {
+        return;
+    }
+    let md = super::viewer_markdown::MdTarget { pane, viewer: v, inner };
+    if !super::viewer_image::draw(s, look, v, inner) && !super::viewer_markdown::draw(s, look, fonts, md) {
+        let area =
+            TextArea { inner, machine: &machine, rows: g.viewer_rows(inner), focused: focused && find.is_none() };
+        file_text(s, look, fonts, v, &area);
+    }
+    if let Some(field) = find {
+        find_over(s, look, fonts, v, field, inner);
+    }
+}
+
+fn file_bar(c: Canvas, w: &Workspace, file: FilePane, machine: &str) {
+    let FilePane { pane, viewer: v, rect, .. } = file;
+    let Canvas { s, look, fonts } = c;
+    let ui = &look.theme.ui;
     let bar_size = look.ui_size * 11.5 / 13.0;
-    let bar = Rect::new(rect.x + 1.0, rect.y + 1.0, rect.w - 2.0, theme.pane.bar_height);
+    let bar = super::panebar::bounds(rect, look.theme);
+    if bar.h < 20. || bar.w < 64. {
+        return;
+    }
     s.rect(Rect::new(bar.x, bar.bottom(), bar.w, 1.0), ui.pane_bar_border, 0.0);
     let ty = baseline(fonts, Face::Ui, bar_size, bar.y, bar.h);
     let mut right = bar.right() - 6.0;
@@ -99,21 +121,10 @@ pub(super) fn draw(
     let nw = fonts.measure(Face::Ui, bar_size, &name);
     text(s, x, ty, Face::Ui, bar_size, ui.pane_bar_title, look.show(Theirs::name(name)));
     x += nw + 10.0;
-    let machine = w.machines.get(&v.machine).map(|m| m.name.clone()).unwrap_or_default();
-    let place = look.show(says::joined(Theirs::path(folder_shown(&v.path)), Theirs::name(&machine)));
+
+    let place = look.show(says::joined(Theirs::path(folder_shown(&v.path)), Theirs::name(machine)));
     let place = fonts.fit_shown(Face::Ui, bar_size, place, (right - x).max(0.0));
     text(s, x, ty, Face::Ui, bar_size, ui.pane_bar_text, place);
-
-    // The file, under the bar, with the terminal's padding.
-    let inner = g.terminal_rect(rect);
-    let md = super::viewer_markdown::MdTarget { pane, viewer: v, inner };
-    if !super::viewer_image::draw(s, look, v, inner) && !super::viewer_markdown::draw(s, look, fonts, md) {
-        let area = TextArea { inner, machine: &machine, rows: v.rows.max(1), focused: focused && find.is_none() };
-        file_text(s, look, fonts, v, &area);
-    }
-    if let Some(field) = find {
-        find_over(s, look, fonts, v, field, inner);
-    }
 }
 
 /// The folder of the file at `path`, as the pane bar says it.
@@ -297,9 +308,6 @@ fn text_line(s: &mut Scene, look: &Look, fonts: &mut Fonts, v: &Viewer, at: &Lin
     let (cw, ch) = look.cell;
     let mono = look.mono_size;
     let fg = theme.look.foreground;
-    // Each character on its cell, as a terminal's: the font's advance
-    // made up to the cell's width.
-    let spacing = cw - fonts.measure(Face::Mono, mono, "M");
     let line = &doc.lines[at.line_no];
     let b = baseline(fonts, Face::Mono, mono, at.y, ch);
     line_marks(s, look, v, at);
@@ -312,15 +320,7 @@ fn text_line(s: &mut Scene, look: &Look, fonts: &mut Fonts, v: &Viewer, at: &Lin
         }
         let piece = &line[from..to];
         let x = at.tx + col as f32 * cw;
-        s.items.push(Item::Text {
-            x,
-            baseline: b,
-            face: Face::Mono,
-            size: mono,
-            spacing,
-            colour,
-            text: look.show(Theirs::typed(piece)),
-        });
+        grid::span(&mut Canvas { s, look, fonts }, piece, grid::Origin { x, y: at.y, baseline: b }, colour);
         col += piece.chars().count();
     };
     for span in spans {
@@ -373,3 +373,7 @@ fn selection_marks(s: &mut Scene, look: &Look, v: &Viewer, at: &LineAt, line: &s
 fn text(s: &mut Scene, x: f32, baseline: f32, face: Face, size: f32, colour: crate::model::theme::Rgba, text: Words) {
     s.items.push(Item::Text { x, baseline, face, size, spacing: 0.0, colour, text });
 }
+
+mod grid;
+#[cfg(test)]
+mod tests;

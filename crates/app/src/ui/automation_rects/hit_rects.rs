@@ -2,7 +2,7 @@
 //! areas: the sidebar's sessions and terminals, machines, agents, pins and
 //! folder entries, the Agents view's rows, and Jump anywhere's items.
 
-use super::super::scene::{Hit, Target};
+use super::super::scene::{Scene, Target};
 use crate::model::files::InTree;
 use crate::model::layout::Rect;
 use serde_json::{Value, json};
@@ -12,11 +12,11 @@ pub(super) fn rect(r: &Rect) -> Value {
     json!({"x": r.x, "y": r.y, "width": r.w, "height": r.h})
 }
 
-/// Give every row of `s` that a click area of `hits` draws the rect it
+/// Give every row of `s` that a click area of `scene` draws the rect it
 /// was drawn in.
-pub(super) fn add_hit_rects(s: &mut Value, hits: &[Hit]) {
-    for hit in hits {
-        let at = rect(&hit.rect);
+pub(super) fn add_hit_rects(s: &mut Value, scene: &Scene) {
+    for hit in &scene.hits {
+        let at = rect(&super::target_rect(scene, hit));
         match &hit.target {
             Target::SessionTerminal { machine, session, terminal } => {
                 terminal_rect(s, (machine.as_str(), session.as_str(), terminal.as_str()), at);

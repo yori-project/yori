@@ -6,7 +6,7 @@ use super::grid::Grid;
 use super::ink::{Ink, resolve, rgba};
 use super::{Line, find, link_mark};
 use crate::model::layout::Rect;
-use crate::model::pane::Pane;
+use crate::model::pane::SeenPane;
 use crate::model::predict;
 use crate::model::render::RowView;
 use crate::model::theme::Rgba;
@@ -34,21 +34,30 @@ pub enum CursorLook {
     Hollow,
 }
 
-/// Draw `pane`'s terminal in `inner` (the card's inside, padding taken off).
-pub fn draw(s: &mut Scene, pane: &Pane, inner: Rect, look: &Look, fonts: &Fonts, cursor_look: CursorLook) -> Drawn {
+/// Two copies of one terminal can have different focus and backgrounds.
+pub struct Viewport {
+    /// The card's inside, padding taken off.
+    pub inner: Rect,
+    /// The cursor of this copy.
+    pub cursor: CursorLook,
+    /// The card interior below the bar, before padding collapses the cells.
+    pub background: Rect,
+    /// Present when a layout supplies this copy's own background.
+    pub program_opacity: Option<f32>,
+}
+
+/// Draw `pane`'s terminal in its viewport.
+pub fn draw(s: &mut Scene, pane: &SeenPane, view: Viewport, look: &Look, fonts: &Fonts) -> Drawn {
+    let opacity = view.program_opacity.unwrap_or(1.);
+    let Viewport { inner, cursor: cursor_look, .. } = view;
     let theme = look.theme;
     let (cell_w, cell_h) = look.cell;
     let mut drawn = Drawn { cursor: None };
     let colors = &pane.frame.colors;
     let fg = rgba(colors.foreground);
-    let bg = rgba(colors.background);
+    draw_background(s, pane, &view, look);
     let resolve = |ink: Ink, alpha: f32| resolve(colors, ink, alpha);
-    // A program's own default background (OSC 11) fills the terminal's area.
-    if bg != theme.ui.pane && pane.frame.size != (0, 0) {
-        let pad = (theme.pane.padding_y, theme.pane.padding_x);
-        s.rect(Rect::new(inner.x - pad.1, inner.y - pad.0, inner.w + 2.0 * pad.1, inner.h + 2.0 * pad.0), bg, 0.0);
-    }
-    let Some(cache) = look.terminals.rows.get(&pane.id) else { return drawn };
+    let Some(cache) = look.terminals.rows.get(&(pane.attachment(), fonts.set_id())) else { return drawn };
     let grid = Grid::new(pane, inner, look, fonts);
     let Grid { lift, lines, cols: max_cols, rows: max_rows, left, top, .. } = grid;
     // The cells shown: no glyph's ink goes outside them.
@@ -57,7 +66,7 @@ pub fn draw(s: &mut Scene, pane: &Pane, inner: Rect, look: &Look, fonts: &Fonts,
     let x_of = |col: u16| grid.x_of(col);
     let rows: Vec<&RowView> = pane.frame.rows.iter().skip(top).take(max_rows).map(|r| r.as_ref()).collect();
     // Its predicted cells' rows, drawn in place of the frame's.
-    let predicted = look.terminals.predicted.get(&pane.id).filter(|_| pane.predict.shows());
+    let predicted = look.terminals.predicted.get(&(pane.attachment(), fonts.set_id())).filter(|_| pane.predict.shows());
     let shaped_for =
         |index: usize, row: &RowView| predicted.and_then(|p| p.row(index, row)).or_else(|| cache.peek(row));
     for (r, row) in rows.iter().enumerate() {
@@ -67,7 +76,7 @@ pub fn draw(s: &mut Scene, pane: &Pane, inner: Rect, look: &Look, fonts: &Fonts,
         for &(c0, c1, ink) in &shaped.backgrounds {
             let (a, b) = ((c0 as usize).max(left), (c1 as usize).min(left + max_cols));
             if a < b {
-                s.rect(Rect::new(x_of(a as u16), y, (b - a) as f32 * cell_w, cell_h), resolve(ink, 1.0), 0.0);
+                s.rect(Rect::new(x_of(a as u16), y, (b - a) as f32 * cell_w, cell_h), resolve(ink, opacity), 0.0);
             }
         }
         // The pane's own selection, behind the text.
@@ -91,12 +100,12 @@ pub fn draw(s: &mut Scene, pane: &Pane, inner: Rect, look: &Look, fonts: &Fonts,
                     font: g.font,
                     glyph: g.id,
                     size: g.size,
-                    colour: if fonts.is_colour(g.font) {
-                        Rgba::rgb(255, 255, 255).with_alpha(g.alpha)
+                    colour: resolve(g.ink, g.alpha),
+                    clip: if fonts.set_id() == 0 {
+                        Some(area)
                     } else {
-                        resolve(g.ink, g.alpha)
+                        super::super::scene::clip(Rect::new(x_of(g.col), y, f32::from(g.cells) * cell_w, cell_h), area)
                     },
-                    clip: Some(area),
                 });
             }
         }
@@ -170,8 +179,8 @@ pub fn draw(s: &mut Scene, pane: &Pane, inner: Rect, look: &Look, fonts: &Fonts,
                         font: g.font,
                         glyph: g.id,
                         size: g.size,
-                        colour: if fonts.is_colour(g.font) { Rgba::rgb(255, 255, 255) } else { under },
-                        clip: Some(area),
+                        colour: under,
+                        clip: if fonts.set_id() == 0 { Some(area) } else { super::super::scene::clip(at, area) },
                     });
                 }
                 for &(_, cells, ch, _, _) in shaped.shapes.iter().filter(|sh| usize::from(sh.0) == ccol) {
@@ -186,6 +195,32 @@ pub fn draw(s: &mut Scene, pane: &Pane, inner: Rect, look: &Look, fonts: &Fonts,
         }
     }
     drawn
+}
+
+/// Only an explicit program colour travels with the shared screen. Each
+/// copy keeps its own theme or picture when the screen uses its default.
+fn draw_background(s: &mut Scene, pane: &SeenPane, view: &Viewport, look: &Look) {
+    let area = view.background;
+    if pane.frame.size == (0, 0) || area.w <= 0. || area.h <= 0. {
+        return;
+    }
+    let colors = &look.theme.look;
+    let default =
+        (view.program_opacity.is_none() && colors.background != look.theme.ui.pane).then_some(colors.background);
+    if look.dressed.is_some() {
+        s.read_area(view.inner, colors.foreground, default);
+    }
+    let actual = pane.frame.colors.background;
+    let fill = if pane.default_background() == Some(actual) {
+        default
+    } else {
+        let color = rgba(actual);
+        (view.program_opacity.is_some() || color != look.theme.ui.pane)
+            .then_some(color.with_alpha(view.program_opacity.unwrap_or(1.)))
+    };
+    if let Some(color) = fill {
+        s.rect(area, color, 0.);
+    }
 }
 
 /// Draw one line along a row: an underline in its style, a strikethrough,
