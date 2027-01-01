@@ -237,24 +237,33 @@ impl Workspace {
         }
     }
 
+    /// Current Jump destination key for snippet `s`, matching what [`Self::snippet_items`] emits.
+    pub(super) fn snippet_jump_key(&self, s: &Snippet) -> String {
+        self.snippet_plan(s).map_or_else(
+            |_| self.snippet_machine(s).map_or_else(|_| "unresolved".into(), |m| format!("unresolved:{}", m.as_str())),
+            |p| p.jump_key(),
+        )
+    }
+
+    /// Ensure snippet `id`'s current execution destination still matches `expected_target_key`.
+    pub fn check_snippet_jump_target(&self, id: &str, expected_target_key: &str) -> Result<(), Said> {
+        let snippet =
+            self.snippets.find(id).ok_or_else(|| crate::language::messages::snippets::no_such(Theirs::id(id)))?;
+        if self.snippet_jump_key(snippet) != expected_target_key {
+            return Err(Said::AsSent("Snippet target changed; select it again.".into()));
+        }
+        Ok(())
+    }
+
     /// Each snippet for Jump anywhere: found by its name, its whole command
     /// and where it runs with it, so one that changes is seen to.
     pub(super) fn snippet_items(&self) -> Vec<Item> {
-        let item = |s: &Snippet| {
-            let target_key = self.snippet_plan(s).map_or_else(
-                |_| {
-                    self.snippet_machine(s)
-                        .map_or_else(|_| "unresolved".into(), |m| format!("unresolved:{}", m.as_str()))
-                },
-                |p| p.jump_key(),
-            );
-            Item {
-                target: Target::Snippet { id: s.handle.clone(), target_key },
-                title: Theirs::name(&s.name).into(),
-                detail: Some(Theirs::typed(&s.command).into()),
-                key: None,
-                runs: self.snippet_tag(&s.targeting).map(|tag| Runs { targeting: s.targeting.clone(), tag }),
-            }
+        let item = |s: &Snippet| Item {
+            target: Target::Snippet { id: s.handle.clone(), target_key: self.snippet_jump_key(s) },
+            title: Theirs::name(&s.name).into(),
+            detail: Some(Theirs::typed(&s.command).into()),
+            key: None,
+            runs: self.snippet_tag(&s.targeting).map(|tag| Runs { targeting: s.targeting.clone(), tag }),
         };
         self.snippets.list.iter().map(item).collect()
     }

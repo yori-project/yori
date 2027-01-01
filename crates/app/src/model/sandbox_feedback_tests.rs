@@ -1057,3 +1057,76 @@ fn displayed_config_refusal_survives_reconnect_until_matching_retry() {
     w.on_sandbox(SandboxNotice::State(Box::new(running_state(3, 2, "k2", vec![], vec![]))));
     assert_eq!(w.sandbox.feedback, None);
 }
+
+#[test]
+fn stale_rpc_refusal_shown_after_snapshot_keeps_scope_across_second_reconnect() {
+    use crate::model::sandbox::{NetworkMode, SandboxConfigPatch, SandboxEffect, SandboxNotice};
+    let mut w = crate::model::workspace::Workspace::new(
+        crate::model::keymap::Keymap::defaults(crate::model::keymap::Platform::Mac),
+        None,
+        "mac".into(),
+        None,
+    );
+    w.on_sandbox(SandboxNotice::Connected(1, 1));
+    w.on_sandbox(SandboxNotice::State(Box::new(running_state(1, 2, "k2", vec![], vec![]))));
+    let net_scope = ConfigMutationScope::Patch(super::super::patch_field_mask(&SandboxConfigPatch {
+        network: Some(NetworkMode::Offline),
+        ..Default::default()
+    }));
+    // Stale refusal arrives AFTER reconnect snapshot (immediate-display path).
+    w.sandbox.record_stale_rpc_failure("stale network refused".into(), Some(net_scope));
+    assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::Error("stale network refused".into())));
+
+    // A second transient disconnect must preserve the refusal and restore it on reconnect.
+    w.on_sandbox(SandboxNotice::Disconnected);
+    w.on_sandbox(SandboxNotice::Connected(2, 2));
+    w.on_sandbox(SandboxNotice::State(Box::new(running_state(2, 2, "k2", vec![], vec![]))));
+    assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::Error("stale network refused".into())));
+
+    // A matching retry across a disconnect supersedes it cleanly.
+    w.on_sandbox(SandboxNotice::Disconnected);
+    w.sandbox.prepare_queued_effect(&SandboxEffect::PatchConfig(SandboxConfigPatch {
+        network: Some(NetworkMode::Full),
+        ..Default::default()
+    }));
+    w.on_sandbox(SandboxNotice::Connected(3, 3));
+    w.on_sandbox(SandboxNotice::State(Box::new(running_state(3, 2, "k2", vec![], vec![]))));
+    assert_eq!(w.sandbox.feedback, None);
+}
+
+#[test]
+fn jump_dispatch_revalidates_target_key_and_recency_ignores_destination() {
+    use crate::model::jump::Target as JumpTarget;
+    use crate::model::snippets::{Snippet, SnippetTarget, Targeting};
+    let mut w = crate::model::workspace::Workspace::new(
+        crate::model::keymap::Keymap::defaults(crate::model::keymap::Platform::Mac),
+        None,
+        "mac".into(),
+        None,
+    );
+    w.snippets.list.push(Snippet {
+        handle: "build".into(),
+        name: "Build".into(),
+        command: "cargo test".into(),
+        targeting: Targeting::new(None, SnippetTarget::Shell, true),
+    });
+    // Captured target_key for sandbox is refused once destination points elsewhere.
+    assert!(w.check_snippet_jump_target("build", "shell:1111111111111111").is_err());
+    let current_key = w
+        .jump_items()
+        .into_iter()
+        .find_map(|i| match i.target {
+            JumpTarget::Snippet { id, target_key } if id == "build" => Some(target_key),
+            _ => None,
+        })
+        .unwrap();
+    assert!(w.check_snippet_jump_target("build", &current_key).is_ok());
+
+    // Recency deduplicates and ranks by handle regardless of target_key.
+    let s1 = JumpTarget::Snippet { id: "build".into(), target_key: "pane:1".into() };
+    let s2 = JumpTarget::Snippet { id: "build".into(), target_key: "pane:2".into() };
+    w.used(s1);
+    w.used(s2.clone());
+    assert_eq!(w.recent.len(), 1, "reusing same snippet on another pane must not duplicate history");
+    assert!(s2.same_for_recency(&JumpTarget::Snippet { id: "build".into(), target_key: "shell:local".into() }));
+}

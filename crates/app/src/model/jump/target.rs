@@ -139,6 +139,16 @@ impl Target {
         }
     }
 
+    /// Whether `self` and `other` represent the same item for recency ranking,
+    /// ignoring destination tokens used for stale-selection invalidation.
+    pub fn same_for_recency(&self, other: &Target) -> bool {
+        match (self, other) {
+            (Target::Snippet { id: a, .. }, Target::Snippet { id: b, .. }) => a == b,
+            (Target::QuickAction { id: a, .. }, Target::QuickAction { id: b, .. }) => a == b,
+            _ => self == other,
+        }
+    }
+
     /// Its id, as `state` says it.
     pub fn id(&self) -> String {
         match self {

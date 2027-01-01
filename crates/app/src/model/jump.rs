@@ -278,7 +278,7 @@ impl Jump {
         self.message = None;
         self.selected = Some(0);
         let query: Vec<char> = fold(&self.query).into_iter().filter(|c| !c.is_whitespace()).collect();
-        let rank = |t: &Target| recent.iter().position(|r| r == t).unwrap_or(usize::MAX);
+        let rank = |t: &Target| recent.iter().position(|r| r.same_for_recency(t)).unwrap_or(usize::MAX);
         let mut work = Work::default();
         let mut found: Vec<(Found, usize)> = self
             .candidates

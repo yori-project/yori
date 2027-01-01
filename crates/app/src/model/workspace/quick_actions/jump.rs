@@ -43,6 +43,25 @@ impl Workspace {
             .collect()
     }
 
+    /// Ensure Jump quick action `id`'s current execution destination still matches `expected_target_key`.
+    pub fn check_quick_action_jump_target(
+        &self,
+        id: &str,
+        expected_target_key: &str,
+    ) -> Result<(), crate::language::Said> {
+        let placed = if self.quick_actions.file.find(id).is_some() {
+            Placed::Action(id.into())
+        } else {
+            Placed::parse(id).ok_or_else(|| crate::language::Said::AsSent(format!("no quick action `{id}`")))?
+        };
+        let current =
+            self.spot(&PressedAt::Jump).and_then(|spot| self.button_at(&placed, &spot)).map(|b| b.target.jump_key());
+        if current.as_deref() != Some(expected_target_key) {
+            return Err(crate::language::Said::AsSent("Quick action target changed; select it again.".into()));
+        }
+        Ok(())
+    }
+
     /// Parse `args` of `quick_action.run <id>` into a [`Placed`] and run it as
     /// Jump anywhere would. Accepts both explicit ids and content-hash handles
     /// (`~...`) of hand-written actions without an `id`.

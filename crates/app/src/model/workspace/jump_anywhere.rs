@@ -277,7 +277,7 @@ impl Workspace {
 
     /// Remember that `target` was picked (Jump anywhere ranks it first).
     pub fn used(&mut self, target: Target) {
-        self.recent.retain(|t| *t != target);
+        self.recent.retain(|t| !t.same_for_recency(&target));
         self.recent.insert(0, target);
         self.recent.truncate(jump::RECENT_KEPT);
     }

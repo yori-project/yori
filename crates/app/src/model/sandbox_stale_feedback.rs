@@ -105,6 +105,7 @@ impl SandboxModel {
             self.store_deferred_rpc_failure(fb, scope);
         } else {
             self.set_feedback(Some(fb), None);
+            self.feedback_rpc_scope = Some(scope);
         }
     }
 
