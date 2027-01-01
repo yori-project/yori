@@ -340,8 +340,8 @@ impl SandboxModel {
         };
         let live_key =
             self.last_authoritative.as_ref().map(|s| s.verified_public_key.as_str()).filter(|k| !k.is_empty());
-        let replaced_phase =
-            matches!(self.phase, SandboxPhase::Off | SandboxPhase::Unsupported | SandboxPhase::ImageMissing);
+        let replaced_phase = matches!(self.phase, SandboxPhase::Unsupported | SandboxPhase::ImageMissing)
+            || (self.phase == SandboxPhase::Off && self.generation.is_none());
         if replaced_phase || self.generation.is_some_and(|g| g != want_gen) || live_key.is_some_and(|k| k != want_key) {
             return CloneTargetState::Replaced;
         }

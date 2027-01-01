@@ -43,15 +43,21 @@ impl SandboxModel {
             self.bump_secondary_rev();
         }
     }
+    /// Stash a displayed picker or discard notice across transient problems or disconnects.
+    pub fn stash_displayed_client_notice(&mut self) {
+        let notice =
+            self.feedback.clone().filter(|f| f.is_client_notice() && !matches!(f, SandboxFeedback::NotConnected));
+        if let Some(fb) = notice {
+            self.store_deferred_notice(fb);
+        }
+    }
     /// Display a daemon problem while preserving any failed op, refusal, client notice, or clone outcome.
     pub fn set_problem_feedback(&mut self, problem: String) {
         self.stash_active_operation_error();
         self.stash_displayed_rpc_failure();
         self.stash_displayed_clone_feedback();
         self.stash_displayed_outcome_unknown();
-        if let Some(fb) = self.feedback.clone().filter(SandboxFeedback::is_client_notice) {
-            self.store_deferred_notice(fb);
-        }
+        self.stash_displayed_client_notice();
         self.feedback_rev = self.feedback_rev.wrapping_add(1);
         self.feedback = Some(SandboxFeedback::Error(problem.clone()));
         (self.feedback_target, self.last_problem, self.feedback_from_problem) = (None, Some(problem), true);
@@ -181,7 +187,6 @@ impl SandboxModel {
     pub fn snapshot_has_new_error(&self, ws: &super::SandboxState) -> bool {
         !ws.problems.is_empty() || ws.last_operation.as_ref().is_some_and(|op| op.id > self.seen_operation_id && !op.ok)
     }
-
     /// Whether the currently displayed feedback banner can be dismissed by the user.
     pub fn can_dismiss_feedback(&self) -> bool {
         self.feedback.as_ref().is_some_and(|fb| {
@@ -213,8 +218,7 @@ impl SandboxModel {
         }
     }
 
-    /// Next queued action refusal or verified clone outcome waiting behind an
-    /// active daemon problem so failures remain visible alongside persistent diagnostics.
+    /// Next queued action refusal or verified clone outcome waiting behind an active daemon problem.
     pub fn secondary_feedback(&self) -> Option<&SandboxFeedback> {
         if !self.feedback_from_problem {
             return None;
@@ -227,14 +231,12 @@ impl SandboxModel {
             .or_else(|| self.pending_outcome_unknown.then_some(&SandboxFeedback::RequestOutcomeUnknown))
             .or_else(|| self.verified_pending_clone_feedback())
     }
-
     /// Dismiss the secondary feedback only if its revision and content match.
     pub fn dismiss_secondary_feedback_if(&mut self, rev: u64, expected: &SandboxFeedback) {
         if self.secondary_feedback_rev == rev && self.secondary_feedback() == Some(expected) {
             self.dismiss_secondary_feedback();
         }
     }
-
     /// Dismiss the currently displayed secondary action refusal or clone outcome
     /// without clearing the active daemon problem above it.
     pub fn dismiss_secondary_feedback(&mut self) {

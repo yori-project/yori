@@ -2140,6 +2140,49 @@ fn late_clone_disconnect_during_pending_stop_and_picker_notices_behind_problem_a
 }
 
 #[test]
+fn stopped_same_generation_keeps_clone_outcome_unknown_and_disconnect_keeps_picker_refusals() {
+    use crate::model::sandbox::{SandboxEffect, SandboxFeedback, SandboxNotice, SandboxPhase};
+    let mut w = connected_local_workspace();
+    w.on_sandbox(SandboxNotice::Connected(1, 1));
+    w.on_sandbox(SandboxNotice::State(Box::new(running_state(1, 1, "k1", vec![], vec![]))));
+    w.sandbox.prepare_queued_effect(&SandboxEffect::CloneProject {
+        host_path: std::path::PathBuf::from("/tmp/repo"),
+        expected_generation: Some(1),
+        expected_verified_key: Some("k1".into()),
+    });
+    w.on_sandbox(SandboxNotice::CloneDisconnected(Some(1), Some("k1".into())));
+    w.on_sandbox(SandboxNotice::Disconnected);
+    w.on_sandbox(SandboxNotice::Connected(2, 2));
+
+    // Reconnecting while the same generation is Off must defer (not drop) CloneOutcomeUnknown until it starts again.
+    let mut stopped_same = running_state(2, 1, "", vec![], vec![]);
+    (stopped_same.phase, stopped_same.verified_fingerprint) = (SandboxPhase::Off, String::new());
+    w.on_sandbox(SandboxNotice::State(Box::new(stopped_same)));
+    assert_eq!(w.sandbox.feedback, None);
+    assert_eq!(w.sandbox.pending_clone_feedback, Some(SandboxFeedback::CloneOutcomeUnknown));
+    w.on_sandbox(SandboxNotice::State(Box::new(running_state(3, 1, "k1", vec![], vec![]))));
+    assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::CloneOutcomeUnknown));
+
+    // Resetting to Off with generation=None confirms replacement and drops the old generation's warning.
+    w.on_sandbox(SandboxNotice::Disconnected);
+    w.on_sandbox(SandboxNotice::Connected(3, 3));
+    let mut reset_off = running_state(4, 1, "", vec![], vec![]);
+    (reset_off.phase, reset_off.generation, reset_off.verified_fingerprint) = (SandboxPhase::Off, None, String::new());
+    w.on_sandbox(SandboxNotice::State(Box::new(reset_off)));
+    assert_eq!(w.sandbox.pending_clone_feedback, None);
+
+    // Displayed MountTargetChanged picker notice survives a transient Disconnected -> Connected cycle.
+    w.on_sandbox(SandboxNotice::State(Box::new(running_state(5, 2, "k2", vec![], vec![]))));
+    w.sandbox.record_client_notice(SandboxFeedback::MountTargetChanged);
+    assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::MountTargetChanged));
+    w.on_sandbox(SandboxNotice::Disconnected);
+    assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::Reconnecting));
+    w.on_sandbox(SandboxNotice::Connected(4, 4));
+    w.on_sandbox(SandboxNotice::State(Box::new(running_state(6, 2, "k2", vec![], vec![]))));
+    assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::MountTargetChanged));
+}
+
+#[test]
 fn clone_outcome_unknown_survives_lifecycle_failure_until_dismissed() {
     use crate::model::sandbox::{OperationOutcome, SandboxEffect, SandboxFeedback, SandboxNotice, SandboxOperation};
     let mut w = connected_local_workspace();
