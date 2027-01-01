@@ -57,7 +57,7 @@ impl Workspace {
         let current =
             self.spot(&PressedAt::Jump).and_then(|spot| self.button_at(&placed, &spot)).map(|b| b.target.jump_key());
         if current.as_deref() != Some(expected_target_key) {
-            return Err(crate::language::Said::AsSent("Quick action target changed; select it again.".into()));
+            return Err(crate::language::messages::refusals::quick_action_target_changed().into());
         }
         Ok(())
     }

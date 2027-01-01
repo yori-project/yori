@@ -49,7 +49,11 @@ impl Workspace {
         if let Some(expected) = expected_target
             && &button.target != expected
         {
-            return Err("that button's target changed; try again".into());
+            return Err(self
+                .languages
+                .show(&crate::language::messages::refusals::target_changed().into())
+                .text()
+                .to_string());
         }
         if let Some(dimmed) = button.dimmed {
             return Err(dimmed.why);

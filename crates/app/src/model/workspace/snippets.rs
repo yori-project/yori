@@ -250,7 +250,7 @@ impl Workspace {
         let snippet =
             self.snippets.find(id).ok_or_else(|| crate::language::messages::snippets::no_such(Theirs::id(id)))?;
         if self.snippet_jump_key(snippet) != expected_target_key {
-            return Err(Said::AsSent("Snippet target changed; select it again.".into()));
+            return Err(crate::language::messages::refusals::snippet_target_changed().into());
         }
         Ok(())
     }

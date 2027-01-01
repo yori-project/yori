@@ -90,6 +90,9 @@ impl App {
             Ok(()) => self.workspace.used(target),
             Err(why) => {
                 let mut jump = jump;
+                if matches!(target, JumpTarget::Snippet { .. } | JumpTarget::QuickAction { .. }) {
+                    jump.set_items(self.workspace.jump_items(), &self.workspace.recent, &self.workspace.languages);
+                }
                 jump.message = Some(why.clone());
                 self.workspace.win_mut().jump = Some(jump);
                 self.workspace.say(why);
