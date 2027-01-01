@@ -482,8 +482,20 @@ fn live_clone_defers_while_authenticating_stale_mount_refusal_survives_running_a
     w.sandbox.set_feedback(Some(SandboxFeedback::Running), None);
     w.sandbox.record_stale_rpc_failure("mount denied".into(), Some(ConfigMutationScope::AddMount("/tmp/x".into())));
     assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::Error("mount denied".into())));
+}
 
-    // 3. Stale picker notice behind an active daemon problem must not erase an existing deferred RPC error or scope.
+#[test]
+fn picker_notice_and_unrelated_config_edit_preserve_deferred_rpc_refusals() {
+    let mut w = crate::model::workspace::Workspace::new(
+        crate::model::keymap::Keymap::defaults(crate::model::keymap::Platform::Mac),
+        None,
+        "mac".into(),
+        None,
+    );
+    w.on_sandbox(crate::model::sandbox::SandboxNotice::Connected(1, 1));
+    w.on_sandbox(crate::model::sandbox::SandboxNotice::State(Box::new(running_state(1, 2, "k2", vec![], vec![]))));
+
+    // 1. Stale picker notice behind an active daemon problem must not erase an existing deferred RPC error or scope.
     w.sandbox.set_problem_feedback("daemon problem".into());
     let scope = ConfigMutationScope::RemoveMount("broken".into());
     w.sandbox.record_live_rpc_failure("remove refused".into(), false, Some(scope.clone()));
@@ -491,7 +503,7 @@ fn live_clone_defers_while_authenticating_stale_mount_refusal_survives_running_a
     assert_eq!(w.sandbox.pending_discarded_feedback, Some(SandboxFeedback::Error("remove refused".into())));
     assert_eq!(w.sandbox.pending_discarded_scope, Some(scope));
 
-    // 4. Deferred RPC refusal behind a failed lifecycle operation survives an unrelated config edit.
+    // 2. Deferred RPC refusal behind a failed lifecycle operation survives an unrelated config edit.
     w.sandbox.set_feedback(None, None);
     (w.sandbox.pending_discarded_feedback, w.sandbox.pending_discarded_scope) = (None, None);
     assert!(w.sandbox.apply_operation_outcome(OperationOutcome {
