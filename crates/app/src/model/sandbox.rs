@@ -269,6 +269,34 @@ impl SandboxModel {
         };
         true
     }
+    /// Show or defer a matching live clone success behind any active diagnostic.
+    pub fn record_live_clone_success(&mut self, guest_path: String, target: (Option<u64>, Option<String>)) {
+        let fb = SandboxFeedback::Cloned { guest_path };
+        if self.feedback.as_ref().is_some_and(SandboxFeedback::is_error) {
+            (self.pending_discarded_feedback, self.pending_discarded_target) = (Some(fb), Some(target));
+        } else {
+            (self.feedback, self.feedback_target) = (Some(fb), Some(target));
+        }
+    }
+
+    /// Retain a concrete refusal from a pre-interruption RPC without applying stale state.
+    pub fn record_stale_rpc_failure(&mut self, err: String) {
+        if self.watch_stopped || err.is_empty() || self.pending_rpcs > 0 {
+            return;
+        }
+        if self.snapshot_received && self.feedback.is_some() {
+            return;
+        }
+        let fb = SandboxFeedback::Error(err);
+        let has_error = self.feedback.as_ref().is_some_and(SandboxFeedback::is_error);
+        if !self.snapshot_received || has_error {
+            (self.pending_discarded_feedback, self.pending_discarded_target) = (Some(fb.clone()), None);
+        }
+        if !has_error {
+            (self.feedback, self.feedback_target) = (Some(fb), None);
+        }
+    }
+
     /// Preserve a clone outcome that settled after a watch interruption instead of dropping it.
     pub fn record_stale_clone_outcome(
         &mut self,

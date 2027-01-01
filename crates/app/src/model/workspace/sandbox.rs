@@ -178,7 +178,7 @@ impl Workspace {
 
     fn on_sandbox_failed(&mut self, err: String) {
         if !self.finish_pending_rpc() {
-            return;
+            return self.sandbox.record_stale_rpc_failure(err);
         }
         if err.is_empty() {
             self.on_sandbox_unavailable(None, false);
@@ -213,13 +213,8 @@ impl Workspace {
             }
         }
         match result {
-            Ok(out)
-                if self.sandbox.pending_rpcs == 0
-                    && !self.sandbox.feedback.as_ref().is_some_and(SandboxFeedback::is_error)
-                    && self.clone_target_matches(target.0, target.1.as_deref()) =>
-            {
-                self.sandbox.feedback = Some(SandboxFeedback::Cloned { guest_path: out.guest_path });
-                self.sandbox.feedback_target = Some(target);
+            Ok(out) if self.sandbox.pending_rpcs == 0 && self.clone_target_matches(target.0, target.1.as_deref()) => {
+                self.sandbox.record_live_clone_success(out.guest_path, target);
             }
             Ok(_) => {}
             Err(err) => self.sandbox.feedback = Some(SandboxFeedback::Error(err)),

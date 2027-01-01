@@ -336,3 +336,49 @@ fn deferred_stale_clone_success_retains_target_and_is_suppressed_on_replacement_
     w.on_sandbox(SandboxNotice::State(Box::new(gen2)));
     assert_eq!(w.sandbox.feedback, None, "deferred Cloned from gen 1 must not display on replacement gen 2");
 }
+
+#[test]
+fn live_clone_defers_behind_temporary_problem_and_stale_rpc_refusal_survives_watch_hiccup() {
+    let mut w = super::super::sandbox::tests::test_workspace();
+    w.on_sandbox(SandboxNotice::Connected(1, 1));
+    let mut gen1 = running_gen1();
+    w.on_sandbox(SandboxNotice::State(Box::new(gen1.clone())));
+
+    let target = w.sandbox_clone_target().unwrap();
+    let want_key = target.verified_key.clone();
+    w.submit_sandbox_clone_for("/tmp/repo".into(), target);
+    let mut with_problem = gen1.clone();
+    with_problem.state_rev = 2;
+    with_problem.problems = vec!["temporary warning".into()];
+    w.on_sandbox(SandboxNotice::State(Box::new(with_problem)));
+    w.on_sandbox(SandboxNotice::Cloned(
+        Ok(crate::model::sandbox::SandboxCloned {
+            guest_path: "/home/yori/projects/repo".into(),
+            method: "git".into(),
+        }),
+        Some(1),
+        Some(want_key),
+    ));
+    assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::Error("temporary warning".into())));
+    let mut cleared = gen1.clone();
+    cleared.state_rev = 3;
+    w.on_sandbox(SandboxNotice::State(Box::new(cleared)));
+    assert_eq!(
+        w.sandbox.feedback,
+        Some(SandboxFeedback::Cloned { guest_path: "/home/yori/projects/repo".into() }),
+        "live clone success deferred behind temporary problem must surface once problem clears"
+    );
+
+    let mt = w.sandbox_mount_target().unwrap();
+    w.submit_sandbox_mount_for("/tmp/secret".into(), mt);
+    w.on_sandbox(SandboxNotice::Unavailable("watch hiccup".into()));
+    w.on_sandbox(SandboxNotice::Failed("mount path not permitted".into()));
+    w.on_sandbox(SandboxNotice::Connected(2, 2));
+    gen1.state_rev = 4;
+    w.on_sandbox(SandboxNotice::State(Box::new(gen1)));
+    assert_eq!(
+        w.sandbox.feedback,
+        Some(SandboxFeedback::Error("mount path not permitted".into())),
+        "concrete RPC refusal across transient watch error must surface after reconnect"
+    );
+}
