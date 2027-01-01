@@ -363,15 +363,20 @@ impl SandboxModel {
         if err.trim().is_empty() { SandboxFeedback::OperationFailed } else { SandboxFeedback::Error(err) }
     }
 
+    /// Stash any displayed uncertain-outcome warning (`RequestOutcomeUnknown` or `CloneOutcomeUnknown`).
+    pub(super) fn stash_displayed_uncertain_outcomes(&mut self) {
+        self.stash_displayed_outcome_unknown();
+        if matches!(self.feedback, Some(SandboxFeedback::CloneOutcomeUnknown)) {
+            self.stash_displayed_clone_feedback();
+        }
+    }
+
     /// Record a non-fatal client notice without overwriting active errors or uncertain outcomes.
     pub fn record_client_notice(&mut self, feedback: SandboxFeedback) {
         if self.feedback.as_ref().is_some_and(SandboxFeedback::is_error) {
             self.store_deferred_notice(feedback);
         } else {
-            self.stash_displayed_outcome_unknown();
-            if matches!(self.feedback, Some(SandboxFeedback::CloneOutcomeUnknown)) {
-                self.stash_displayed_clone_feedback();
-            }
+            self.stash_displayed_uncertain_outcomes();
             self.set_feedback(Some(feedback), None);
         }
     }

@@ -107,6 +107,15 @@ impl Workspace {
         self.layout.window_of_pane(pane).or_else(|| self.window_of_block(pane))
     }
 
+    /// Whether `pane` is currently shown in the active window's live layout
+    /// (in a tab when the layout has a `Panes` block, or in an active `terminal` block).
+    pub(crate) fn pane_in_current_window_layout(&self, pane: PaneId) -> bool {
+        let current = self.layout.current();
+        let Some(state) = self.view_of(current) else { return false };
+        let in_tab = self.layout.window_of_pane(pane) == Some(current) && self.tree_in(state).has(Block::Panes);
+        in_tab || self.panes_in_blocks(state).iter().any(|(_, id)| *id == pane)
+    }
+
     /// The session of the terminal that `pane`, a `terminal` block's, shows.
     pub(in super::super) fn place_of_block(&self, pane: PaneId) -> Option<&Place> {
         let mut given = self.windows.values().flat_map(|state| state.block_panes.given());

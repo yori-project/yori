@@ -10,7 +10,7 @@ impl SandboxModel {
         {
             return;
         }
-        if self.feedback.as_ref().is_some_and(SandboxFeedback::is_error) || self.pending_rpcs > 0 {
+        if self.feedback.as_ref().is_some_and(SandboxFeedback::is_warning_or_error) || self.pending_rpcs > 0 {
             self.store_deferred_notice(feedback);
             return;
         }
@@ -32,7 +32,7 @@ impl SandboxModel {
         if was_current
             || !self.snapshot_received
             || self.pending_rpcs > 0
-            || self.feedback.as_ref().is_some_and(SandboxFeedback::is_error)
+            || self.feedback.as_ref().is_some_and(SandboxFeedback::is_warning_or_error)
         {
             self.store_deferred_notice(fb);
         } else {
@@ -114,6 +114,7 @@ impl SandboxModel {
         if !self.snapshot_received || has_error || self.pending_rpcs > 0 {
             self.store_deferred_rpc_failure(fb, scope);
         } else {
+            self.stash_displayed_uncertain_outcomes();
             self.set_feedback(Some(fb), None);
             self.feedback_rpc_scope = Some(scope);
         }
@@ -187,13 +188,12 @@ impl SandboxModel {
         let next = if !self.pending_scoped_refusals.is_empty() {
             let (scope, fb) = self.pending_scoped_refusals.remove(0);
             Some((fb, Some(Some(scope))))
-        } else if let Some(fb) = self.pending_discarded_feedback.take() {
-            let rpc_scope = fb.is_error().then_some(None);
-            Some((fb, rpc_scope))
+        } else if self.pending_discarded_feedback.as_ref().is_some_and(SandboxFeedback::is_error) {
+            Some((self.pending_discarded_feedback.take().unwrap(), Some(None)))
         } else if std::mem::take(&mut self.pending_outcome_unknown) {
             Some((SandboxFeedback::RequestOutcomeUnknown, None))
         } else {
-            None
+            self.pending_discarded_feedback.take().map(|fb| (fb, None))
         };
         if let Some((fb, rpc_scope)) = next {
             self.set_feedback(Some(fb), None);
@@ -208,10 +208,7 @@ impl SandboxModel {
         }
     }
 
-    /// Reconcile a displayed target-bound clone outcome (`Cloned`, `CloneOutcomeUnknown`,
-    /// or targeted clone error) against the current VM phase/identity: keep when matched,
-    /// move back to `pending_clone_feedback` during temporary verification loss (`Unverified`),
-    /// and discard only on confirmed replacement.
+    /// Reconcile a displayed target-bound clone outcome against the live VM identity.
     pub(crate) fn reconcile_displayed_clone_target(&mut self) -> bool {
         let is_clone_fb = matches!(
             self.feedback,

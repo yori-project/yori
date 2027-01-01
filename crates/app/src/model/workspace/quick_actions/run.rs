@@ -60,6 +60,13 @@ impl Workspace {
         }
         if let Some(pane) = spot.pane {
             self.focus(pane);
+            if self.chosen_pane() != Some(pane) {
+                return Err(self
+                    .languages
+                    .show(&crate::language::messages::refusals::target_changed().into())
+                    .text()
+                    .to_string());
+            }
         }
         self.dispatch_does(button.does, &spot)
     }

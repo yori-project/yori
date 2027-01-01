@@ -2034,6 +2034,13 @@ fn clone_outcome_unknown_survives_lifecycle_failure_until_dismissed() {
     assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::MountTargetChanged));
     w.sandbox.dismiss_feedback();
     assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::RequestOutcomeUnknown));
+    // Discarded notices and stale RPC failures must also preserve RequestOutcomeUnknown.
+    w.sandbox.record_discarded_feedback(SandboxFeedback::MountTargetChanged, false);
+    assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::RequestOutcomeUnknown));
+    w.sandbox.record_stale_rpc_failure("mount denied".into(), None);
+    assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::Error("mount denied".into())));
+    w.sandbox.dismiss_feedback();
+    assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::RequestOutcomeUnknown));
 
     w.sandbox.dismiss_feedback();
     assert!(w.sandbox.store_deferred_notice(SandboxFeedback::Error("restart refused".into())));
