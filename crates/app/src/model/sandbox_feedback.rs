@@ -11,14 +11,9 @@ mod stale;
 impl SandboxModel {
     /// Replace displayed feedback from a non-problem source (operation, RPC, or user action).
     pub fn set_feedback(&mut self, feedback: Option<SandboxFeedback>, target: Option<(Option<u64>, Option<String>)>) {
-        (
-            self.feedback,
-            self.feedback_target,
-            self.feedback_from_problem,
-            self.feedback_origin,
-            self.feedback_op_id,
-            self.feedback_rpc_scope,
-        ) = (feedback, target, false, super::FeedbackOrigin::Direct, None, None);
+        (self.feedback, self.feedback_target, self.feedback_from_problem, self.feedback_origin) =
+            (feedback, target, false, super::FeedbackOrigin::Direct);
+        (self.feedback_op_id, self.feedback_rpc_scope) = (None, None);
     }
 
     /// Stash a failed operation error behind a temporary problem or disconnect.
@@ -83,12 +78,16 @@ impl SandboxModel {
 
     /// Restore an independent operation failure that was hidden behind a now-cleared problem.
     pub fn restore_deferred_operation_error(&mut self) -> bool {
+        if !self.snapshot_received {
+            return false;
+        }
         let Some((op_id, fb)) = self.deferred_operation_error.take() else {
             return false;
         };
         if op_id != self.seen_operation_id {
             return false;
         }
+        self.stash_displayed_uncertain_outcomes();
         self.set_feedback(Some(fb), None);
         self.feedback_op_id = Some(op_id);
         true
@@ -343,7 +342,7 @@ impl SandboxModel {
         if active_diag && self.feedback.as_ref().is_some_and(SandboxFeedback::is_error) {
             self.store_deferred_rpc_failure(fb, scope);
         } else {
-            self.stash_displayed_outcome_unknown();
+            self.stash_displayed_uncertain_outcomes();
             self.set_feedback(Some(fb), None);
             self.feedback_rpc_scope = Some(scope);
         }

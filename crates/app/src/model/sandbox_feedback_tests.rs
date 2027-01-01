@@ -2049,3 +2049,53 @@ fn clone_outcome_unknown_survives_lifecycle_failure_until_dismissed() {
     w.sandbox.dismiss_feedback();
     assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::Error("restart refused".into())));
 }
+
+#[test]
+fn late_clone_replies_preserve_request_outcome_unknown_and_disconnected_dismiss_keeps_op_error() {
+    use crate::model::sandbox::{OperationOutcome, SandboxEffect, SandboxFeedback, SandboxNotice, SandboxOperation};
+    let mut w = connected_local_workspace();
+    w.on_sandbox(SandboxNotice::Connected(1, 1));
+    w.on_sandbox(SandboxNotice::State(Box::new(running_state(1, 1, "k1", vec![], vec![]))));
+
+    // 1. Late stale clone outcome and late disconnected clone notice must defer behind RequestOutcomeUnknown.
+    w.sandbox.set_feedback(Some(SandboxFeedback::RequestOutcomeUnknown), None);
+    w.sandbox.record_stale_clone_outcome(
+        Ok(yori_client::SandboxCloned { guest_path: "/home/yori/projects/late".into(), method: "git".into() }),
+        (Some(1), Some("k1".into())),
+        true,
+    );
+    assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::RequestOutcomeUnknown));
+    w.sandbox.dismiss_feedback();
+    assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::Cloned { guest_path: "/home/yori/projects/late".into() }));
+
+    w.sandbox.set_feedback(Some(SandboxFeedback::RequestOutcomeUnknown), None);
+    w.sandbox.record_disconnected_clone((Some(1), Some("k1".into())), false);
+    assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::RequestOutcomeUnknown));
+    w.sandbox.dismiss_feedback();
+    assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::CloneOutcomeUnknown));
+
+    // 2. Dismissing a discarded notice while disconnected must retain a deferred lifecycle failure
+    //    until the reconnect snapshot re-establishes seen_operation_id.
+    let mut failed_state = running_state(2, 1, "k1", vec![], vec![]);
+    failed_state.last_operation =
+        Some(OperationOutcome { id: 7, kind: SandboxOperation::Start, ok: false, error: Some("boot failed".into()) });
+    w.on_sandbox(SandboxNotice::State(Box::new(failed_state.clone())));
+    assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::Error("boot failed".into())));
+    w.sandbox.prepare_queued_effect(&SandboxEffect::AddMount {
+        host_path: std::path::PathBuf::from("/tmp/proj"),
+        expected_generation: Some(1),
+    });
+    w.on_sandbox(SandboxNotice::Disconnected);
+    w.on_sandbox(SandboxNotice::Discarded(SandboxFeedback::RequestDiscarded));
+    w.sandbox.dismiss_feedback();
+    assert_eq!(
+        w.sandbox.deferred_operation_error,
+        Some((7, SandboxFeedback::Error("boot failed".into()))),
+        "disconnected dismissal must not drop deferred operation error before reconnect baseline"
+    );
+    w.on_sandbox(SandboxNotice::Connected(2, 2));
+    let mut reconnected = failed_state;
+    reconnected.state_rev = 3;
+    w.on_sandbox(SandboxNotice::State(Box::new(reconnected)));
+    assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::Error("boot failed".into())));
+}

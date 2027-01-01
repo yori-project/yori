@@ -63,7 +63,7 @@ impl SandboxModel {
             || !self.snapshot_received
             || self.pending_rpcs > 0
             || target_status == CloneTargetState::Unverified
-            || self.feedback.as_ref().is_some_and(SandboxFeedback::is_error)
+            || self.feedback.as_ref().is_some_and(SandboxFeedback::is_warning_or_error)
     }
 
     /// Route a deferred notice to the clone, outcome-unknown, or general slot without
@@ -177,9 +177,9 @@ impl SandboxModel {
     }
 
     fn must_defer_stale_clone(&self, status: CloneTargetState, has_target: bool) -> bool {
-        let has_error = self.feedback.as_ref().is_some_and(SandboxFeedback::is_error);
+        let has_warning_or_error = self.feedback.as_ref().is_some_and(SandboxFeedback::is_warning_or_error);
         let unverified = !self.snapshot_received || status == CloneTargetState::Unverified;
-        has_error || self.pending_rpcs > 0 || (unverified && has_target)
+        has_warning_or_error || self.pending_rpcs > 0 || (unverified && has_target)
     }
 
     /// Pop deferred feedback once targeted clone outcomes match the live VM.
