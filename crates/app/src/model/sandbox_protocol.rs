@@ -1,7 +1,25 @@
 //! UI hit targets, feedback messages, and bridge RPC effects/notices for the local sandbox.
 
-use super::{HostVisibility, NetworkMode, SandboxCloned, SandboxConfigPatch, SandboxOperation, SandboxState};
+use super::{NetworkMode, SandboxCloned, SandboxConfigPatch, SandboxOperation, SandboxProgress, SandboxState};
+use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
+
+/// How `This machine` and the local sandbox appear in the sidebar (`layout.json`).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum HostVisibility {
+    /// Show both `This machine` and the sandbox in the sidebar.
+    #[default]
+    Both,
+    /// Hide `This machine` while the sandbox is running; sandbox is the default.
+    SandboxOnly,
+}
+
+/// Progress fraction in `0.0..=1.0` when `total_bytes` is known and non-zero.
+pub fn progress_fraction(progress: &SandboxProgress) -> Option<f32> {
+    let (done, total) = (progress.downloaded_bytes?, progress.total_bytes.filter(|&t| t > 0)?);
+    Some((done as f64 / total as f64).clamp(0.0, 1.0) as f32)
+}
 
 /// Confirmed sandbox target captured when opening the mount folder picker so
 /// an intervening reset, replacement, or reconnect rejects stale selections.
@@ -153,6 +171,13 @@ pub enum SandboxEffect {
         /// Confirmed guest public key from the authorizing snapshot.
         expected_verified_key: Option<String>,
     },
+}
+
+impl SandboxEffect {
+    /// True for lifecycle mutations that optimistically change VM phase (`Start`/`Stop`/`Restart`/`Reset`/`Repair`).
+    pub fn is_lifecycle(&self) -> bool {
+        matches!(self, Self::Action(_) | Self::ResetDisk { .. })
+    }
 }
 
 /// Results sent from the bridge back to the workspace.

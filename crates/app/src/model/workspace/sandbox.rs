@@ -1,5 +1,6 @@
 //! Workspace state transitions for the daemon-owned local sandbox machine.
 
+#[cfg(test)]
 use super::super::machines::MachineId;
 use super::super::sandbox::{OperationOutcome, SandboxFeedback, SandboxNotice, SandboxPhase, SandboxState};
 use super::Workspace;
@@ -64,8 +65,9 @@ impl Workspace {
             && !self.sandbox.feedback.as_ref().is_some_and(SandboxFeedback::is_error)
             && let Some(m) = self.sandbox.config.mounts.iter().find(|m| std::path::Path::new(&m.host_path) == host_path)
         {
-            self.sandbox.feedback = Some(SandboxFeedback::Mounted { guest_name: m.guest_name.clone() });
-            self.sandbox.feedback_target = Some((self.sandbox.generation, Some(m.host_path.clone())));
+            let guest_name = m.guest_name.clone();
+            let target = Some((self.sandbox.generation, Some(m.host_path.clone())));
+            self.sandbox.set_feedback(Some(SandboxFeedback::Mounted { guest_name }), target);
         }
     }
 
@@ -106,19 +108,20 @@ impl Workspace {
         (sb.confirm_reset, sb.confirm_reset_generation) = (false, None);
         (sb.pending_watch_state, sb.pending_operation_id) = (None, None);
         sb.stale_pending_rpcs += sb.pending_rpcs;
+        sb.pending_rpc_lifecycle.clear();
         (sb.pending_rpcs, sb.busy, sb.progress) = (0, false, None);
     }
 
     fn apply_unavailable_feedback(&mut self, why: Option<String>, terminal: bool) {
         match why.filter(|s| !s.is_empty()) {
             Some(msg) => {
-                (self.sandbox.detail, self.sandbox.feedback, self.sandbox.last_problem) =
-                    (msg.clone(), Some(SandboxFeedback::Error(msg.clone())), Some(msg));
+                self.sandbox.detail = msg.clone();
+                self.sandbox.set_problem_feedback(msg);
             }
             None => {
                 (self.sandbox.detail, self.sandbox.last_problem) = (String::new(), None);
-                self.sandbox.feedback =
-                    Some(if terminal { SandboxFeedback::WatchStopped } else { SandboxFeedback::Reconnecting });
+                let fb = if terminal { SandboxFeedback::WatchStopped } else { SandboxFeedback::Reconnecting };
+                self.sandbox.set_feedback(Some(fb), None);
             }
         }
     }
@@ -191,7 +194,7 @@ impl Workspace {
                 self.restore_authoritative_sandbox_state();
             }
         }
-        self.sandbox.feedback = Some(SandboxFeedback::Error(err));
+        self.sandbox.set_feedback(Some(SandboxFeedback::Error(err)), None);
         self.sync_sandbox_machine_state();
         self.try_open_deferred_default_shell();
     }
@@ -217,7 +220,7 @@ impl Workspace {
                 self.sandbox.record_live_clone_success(out.guest_path, target);
             }
             Ok(_) => {}
-            Err(err) => self.sandbox.feedback = Some(SandboxFeedback::Error(err)),
+            Err(err) => self.sandbox.set_feedback(Some(SandboxFeedback::Error(err)), None),
         }
         if self.sandbox.pending_rpcs == 0 {
             self.sync_sandbox_machine_state();
@@ -231,6 +234,7 @@ impl Workspace {
             return false;
         }
         self.sandbox.pending_rpcs = self.sandbox.pending_rpcs.saturating_sub(1);
+        self.sandbox.pending_rpc_lifecycle.pop_front();
         true
     }
     pub(super) fn restore_authoritative_sandbox_state(&mut self) {
@@ -257,9 +261,14 @@ impl Workspace {
         self.sandbox.watch_stopped = false;
         self.sandbox.last_authoritative = Some(state.clone());
         self.sandbox.initial_loaded = true;
-        // Buffer snapshots while local mutations are in flight, dropping stale live routing.
+        // Buffer snapshots while local mutations are in flight, refreshing live VM status for config RPCs.
         if self.sandbox.pending_rpcs > 0 {
-            self.suspend_stale_live_routing(&state);
+            if self.sandbox.has_pending_lifecycle_rpc() || self.sandbox.pending_operation_id.is_some() {
+                self.suspend_stale_live_routing(&state);
+            } else {
+                self.apply_live_sandbox_status(&state);
+                self.sync_sandbox_machine_state();
+            }
             self.sandbox.pending_watch_state = Some(state);
             if !was_loaded {
                 self.restore_if_ready();
@@ -295,14 +304,14 @@ impl Workspace {
 
     fn reconcile_reconnected_operation_baseline(&mut self, state: &SandboxState) {
         if matches!(self.sandbox.feedback, Some(SandboxFeedback::Reconnecting | SandboxFeedback::WatchStopped)) {
-            self.sandbox.feedback = None;
+            self.sandbox.set_feedback(None, None);
         }
         match (&state.last_operation, &self.sandbox.last_seen_operation) {
             (Some(incoming), Some(prev)) if incoming == prev => self.sandbox.seen_operation_id = incoming.id,
             (None, Some(_)) => {
                 self.sandbox.last_seen_operation = None;
                 if self.sandbox.feedback.as_ref().is_some_and(SandboxFeedback::is_operation_result) {
-                    self.sandbox.feedback = None;
+                    self.sandbox.set_feedback(None, None);
                 }
             }
             _ => {}
@@ -323,59 +332,51 @@ impl Workspace {
         }
     }
 
-    fn apply_sandbox_snapshot_fields(&mut self, state: &SandboxState) {
+    fn apply_live_sandbox_status(&mut self, state: &SandboxState) {
         let sb = &mut self.sandbox;
         if sb.generation != state.generation || state.busy {
             (sb.confirm_reset, sb.confirm_reset_generation) = (false, None);
         }
         (sb.generation, sb.active_operation) = (state.generation, state.active_operation.as_ref().map(|a| a.kind));
-        (sb.recipe, sb.supported, sb.config, sb.phase) =
-            (state.recipe, state.supported, state.config.clone(), state.phase);
+        (sb.recipe, sb.supported, sb.phase, sb.restart_needed) =
+            (state.recipe, state.supported, state.phase, state.restart_needed);
         sb.detail = if state.detail.is_empty() { state.unsupported_reason.clone() } else { state.detail.clone() };
-        (sb.restart_needed, sb.busy, sb.progress) = (state.restart_needed, state.busy, state.progress.clone());
         (sb.effective_cpus, sb.effective_memory_mib, sb.target_memory_mib, sb.effective_network) =
             (state.effective_cpus, state.effective_memory_mib, state.target_memory_mib, state.effective_network);
-
-        let prev_id = self.sandbox.verified_id.clone();
-        let prev_auth = self.sandbox.id_authoritative;
-        if !state.verified_fingerprint.is_empty() {
-            let id = MachineId::new(state.verified_fingerprint.clone());
-            self.sandbox.live_verified_id = Some(id.clone());
-            self.sandbox.verified_id = Some(id);
-            self.sandbox.id_authoritative = true;
-        } else {
-            self.sandbox.live_verified_id = None;
-            if state.phase == SandboxPhase::Off && state.generation.is_none() {
-                self.sandbox.verified_id = None;
-                self.sandbox.id_authoritative = true;
-            }
+        if state.progress.is_some() || state.phase != SandboxPhase::Running {
+            sb.progress = state.progress.clone();
         }
-        if prev_id != self.sandbox.verified_id {
+        let (id_changed, auth_changed) = self.sandbox.apply_verified_id(state);
+        if id_changed {
             self.layout_changed = true;
             self.enforce_sandbox_clipboard_guard();
         } else {
-            self.layout_changed |= prev_auth != self.sandbox.id_authoritative;
+            self.layout_changed |= auth_changed;
         }
+    }
+
+    fn apply_sandbox_snapshot_fields(&mut self, state: &SandboxState) {
+        self.apply_live_sandbox_status(state);
+        (self.sandbox.config, self.sandbox.busy, self.sandbox.progress) =
+            (state.config.clone(), state.busy, state.progress.clone());
     }
 
     fn apply_sandbox_feedback(&mut self, outcome: Option<OperationOutcome>, problems: Vec<String>) {
         let applied_outcome = outcome.is_some_and(|o| self.sandbox.apply_operation_outcome(o));
         self.clear_stale_phase_feedback();
         let prev = self.sandbox.last_problem.clone();
-        let showing_prev = !applied_outcome
-            && prev.as_ref().is_some_and(|p| self.sandbox.feedback == Some(SandboxFeedback::Error(p.clone())));
+        let showing_prev = !applied_outcome && self.sandbox.feedback_from_problem;
         if let Some(first) = problems.into_iter().next() {
             if prev.as_deref() != Some(first.as_str())
                 || showing_prev
                 || !self.sandbox.feedback.as_ref().is_some_and(SandboxFeedback::is_error)
             {
-                (self.sandbox.feedback, self.sandbox.last_problem) =
-                    (Some(SandboxFeedback::Error(first.clone())), Some(first));
+                self.sandbox.set_problem_feedback(first);
             }
             return;
         }
         if showing_prev {
-            self.sandbox.feedback = None;
+            self.sandbox.set_feedback(None, None);
         }
         self.sandbox.last_problem = None;
         if !self.sandbox.feedback.as_ref().is_some_and(SandboxFeedback::is_error) {

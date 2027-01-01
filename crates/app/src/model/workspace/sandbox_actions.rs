@@ -45,7 +45,7 @@ impl Workspace {
         if !self.sandbox.snapshot_received || self.sandbox.busy {
             return;
         }
-        self.sandbox.feedback = None;
+        self.sandbox.set_feedback(None, None);
         self.dispatch_sandbox_action(hit);
     }
 
@@ -116,11 +116,11 @@ impl Workspace {
             return;
         }
         if self.sandbox_mount_target() != Some(target) {
-            self.sandbox.feedback = Some(SandboxFeedback::MountTargetChanged);
+            self.sandbox.set_feedback(Some(SandboxFeedback::MountTargetChanged), None);
             return;
         }
         self.sandbox.confirm_reset = false;
-        self.sandbox.feedback = None;
+        self.sandbox.set_feedback(None, None);
         self.queue_sandbox_effect(SandboxEffect::AddMount {
             host_path: path,
             expected_generation: Some(target.generation),
@@ -133,12 +133,12 @@ impl Workspace {
             return;
         }
         if !self.sandbox.snapshot_received || self.sandbox.busy {
-            self.sandbox.feedback = Some(SandboxFeedback::MountTargetChanged);
+            self.sandbox.set_feedback(Some(SandboxFeedback::MountTargetChanged), None);
             return;
         }
         let expected_generation = Some(self.sandbox.generation.unwrap_or(0));
         self.sandbox.confirm_reset = false;
-        self.sandbox.feedback = None;
+        self.sandbox.set_feedback(None, None);
         self.queue_sandbox_effect(SandboxEffect::AddMount { host_path: path, expected_generation });
     }
 
@@ -171,7 +171,7 @@ impl Workspace {
             return;
         }
         if self.sandbox_clone_target().as_ref() != Some(&target) {
-            self.sandbox.feedback = Some(SandboxFeedback::CloneTargetChanged);
+            self.sandbox.set_feedback(Some(SandboxFeedback::CloneTargetChanged), None);
             return;
         }
         self.queue_sandbox_clone(path, Some(target.generation), Some(target.verified_key));
@@ -212,8 +212,7 @@ impl Workspace {
             _ => false,
         };
         if stale {
-            self.sandbox.feedback = None;
-            self.sandbox.feedback_target = None;
+            self.sandbox.set_feedback(None, None);
         }
     }
 
@@ -232,7 +231,7 @@ impl Workspace {
         expected_verified_key: Option<String>,
     ) {
         self.sandbox.confirm_reset = false;
-        self.sandbox.feedback = None;
+        self.sandbox.set_feedback(None, None);
         self.sandbox.progress =
             Some(SandboxModel::indeterminate(ProgressStage::Cloning, "Cloning project into sandbox…"));
         self.queue_sandbox_effect(SandboxEffect::CloneProject {
@@ -314,6 +313,7 @@ impl Workspace {
     }
 
     fn queue_sandbox_effect(&mut self, effect: SandboxEffect) {
+        self.sandbox.pending_rpc_lifecycle.push_back(effect.is_lifecycle());
         (self.sandbox.pending_rpcs, self.sandbox.busy, self.sandbox.pending_discarded_feedback) =
             (self.sandbox.pending_rpcs + 1, true, None);
         self.sync_sandbox_machine_state();
@@ -357,7 +357,7 @@ impl Workspace {
                     (self.sandbox.pending_discarded_feedback, self.sandbox.pending_discarded_target) =
                         (Some(feedback.clone()), None);
                 }
-                (self.sandbox.feedback, self.sandbox.feedback_target) = (Some(feedback), None);
+                self.sandbox.set_feedback(Some(feedback), None);
             }
         }
         if was_current {

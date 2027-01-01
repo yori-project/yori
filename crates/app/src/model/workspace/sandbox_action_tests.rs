@@ -315,3 +315,72 @@ fn cached_sandbox_id_guards_clipboard_without_reclassifying_ordinary_machine() {
         "existing pane clipboard writes must re-enable once stale cached verified_id clears"
     );
 }
+
+#[test]
+fn config_rpc_pending_refreshes_live_vm_phase_and_detail_without_clobbering_optimistic_config() {
+    use crate::model::sandbox::NetworkMode;
+    let mut w = super::super::sandbox::tests::test_workspace();
+    w.on_sandbox(SandboxNotice::Connected(1, 1));
+    let mut gen1 = super::super::sandbox::tests::running_state("1111111111111111");
+    gen1.generation = Some(1);
+    gen1.state_rev = 1;
+    gen1.config.network = NetworkMode::Internet;
+    w.on_sandbox(SandboxNotice::State(Box::new(gen1.clone())));
+
+    w.press_sandbox(SandboxHit::Network(NetworkMode::Offline));
+    assert_eq!(w.sandbox.pending_rpcs, 1);
+    assert_eq!(w.sandbox.config.network, NetworkMode::Offline);
+
+    // Another client stops the VM / supervisor becomes unreachable while PatchConfig is still in flight.
+    let mut unreachable = gen1;
+    unreachable.state_rev = 2;
+    unreachable.phase = SandboxPhase::SupervisorUnreachable;
+    unreachable.detail = "supervisor holds vm.lock without answering control socket".into();
+    unreachable.verified_fingerprint.clear();
+    w.on_sandbox(SandboxNotice::State(Box::new(unreachable)));
+
+    assert_eq!(w.sandbox.phase, SandboxPhase::SupervisorUnreachable);
+    assert_eq!(w.sandbox.detail, "supervisor holds vm.lock without answering control socket");
+    assert!(!w.sandbox.is_stoppable(), "toggle must reflect stopped/unreachable VM immediately");
+    assert!(w.sandbox.live_verified_id.is_none());
+    assert_eq!(
+        w.sandbox.config.network,
+        NetworkMode::Offline,
+        "optimistic config edit must remain visible until config RPC settles"
+    );
+}
+
+#[test]
+fn clearing_daemon_problem_does_not_erase_independently_failed_operation_with_same_text() {
+    let mut w = super::super::sandbox::tests::test_workspace();
+    w.on_sandbox(SandboxNotice::Connected(1, 1));
+    let mut gen1 = super::super::sandbox::tests::running_state("1111111111111111");
+    gen1.generation = Some(1);
+    gen1.state_rev = 1;
+    gen1.problems = vec!["disk full".into()];
+    w.on_sandbox(SandboxNotice::State(Box::new(gen1.clone())));
+    assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::Error("disk full".into())));
+
+    // Problem remains present while a new lifecycle operation fails with the same text.
+    let mut same_text_op = gen1.clone();
+    same_text_op.state_rev = 2;
+    same_text_op.last_operation = Some(crate::model::sandbox::OperationOutcome {
+        id: 2,
+        kind: SandboxOperation::Start,
+        ok: false,
+        error: Some("disk full".into()),
+    });
+    w.on_sandbox(SandboxNotice::State(Box::new(same_text_op.clone())));
+    assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::Error("disk full".into())));
+
+    // Next snapshot clears the daemon problem while repeating the failed operation.
+    let mut problem_cleared = same_text_op;
+    problem_cleared.state_rev = 3;
+    problem_cleared.problems.clear();
+    w.on_sandbox(SandboxNotice::State(Box::new(problem_cleared)));
+    assert_eq!(
+        w.sandbox.feedback,
+        Some(SandboxFeedback::Error("disk full".into())),
+        "clearing an older daemon problem must not erase a failed operation that happened to share its message"
+    );
+}

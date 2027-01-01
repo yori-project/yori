@@ -1,0 +1,134 @@
+//! Sandbox operation-outcome, problem, and deferred/stale feedback reconciliation.
+
+use super::{OperationOutcome, SandboxCloned, SandboxFeedback, SandboxModel, SandboxOperation};
+
+impl SandboxModel {
+    /// Replace displayed feedback from a non-problem source (operation, RPC, or user action).
+    pub fn set_feedback(&mut self, feedback: Option<SandboxFeedback>, target: Option<(Option<u64>, Option<String>)>) {
+        (self.feedback, self.feedback_target, self.feedback_from_problem) = (feedback, target, false);
+    }
+
+    /// Display a daemon problem or transient watch error, marking its provenance.
+    pub fn set_problem_feedback(&mut self, problem: String) {
+        self.feedback = Some(SandboxFeedback::Error(problem.clone()));
+        (self.feedback_target, self.last_problem, self.feedback_from_problem) = (None, Some(problem), true);
+    }
+
+    /// Record an unseen daemon operation outcome into structured feedback.
+    /// Returns `true` when an unseen operation outcome was applied.
+    pub fn apply_operation_outcome(&mut self, outcome: OperationOutcome) -> bool {
+        if outcome.id <= self.seen_operation_id {
+            return false;
+        }
+        (self.seen_operation_id, self.last_seen_operation) = (outcome.id, Some(outcome.clone()));
+        if !outcome.ok {
+            let fb = match outcome.error.filter(|e| !e.trim().is_empty()) {
+                Some(err) => SandboxFeedback::Error(err),
+                None => SandboxFeedback::OperationFailed,
+            };
+            self.set_feedback(Some(fb), None);
+            return true;
+        }
+        let fb = match outcome.kind {
+            SandboxOperation::Start | SandboxOperation::Restart => Some(SandboxFeedback::Running),
+            SandboxOperation::Stop => Some(SandboxFeedback::Stopped),
+            SandboxOperation::ResetDisk => Some(SandboxFeedback::DiskReset),
+            SandboxOperation::RepairImage => Some(SandboxFeedback::ImageRepaired),
+            SandboxOperation::Unknown => None,
+        };
+        self.set_feedback(fb, None);
+        true
+    }
+
+    /// Show or defer a matching live clone success behind any active diagnostic.
+    pub fn record_live_clone_success(&mut self, guest_path: String, target: (Option<u64>, Option<String>)) {
+        let fb = SandboxFeedback::Cloned { guest_path };
+        if self.feedback.as_ref().is_some_and(SandboxFeedback::is_error) {
+            (self.pending_discarded_feedback, self.pending_discarded_target) = (Some(fb), Some(target));
+        } else {
+            self.set_feedback(Some(fb), Some(target));
+        }
+    }
+
+    /// Retain a concrete refusal from a pre-interruption RPC without applying stale state.
+    pub fn record_stale_rpc_failure(&mut self, err: String) {
+        if self.watch_stopped || err.is_empty() || self.pending_rpcs > 0 || self.should_drop_stale_error() {
+            return;
+        }
+        let fb = SandboxFeedback::Error(err);
+        let has_error = self.feedback.as_ref().is_some_and(SandboxFeedback::is_error);
+        if !self.snapshot_received || has_error {
+            (self.pending_discarded_feedback, self.pending_discarded_target) = (Some(fb.clone()), None);
+        }
+        if !has_error {
+            self.set_feedback(Some(fb), None);
+        }
+    }
+
+    fn should_drop_stale_error(&self) -> bool {
+        self.snapshot_received && self.feedback.as_ref().is_some_and(|fb| !fb.is_error())
+    }
+
+    /// Preserve a clone outcome that settled after a watch interruption instead of dropping it.
+    pub fn record_stale_clone_outcome(
+        &mut self,
+        result: Result<SandboxCloned, String>,
+        target: (Option<u64>, Option<String>),
+        target_matches: bool,
+    ) {
+        if self.watch_stopped {
+            return;
+        }
+        let has_error = self.feedback.as_ref().is_some_and(SandboxFeedback::is_error);
+        let Some(action) = self.classify_stale_clone(result, target, target_matches) else {
+            return;
+        };
+        if action.defer || !self.snapshot_received || has_error {
+            self.pending_discarded_feedback = Some(action.feedback.clone());
+            self.pending_discarded_target = action.target.clone();
+        }
+        if !has_error {
+            self.set_feedback(Some(action.feedback), action.target);
+        }
+    }
+
+    /// Pop deferred discarded/clone feedback, verifying `Cloned` still matches the live sandbox.
+    pub fn apply_deferred_feedback(&mut self) {
+        let Some(fb) = self.pending_discarded_feedback.take() else {
+            return;
+        };
+        let target = self.pending_discarded_target.take();
+        if matches!(fb, SandboxFeedback::Cloned { .. })
+            && !target.as_ref().is_some_and(|(g, k)| self.clone_target_matches(*g, k.as_deref()))
+        {
+            return;
+        }
+        self.set_feedback(Some(fb), target);
+    }
+
+    fn classify_stale_clone(
+        &self,
+        result: Result<SandboxCloned, String>,
+        target: (Option<u64>, Option<String>),
+        target_matches: bool,
+    ) -> Option<StaleCloneAction> {
+        match result {
+            Ok(out) if self.snapshot_received && target_matches => Some(StaleCloneAction {
+                feedback: SandboxFeedback::Cloned { guest_path: out.guest_path },
+                target: Some(target),
+                defer: false,
+            }),
+            Ok(_) => {
+                Some(StaleCloneAction { feedback: SandboxFeedback::CloneOutcomeUnknown, target: None, defer: true })
+            }
+            Err(_) if self.should_drop_stale_error() => None,
+            Err(err) => Some(StaleCloneAction { feedback: SandboxFeedback::Error(err), target: None, defer: false }),
+        }
+    }
+}
+
+struct StaleCloneAction {
+    feedback: SandboxFeedback,
+    target: Option<(Option<u64>, Option<String>)>,
+    defer: bool,
+}
