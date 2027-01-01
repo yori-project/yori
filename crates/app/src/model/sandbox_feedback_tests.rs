@@ -974,3 +974,86 @@ fn displayed_clone_outcome_survives_second_transient_disconnect_for_same_vm() {
     w.on_sandbox(SandboxNotice::State(Box::new(running_state(4, 3, "k3", vec![], vec![]))));
     assert_eq!(w.sandbox.feedback, None);
 }
+
+#[test]
+fn jump_snippet_selection_clears_when_sandbox_routing_changes() {
+    use crate::model::sandbox::{HostVisibility, SandboxHit, SandboxNotice};
+    use crate::model::snippets::{Snippet, SnippetTarget, Targeting};
+    let mut w = crate::model::workspace::Workspace::new(
+        crate::model::keymap::Keymap::defaults(crate::model::keymap::Platform::Mac),
+        None,
+        "mac".into(),
+        None,
+    );
+    w.sandbox.visibility = HostVisibility::SandboxOnly;
+    w.on_machines(vec![yori_client::Machine {
+        name: "Mac Sandbox".into(),
+        fingerprint: yori_client::Fingerprint::parse("1111111111111111").unwrap(),
+        addresses: vec!["127.0.0.1:41234".into()],
+        gives: yori_client::Gives::Owner,
+        ssh: None,
+        last_seen: None,
+        let_in: Vec::new(),
+        relay: None,
+        is_sandbox: true,
+    }]);
+    w.on_sandbox(SandboxNotice::Connected(1, 1));
+    let mut running = running_state(1, 2, "k2", vec![], vec![]);
+    running.config.enabled = true;
+    w.on_sandbox(SandboxNotice::State(Box::new(running)));
+    w.snippets.list.push(Snippet {
+        handle: "build".into(),
+        name: "Build".into(),
+        command: "cargo test".into(),
+        targeting: Targeting::new(None, SnippetTarget::Shell, true),
+    });
+    let mut jump = crate::model::jump::Jump::new(w.jump_items(), &w.recent, &w.languages);
+    jump.type_text("Build", &w.recent);
+    w.win_mut().jump = Some(jump);
+    assert!(matches!(
+        w.win().jump.as_ref().and_then(|j| j.selected_item()).map(|i| &i.target),
+        Some(crate::model::jump::Target::Snippet { id, target_key })
+            if id == "build" && target_key.ends_with(":1111111111111111")
+    ));
+    w.press_sandbox(SandboxHit::Visibility(HostVisibility::Both));
+    assert!(
+        w.win().jump.as_ref().and_then(|j| j.selected_item()).is_none(),
+        "ordinary snippet selection must clear when destination changes from sandbox to host"
+    );
+}
+
+#[test]
+fn displayed_config_refusal_survives_reconnect_until_matching_retry() {
+    use crate::model::sandbox::{NetworkMode, SandboxConfigPatch, SandboxEffect, SandboxNotice};
+    let mut w = crate::model::workspace::Workspace::new(
+        crate::model::keymap::Keymap::defaults(crate::model::keymap::Platform::Mac),
+        None,
+        "mac".into(),
+        None,
+    );
+    w.on_sandbox(SandboxNotice::Connected(1, 1));
+    w.on_sandbox(SandboxNotice::State(Box::new(running_state(1, 2, "k2", vec![], vec![]))));
+    w.sandbox.prepare_queued_effect(&SandboxEffect::PatchConfig(SandboxConfigPatch {
+        network: Some(NetworkMode::Offline),
+        ..Default::default()
+    }));
+    w.on_sandbox(SandboxNotice::Failed("network refused".into()));
+    assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::Error("network refused".into())));
+
+    // Transient disconnect before user retries must preserve the refusal and restore it on reconnect.
+    w.on_sandbox(SandboxNotice::Disconnected);
+    assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::Reconnecting));
+    w.on_sandbox(SandboxNotice::Connected(2, 2));
+    w.on_sandbox(SandboxNotice::State(Box::new(running_state(2, 2, "k2", vec![], vec![]))));
+    assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::Error("network refused".into())));
+
+    // Second disconnect + matching retry supersedes the stashed refusal.
+    w.on_sandbox(SandboxNotice::Disconnected);
+    w.sandbox.prepare_queued_effect(&SandboxEffect::PatchConfig(SandboxConfigPatch {
+        network: Some(NetworkMode::Full),
+        ..Default::default()
+    }));
+    w.on_sandbox(SandboxNotice::Connected(3, 3));
+    w.on_sandbox(SandboxNotice::State(Box::new(running_state(3, 2, "k2", vec![], vec![]))));
+    assert_eq!(w.sandbox.feedback, None);
+}

@@ -45,7 +45,7 @@ pub fn group(target: &Target) -> Group {
         Target::Tab(_) | Target::Session { .. } | Target::Terminal { .. } | Target::Machine(_) | Target::Pin { .. } => {
             Group::Places
         }
-        Target::Snippet(_) => Group::Snippets,
+        Target::Snippet { .. } => Group::Snippets,
         Target::QuickAction { .. } => Group::QuickActions,
         Target::Command(_)
         | Target::Theme(_)

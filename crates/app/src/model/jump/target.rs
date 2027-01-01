@@ -49,7 +49,12 @@ pub enum Target {
     /// Open the installed extension from this repository (`extensions.open`).
     Extension(String),
     /// Run the snippet known by this in the focused terminal (`snippet.run`).
-    Snippet(String),
+    Snippet {
+        /// Its handle in `snippets.toml`.
+        id: String,
+        /// Resolved execution destination token when listed (invalidates selection on routing changes).
+        target_key: String,
+    },
     /// Run a user-defined quick action (`quick_action.run`). `snippet` is true
     /// when it is a ready snippet action whose `detail` holds the command.
     QuickAction {
@@ -114,7 +119,7 @@ impl Target {
             | Target::ToWindow(_)
             | Target::Forward(_)
             | Target::Extension(_)
-            | Target::Snippet(_)
+            | Target::Snippet { .. }
             | Target::QuickAction { .. } => self.action_kind(),
         }
     }
@@ -128,7 +133,7 @@ impl Target {
             Target::ToWindow(_) => "to-window",
             Target::Forward(_) => "forward",
             Target::Extension(_) => "extension",
-            Target::Snippet(_) => "snippet",
+            Target::Snippet { .. } => "snippet",
             Target::QuickAction { .. } => "quick_action",
             _ => "command",
         }
@@ -149,7 +154,7 @@ impl Target {
             | Target::HandOver(id)
             | Target::ToWindow(id)
             | Target::Extension(id)
-            | Target::Snippet(id)
+            | Target::Snippet { id, .. }
             | Target::QuickAction { id, .. } => id.clone(),
         }
     }

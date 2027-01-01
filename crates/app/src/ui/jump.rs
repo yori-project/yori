@@ -210,7 +210,7 @@ fn detail(c: &mut Canvas, item: &Listed, row: Rect, selected: bool) -> f32 {
     let Some(detail) = &item.detail else { return right };
     let ui = &c.look.theme.ui;
     let colour = if selected { ui.text_on_accent.with_alpha(0.7) } else { ui.label };
-    if matches!(item.target, JumpTarget::Snippet(_) | JumpTarget::QuickAction { snippet: true, .. }) {
+    if matches!(item.target, JumpTarget::Snippet { .. } | JumpTarget::QuickAction { snippet: true, .. }) {
         let tag = item.runs.as_ref().map(|(_, tag)| tag);
         return snippet::detail(c, detail.text(), tag, row, colour);
     }
@@ -276,7 +276,7 @@ fn kind_chip(s: &mut Scene, ui: &UiColours, target: &JumpTarget, chip: Rect, sel
         JumpTarget::Tab(_) | JumpTarget::Session { .. } | JumpTarget::Terminal { .. } => {
             super::panebar::icons::terminal_icon(s, cx, cy, 12.0, colour);
         }
-        JumpTarget::Snippet(_) => {
+        JumpTarget::Snippet { .. } => {
             for (y, length) in [(-4.0, 11.0), (0.0, 11.0), (4.0, 6.0)] {
                 s.line((cx - 5.5, cy + y), (cx - 5.5 + length, cy + y), 1.5, colour);
             }

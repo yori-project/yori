@@ -61,6 +61,8 @@ pub struct SandboxModel {
     pub feedback_from_problem: bool,
     /// Operation ID that produced the current non-problem `feedback` error, if any.
     pub feedback_op_id: Option<u64>,
+    /// Mutation scope of a displayed RPC refusal (`Some(None)` when unscoped) to preserve across reconnects.
+    pub feedback_rpc_scope: Option<Option<ConfigMutationScope>>,
     /// Independent failed operation error temporarily hidden behind a daemon problem.
     pub deferred_operation_error: Option<(u64, SandboxFeedback)>,
     /// Originating `(generation, verified_key)` for `Mounted` / `Cloned` feedback.
@@ -153,6 +155,7 @@ impl SandboxModel {
             feedback: None,
             feedback_from_problem: false,
             feedback_op_id: None,
+            feedback_rpc_scope: None,
             deferred_operation_error: None,
             feedback_target: None,
             pending_discarded_feedback: None,

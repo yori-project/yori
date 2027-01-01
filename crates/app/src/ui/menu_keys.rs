@@ -116,7 +116,7 @@ impl App {
             }
             JumpTarget::Pin { machine, pin } => self.workspace.pick_pin(&MachineId::new(machine.clone()), *pin),
             JumpTarget::Command(command) => self.run_command(*command, &[]),
-            JumpTarget::Snippet(id) => self.run_command(Command::RunSnippet, std::slice::from_ref(id)),
+            JumpTarget::Snippet { id, .. } => self.run_command(Command::RunSnippet, std::slice::from_ref(id)),
             JumpTarget::QuickAction { id, .. } => self.run_command(Command::RunQuickAction, std::slice::from_ref(id)),
             _ => unreachable!("a command with arguments ran above, and a theme is `pick_theme`'s"),
         }

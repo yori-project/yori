@@ -167,7 +167,13 @@ fn the_selection_stays_on_the_same_thing_when_the_list_changes() {
 
 fn snippet(handle: &str, name: &str, command: &str) -> Item {
     let (title, detail) = (Theirs::name(name).into(), Some(Theirs::typed(command).into()));
-    Item { target: Target::Snippet(handle.into()), title, detail, key: None, runs: None }
+    Item {
+        target: Target::Snippet { id: handle.into(), target_key: String::new() },
+        title,
+        detail,
+        key: None,
+        runs: None,
+    }
 }
 
 #[test]

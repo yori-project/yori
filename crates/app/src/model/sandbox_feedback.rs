@@ -11,8 +11,13 @@ mod stale;
 impl SandboxModel {
     /// Replace displayed feedback from a non-problem source (operation, RPC, or user action).
     pub fn set_feedback(&mut self, feedback: Option<SandboxFeedback>, target: Option<(Option<u64>, Option<String>)>) {
-        (self.feedback, self.feedback_target, self.feedback_from_problem, self.feedback_op_id) =
-            (feedback, target, false, None);
+        (
+            self.feedback,
+            self.feedback_target,
+            self.feedback_from_problem,
+            self.feedback_op_id,
+            self.feedback_rpc_scope,
+        ) = (feedback, target, false, None, None);
     }
 
     /// Stash a failed operation error behind a temporary problem or disconnect.
@@ -24,14 +29,29 @@ impl SandboxModel {
         }
     }
 
-    /// Display a daemon problem or watch error while preserving any failed operation
-    /// or displayed target-bound clone outcome.
+    /// Stash a displayed RPC refusal behind a temporary problem or disconnect.
+    pub fn stash_displayed_rpc_failure(&mut self) {
+        if let (Some(scope), Some(fb)) = (self.feedback_rpc_scope.take(), self.feedback.clone())
+            && fb.is_error()
+        {
+            self.store_deferred_rpc_failure(fb, scope);
+        }
+    }
+
+    /// Display a daemon problem or watch error while preserving any failed operation,
+    /// displayed RPC refusal, or displayed target-bound clone outcome.
     pub fn set_problem_feedback(&mut self, problem: String) {
         self.stash_active_operation_error();
+        self.stash_displayed_rpc_failure();
         self.stash_displayed_clone_feedback();
         self.feedback = Some(SandboxFeedback::Error(problem.clone()));
-        (self.feedback_target, self.last_problem, self.feedback_from_problem, self.feedback_op_id) =
-            (None, Some(problem), true, None);
+        (
+            self.feedback_target,
+            self.last_problem,
+            self.feedback_from_problem,
+            self.feedback_op_id,
+            self.feedback_rpc_scope,
+        ) = (None, Some(problem), true, None, None);
     }
 
     /// Stash a displayed target-bound clone outcome behind a temporary problem or disconnect.
@@ -198,6 +218,7 @@ impl SandboxModel {
             self.store_deferred_rpc_failure(fb, scope);
         } else {
             self.set_feedback(Some(fb), None);
+            self.feedback_rpc_scope = Some(scope);
         }
     }
 

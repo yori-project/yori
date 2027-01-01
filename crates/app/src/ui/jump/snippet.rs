@@ -111,7 +111,7 @@ mod tests {
         let (mut w, pane) = connected_one();
         let kept = |targeting| Snippet { handle: "t".into(), name: "T".into(), command: "ls".into(), targeting };
         w.snippets.list = vec![kept(Targeting::default())];
-        let snippet = picking(Target::Snippet("t".into()), "ls");
+        let snippet = picking(Target::Snippet { id: "t".into(), target_key: String::new() }, "ls");
         let mut in_program = |name: &str| {
             w.panes.get_mut(&pane).unwrap().program = Some(Program { name: name.into(), script: None });
             enter_does(&snippet, &w).in_english()
@@ -127,7 +127,9 @@ mod tests {
     #[test]
     fn the_preview_is_as_tall_as_what_it_shows_and_none_without_a_snippet() {
         assert_eq!(preview_height(&picking(Target::Theme("dark".into()), "")), 0.0);
-        let height = |command: &str| preview_height(&picking(Target::Snippet("t".into()), command));
+        let height = |command: &str| {
+            preview_height(&picking(Target::Snippet { id: "t".into(), target_key: String::new() }, command))
+        };
         assert_eq!(height("a"), LINE + 2.0 * PAD);
         assert_eq!(height("a\nb\nc"), 3.0 * LINE + 2.0 * PAD);
         assert_eq!(height("a\nb\nc\nd\ne"), 4.0 * LINE + 2.0 * PAD, "three, and \"+2 lines\"");

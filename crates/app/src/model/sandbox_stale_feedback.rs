@@ -174,12 +174,17 @@ impl SandboxModel {
     pub fn apply_deferred_feedback(&mut self) {
         let valid_clone = self.take_valid_deferred_clone();
         let next = if !self.pending_scoped_refusals.is_empty() {
-            Some(self.pending_scoped_refusals.remove(0).1)
+            let (scope, fb) = self.pending_scoped_refusals.remove(0);
+            Some((fb, Some(Some(scope))))
         } else {
-            self.pending_discarded_feedback.take()
+            self.pending_discarded_feedback.take().map(|fb| {
+                let rpc_scope = fb.is_error().then_some(None);
+                (fb, rpc_scope)
+            })
         };
-        if let Some(fb) = next {
+        if let Some((fb, rpc_scope)) = next {
             self.set_feedback(Some(fb), None);
+            self.feedback_rpc_scope = rpc_scope;
             if let Some((clone_fb, clone_target)) = valid_clone {
                 (self.pending_clone_feedback, self.pending_clone_target) = (Some(clone_fb), clone_target);
             }

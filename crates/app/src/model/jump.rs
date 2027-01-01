@@ -210,7 +210,7 @@ impl Jump {
             return;
         };
         let at = self.results.iter().position(|f| self.candidates[f.item].item.target == kept.target);
-        let guarded = matches!(kept.target, Target::Snippet(_) | Target::QuickAction { .. });
+        let guarded = matches!(kept.target, Target::Snippet { .. } | Target::QuickAction { .. });
         self.selected = match (at, guarded) {
             (Some(at), true) => Some(at).filter(|at| self.result(*at) == Some(&kept)),
             (None, true) => None,
@@ -231,7 +231,7 @@ impl Jump {
     /// The handle of the snippet Enter runs, if it is one.
     pub fn selected_handle(&self) -> Option<&str> {
         match &self.selected_item()?.target {
-            Target::Snippet(handle) => Some(handle),
+            Target::Snippet { id, .. } => Some(id),
             _ => None,
         }
     }
@@ -241,7 +241,7 @@ impl Jump {
         let item = self.selected_item()?;
         item.detail
             .as_ref()
-            .filter(|_| matches!(item.target, Target::Snippet(_) | Target::QuickAction { snippet: true, .. }))
+            .filter(|_| matches!(item.target, Target::Snippet { .. } | Target::QuickAction { snippet: true, .. }))
             .map(Shown::text)
     }
 

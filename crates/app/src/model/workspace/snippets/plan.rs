@@ -42,6 +42,17 @@ pub enum Plan {
     },
 }
 
+impl Plan {
+    /// Stable execution-destination key for Jump selection and click validation.
+    pub fn jump_key(&self) -> String {
+        match self {
+            Plan::Here { pane, .. } => format!("pane:{}", pane.0),
+            Plan::NewShell { machine, .. } => format!("shell:{}", machine.as_str()),
+            Plan::NewAgent { machine, agent_id, .. } => format!("agent:{}:{agent_id}", machine.as_str()),
+        }
+    }
+}
+
 /// Where a snippet's new tab opens.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum NewTabPlace {
