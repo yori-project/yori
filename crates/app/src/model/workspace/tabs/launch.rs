@@ -49,16 +49,20 @@ impl Workspace {
     }
 
     /// Open a new tab in the focused session when it already belongs to
-    /// `machine`, otherwise open a new session on `machine`.
+    /// `machine`, otherwise open a new session on `machine`. Propagates an
+    /// invalid destination on `machine` rather than falling back to home.
     pub(in super::super) fn new_tab_in_focused_session_for(
         &mut self,
         machine: MachineId,
         run: Run,
     ) -> Result<(), Said> {
-        match self.tab_destination() {
-            Ok(dest @ Destination::Session { .. }) if dest.machine() == &machine => self.launch_tab(dest, run),
-            _ => self.new_session_on(machine, run).map(drop),
+        let focused_on_machine = self.chosen_pane().and_then(|p| self.panes.get(&p)).is_some_and(|p| {
+            p.machine == machine && !(self.machines.local_launch_blocked() && &p.machine == self.machines.local_id())
+        });
+        if focused_on_machine {
+            return self.launch_tab(self.tab_destination()?, run);
         }
+        self.new_session_on(machine, run).map(drop)
     }
 
     /// The machine a new tab opens on: the chosen pane's, else the starred one (⌘N's).

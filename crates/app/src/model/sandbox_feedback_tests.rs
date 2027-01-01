@@ -1913,3 +1913,39 @@ fn restart_refusal_mount_confirmation_and_local_new_tab_menu_preserve_warnings_a
     assert!(cp.dimmed.is_none(), "local NewTabMenu must retain home fallback: {:?}", cp.dimmed);
     assert_eq!(cp.target, crate::model::workspace::quick_actions::QuickTarget::Path(local_id, "/Users/tester".into()));
 }
+
+#[test]
+fn request_outcome_unknown_survives_routine_watch_updates_until_dismissed() {
+    use crate::model::sandbox::{SandboxConfigPatch, SandboxEffect, SandboxFeedback, SandboxNotice};
+    let mut w = connected_local_workspace();
+    w.on_sandbox(SandboxNotice::Connected(1, 1));
+    w.on_sandbox(SandboxNotice::State(Box::new(running_state(1, 1, "k1", vec![], vec![]))));
+    // Display a clone confirmation, then queue a config patch that disconnects mid-RPC.
+    w.sandbox.prepare_queued_effect(&SandboxEffect::CloneProject {
+        host_path: std::path::PathBuf::from("/tmp/repo"),
+        expected_generation: Some(1),
+        expected_verified_key: Some("k1".into()),
+    });
+    w.on_sandbox(SandboxNotice::Cloned(
+        Ok(yori_client::SandboxCloned { guest_path: "/home/yori/projects/repo".into(), method: "git".into() }),
+        Some(1),
+        Some("k1".into()),
+    ));
+    assert!(matches!(w.sandbox.feedback, Some(SandboxFeedback::Cloned { .. })));
+
+    let patch = SandboxEffect::PatchConfig(SandboxConfigPatch { rosetta: Some(true), ..Default::default() });
+    w.sandbox.prepare_queued_effect(&patch);
+    w.on_sandbox(SandboxNotice::RpcDisconnected(Some(SandboxFeedback::RequestOutcomeUnknown)));
+    w.on_sandbox(SandboxNotice::Disconnected);
+    w.on_sandbox(SandboxNotice::Connected(2, 2));
+    w.on_sandbox(SandboxNotice::State(Box::new(running_state(2, 1, "k1", vec![], vec![]))));
+    assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::RequestOutcomeUnknown));
+
+    // A routine subsequent watch snapshot (e.g. dynamic memory update) must keep RequestOutcomeUnknown visible.
+    w.on_sandbox(SandboxNotice::State(Box::new(running_state(3, 1, "k1", vec![], vec![]))));
+    assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::RequestOutcomeUnknown));
+
+    // Dismissing RequestOutcomeUnknown then advances to the deferred Cloned confirmation.
+    w.sandbox.dismiss_feedback();
+    assert!(matches!(w.sandbox.feedback, Some(SandboxFeedback::Cloned { .. })));
+}

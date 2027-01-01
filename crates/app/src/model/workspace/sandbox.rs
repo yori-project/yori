@@ -381,11 +381,7 @@ impl Workspace {
             self.sandbox.set_feedback(None, None);
         }
         self.sandbox.last_problem = None;
-        if !self.sandbox.feedback.as_ref().is_some_and(SandboxFeedback::is_error)
-            && !self.sandbox.restore_deferred_operation_error()
-        {
-            self.sandbox.apply_deferred_feedback();
-        }
+        self.sandbox.advance_deferred_when_clear();
     }
 }
 fn state_acknowledges_operation(s: &SandboxState, id: u64) -> bool {

@@ -377,15 +377,7 @@ impl Workspace {
     }
 
     pub(super) fn enforce_sandbox_clipboard_guard(&mut self) {
-        let mut setups = std::collections::BTreeMap::new();
-        for pane in self.panes.values() {
-            setups.entry(pane.machine.clone()).or_insert_with(|| self.screen_setup_for(&pane.machine));
-        }
-        for p in self.panes.values_mut() {
-            if let Some(s) = setups.get(&p.machine) {
-                p.set_setup(s);
-            }
-        }
+        self.sync_screens(&self.sizing_owners());
     }
 }
 #[cfg(test)]

@@ -9,6 +9,7 @@ impl Workspace {
     /// Effective [`ScreenSetup`] for a pane on `machine`: forces OSC 52
     /// clipboard writes off on sandbox VMs and on remote machines before the
     /// daemon's authoritative `MachineList` arrives (M10j host guardrail).
+    #[cfg(test)]
     pub(crate) fn screen_setup_for(&self, machine: &crate::model::machines::MachineId) -> ScreenSetup {
         self.restricted_screen_setup(machine, &self.win().screen_setup)
     }

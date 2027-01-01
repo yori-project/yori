@@ -360,6 +360,16 @@ impl SandboxModel {
         (prev_id != self.verified_id, prev_auth != self.id_authoritative)
     }
 
+    /// Surface deferred operation errors or notices when no error or warning is shown.
+    pub(crate) fn advance_deferred_when_clear(&mut self) {
+        if !self.feedback.as_ref().is_some_and(SandboxFeedback::is_error)
+            && !self.restore_deferred_operation_error()
+            && !self.feedback.as_ref().is_some_and(SandboxFeedback::is_warning_or_error)
+        {
+            self.apply_deferred_feedback();
+        }
+    }
+
     /// Build an indeterminate progress indicator for optimistic UI states.
     pub fn indeterminate(stage: ProgressStage, label: &str) -> SandboxProgress {
         SandboxProgress { stage, label: label.into(), downloaded_bytes: None, total_bytes: None }

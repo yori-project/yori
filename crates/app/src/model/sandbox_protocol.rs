@@ -158,10 +158,16 @@ impl SandboxFeedback {
         matches!(self, Self::Error(_) | Self::OperationFailed)
     }
 
+    /// True when this feedback is an error or an uncertain-outcome disconnect
+    /// warning that routine watch snapshots must not overwrite automatically.
+    pub fn is_warning_or_error(&self) -> bool {
+        self.is_error() || matches!(self, Self::RequestOutcomeUnknown | Self::CloneOutcomeUnknown)
+    }
+
     /// True when an active error, clone outcome, or disconnect warning should not
     /// be overwritten by a routine `Mounted` confirmation.
     pub fn blocks_mount_confirmation(&self) -> bool {
-        self.is_error() || matches!(self, Self::Cloned { .. } | Self::CloneOutcomeUnknown | Self::RequestOutcomeUnknown)
+        self.is_warning_or_error() || matches!(self, Self::Cloned { .. })
     }
 }
 
