@@ -206,6 +206,9 @@ impl Workspace {
                         .as_ref()
                         .is_some_and(|(g, k)| !self.clone_target_matches(*g, k.as_deref()))
             }
+            Some(SandboxFeedback::Error(_) | SandboxFeedback::OperationFailed) => {
+                self.sandbox.feedback_target.as_ref().is_some_and(|(g, k)| !self.clone_target_matches(*g, k.as_deref()))
+            }
             _ => false,
         };
         if stale {

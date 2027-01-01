@@ -63,7 +63,9 @@ impl Workspace {
         }
         if self.sandbox.pending_rpcs == 0
             && self.sandbox.generation == reply_gen
-            && !self.sandbox.feedback.as_ref().is_some_and(SandboxFeedback::is_error)
+            && !self.sandbox.feedback.as_ref().is_some_and(|fb| {
+                fb.is_error() || matches!(fb, SandboxFeedback::Cloned { .. } | SandboxFeedback::CloneOutcomeUnknown)
+            })
             && let Some(m) = self.sandbox.config.mounts.iter().find(|m| std::path::Path::new(&m.host_path) == host_path)
         {
             let guest_name = m.guest_name.clone();
@@ -104,7 +106,7 @@ impl Workspace {
         (sb.confirm_reset, sb.confirm_reset_generation, sb.pending_watch_state, sb.pending_operation_id) =
             (false, None, None, None);
         sb.stale_pending_rpcs += sb.pending_rpcs;
-        sb.pending_rpc_lifecycle.clear();
+        sb.pending_rpc_kinds.clear();
         (sb.pending_rpcs, sb.busy, sb.progress) = (0, false, None);
     }
 
@@ -230,7 +232,7 @@ impl Workspace {
             return false;
         }
         self.sandbox.pending_rpcs = self.sandbox.pending_rpcs.saturating_sub(1);
-        self.sandbox.pending_rpc_lifecycle.pop_front();
+        self.sandbox.pending_rpc_kinds.pop_front();
         true
     }
     pub(super) fn restore_authoritative_sandbox_state(&mut self) {

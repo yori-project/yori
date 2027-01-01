@@ -20,6 +20,17 @@ pub use protocol::{
     progress_fraction,
 };
 
+/// Kind of queued current-connection sandbox RPC for watch buffering and clone superseding.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PendingRpcKind {
+    /// Non-lifecycle config or mount edit that does not supersede a clone.
+    Config,
+    /// Project clone RPC that supersedes earlier clone outcomes.
+    Clone,
+    /// Lifecycle transition (start, stop, restart, reset, repair) that supersedes clones and live routing.
+    Lifecycle,
+}
+
 /// Live sandbox state held by [`crate::model::workspace::Workspace`].
 #[derive(Debug, Clone)]
 pub struct SandboxModel {
@@ -93,8 +104,8 @@ pub struct SandboxModel {
     pub awaiting_connection_epoch: bool,
     /// In-flight mutating sandbox RPCs on the FIFO bridge worker.
     pub pending_rpcs: usize,
-    /// Lifecycle flag per queued current-connection RPC (FIFO matching `pending_rpcs`).
-    pub pending_rpc_lifecycle: std::collections::VecDeque<bool>,
+    /// Kind per queued current-connection RPC (FIFO matching `pending_rpcs`).
+    pub pending_rpc_kinds: std::collections::VecDeque<PendingRpcKind>,
     /// In-flight RPCs queued before a disconnect whose replies are discarded.
     pub stale_pending_rpcs: usize,
     /// Latest `WatchSandbox` snapshot received while `pending_rpcs > 0`.
@@ -160,7 +171,7 @@ impl Default for SandboxModel {
             watch_conn_nth: 0,
             awaiting_connection_epoch: false,
             pending_rpcs: 0,
-            pending_rpc_lifecycle: std::collections::VecDeque::new(),
+            pending_rpc_kinds: std::collections::VecDeque::new(),
             stale_pending_rpcs: 0,
             pending_watch_state: None,
             last_state_rev: 0,
@@ -301,7 +312,12 @@ impl SandboxModel {
     }
     /// True when any queued current-connection RPC is a lifecycle phase transition.
     pub fn has_pending_lifecycle_rpc(&self) -> bool {
-        self.pending_rpc_lifecycle.iter().any(|&v| v)
+        self.pending_rpc_kinds.iter().any(|&k| k == PendingRpcKind::Lifecycle)
+    }
+
+    /// True when any queued current-connection RPC supersedes an older clone (lifecycle or newer clone).
+    pub fn has_pending_clone_superseding_rpc(&self) -> bool {
+        self.pending_rpc_kinds.iter().any(|&k| k != PendingRpcKind::Config)
     }
 
     /// True when the sandbox is running with the same generation and verified guest key.
