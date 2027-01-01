@@ -10,13 +10,13 @@ fn stale_clone_failure_preserves_replacement_vm_diagnostics_and_superseded_ok_ne
     let repl_err = SandboxFeedback::Error("replacement VM boot failed".into());
     sb.set_feedback(Some(repl_err.clone()), None);
     // Live clone refusal from replaced gen 1 must not erase gen 2's diagnostic.
-    sb.record_live_clone_outcome(Err("gen 1 refused".into()), (Some(1), Some("k1".into())), false, false);
+    sb.record_live_clone_outcome(Err("gen 1 refused".into()), (Some(1), Some("k1".into())), false);
     assert_eq!(sb.feedback, Some(repl_err.clone()));
 
     // Same-target live clone refusal must defer behind an active daemon diagnostic,
     // stay bound to its originating target, and be dropped if the VM is replaced.
     sb.feedback_from_problem = true;
-    sb.record_live_clone_outcome(Err("clone denied".into()), (Some(2), Some("k2".into())), true, true);
+    sb.record_live_clone_outcome(Err("clone denied".into()), (Some(2), Some("k2".into())), true);
     assert_eq!(sb.feedback, Some(repl_err));
     assert_eq!(sb.pending_clone_feedback, Some(SandboxFeedback::Error("clone denied".into())));
     assert_eq!(sb.pending_clone_target, Some((Some(2), Some("k2".into()))));
@@ -47,7 +47,6 @@ fn stale_clone_failure_preserves_replacement_vm_diagnostics_and_superseded_ok_ne
         Ok(SandboxCloned { guest_path: "/home/yori/projects/b".into(), method: "git".into() }),
         (Some(2), Some("k2".into())),
         true,
-        false,
     );
     assert_eq!(sb.feedback, Some(SandboxFeedback::Cloned { guest_path: "/home/yori/projects/b".into() }));
     assert_eq!(sb.pending_clone_feedback, None);
@@ -181,11 +180,11 @@ fn rpc_refusal_preserves_active_problem_stale_clone_survives_config_edit_and_rep
     // 3. Live clone failure on a replaced VM reports CloneTargetChanged instead of old VM's raw error,
     // and same-target live clone failures retain target binding so replacement clears them.
     sb.set_feedback(None, None);
-    sb.record_live_clone_outcome(Err("gen 1 failed".into()), (Some(1), Some("k1".into())), false, false);
+    sb.record_live_clone_outcome(Err("gen 1 failed".into()), (Some(1), Some("k1".into())), false);
     assert_eq!(sb.feedback, Some(SandboxFeedback::CloneTargetChanged));
 
     sb.set_feedback(None, None);
-    sb.record_live_clone_outcome(Err("gen 2 failed".into()), (Some(2), Some("k2".into())), true, false);
+    sb.record_live_clone_outcome(Err("gen 2 failed".into()), (Some(2), Some("k2".into())), true);
     assert_eq!(sb.feedback, Some(SandboxFeedback::Error("gen 2 failed".into())));
     assert_eq!(sb.feedback_target, Some((Some(2), Some("k2".into()))));
 }
@@ -463,7 +462,6 @@ fn live_clone_defers_while_authenticating_stale_mount_refusal_survives_running_a
         Ok(SandboxCloned { guest_path: "/home/yori/projects/live".into(), method: "git".into() }),
         (Some(2), Some("k2".into())),
         false,
-        false,
     );
     assert_eq!(w.sandbox.feedback, None);
     w.on_sandbox(crate::model::sandbox::SandboxNotice::State(Box::new(running_state(3, 2, "k2", vec![], vec![]))));
@@ -473,7 +471,7 @@ fn live_clone_defers_while_authenticating_stale_mount_refusal_survives_running_a
     let mut authing2 = running_state(4, 2, "", vec![], vec![]);
     authing2.phase = super::super::SandboxPhase::Authenticating;
     w.on_sandbox(crate::model::sandbox::SandboxNotice::State(Box::new(authing2)));
-    w.sandbox.record_live_clone_outcome(Err("clone refused".into()), (Some(2), Some("k2".into())), false, false);
+    w.sandbox.record_live_clone_outcome(Err("clone refused".into()), (Some(2), Some("k2".into())), false);
     assert_eq!(w.sandbox.feedback, None, "must not misreport CloneTargetChanged while Authenticating");
     w.on_sandbox(crate::model::sandbox::SandboxNotice::State(Box::new(running_state(5, 2, "k2", vec![], vec![]))));
     assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::Error("clone refused".into())));
@@ -577,6 +575,43 @@ fn clone_preserves_deferred_config_refusal_and_failed_buffered_rpc_preserves_def
         w.sandbox.pending_clone_feedback,
         Some(SandboxFeedback::Cloned { guest_path: "/home/yori/projects/kept".into() })
     );
+}
+
+#[test]
+fn failed_clone_preserves_restored_deferred_config_refusal_from_buffered_snapshot() {
+    let mut w = crate::model::workspace::Workspace::new(
+        crate::model::keymap::Keymap::defaults(crate::model::keymap::Platform::Mac),
+        None,
+        "mac".into(),
+        None,
+    );
+    w.on_sandbox(crate::model::sandbox::SandboxNotice::Connected(1, 1));
+    w.on_sandbox(crate::model::sandbox::SandboxNotice::State(Box::new(running_state(
+        1,
+        2,
+        "k2",
+        vec!["broken mount".into()],
+        vec![],
+    ))));
+    let net_scope =
+        ConfigMutationScope::Patch(super::super::patch_field_mask(&crate::model::sandbox::SandboxConfigPatch {
+            network: Some(super::super::NetworkMode::Offline),
+            ..Default::default()
+        }));
+    w.sandbox.record_live_rpc_failure("network refused".into(), false, Some(net_scope));
+    w.sandbox.prepare_queued_effect(&crate::model::sandbox::SandboxEffect::CloneProject {
+        host_path: std::path::PathBuf::from("/tmp/repo"),
+        expected_generation: Some(2),
+        expected_verified_key: Some("k2".into()),
+    });
+    w.on_sandbox(crate::model::sandbox::SandboxNotice::State(Box::new(running_state(2, 2, "k2", vec![], vec![]))));
+    w.on_sandbox(crate::model::sandbox::SandboxNotice::Cloned(
+        Err("clone disk full".into()),
+        Some(2),
+        Some("k2".into()),
+    ));
+    assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::Error("network refused".into())));
+    assert_eq!(w.sandbox.pending_clone_feedback, Some(SandboxFeedback::Error("clone disk full".into())));
 }
 
 #[test]

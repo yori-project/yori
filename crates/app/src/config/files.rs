@@ -56,7 +56,7 @@ pub(super) fn text_of(path: &Path) -> Result<String, String> {
 /// What a file holds: `None` when there isn't one; an error when it isn't a
 /// regular file (a FIFO, a device, a folder: never waited on), can't be read
 /// or is over `limit` bytes.
-pub(super) fn read_bytes(path: &Path, limit: u64) -> Result<Option<Vec<u8>>, String> {
+pub(crate) fn read_bytes(path: &Path, limit: u64) -> Result<Option<Vec<u8>>, String> {
     read_raw(path, limit).map_err(|e| e.english(limit))
 }
 

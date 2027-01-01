@@ -25,15 +25,10 @@ pub use protocol::{
 pub struct SandboxModel {
     /// Platform VM recipe reported by the local daemon.
     pub recipe: SandboxRecipe,
-    /// Whether the local daemon's host recipe supports running sandbox VMs.
     pub supported: bool,
-    /// Current persisted/edited sandbox configuration from the daemon.
     pub config: SandboxConfig,
-    /// Device-local sidebar visibility choice (`Both` or `SandboxOnly`).
     pub visibility: HostVisibility,
-    /// True once `visibility` was saved in `layout.json` or migrated from `sandbox.toml`.
     pub visibility_explicit: bool,
-    /// Live VM supervisor and base-image phase.
     pub phase: SandboxPhase,
     /// Active monotonic sandbox instance generation reported by the daemon.
     pub generation: Option<u64>,
@@ -184,19 +179,22 @@ impl Default for SandboxModel {
 }
 
 impl SandboxModel {
-    /// Initialize sandbox UI state from `layout.json` with one-time legacy fallback.
+    /// Initialize sandbox UI state from `layout.json` (skipping legacy reads on unsupported hosts).
     pub fn load_initial(saved_visibility: Option<&OrUnknown<HostVisibility>>, saved_id: Option<&str>) -> Self {
-        Self::load_initial_from(saved_visibility, saved_id, &crate::paths::Paths::from_env())
+        Self::load_initial_from(saved_visibility, saved_id, &crate::paths::Paths::from_env(), Self::default().supported)
     }
 
     pub(crate) fn load_initial_from(
         saved_visibility: Option<&OrUnknown<HostVisibility>>,
         saved_id: Option<&str>,
         paths: &crate::paths::Paths,
+        allow_legacy_reads: bool,
     ) -> Self {
         let mut model = Self::default();
-        (model.visibility, model.visibility_explicit) = legacy::resolve_initial_visibility(saved_visibility, paths);
-        (model.verified_id, model.id_authoritative) = legacy::resolve_initial_sandbox_id(saved_id, paths);
+        (model.visibility, model.visibility_explicit) =
+            legacy::resolve_initial_visibility(saved_visibility, paths, allow_legacy_reads);
+        (model.verified_id, model.id_authoritative) =
+            legacy::resolve_initial_sandbox_id(saved_id, paths, allow_legacy_reads);
         model.initial_loaded =
             crate::paths::remote_only_mode() || !(model.supported && model.visibility == HostVisibility::SandboxOnly);
         model
@@ -215,8 +213,7 @@ impl SandboxModel {
             && self.live_verified_id.is_some()
     }
 
-    /// True when the inline Trust protection section inside `This machine`
-    /// should expand to reveal sandbox configuration and project folder tools.
+    /// True when the inline Trust protection section inside `This machine` should expand.
     pub fn is_expanded(&self) -> bool {
         self.config.enabled
             || self.busy

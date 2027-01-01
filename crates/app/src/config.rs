@@ -378,7 +378,7 @@ pub use watch::Waker;
 
 mod action_icons;
 mod confirming;
-mod files;
+pub(crate) mod files;
 mod follower;
 mod languages;
 mod quick_actions;

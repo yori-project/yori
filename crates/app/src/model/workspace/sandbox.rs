@@ -208,17 +208,15 @@ impl Workspace {
             let matches = self.clone_target_matches(target.0, target.1.as_deref());
             return self.sandbox.record_stale_clone_outcome(result, target, matches);
         }
-        let mut preserve_buffered_error = false;
         if self.sandbox.pending_rpcs == 0 {
             if let Some(ws) = self.sandbox.pending_watch_state.take() {
-                preserve_buffered_error = self.sandbox.snapshot_has_new_error(&ws);
                 self.apply_daemon_sandbox_state(ws);
             } else {
                 (self.sandbox.busy, self.sandbox.progress) = (false, None);
             }
         }
         let target_matches = self.clone_target_matches(target.0, target.1.as_deref());
-        self.sandbox.record_live_clone_outcome(result, target, target_matches, preserve_buffered_error);
+        self.sandbox.record_live_clone_outcome(result, target, target_matches);
         if self.sandbox.pending_rpcs == 0 {
             self.sync_sandbox_machine_state();
             self.try_open_deferred_default_shell();

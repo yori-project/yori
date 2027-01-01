@@ -115,7 +115,6 @@ impl SandboxModel {
         result: Result<SandboxCloned, String>,
         target: (Option<u64>, Option<String>),
         target_matches: bool,
-        preserve_buffered_error: bool,
     ) {
         if self.pending_rpcs > 0 {
             return;
@@ -128,17 +127,11 @@ impl SandboxModel {
                     (Some(SandboxFeedback::Cloned { guest_path: out.guest_path }), Some(target));
             }
             Ok(_) => {}
-            Err(err) => self.record_live_clone_err(err, target, status, preserve_buffered_error),
+            Err(err) => self.record_live_clone_err(err, target, status),
         }
     }
 
-    fn record_live_clone_err(
-        &mut self,
-        err: String,
-        target: (Option<u64>, Option<String>),
-        status: CloneTargetState,
-        preserve_buffered_error: bool,
-    ) {
+    fn record_live_clone_err(&mut self, err: String, target: (Option<u64>, Option<String>), status: CloneTargetState) {
         if target.0.is_some() && status == CloneTargetState::Replaced {
             if self.feedback.is_none() {
                 self.set_feedback(Some(SandboxFeedback::CloneTargetChanged), None);
@@ -150,9 +143,8 @@ impl SandboxModel {
                 (Some(Self::rpc_error_feedback(err)), Some(target));
             return;
         }
-        let active_diag = preserve_buffered_error || self.feedback_from_problem || self.feedback_op_id.is_some();
         let bound = target.0.is_some().then_some(target);
-        self.record_live_clone_failure(err, active_diag, bound);
+        self.record_live_clone_failure(err, bound);
     }
 
     /// Show or defer a matching live clone success behind any active diagnostic.
@@ -166,14 +158,9 @@ impl SandboxModel {
         }
     }
 
-    fn record_live_clone_failure(
-        &mut self,
-        err: String,
-        preserve_active_diag: bool,
-        target: Option<(Option<u64>, Option<String>)>,
-    ) {
+    fn record_live_clone_failure(&mut self, err: String, target: Option<(Option<u64>, Option<String>)>) {
         let fb = Self::rpc_error_feedback(err);
-        if preserve_active_diag && self.feedback.as_ref().is_some_and(SandboxFeedback::is_error) {
+        if self.feedback.as_ref().is_some_and(SandboxFeedback::is_error) {
             (self.pending_clone_feedback, self.pending_clone_target) = (Some(fb), target);
         } else {
             self.set_feedback(Some(fb), target);
