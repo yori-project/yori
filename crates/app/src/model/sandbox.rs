@@ -25,10 +25,15 @@ pub use protocol::{
 pub struct SandboxModel {
     /// Platform VM recipe reported by the local daemon.
     pub recipe: SandboxRecipe,
+    /// Whether the local daemon's host recipe supports running sandbox VMs.
     pub supported: bool,
+    /// Current persisted/edited sandbox configuration from the daemon.
     pub config: SandboxConfig,
+    /// Device-local sidebar visibility choice (`Both` or `SandboxOnly`).
     pub visibility: HostVisibility,
+    /// True once `visibility` was saved in `layout.json` or migrated from `sandbox.toml`.
     pub visibility_explicit: bool,
+    /// Live VM supervisor and base-image phase.
     pub phase: SandboxPhase,
     /// Active monotonic sandbox instance generation reported by the daemon.
     pub generation: Option<u64>,
@@ -219,20 +224,8 @@ impl SandboxModel {
             || self.busy
             || self.confirm_reset
             || self.feedback.is_some()
-            || matches!(
-                self.phase,
-                SandboxPhase::Starting
-                    | SandboxPhase::Authenticating
-                    | SandboxPhase::Running
-                    | SandboxPhase::Stopping
-                    | SandboxPhase::IdentityMismatch
-                    | SandboxPhase::SupervisorUnreachable
-                    | SandboxPhase::RecoveryRequired
-                    | SandboxPhase::Error
-                    | SandboxPhase::Unknown
-            )
+            || self.is_active_or_problem_phase()
     }
-
     /// True when the sandbox VM is currently running.
     pub fn is_running(&self) -> bool {
         self.phase == SandboxPhase::Running
@@ -241,8 +234,7 @@ impl SandboxModel {
     pub fn is_stoppable(&self) -> bool {
         matches!(self.phase, SandboxPhase::Running | SandboxPhase::Starting | SandboxPhase::Authenticating)
     }
-    /// True when the VM's active network policy differs from saved config
-    /// (or is unknown while running/unreachable).
+    /// True when the VM's active network policy differs from saved config.
     pub fn has_effective_network_note(&self) -> bool {
         if !self.snapshot_received {
             return false;
@@ -254,19 +246,21 @@ impl SandboxModel {
     }
     /// True when the VM may currently be running and live policy matters.
     pub fn is_potentially_live(&self) -> bool {
-        self.snapshot_received
-            && matches!(
-                self.phase,
-                SandboxPhase::Running
-                    | SandboxPhase::Starting
-                    | SandboxPhase::Authenticating
-                    | SandboxPhase::Stopping
-                    | SandboxPhase::SupervisorUnreachable
-                    | SandboxPhase::IdentityMismatch
-                    | SandboxPhase::RecoveryRequired
-                    | SandboxPhase::Error
-                    | SandboxPhase::Unknown
-            )
+        self.snapshot_received && self.is_active_or_problem_phase()
+    }
+    fn is_active_or_problem_phase(&self) -> bool {
+        matches!(
+            self.phase,
+            SandboxPhase::Running
+                | SandboxPhase::Starting
+                | SandboxPhase::Authenticating
+                | SandboxPhase::Stopping
+                | SandboxPhase::SupervisorUnreachable
+                | SandboxPhase::IdentityMismatch
+                | SandboxPhase::RecoveryRequired
+                | SandboxPhase::Error
+                | SandboxPhase::Unknown
+        )
     }
 
     /// Distinguish active VM mounts from saved config (and explicit unknown state).
