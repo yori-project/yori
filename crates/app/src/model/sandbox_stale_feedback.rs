@@ -274,6 +274,10 @@ impl SandboxModel {
         if !target_required {
             return Some((fb, target));
         }
+        if !self.snapshot_received {
+            (self.pending_clone_feedback, self.pending_clone_target) = (Some(fb), target);
+            return None;
+        }
         let status = target
             .as_ref()
             .map_or(CloneTargetState::Replaced, |(g, k)| self.check_clone_target_state(*g, k.as_deref()));

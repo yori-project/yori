@@ -169,6 +169,13 @@ impl SandboxModel {
         if !self.can_dismiss_feedback() {
             return;
         }
+        let dismissed = self.feedback.clone();
+        if self.pending_discarded_feedback == dismissed {
+            self.pending_discarded_feedback = None;
+        }
+        if self.pending_clone_feedback == dismissed {
+            (self.pending_clone_feedback, self.pending_clone_target) = (None, None);
+        }
         self.set_feedback(None, None);
         self.apply_deferred_feedback();
     }

@@ -258,11 +258,13 @@ impl Workspace {
 
     fn keep_terminal_refused(&self, spot: &Spot) -> Option<String> {
         let said = |s: crate::language::Said| self.languages.show(&s).text().to_owned();
-        match self.resolved_action_pane(spot) {
-            Some(_) => self.reachable(&spot.machine).err().map(said),
-            None if spot.new_tab_menu => Some(format!("there's no focused terminal on {}", spot.on)),
-            None => self.keep_check().err().map(said),
+        if spot.pane.is_some() {
+            return self.reachable(&spot.machine).err().map(said);
         }
+        if spot.new_tab_menu && self.resolved_action_pane(spot).is_none() {
+            return Some(format!("there's no focused terminal on {}", spot.on));
+        }
+        self.keep_check().err().map(said)
     }
 
     fn find_refused(&self, spot: &Spot) -> Option<String> {

@@ -29,6 +29,8 @@ pub enum QuickTarget {
     },
     /// Acts on this specific existing terminal pane.
     Pane(PaneId),
+    /// Acts on this specific machine and session (e.g. History or Chat panel).
+    Session(MachineId, yori_client::SessionId),
     /// Acts on this specific machine and resolved filesystem path.
     Path(MachineId, PathBuf),
     /// Machine-, pane-, or path-targeted action unresolved when drawn.
@@ -49,6 +51,7 @@ impl QuickTarget {
                 folder.as_ref().map(|p| p.to_string_lossy()).unwrap_or_default()
             ),
             QuickTarget::Pane(p) => format!("p:{}", p.0),
+            QuickTarget::Session(m, s) => format!("session:{m}:{s}"),
             QuickTarget::Path(m, p) => format!("path:{m}:{}", p.to_string_lossy()),
             QuickTarget::Unresolved => "unresolved".into(),
             QuickTarget::Fixed => "fixed".into(),
@@ -140,7 +143,9 @@ impl Workspace {
             Panel::RemoteDesktop => {
                 spot.pane.map_or_else(|| QuickTarget::Machine(spot.machine.clone()), QuickTarget::Pane)
             }
-            Panel::History | Panel::Chat => spot.pane.map_or(QuickTarget::Unresolved, QuickTarget::Pane),
+            Panel::History | Panel::Chat => self
+                .session_at(spot)
+                .map_or(QuickTarget::Unresolved, |key| QuickTarget::Session(key.machine, key.session)),
             Panel::Agents | Panel::Settings => QuickTarget::Fixed,
         }
     }

@@ -1612,3 +1612,48 @@ fn top_bar_snippet_distinguishes_send_from_launch_target() {
     assert_eq!(send_btn.target, QuickTarget::SendTo(pane));
     assert!(w.run_quick_action_for(&launch_btn.placed, &PressedAt::TopBar, Some(&launch_btn.target)).is_err());
 }
+
+#[test]
+fn menu_session_panels_keep_eligibility_and_disconnected_dismiss_hide_unverified_clone() {
+    use crate::model::quick_actions::{Builtin, Panel, Placed, Surface};
+    use crate::model::sandbox::{SandboxCloned, SandboxFeedback, SandboxHit, SandboxNotice};
+    use crate::model::workspace::quick_actions::{PressedAt, QuickTarget};
+    let (mut w, pane) = crate::model::workspace::tests::connected_one();
+    let local_id = w.machines.local_id().clone();
+    w.quick_actions.file.surfaces = crate::model::quick_actions::parse(
+        &format!(
+            "[surfaces]\nnew_tab_menu = [\"{}\", \"{}\"]\n",
+            Placed::Panel(Panel::History).word(),
+            Placed::Builtin(Builtin::KeepTerminal).word(),
+        ),
+        &crate::model::quick_actions::Surfaces::default(),
+    )
+    .unwrap()
+    .surfaces;
+    let menu = w.quick_buttons(Surface::NewTabMenu, &PressedAt::NewTabMenu(local_id.clone()));
+    let hist = menu.iter().find(|b| b.placed == Placed::Panel(Panel::History)).unwrap();
+    assert!(matches!(hist.target, QuickTarget::Session(ref m, _) if m == &local_id));
+    // Starting/unlisted terminal must keep KeepTerminal dimmed via keep_check().
+    w.panes.get_mut(&pane).unwrap().status = crate::model::pane::Status::Starting;
+    let keep = w
+        .quick_buttons(Surface::NewTabMenu, &PressedAt::NewTabMenu(local_id))
+        .into_iter()
+        .find(|b| b.placed == Placed::Builtin(Builtin::KeepTerminal))
+        .unwrap();
+    assert!(keep.dimmed.is_some(), "KeepTerminal in + menu must retain keep_check() eligibility");
+
+    // Dismissing MountTargetChanged while disconnected must NOT reveal deferred clone until reconnect.
+    w.on_sandbox(SandboxNotice::Connected(1, 1));
+    w.on_sandbox(SandboxNotice::State(Box::new(running_state(1, 2, "k2", vec![], vec![]))));
+    w.sandbox.record_live_clone_outcome(
+        Ok(SandboxCloned { guest_path: "/home/yori/projects/app".into(), method: "git".into() }),
+        (Some(2), Some("k2".into())),
+        true,
+    );
+    w.on_sandbox(SandboxNotice::Unavailable("daemon restarting".into()));
+    w.sandbox.record_discarded_feedback(SandboxFeedback::MountTargetChanged, false);
+    w.sandbox.set_feedback(Some(SandboxFeedback::MountTargetChanged), None);
+    w.press_sandbox(SandboxHit::DismissFeedback);
+    assert_eq!(w.sandbox.feedback, None, "must not surface unverified clone while disconnected");
+    assert!(w.sandbox.pending_clone_feedback.is_some());
+}

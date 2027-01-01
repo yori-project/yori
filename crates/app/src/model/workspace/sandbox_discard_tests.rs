@@ -6,9 +6,12 @@ use crate::model::sandbox::SandboxNotice;
 
 fn running_gen1() -> crate::model::sandbox::SandboxState {
     let mut s = super::super::sandbox::tests::running_state("1111111111111111");
-    s.generation = Some(1);
-    s.state_rev = 1;
+    (s.generation, s.state_rev) = (Some(1), 1);
     s
+}
+
+fn cloned_ok(guest_path: &str) -> Result<crate::model::sandbox::SandboxCloned, String> {
+    Ok(crate::model::sandbox::SandboxCloned { guest_path: guest_path.into(), method: "git".into() })
 }
 
 #[test]
@@ -35,6 +38,21 @@ fn discarded_mount_before_reconnect_survives_cleared_operation_baseline() {
         Some(SandboxFeedback::MountTargetChanged),
         "discarded mount feedback must survive a reconnect snapshot with last_operation: None"
     );
+
+    // Explicit dismissal while disconnected consumes the deferred copy so it never replays.
+    let target2 = w.sandbox_mount_target().unwrap();
+    w.submit_sandbox_mount_for("/tmp/proj2".into(), target2);
+    w.on_sandbox(SandboxNotice::Disconnected);
+    w.on_sandbox(SandboxNotice::Discarded(SandboxFeedback::MountTargetChanged));
+    assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::MountTargetChanged));
+    w.press_sandbox(crate::model::sandbox::SandboxHit::DismissFeedback);
+    assert_eq!(w.sandbox.feedback, None);
+    assert_eq!(w.sandbox.pending_discarded_feedback, None);
+    w.on_sandbox(SandboxNotice::Connected(3, 3));
+    let mut after = running_gen1();
+    after.state_rev = 3;
+    w.on_sandbox(SandboxNotice::State(Box::new(after)));
+    assert_eq!(w.sandbox.feedback, None);
 }
 
 #[test]
@@ -322,27 +340,15 @@ fn deferred_stale_clone_success_retains_target_and_is_suppressed_on_replacement_
     w.submit_sandbox_clone_for("/tmp/repo".into(), target);
     w.on_sandbox(SandboxNotice::Disconnected);
 
-    // Reconnect on same VM with an active problem before the stale clone Ok arrives.
     w.on_sandbox(SandboxNotice::Connected(2, 2));
-    gen1.state_rev = 2;
-    gen1.problems = vec!["temporary disk warning".into()];
+    (gen1.state_rev, gen1.problems) = (2, vec!["temporary disk warning".into()]);
     w.on_sandbox(SandboxNotice::State(Box::new(gen1)));
-    w.on_sandbox(SandboxNotice::Cloned(
-        Ok(crate::model::sandbox::SandboxCloned {
-            guest_path: "/home/yori/projects/repo".into(),
-            method: "git".into(),
-        }),
-        Some(1),
-        Some(want_key.clone()),
-    ));
+    w.on_sandbox(SandboxNotice::Cloned(cloned_ok("/home/yori/projects/repo"), Some(1), Some(want_key.clone())));
     assert_eq!(w.sandbox.pending_clone_target, Some((Some(1), Some(want_key))));
 
-    // When the problem clears on a replacement VM (gen 2), deferred gen-1 Cloned must NOT appear.
     let mut gen2 = running_gen1();
-    gen2.state_rev = 3;
-    gen2.generation = Some(2);
-    gen2.verified_public_key = "yori-key-2".into();
-    gen2.verified_fingerprint = "2222222222222222".into();
+    (gen2.state_rev, gen2.generation, gen2.verified_public_key, gen2.verified_fingerprint) =
+        (3, Some(2), "yori-key-2".into(), "2222222222222222".into());
     w.on_sandbox(SandboxNotice::State(Box::new(gen2)));
     assert_eq!(w.sandbox.feedback, None, "deferred Cloned from gen 1 must not display on replacement gen 2");
 }
@@ -353,48 +359,29 @@ fn live_clone_defers_behind_temporary_problem_and_stale_rpc_refusal_survives_wat
     w.on_sandbox(SandboxNotice::Connected(1, 1));
     let mut gen1 = running_gen1();
     w.on_sandbox(SandboxNotice::State(Box::new(gen1.clone())));
-
     let target = w.sandbox_clone_target().unwrap();
     let want_key = target.verified_key.clone();
     w.submit_sandbox_clone_for("/tmp/repo".into(), target);
     let mut with_problem = gen1.clone();
-    with_problem.state_rev = 2;
-    with_problem.problems = vec!["temporary warning".into()];
+    (with_problem.state_rev, with_problem.problems) = (2, vec!["temporary warning".into()]);
     w.on_sandbox(SandboxNotice::State(Box::new(with_problem)));
-    w.on_sandbox(SandboxNotice::Cloned(
-        Ok(crate::model::sandbox::SandboxCloned {
-            guest_path: "/home/yori/projects/repo".into(),
-            method: "git".into(),
-        }),
-        Some(1),
-        Some(want_key),
-    ));
+    w.on_sandbox(SandboxNotice::Cloned(cloned_ok("/home/yori/projects/repo"), Some(1), Some(want_key)));
     assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::Error("temporary warning".into())));
     let mut cleared = gen1.clone();
     cleared.state_rev = 3;
     w.on_sandbox(SandboxNotice::State(Box::new(cleared)));
-    assert_eq!(
-        w.sandbox.feedback,
-        Some(SandboxFeedback::Cloned { guest_path: "/home/yori/projects/repo".into() }),
-        "live clone success deferred behind temporary problem must surface once problem clears"
-    );
+    assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::Cloned { guest_path: "/home/yori/projects/repo".into() }));
 
     let mt = w.sandbox_mount_target().unwrap();
     w.submit_sandbox_mount_for("/tmp/secret".into(), mt);
     w.on_sandbox(SandboxNotice::Unavailable("watch hiccup".into()));
-    // Reconnect snapshot with temporary problem arrives BEFORE the failed RPC returns.
     w.on_sandbox(SandboxNotice::Connected(2, 2));
     let mut recon_prob = gen1.clone();
-    recon_prob.state_rev = 4;
-    recon_prob.problems = vec!["temporary probe warning".into()];
+    (recon_prob.state_rev, recon_prob.problems) = (4, vec!["temporary probe warning".into()]);
     w.on_sandbox(SandboxNotice::State(Box::new(recon_prob)));
     w.on_sandbox(SandboxNotice::Failed("mount path not permitted".into()));
     assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::Error("temporary probe warning".into())));
     gen1.state_rev = 5;
     w.on_sandbox(SandboxNotice::State(Box::new(gen1)));
-    assert_eq!(
-        w.sandbox.feedback,
-        Some(SandboxFeedback::Error("mount path not permitted".into())),
-        "concrete RPC refusal deferred behind reconnect problem must surface once problem clears"
-    );
+    assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::Error("mount path not permitted".into())));
 }
