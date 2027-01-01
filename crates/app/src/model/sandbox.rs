@@ -16,42 +16,9 @@ mod legacy;
 #[path = "sandbox_protocol.rs"]
 mod protocol;
 pub use protocol::{
-    HostVisibility, SandboxCloneTarget, SandboxEffect, SandboxFeedback, SandboxHit, SandboxMountTarget, SandboxNotice,
-    progress_fraction,
+    ConfigMutationScope, HostVisibility, PendingRpcKind, SandboxCloneTarget, SandboxEffect, SandboxFeedback,
+    SandboxHit, SandboxMountTarget, SandboxNotice, patch_field_mask, progress_fraction,
 };
-
-/// Specific config/mount mutation scope used to supersede matching retried refusals
-/// without discarding unrelated deferred RPC errors.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum ConfigMutationScope {
-    /// General sandbox configuration patch (network, resources, etc.).
-    Config,
-    /// Adding a specific host folder mount.
-    AddMount(std::path::PathBuf),
-    /// Removing a specific mount by guest name.
-    RemoveMount(String),
-}
-
-/// Kind of queued current-connection sandbox RPC for watch buffering and clone superseding.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum PendingRpcKind {
-    /// Non-lifecycle config or mount edit that does not supersede a clone.
-    Config(ConfigMutationScope),
-    /// Project clone RPC that supersedes earlier clone outcomes.
-    Clone,
-    /// Lifecycle transition (start, stop, restart, reset, repair) that supersedes clones and live routing.
-    Lifecycle,
-}
-
-impl PendingRpcKind {
-    /// Config mutation scope for non-lifecycle config/mount RPCs, if any.
-    pub fn config_scope(&self) -> Option<&ConfigMutationScope> {
-        match self {
-            Self::Config(scope) => Some(scope),
-            Self::Clone | Self::Lifecycle => None,
-        }
-    }
-}
 
 /// Live sandbox state held by [`crate::model::workspace::Workspace`].
 #[derive(Debug, Clone)]
@@ -132,6 +99,8 @@ pub struct SandboxModel {
     pub pending_rpc_kinds: std::collections::VecDeque<PendingRpcKind>,
     /// In-flight RPCs queued before a disconnect whose replies are discarded.
     pub stale_pending_rpcs: usize,
+    /// FIFO kinds/scopes for pre-disconnect stale RPCs (matching `stale_pending_rpcs`).
+    pub stale_rpc_kinds: std::collections::VecDeque<PendingRpcKind>,
     /// Latest `WatchSandbox` snapshot received while `pending_rpcs > 0`.
     pub pending_watch_state: Option<SandboxState>,
     /// Highest daemon-assigned `state_rev` seen so far.
@@ -198,6 +167,7 @@ impl Default for SandboxModel {
             pending_rpcs: 0,
             pending_rpc_kinds: std::collections::VecDeque::new(),
             stale_pending_rpcs: 0,
+            stale_rpc_kinds: std::collections::VecDeque::new(),
             pending_watch_state: None,
             last_state_rev: 0,
             effective_cpus: 0,
@@ -345,14 +315,42 @@ impl SandboxModel {
         self.pending_rpc_kinds.iter().any(|k| !matches!(k, PendingRpcKind::Config(_)))
     }
 
-    /// True when the sandbox is running with the same generation and verified guest key.
-    pub fn clone_target_matches(&self, expected_generation: Option<u64>, expected_verified_key: Option<&str>) -> bool {
+    /// Reset per-connection watch/RPC cursors while preserving stale RPC scopes in FIFO order.
+    pub fn reset_connection_state(&mut self) {
+        (self.connection_epoch, self.snapshot_received, self.last_state_rev, self.seen_operation_id) = (0, false, 0, 0);
+        (self.confirm_reset, self.confirm_reset_generation, self.pending_watch_state, self.pending_operation_id) =
+            (false, None, None, None);
+        self.stale_pending_rpcs += self.pending_rpcs;
+        self.stale_rpc_kinds.append(&mut self.pending_rpc_kinds);
+        (self.pending_rpcs, self.busy, self.progress) = (0, false, None);
+    }
+
+    /// Classify a clone target against the latest daemon snapshot: confirmed match,
+    /// temporarily unverified (e.g. `Authenticating`), or confirmed replacement.
+    pub(crate) fn check_clone_target_state(
+        &self,
+        expected_generation: Option<u64>,
+        expected_verified_key: Option<&str>,
+    ) -> CloneTargetState {
         let (Some(want_gen), Some(want_key)) = (expected_generation, expected_verified_key) else {
-            return false;
+            return CloneTargetState::Replaced;
         };
         let live_key =
             self.last_authoritative.as_ref().map(|s| s.verified_public_key.as_str()).filter(|k| !k.is_empty());
-        self.phase == SandboxPhase::Running && self.generation == Some(want_gen) && live_key == Some(want_key)
+        let replaced_phase =
+            matches!(self.phase, SandboxPhase::Off | SandboxPhase::Unsupported | SandboxPhase::ImageMissing);
+        if replaced_phase || self.generation.is_some_and(|g| g != want_gen) || live_key.is_some_and(|k| k != want_key) {
+            return CloneTargetState::Replaced;
+        }
+        if self.phase == SandboxPhase::Running && self.generation == Some(want_gen) && live_key == Some(want_key) {
+            return CloneTargetState::Matched;
+        }
+        CloneTargetState::Unverified
+    }
+
+    /// True when the sandbox is running with the same generation and verified guest key.
+    pub fn clone_target_matches(&self, expected_generation: Option<u64>, expected_verified_key: Option<&str>) -> bool {
+        self.check_clone_target_state(expected_generation, expected_verified_key) == CloneTargetState::Matched
     }
 
     /// Reconcile `verified_id`/`live_verified_id` from a snapshot; returns `(id_changed, auth_changed)`.
@@ -374,6 +372,14 @@ impl SandboxModel {
     pub fn indeterminate(stage: ProgressStage, label: &str) -> SandboxProgress {
         SandboxProgress { stage, label: label.into(), downloaded_bytes: None, total_bytes: None }
     }
+}
+
+/// Target verification status of a deferred or disconnected clone notice.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum CloneTargetState {
+    Matched,
+    Unverified,
+    Replaced,
 }
 
 /// Structured view of configured vs live VM project mounts for UI rendering.

@@ -294,6 +294,7 @@ fn supervisor_unreachable_keeps_sandbox_only_blocked_and_stale_clone_reply_prese
     gen1.state_rev = 5;
     w.on_sandbox(SandboxNotice::State(Box::new(gen1.clone())));
     let target = w.sandbox_clone_target().unwrap();
+    let want_key = target.verified_key.clone();
     w.submit_sandbox_clone_for("/tmp/repo".into(), target);
     w.on_sandbox(SandboxNotice::Unavailable("watch hiccup".into()));
     w.on_sandbox(SandboxNotice::Cloned(
@@ -302,7 +303,7 @@ fn supervisor_unreachable_keeps_sandbox_only_blocked_and_stale_clone_reply_prese
             method: "git".into(),
         }),
         Some(1),
-        Some("yori-key-1".into()),
+        Some(want_key),
     ));
     w.on_sandbox(SandboxNotice::Connected(2, 2));
     gen1.state_rev = 3;

@@ -218,3 +218,79 @@ pub enum SandboxNotice {
     /// Result of cloning a host project folder, paired with its originating `(generation, verified_key)`.
     Cloned(Result<SandboxCloned, String>, Option<u64>, Option<String>),
 }
+
+/// Specific config/mount mutation scope used to supersede matching retried refusals
+/// without discarding unrelated deferred RPC errors.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ConfigMutationScope {
+    /// Bitmask of fields patched in `SandboxConfigPatch`.
+    Patch(u8),
+    /// Adding a specific host folder mount.
+    AddMount(PathBuf),
+    /// Removing a specific mount by guest name.
+    RemoveMount(String),
+}
+
+impl ConfigMutationScope {
+    /// True when `other` retries the same mount or overlaps any patched config field.
+    pub fn overlaps(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Self::Patch(a), Self::Patch(b)) => (a & b) != 0,
+            (Self::AddMount(a), Self::AddMount(b)) => a == b,
+            (Self::RemoveMount(a), Self::RemoveMount(b)) => a == b,
+            _ => false,
+        }
+    }
+}
+
+/// Kind of queued sandbox RPC for watch buffering, clone superseding, and refusal scoping.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PendingRpcKind {
+    /// Non-lifecycle config or mount edit that does not supersede a clone.
+    Config(ConfigMutationScope),
+    /// Project clone RPC that supersedes earlier clone outcomes.
+    Clone,
+    /// Lifecycle transition (start, stop, restart, reset, repair) that supersedes clones and live routing.
+    Lifecycle,
+}
+
+impl PendingRpcKind {
+    /// Config mutation scope for non-lifecycle config/mount RPCs, if any.
+    pub fn config_scope(&self) -> Option<&ConfigMutationScope> {
+        match self {
+            Self::Config(scope) => Some(scope),
+            Self::Clone | Self::Lifecycle => None,
+        }
+    }
+
+    /// Derive the RPC kind and field-level mutation scope for `effect`.
+    pub fn for_effect(effect: &SandboxEffect) -> Self {
+        if effect.is_lifecycle() {
+            return Self::Lifecycle;
+        }
+        match effect {
+            SandboxEffect::CloneProject { .. } => Self::Clone,
+            SandboxEffect::PatchConfig(patch) => Self::Config(ConfigMutationScope::Patch(patch_field_mask(patch))),
+            SandboxEffect::AddMount { host_path, .. } => Self::Config(ConfigMutationScope::AddMount(host_path.clone())),
+            SandboxEffect::RemoveMount { guest_name, .. } => {
+                Self::Config(ConfigMutationScope::RemoveMount(guest_name.clone()))
+            }
+            _ => Self::Config(ConfigMutationScope::Patch(u8::MAX)),
+        }
+    }
+}
+
+/// Encode which fields of `patch` are set into an 8-bit mask.
+pub fn patch_field_mask(p: &SandboxConfigPatch) -> u8 {
+    let flags = [
+        p.enabled.is_some(),
+        p.name.is_some(),
+        p.network.is_some(),
+        p.resource_mode.is_some(),
+        p.cpus.is_some(),
+        p.memory_mib.is_some(),
+        p.disk_gib.is_some(),
+        p.rosetta.is_some(),
+    ];
+    flags.iter().enumerate().fold(0u8, |mask, (i, &set)| mask | ((set as u8) << i))
+}

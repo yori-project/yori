@@ -1,8 +1,8 @@
 //! Sandbox operation-outcome, problem, and deferred/stale feedback reconciliation.
 
 use super::{
-    ConfigMutationScope, OperationOutcome, PendingRpcKind, SandboxCloned, SandboxFeedback, SandboxModel,
-    SandboxOperation,
+    CloneTargetState, ConfigMutationScope, OperationOutcome, PendingRpcKind, SandboxCloned, SandboxFeedback,
+    SandboxModel, SandboxOperation,
 };
 
 impl SandboxModel {
@@ -76,7 +76,7 @@ impl SandboxModel {
     /// Unrelated config/mount edits preserve deferred clone outcomes so fixing a
     /// broken mount does not swallow a pending clone notice behind that problem.
     pub fn prepare_queued_effect(&mut self, effect: &super::SandboxEffect) {
-        let kind = effect_rpc_kind(effect);
+        let kind = PendingRpcKind::for_effect(effect);
         if matches!(kind, PendingRpcKind::Lifecycle) {
             self.deferred_operation_error = None;
         }
@@ -95,9 +95,10 @@ impl SandboxModel {
 
     fn preserves_deferred_refusal(&self, kind: &PendingRpcKind) -> bool {
         let Some(scope) = kind.config_scope() else { return false };
+        let overlaps = self.pending_discarded_scope.as_ref().is_some_and(|prev| prev.overlaps(scope));
         self.feedback_from_problem
             && self.pending_discarded_feedback.as_ref().is_some_and(SandboxFeedback::is_error)
-            && self.pending_discarded_scope.as_ref() != Some(scope)
+            && !overlaps
     }
 
     /// True when `ws` carries a daemon problem or an unseen failed operation.
@@ -237,19 +238,24 @@ impl SandboxModel {
         if self.watch_stopped || (!was_current && self.has_pending_clone_superseding_rpc()) {
             return;
         }
-        if self.snapshot_received && target.0.is_some() && !self.clone_target_matches(target.0, target.1.as_deref()) {
+        let target_status = self.check_clone_target_state(target.0, target.1.as_deref());
+        if self.snapshot_received && target_status == CloneTargetState::Replaced {
             return;
         }
         let bound = target.0.is_some().then_some(target);
-        let defer_only = was_current
+        let fb = SandboxFeedback::CloneOutcomeUnknown;
+        (self.pending_clone_feedback, self.pending_clone_target) = (Some(fb.clone()), bound.clone());
+        if !self.should_defer_clone_notice(was_current, target_status) {
+            self.set_feedback(Some(fb), bound);
+        }
+    }
+
+    fn should_defer_clone_notice(&self, was_current: bool, target_status: CloneTargetState) -> bool {
+        was_current
             || !self.snapshot_received
             || self.pending_rpcs > 0
-            || self.feedback.as_ref().is_some_and(SandboxFeedback::is_error);
-        (self.pending_clone_feedback, self.pending_clone_target) =
-            (Some(SandboxFeedback::CloneOutcomeUnknown), bound.clone());
-        if !defer_only {
-            self.set_feedback(Some(SandboxFeedback::CloneOutcomeUnknown), bound);
-        }
+            || target_status == CloneTargetState::Unverified
+            || self.feedback.as_ref().is_some_and(SandboxFeedback::is_error)
     }
 
     /// Store a deferred notice in the clone slot when it is a clone outcome,
@@ -262,15 +268,16 @@ impl SandboxModel {
         }
     }
 
-    /// Retain a concrete refusal from a pre-interruption RPC without applying stale state.
-    pub fn record_stale_rpc_failure(&mut self, err: String) {
+    /// Retain a concrete refusal from a pre-interruption RPC without applying stale state,
+    /// preserving its originating config/mount scope so a later retry can supersede it.
+    pub fn record_stale_rpc_failure(&mut self, err: String, scope: Option<ConfigMutationScope>) {
         if self.watch_stopped || self.has_pending_lifecycle_rpc() || self.should_drop_stale_error() {
             return;
         }
         let fb = Self::rpc_error_feedback(err);
         let has_error = self.feedback.as_ref().is_some_and(SandboxFeedback::is_error);
         if !self.snapshot_received || has_error || self.pending_rpcs > 0 {
-            (self.pending_discarded_feedback, self.pending_discarded_scope) = (Some(fb.clone()), None);
+            (self.pending_discarded_feedback, self.pending_discarded_scope) = (Some(fb.clone()), scope);
         }
         if !has_error && self.pending_rpcs == 0 {
             self.set_feedback(Some(fb), None);
@@ -326,10 +333,20 @@ impl SandboxModel {
         let fb = self.pending_clone_feedback.take()?;
         let target = self.pending_clone_target.take();
         let target_required = matches!(fb, SandboxFeedback::Cloned { .. }) || target.is_some();
-        if target_required && !target.as_ref().is_some_and(|(g, k)| self.clone_target_matches(*g, k.as_deref())) {
-            return None;
+        if !target_required {
+            return Some((fb, target));
         }
-        Some((fb, target))
+        let status = target
+            .as_ref()
+            .map_or(CloneTargetState::Replaced, |(g, k)| self.check_clone_target_state(*g, k.as_deref()));
+        match status {
+            CloneTargetState::Matched => Some((fb, target)),
+            CloneTargetState::Unverified => {
+                (self.pending_clone_feedback, self.pending_clone_target) = (Some(fb), target);
+                None
+            }
+            CloneTargetState::Replaced => None,
+        }
     }
 
     fn should_drop_stale_clone_error(&self, target: &(Option<u64>, Option<String>), target_matches: bool) -> bool {
@@ -344,6 +361,7 @@ impl SandboxModel {
         target: (Option<u64>, Option<String>),
         target_matches: bool,
     ) -> Option<StaleCloneAction> {
+        let bound = target.0.is_some().then_some(target.clone());
         match result {
             Ok(_) if self.has_pending_clone_superseding_rpc() => None,
             Ok(out) if self.snapshot_received && target_matches => Some(StaleCloneAction {
@@ -351,16 +369,12 @@ impl SandboxModel {
                 target: Some(target),
                 defer: false,
             }),
-            Ok(_) if self.snapshot_received && target.0.is_some() => None,
+            Ok(_) if self.snapshot_received && bound.is_some() => None,
             Ok(_) => {
-                Some(StaleCloneAction { feedback: SandboxFeedback::CloneOutcomeUnknown, target: None, defer: true })
+                Some(StaleCloneAction { feedback: SandboxFeedback::CloneOutcomeUnknown, target: bound, defer: true })
             }
             Err(_) if self.should_drop_stale_clone_error(&target, target_matches) => None,
-            Err(err) => Some(StaleCloneAction {
-                feedback: Self::rpc_error_feedback(err),
-                target: target.0.is_some().then_some(target),
-                defer: false,
-            }),
+            Err(err) => Some(StaleCloneAction { feedback: Self::rpc_error_feedback(err), target: bound, defer: false }),
         }
     }
 }
@@ -370,22 +384,6 @@ fn is_clone_feedback(fb: &SandboxFeedback) -> bool {
         fb,
         SandboxFeedback::CloneOutcomeUnknown | SandboxFeedback::Cloned { .. } | SandboxFeedback::CloneTargetChanged
     )
-}
-
-fn effect_rpc_kind(effect: &super::SandboxEffect) -> PendingRpcKind {
-    if effect.is_lifecycle() {
-        return PendingRpcKind::Lifecycle;
-    }
-    match effect {
-        super::SandboxEffect::CloneProject { .. } => PendingRpcKind::Clone,
-        super::SandboxEffect::AddMount { host_path, .. } => {
-            PendingRpcKind::Config(ConfigMutationScope::AddMount(host_path.clone()))
-        }
-        super::SandboxEffect::RemoveMount { guest_name, .. } => {
-            PendingRpcKind::Config(ConfigMutationScope::RemoveMount(guest_name.clone()))
-        }
-        _ => PendingRpcKind::Config(ConfigMutationScope::Config),
-    }
 }
 
 struct StaleCloneAction {

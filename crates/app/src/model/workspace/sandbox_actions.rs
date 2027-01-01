@@ -343,7 +343,7 @@ impl Workspace {
     }
 
     pub(super) fn on_sandbox_discarded(&mut self, feedback: SandboxFeedback) {
-        let was_current = self.finish_pending_rpc().is_some();
+        let was_current = self.finish_pending_rpc().0;
         if was_current && self.sandbox.pending_rpcs == 0 {
             if let Some(ws) = self.sandbox.pending_watch_state.take() {
                 self.apply_daemon_sandbox_state(ws);
@@ -359,7 +359,7 @@ impl Workspace {
     }
 
     pub(super) fn on_sandbox_rpc_disconnected(&mut self, feedback: Option<SandboxFeedback>) {
-        let was_current = self.finish_pending_rpc().is_some();
+        let was_current = self.finish_pending_rpc().0;
         if was_current {
             self.on_sandbox_unavailable(None, false);
         }
@@ -367,7 +367,7 @@ impl Workspace {
     }
 
     pub(super) fn on_sandbox_clone_disconnected(&mut self, target: (Option<u64>, Option<String>)) {
-        let was_current = self.finish_pending_rpc().is_some();
+        let was_current = self.finish_pending_rpc().0;
         if was_current {
             self.on_sandbox_unavailable(None, false);
         }

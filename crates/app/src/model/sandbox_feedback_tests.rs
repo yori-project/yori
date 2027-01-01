@@ -280,7 +280,19 @@ fn stale_clone_mismatch_discards_success_and_deferred_refusal_survives_unrelated
     // Deferred RPC refusal behind an active daemon problem survives an unrelated mount/config edit,
     // but retrying the SAME mutation supersedes its obsolete refusal.
     w.sandbox.set_problem_feedback("missing mount".into());
-    w.sandbox.record_live_rpc_failure("network change refused".into(), false, Some(ConfigMutationScope::Config));
+    let net_scope =
+        ConfigMutationScope::Patch(super::super::patch_field_mask(&crate::model::sandbox::SandboxConfigPatch {
+            network: Some(super::super::NetworkMode::Offline),
+            ..Default::default()
+        }));
+    w.sandbox.record_live_rpc_failure("network change refused".into(), false, Some(net_scope));
+    // Unrelated Rosetta patch must NOT clear the deferred network refusal.
+    w.sandbox.prepare_queued_effect(&crate::model::sandbox::SandboxEffect::PatchConfig(
+        crate::model::sandbox::SandboxConfigPatch { rosetta: Some(false), ..Default::default() },
+    ));
+    assert_eq!(w.sandbox.pending_discarded_feedback, Some(SandboxFeedback::Error("network change refused".into())));
+    (w.sandbox.pending_rpcs, w.sandbox.busy) = (0, false);
+    w.sandbox.pending_rpc_kinds.clear();
     w.sandbox.prepare_queued_effect(&crate::model::sandbox::SandboxEffect::RemoveMount {
         guest_name: "broken".into(),
         expected_host_path: String::new(),
@@ -321,15 +333,28 @@ fn same_mutation_retry_clears_refusal_stale_rpc_survives_config_edit_and_clone_d
     });
     assert_eq!(w.sandbox.pending_discarded_feedback, None);
 
-    // 2. Stale RPC refusal arriving while an unrelated config edit is pending is deferred, not dropped.
-    w.sandbox.record_stale_rpc_failure("old mount refused".into());
+    // 2. Stale RPC refusal arriving while an unrelated config edit is pending is deferred with scope, not dropped.
+    w.sandbox
+        .record_stale_rpc_failure("old mount refused".into(), Some(ConfigMutationScope::RemoveMount("old".into())));
     assert_eq!(w.sandbox.pending_discarded_feedback, Some(SandboxFeedback::Error("old mount refused".into())));
     (w.sandbox.pending_rpcs, w.sandbox.busy) = (0, false);
     w.sandbox.pending_rpc_kinds.clear();
     w.on_sandbox(crate::model::sandbox::SandboxNotice::State(Box::new(running_state(2, 2, "k2", vec![], vec![]))));
     assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::Error("old mount refused".into())));
+}
 
-    // 3. Disconnected clone warning bound to gen 2 is suppressed when replacement VM gen 3 reconnects.
+#[test]
+fn clone_disconnect_and_stale_ok_survive_authenticating_and_drop_on_replacement() {
+    let mut w = crate::model::workspace::Workspace::new(
+        crate::model::keymap::Keymap::defaults(crate::model::keymap::Platform::Mac),
+        None,
+        "mac".into(),
+        None,
+    );
+    w.on_sandbox(crate::model::sandbox::SandboxNotice::Connected(1, 1));
+    w.on_sandbox(crate::model::sandbox::SandboxNotice::State(Box::new(running_state(1, 2, "k2", vec![], vec![]))));
+
+    // Disconnected clone warning bound to gen 2 survives an Authenticating snapshot and drops only on gen 3.
     w.sandbox.prepare_queued_effect(&crate::model::sandbox::SandboxEffect::CloneProject {
         host_path: std::path::PathBuf::from("/tmp/repo"),
         expected_generation: Some(2),
@@ -337,14 +362,31 @@ fn same_mutation_retry_clears_refusal_stale_rpc_survives_config_edit_and_clone_d
     });
     w.on_sandbox(crate::model::sandbox::SandboxNotice::CloneDisconnected(Some(2), Some("k2".into())));
     w.on_sandbox(crate::model::sandbox::SandboxNotice::Connected(2, 2));
+    let mut authing = running_state(2, 2, "", vec![], vec![]);
+    authing.phase = super::super::SandboxPhase::Authenticating;
+    w.on_sandbox(crate::model::sandbox::SandboxNotice::State(Box::new(authing)));
+    assert_eq!(w.sandbox.pending_clone_feedback, Some(SandboxFeedback::CloneOutcomeUnknown));
     w.on_sandbox(crate::model::sandbox::SandboxNotice::State(Box::new(running_state(3, 3, "k3", vec![], vec![]))));
     assert_eq!(w.sandbox.feedback, None, "replacement VM must not display old VM CloneOutcomeUnknown");
+    assert_eq!(w.sandbox.pending_clone_feedback, None);
 
-    // 4. Superseded stale CloneTargetChanged discard is ignored when a newer clone is queued.
+    // Stale clone Ok before reconnect snapshot binds target and is dropped if replacement VM gen 4 reconnects.
+    w.on_sandbox(crate::model::sandbox::SandboxNotice::Disconnected);
+    w.sandbox.record_stale_clone_outcome(
+        Ok(SandboxCloned { guest_path: "/home/yori/projects/g3".into(), method: "git".into() }),
+        (Some(3), Some("k3".into())),
+        false,
+    );
+    assert_eq!(w.sandbox.pending_clone_target, Some((Some(3), Some("k3".into()))));
+    w.on_sandbox(crate::model::sandbox::SandboxNotice::Connected(3, 3));
+    w.on_sandbox(crate::model::sandbox::SandboxNotice::State(Box::new(running_state(4, 4, "k4", vec![], vec![]))));
+    assert_eq!(w.sandbox.feedback, None, "replacement VM gen 4 must drop stale gen 3 CloneOutcomeUnknown");
+
+    // Superseded stale CloneTargetChanged discard is ignored when a newer clone is queued.
     w.sandbox.prepare_queued_effect(&crate::model::sandbox::SandboxEffect::CloneProject {
         host_path: std::path::PathBuf::from("/tmp/repo2"),
-        expected_generation: Some(3),
-        expected_verified_key: Some("k3".into()),
+        expected_generation: Some(4),
+        expected_verified_key: Some("k4".into()),
     });
     w.sandbox.record_discarded_feedback(SandboxFeedback::CloneTargetChanged, false);
     assert_eq!(w.sandbox.pending_discarded_feedback, None);
