@@ -81,7 +81,7 @@ fn machine_hit(s: &Scene, local: &MachineId) -> Option<Rect> {
 fn machine_folders_hit(s: &Scene, local: &MachineId) -> Option<Rect> {
     find_hit(s, |t| match t {
         Target::Folders(m) => m == local,
-        Target::QuickAction(Placed::Panel(Panel::Folders), PressedAt::Row(ActionRow::Machine { machine })) => {
+        Target::QuickAction(Placed::Panel(Panel::Folders), PressedAt::Row(ActionRow::Machine { machine }), _) => {
             machine == local
         }
         _ => false,
@@ -104,7 +104,7 @@ fn machine_actions_anchor(s: &Scene, local: &MachineId) -> Option<Rect> {
 
 fn is_machine_action(target: &Target, local: &MachineId) -> bool {
     match target {
-        Target::QuickAction(_, PressedAt::Row(ActionRow::Machine { machine }))
+        Target::QuickAction(_, PressedAt::Row(ActionRow::Machine { machine }), _)
         | Target::QuickGroup(_, PressedAt::Row(ActionRow::Machine { machine }), _)
         | Target::MoreActions(MoreAnchor::Row(ActionRow::Machine { machine }), _) => machine == local,
         _ => false,

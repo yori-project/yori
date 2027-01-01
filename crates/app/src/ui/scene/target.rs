@@ -139,8 +139,13 @@ pub enum Target {
     NewTabOutside,
     /// The new-tab menu's card itself.
     NewTabCard,
-    /// A quick action button on a sidebar row or pane bar.
-    QuickAction(crate::model::quick_actions::Placed, crate::model::workspace::quick_actions::PressedAt),
+    /// A quick action button on a sidebar row or pane bar, bound to the target
+    /// machine it was rendered for when machine-targeted.
+    QuickAction(
+        crate::model::quick_actions::Placed,
+        crate::model::workspace::quick_actions::PressedAt,
+        Option<crate::model::machines::MachineId>,
+    ),
     /// A quick action group trigger on a sidebar row or pane bar.
     QuickGroup(String, crate::model::workspace::quick_actions::PressedAt, crate::model::layout::Rect),
     /// A sidebar row's `···` or narrow pane bar's `⚡` overflow button.

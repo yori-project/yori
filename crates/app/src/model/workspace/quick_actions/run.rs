@@ -31,9 +31,25 @@ impl Workspace {
     /// Run `placed` as pressed at `at`. A path it copies is left in
     /// `copy_out` for the window.
     pub fn run_quick_action(&mut self, placed: &Placed, at: &PressedAt) -> Result<QuickOutcome, String> {
+        self.run_quick_action_for(placed, at, None)
+    }
+
+    /// Run `placed` as pressed at `at`, refusing if its effective target machine
+    /// changed since `expected_machine` was captured when the button was drawn.
+    pub fn run_quick_action_for(
+        &mut self,
+        placed: &Placed,
+        at: &PressedAt,
+        expected_machine: Option<&MachineId>,
+    ) -> Result<QuickOutcome, String> {
         let gone = "that quick action isn't here any more";
         let spot = self.spot(at).ok_or(gone)?;
         let button = self.button_at(placed, &spot).ok_or(gone)?;
+        if let Some(expected) = expected_machine
+            && button.target_machine.as_ref() != Some(expected)
+        {
+            return Err("that button's target machine changed; try again".into());
+        }
         if let Some(dimmed) = button.dimmed {
             return Err(dimmed.why);
         }

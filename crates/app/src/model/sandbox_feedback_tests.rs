@@ -730,6 +730,66 @@ fn buffered_clear_lifecycle_queue_and_picker_notices_preserve_deferred_outcomes(
 }
 
 #[test]
+fn unscoped_lifecycle_refusal_survives_buffered_clear_and_inline_agent_button_binds_sandbox_target() {
+    use crate::model::quick_actions::{Placed, Surface};
+    use crate::model::sandbox::{HostVisibility, SandboxConfigPatch, SandboxEffect, SandboxNotice, SandboxPhase};
+    use crate::model::workspace::quick_actions::PressedAt;
+    let mut w = crate::model::workspace::Workspace::new(
+        crate::model::keymap::Keymap::defaults(crate::model::keymap::Platform::Mac),
+        None,
+        "mac".into(),
+        None,
+    );
+    w.on_sandbox(SandboxNotice::Connected(1, 1));
+    let mut running = running_state(1, 2, "k2", vec!["broken mount".into()], vec![]);
+    running.config.enabled = true;
+    w.on_sandbox(SandboxNotice::State(Box::new(running.clone())));
+
+    // 1. Unscoped lifecycle refusal behind a daemon problem survives an unrelated config failure
+    //    when a buffered snapshot clears the daemon problem.
+    w.sandbox.record_live_rpc_failure("restart refused".into(), false, None);
+    let rosetta_patch = SandboxConfigPatch { rosetta: Some(false), ..Default::default() };
+    w.sandbox.prepare_queued_effect(&SandboxEffect::PatchConfig(rosetta_patch));
+    w.on_sandbox(SandboxNotice::State(Box::new(running_state(2, 2, "k2", vec![], vec![]))));
+    w.on_sandbox(SandboxNotice::Failed("rosetta refused".into()));
+    assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::Error("rosetta refused".into())));
+    assert_eq!(w.sandbox.pending_discarded_feedback, Some(SandboxFeedback::Error("restart refused".into())));
+
+    // 2. Inline favourite-agent button rendered for a running sandbox refuses stale clicks if
+    //    the sandbox stops before the click lands, rather than launching on the host Mac.
+    let sb_id = crate::model::machines::MachineId::new("1111111111111111");
+    w.on_machines(vec![yori_client::Machine {
+        name: "Mac Sandbox".into(),
+        fingerprint: yori_client::Fingerprint::parse("1111111111111111").unwrap(),
+        addresses: vec!["127.0.0.1:41234".into()],
+        gives: yori_client::Gives::Owner,
+        ssh: None,
+        last_seen: None,
+        let_in: Vec::new(),
+        relay: None,
+        is_sandbox: true,
+    }]);
+    let cfg = format!("[surfaces]\ntop_bar = [\"{}\"]\n", Placed::FavouriteAgent.word());
+    let parsed = crate::model::quick_actions::parse(&cfg, &crate::model::quick_actions::Surfaces::default()).unwrap();
+    w.quick_actions.file.surfaces = parsed.surfaces;
+    w.sandbox.visibility = HostVisibility::SandboxOnly;
+    running.state_rev = 3;
+    w.on_sandbox(SandboxNotice::State(Box::new(running)));
+    let btn = w
+        .quick_buttons(Surface::TopBar, &PressedAt::TopBar)
+        .into_iter()
+        .find(|b| b.placed == Placed::FavouriteAgent)
+        .expect("favourite agent button on top bar");
+    assert_eq!(btn.target_machine.as_ref(), Some(&sb_id));
+
+    let mut stopped = running_state(4, 2, "", vec![], vec![]);
+    (stopped.phase, stopped.config.enabled, stopped.verified_fingerprint) = (SandboxPhase::Off, false, String::new());
+    w.on_sandbox(SandboxNotice::State(Box::new(stopped)));
+    let err = w.run_quick_action_for(&btn.placed, &PressedAt::TopBar, btn.target_machine.as_ref()).unwrap_err();
+    assert!(err.contains("target machine changed"), "unexpected error: {err}");
+}
+
+#[test]
 fn remote_sandbox_flag_does_not_jump_ahead_of_ordered_servers() {
     let mut machines = crate::model::machines::Machines::new("mac".into());
     let srv_id = crate::model::machines::MachineId::new("1111111111111111");

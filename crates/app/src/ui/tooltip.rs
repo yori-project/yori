@@ -204,7 +204,7 @@ mod tests {
         let pane = PaneId(1);
         let at = PressedAt::PaneBar(pane);
         let rect = Rect::new(10.0, 10.0, 26.0, 26.0);
-        assert!(has_tooltip(&Target::QuickAction(Placed::Builtin(Builtin::Find), at.clone())));
+        assert!(has_tooltip(&Target::QuickAction(Placed::Builtin(Builtin::Find), at.clone(), None)));
         assert!(has_tooltip(&Target::QuickGroup("agents".into(), at, rect)));
         assert!(has_tooltip(&Target::MoreActions(MoreAnchor::Pane(pane), rect)));
     }

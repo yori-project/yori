@@ -141,7 +141,7 @@ fn draw_item(c: &mut Canvas, button: &QuickButton, at: Rect, show_group_label: b
     let is_group = button.does.is_group();
     let target = match (&button.placed, is_group) {
         (Placed::Action(id), true) => Target::QuickGroup(id.clone(), PressedAt::TopBar, at),
-        _ => Target::QuickAction(button.placed.clone(), PressedAt::TopBar),
+        _ => Target::QuickAction(button.placed.clone(), PressedAt::TopBar, button.target_machine.clone()),
     };
     let hovered = c.look.hover.as_ref() == Some(&target);
     let ui = c.ui();

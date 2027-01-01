@@ -17,11 +17,17 @@ use std::time::Instant;
 impl App {
     /// A quick action button pressed: ignore the second press of a double-click
     /// (M5v promise 8), run the action, and carry out any window follow-up.
-    pub(super) fn press_quick_action(&mut self, placed: Placed, at: PressedAt, double: bool) {
+    pub(super) fn press_quick_action(
+        &mut self,
+        placed: Placed,
+        at: PressedAt,
+        expected_machine: Option<MachineId>,
+        double: bool,
+    ) {
         if double {
             return;
         }
-        let res = self.workspace.run_quick_action(&placed, &at);
+        let res = self.workspace.run_quick_action_for(&placed, &at, expected_machine.as_ref());
         self.finish_quick_outcome(res);
     }
 

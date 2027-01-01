@@ -166,7 +166,9 @@ impl App {
             | Target::Mic(_) => {
                 unreachable!("`press` takes these itself, or gives them to `press_chrome`")
             }
-            Target::QuickAction(placed, pressed_at) => self.press_quick_action(placed, pressed_at, double),
+            Target::QuickAction(placed, pressed_at, expected_machine) => {
+                self.press_quick_action(placed, pressed_at, expected_machine, double)
+            }
             t @ (Target::QuickGroup(..) | Target::GroupMenu(_)) => self.press_quick_group_target(t, double),
             Target::MoreActions(row, anchor) => self.press_more_actions(row, anchor),
             t @ (Target::Split(_)

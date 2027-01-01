@@ -194,7 +194,7 @@ fn draw_quick_inline_button(
     let is_group = button.does.is_group();
     let target = match (&button.placed, is_group) {
         (Placed::Action(id), true) => Target::QuickGroup(id.clone(), ctx.at_pane.clone(), at),
-        _ => Target::QuickAction(button.placed.clone(), ctx.at_pane.clone()),
+        _ => Target::QuickAction(button.placed.clone(), ctx.at_pane.clone(), button.target_machine.clone()),
     };
     let dimmed = button.dimmed.is_some();
     let hovered = !dimmed && d.hovered(&target);

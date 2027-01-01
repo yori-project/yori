@@ -187,11 +187,9 @@ impl Workspace {
         if self.sandbox.pending_rpcs == 0 {
             if let Some(ws) = self.sandbox.pending_watch_state.take() {
                 preserve_buffered_error = self.sandbox.snapshot_has_new_error(&ws);
-                let held_clone = (self.sandbox.pending_clone_feedback.take(), self.sandbox.pending_clone_target.take());
-                let held_scoped = std::mem::take(&mut self.sandbox.pending_scoped_refusals);
+                let held = self.sandbox.take_held_deferred_feedback();
                 self.apply_daemon_sandbox_state(ws);
-                self.sandbox.restore_held_deferred_clone(held_clone);
-                self.sandbox.pending_scoped_refusals.extend(held_scoped);
+                self.sandbox.restore_held_deferred_feedback(held);
             } else {
                 self.restore_authoritative_sandbox_state();
             }

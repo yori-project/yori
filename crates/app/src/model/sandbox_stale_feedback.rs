@@ -191,11 +191,25 @@ impl SandboxModel {
         }
     }
 
-    /// Restore a clone outcome held across a buffered snapshot unless the VM was replaced.
-    pub fn restore_held_deferred_clone(
-        &mut self,
-        held: (Option<SandboxFeedback>, Option<(Option<u64>, Option<String>)>),
-    ) {
+    /// Capture all deferred feedback slots before reconciling a buffered watch snapshot.
+    pub(crate) fn take_held_deferred_feedback(&mut self) -> HeldDeferredFeedback {
+        HeldDeferredFeedback {
+            clone: (self.pending_clone_feedback.take(), self.pending_clone_target.take()),
+            scoped: std::mem::take(&mut self.pending_scoped_refusals),
+            unscoped: self.pending_discarded_feedback.take(),
+        }
+    }
+
+    /// Restore deferred clone, scoped, and unscoped refusals held across a buffered snapshot.
+    pub(crate) fn restore_held_deferred_feedback(&mut self, held: HeldDeferredFeedback) {
+        self.restore_held_deferred_clone(held.clone);
+        self.pending_scoped_refusals.extend(held.scoped);
+        if self.pending_discarded_feedback.is_none() {
+            self.pending_discarded_feedback = held.unscoped;
+        }
+    }
+
+    fn restore_held_deferred_clone(&mut self, held: (Option<SandboxFeedback>, Option<(Option<u64>, Option<String>)>)) {
         let (Some(fb), target) = held else { return };
         if self.pending_clone_feedback.is_some() {
             return;
@@ -292,6 +306,13 @@ fn is_clone_feedback(fb: &SandboxFeedback) -> bool {
         fb,
         SandboxFeedback::CloneOutcomeUnknown | SandboxFeedback::Cloned { .. } | SandboxFeedback::CloneTargetChanged
     )
+}
+
+/// Deferred feedback held across a buffered watch snapshot during `on_sandbox_failed`.
+pub(crate) struct HeldDeferredFeedback {
+    clone: (Option<SandboxFeedback>, Option<(Option<u64>, Option<String>)>),
+    scoped: Vec<(ConfigMutationScope, SandboxFeedback)>,
+    unscoped: Option<SandboxFeedback>,
 }
 
 struct StaleCloneAction {

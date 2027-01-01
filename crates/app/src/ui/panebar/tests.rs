@@ -128,7 +128,7 @@ pane_bar = ["changes", "folders", "worktrees", "history"]
     let inline_hits = wide
         .hits
         .iter()
-        .filter(|h| matches!(&h.target, Target::QuickAction(_, PressedAt::PaneBar(p)) if *p == pane))
+        .filter(|h| matches!(&h.target, Target::QuickAction(_, PressedAt::PaneBar(p), _) if *p == pane))
         .count();
     let menu_hits = wide
         .hits
@@ -143,7 +143,7 @@ pane_bar = ["changes", "folders", "worktrees", "history"]
     let narrow_inline = narrow
         .hits
         .iter()
-        .filter(|h| matches!(&h.target, Target::QuickAction(_, PressedAt::PaneBar(p)) if *p == pane))
+        .filter(|h| matches!(&h.target, Target::QuickAction(_, PressedAt::PaneBar(p), _) if *p == pane))
         .count();
     let narrow_menu: Vec<&str> = narrow
         .hits
@@ -200,7 +200,7 @@ top_bar = ["changes"]
     let quick = scene
         .hits
         .iter()
-        .find(|h| matches!(&h.target, Target::QuickAction(_, PressedAt::TopBar)))
+        .find(|h| matches!(&h.target, Target::QuickAction(_, PressedAt::TopBar, _)))
         .expect("top bar quick action")
         .rect;
     let jump = scene.hits.iter().find(|h| h.target == Target::Jump).expect("jump search box").rect;

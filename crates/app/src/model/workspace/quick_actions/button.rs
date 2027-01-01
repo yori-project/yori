@@ -38,13 +38,18 @@ pub struct QuickButton {
     pub does: Does,
     /// The command it would run.
     pub(super) command: Option<String>,
+    /// Target machine resolved when drawn, used to reject stale clicks if
+    /// sandbox routing changes before the click lands.
+    pub target_machine: Option<MachineId>,
 }
 
 impl QuickButton {
     /// Whether `other` is the same action and would do the same: a choice
     /// made of one still stands for the other.
     pub fn same_as(&self, other: &QuickButton) -> bool {
-        let says = |b: &QuickButton| (b.placed.clone(), b.name.clone(), b.does.clone(), b.command.clone());
+        let says = |b: &QuickButton| {
+            (b.placed.clone(), b.name.clone(), b.does.clone(), b.command.clone(), b.target_machine.clone())
+        };
         says(self) == says(other)
     }
 
@@ -57,6 +62,7 @@ impl QuickButton {
         self.name.hash(&mut h);
         self.does.hash(&mut h);
         self.command.hash(&mut h);
+        self.target_machine.hash(&mut h);
         h.finish()
     }
 
@@ -109,7 +115,22 @@ impl Workspace {
         };
         let look = self.look_of(&does, spot);
         let lit = self.is_lit(&does, spot);
-        Some(QuickButton { placed: placed.clone(), name, tip, look, dimmed, lit, does, command })
+        let target_machine = self.target_machine_of(&does, spot);
+        Some(QuickButton { placed: placed.clone(), name, tip, look, dimmed, lit, does, command, target_machine })
+    }
+
+    fn target_machine_of(&self, does: &Does, spot: &Spot) -> Option<MachineId> {
+        match does {
+            Does::Agent { .. } | Does::Builtin(Builtin::NewTerminal) => self.agent_target_machine(spot).ok(),
+            Does::Snippet { id, runs, .. } => {
+                let snippet = self.snippets.find(id)?;
+                match self.plan_quick_snippet(snippet, *runs, spot).ok()? {
+                    super::snippet_plan::QuickSnippetPlan::OpenOn { machine, .. } => Some(machine),
+                    super::snippet_plan::QuickSnippetPlan::SendTo(_) => None,
+                }
+            }
+            _ => None,
+        }
     }
 
     /// Whether a pane bar or machine row toggle target is currently active.
