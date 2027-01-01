@@ -78,13 +78,9 @@ impl SandboxModel {
             self.deferred_operation_error = None;
         }
         let supersedes_clone = is_lifecycle || matches!(effect, super::SandboxEffect::CloneProject { .. });
-        let is_clone_notice = self.pending_discarded_target.is_some()
-            || matches!(
-                self.pending_discarded_feedback,
-                Some(SandboxFeedback::CloneOutcomeUnknown | SandboxFeedback::Cloned { .. })
-            );
-        if supersedes_clone || !is_clone_notice {
-            (self.pending_discarded_feedback, self.pending_discarded_target) = (None, None);
+        self.pending_discarded_feedback = None;
+        if supersedes_clone {
+            (self.pending_clone_feedback, self.pending_clone_target) = (None, None);
         }
         if !self.feedback_from_problem {
             self.set_feedback(None, None);
@@ -123,7 +119,7 @@ impl SandboxModel {
                     let active_diag =
                         preserve_buffered_error || self.feedback_from_problem || self.feedback_op_id.is_some();
                     let bound = target.0.is_some().then_some(target);
-                    self.record_live_rpc_failure_for_target(err, active_diag, bound);
+                    self.record_live_clone_failure(err, active_diag, bound);
                 }
             }
         }
@@ -133,33 +129,33 @@ impl SandboxModel {
     pub fn record_live_clone_success(&mut self, guest_path: String, target: (Option<u64>, Option<String>)) {
         let fb = SandboxFeedback::Cloned { guest_path };
         if self.feedback.as_ref().is_some_and(SandboxFeedback::is_error) {
-            (self.pending_discarded_feedback, self.pending_discarded_target) = (Some(fb), Some(target));
+            (self.pending_clone_feedback, self.pending_clone_target) = (Some(fb), Some(target));
         } else {
-            if matches!(
-                self.pending_discarded_feedback,
-                Some(SandboxFeedback::CloneOutcomeUnknown | SandboxFeedback::Cloned { .. })
-            ) {
-                (self.pending_discarded_feedback, self.pending_discarded_target) = (None, None);
-            }
+            (self.pending_clone_feedback, self.pending_clone_target) = (None, None);
             self.set_feedback(Some(fb), Some(target));
         }
     }
 
-    /// Record a live RPC failure, preserving an independent buffered lifecycle
-    /// failure or daemon problem surfaced while reconciling watch state.
-    pub fn record_live_rpc_failure(&mut self, err: String, preserve_buffered_error: bool) {
-        self.record_live_rpc_failure_for_target(err, preserve_buffered_error, None);
-    }
-
-    fn record_live_rpc_failure_for_target(
+    fn record_live_clone_failure(
         &mut self,
         err: String,
-        preserve_buffered_error: bool,
+        preserve_active_diag: bool,
         target: Option<(Option<u64>, Option<String>)>,
     ) {
         let fb = Self::rpc_error_feedback(err);
+        if preserve_active_diag && self.feedback.as_ref().is_some_and(SandboxFeedback::is_error) {
+            (self.pending_clone_feedback, self.pending_clone_target) = (Some(fb), target);
+        } else {
+            self.set_feedback(Some(fb), None);
+        }
+    }
+
+    /// Record an unrelated live RPC failure, preserving an independent buffered
+    /// lifecycle failure or daemon problem without clobbering deferred clone outcomes.
+    pub fn record_live_rpc_failure(&mut self, err: String, preserve_buffered_error: bool) {
+        let fb = Self::rpc_error_feedback(err);
         if preserve_buffered_error && self.feedback.as_ref().is_some_and(SandboxFeedback::is_error) {
-            (self.pending_discarded_feedback, self.pending_discarded_target) = (Some(fb), target);
+            self.pending_discarded_feedback = Some(fb);
         } else {
             self.set_feedback(Some(fb), None);
         }
@@ -174,7 +170,7 @@ impl SandboxModel {
     /// without overwriting an active daemon problem or failed operation error.
     pub fn record_client_notice(&mut self, feedback: SandboxFeedback) {
         if self.feedback.as_ref().is_some_and(SandboxFeedback::is_error) {
-            (self.pending_discarded_feedback, self.pending_discarded_target) = (Some(feedback), None);
+            self.pending_discarded_feedback = Some(feedback);
         } else {
             self.set_feedback(Some(feedback), None);
         }
@@ -187,9 +183,19 @@ impl SandboxModel {
             return;
         };
         if was_current || !self.snapshot_received || self.feedback.as_ref().is_some_and(SandboxFeedback::is_error) {
-            (self.pending_discarded_feedback, self.pending_discarded_target) = (Some(fb), None);
+            self.store_deferred_notice(fb);
         } else {
             self.set_feedback(Some(fb), None);
+        }
+    }
+
+    /// Store a deferred notice in the clone slot when it is a clone outcome,
+    /// otherwise in the general deferred slot so unrelated notices never clobber clones.
+    pub fn store_deferred_notice(&mut self, feedback: SandboxFeedback) {
+        if matches!(feedback, SandboxFeedback::CloneOutcomeUnknown | SandboxFeedback::Cloned { .. }) {
+            (self.pending_clone_feedback, self.pending_clone_target) = (Some(feedback), None);
+        } else {
+            self.pending_discarded_feedback = Some(feedback);
         }
     }
 
@@ -201,7 +207,7 @@ impl SandboxModel {
         let fb = Self::rpc_error_feedback(err);
         let has_error = self.feedback.as_ref().is_some_and(SandboxFeedback::is_error);
         if !self.snapshot_received || has_error {
-            (self.pending_discarded_feedback, self.pending_discarded_target) = (Some(fb.clone()), None);
+            self.pending_discarded_feedback = Some(fb.clone());
         }
         if !has_error {
             self.set_feedback(Some(fb), None);
@@ -226,11 +232,12 @@ impl SandboxModel {
         let Some(action) = self.classify_stale_clone(result, target, target_matches) else {
             return;
         };
+        let defer_until_target_verified = !self.snapshot_received && action.target.is_some();
         if action.defer || !self.snapshot_received || has_error {
-            self.pending_discarded_feedback = Some(action.feedback.clone());
-            self.pending_discarded_target = action.target.clone();
+            self.pending_clone_feedback = Some(action.feedback.clone());
+            self.pending_clone_target = action.target.clone();
         }
-        if !has_error {
+        if !has_error && !defer_until_target_verified {
             self.set_feedback(Some(action.feedback), action.target);
         }
     }
@@ -238,15 +245,33 @@ impl SandboxModel {
     /// Pop deferred discarded/clone feedback, verifying targeted clone outcomes
     /// still match the live sandbox generation and key before displaying.
     pub fn apply_deferred_feedback(&mut self) {
-        let Some(fb) = self.pending_discarded_feedback.take() else {
-            return;
-        };
-        let target = self.pending_discarded_target.take();
-        let target_required = matches!(fb, SandboxFeedback::Cloned { .. }) || target.is_some();
-        if target_required && !target.as_ref().is_some_and(|(g, k)| self.clone_target_matches(*g, k.as_deref())) {
+        let valid_clone = self.take_valid_deferred_clone();
+        if let Some(fb) = self.pending_discarded_feedback.take() {
+            self.set_feedback(Some(fb), None);
+            if let Some((clone_fb, clone_target)) = valid_clone {
+                (self.pending_clone_feedback, self.pending_clone_target) = (Some(clone_fb), clone_target);
+            }
             return;
         }
-        self.set_feedback(Some(fb), target);
+        if let Some((clone_fb, clone_target)) = valid_clone {
+            self.set_feedback(Some(clone_fb), clone_target);
+        }
+    }
+
+    fn take_valid_deferred_clone(&mut self) -> Option<(SandboxFeedback, Option<(Option<u64>, Option<String>)>)> {
+        let fb = self.pending_clone_feedback.take()?;
+        let target = self.pending_clone_target.take();
+        let target_required = matches!(fb, SandboxFeedback::Cloned { .. }) || target.is_some();
+        if target_required && !target.as_ref().is_some_and(|(g, k)| self.clone_target_matches(*g, k.as_deref())) {
+            return None;
+        }
+        Some((fb, target))
+    }
+
+    fn should_drop_stale_clone_error(&self, target: &(Option<u64>, Option<String>), target_matches: bool) -> bool {
+        self.pending_rpcs > 0
+            || self.should_drop_stale_error()
+            || (self.snapshot_received && target.0.is_some() && !target_matches)
     }
 
     fn classify_stale_clone(
@@ -265,7 +290,7 @@ impl SandboxModel {
             Ok(_) => {
                 Some(StaleCloneAction { feedback: SandboxFeedback::CloneOutcomeUnknown, target: None, defer: true })
             }
-            Err(_) if self.pending_rpcs > 0 || self.should_drop_stale_error() => None,
+            Err(_) if self.should_drop_stale_clone_error(&target, target_matches) => None,
             Err(err) => Some(StaleCloneAction {
                 feedback: Self::rpc_error_feedback(err),
                 target: target.0.is_some().then_some(target),
@@ -282,90 +307,5 @@ struct StaleCloneAction {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn stale_clone_failure_preserves_replacement_vm_diagnostics_and_superseded_ok_never_resurfaces() {
-        let mut sb = SandboxModel::default();
-        sb.snapshot_received = true;
-        sb.generation = Some(2);
-        let repl_err = SandboxFeedback::Error("replacement VM boot failed".into());
-        sb.set_feedback(Some(repl_err.clone()), None);
-        // Live clone refusal from replaced gen 1 must not erase gen 2's diagnostic.
-        sb.record_live_clone_outcome(Err("gen 1 refused".into()), (Some(1), Some("k1".into())), false, false);
-        assert_eq!(sb.feedback, Some(repl_err.clone()));
-
-        // Same-target live clone refusal must defer behind an active daemon diagnostic,
-        // stay bound to its originating target, and be dropped if the VM is replaced.
-        sb.feedback_from_problem = true;
-        sb.record_live_clone_outcome(Err("clone denied".into()), (Some(2), Some("k2".into())), true, true);
-        assert_eq!(sb.feedback, Some(repl_err));
-        assert_eq!(sb.pending_discarded_feedback, Some(SandboxFeedback::Error("clone denied".into())));
-        assert_eq!(sb.pending_discarded_target, Some((Some(2), Some("k2".into()))));
-        // Unrelated config/mount edit preserves deferred clone feedback; replacement VM drops it on apply.
-        sb.prepare_queued_effect(&crate::model::sandbox::SandboxEffect::RemoveMount {
-            guest_name: "broken".into(),
-            expected_host_path: String::new(),
-        });
-        assert_eq!(sb.pending_discarded_feedback, Some(SandboxFeedback::Error("clone denied".into())));
-        (sb.pending_rpcs, sb.busy, sb.generation, sb.feedback_from_problem) = (0, false, Some(3), false);
-        sb.set_feedback(Some(SandboxFeedback::Running), None);
-        sb.apply_deferred_feedback();
-        assert_eq!(sb.feedback, Some(SandboxFeedback::Running), "stale deferred clone error must not overwrite gen 3");
-
-        // Stale clone A success after reconnect while clone B is pending must not defer CloneOutcomeUnknown.
-        sb.set_feedback(None, None);
-        sb.pending_rpcs = 1;
-        let ok_a = Ok(SandboxCloned { guest_path: "/home/yori/projects/a".into(), method: "git".into() });
-        sb.record_stale_clone_outcome(ok_a, (Some(1), Some("k1".into())), false);
-        assert_eq!(sb.pending_discarded_feedback, None);
-
-        // Even if a prior CloneOutcomeUnknown was already deferred before retry B, B's live success clears it.
-        sb.pending_rpcs = 0;
-        sb.pending_discarded_feedback = Some(SandboxFeedback::CloneOutcomeUnknown);
-        sb.record_live_clone_outcome(
-            Ok(SandboxCloned { guest_path: "/home/yori/projects/b".into(), method: "git".into() }),
-            (Some(2), Some("k2".into())),
-            true,
-            false,
-        );
-        assert_eq!(sb.feedback, Some(SandboxFeedback::Cloned { guest_path: "/home/yori/projects/b".into() }));
-        assert_eq!(sb.pending_discarded_feedback, None);
-    }
-
-    #[test]
-    fn remote_sandbox_flag_does_not_jump_ahead_of_ordered_servers() {
-        let mut machines = crate::model::machines::Machines::new("mac".into());
-        let srv_id = crate::model::machines::MachineId::new("1111111111111111");
-        let remote_sb_id = crate::model::machines::MachineId::new("2222222222222222");
-        machines.order = vec![srv_id.clone()];
-        machines.set_dialed(vec![
-            yori_client::Machine {
-                name: "prod".into(),
-                fingerprint: yori_client::Fingerprint::parse("1111111111111111").unwrap(),
-                addresses: vec!["10.0.0.2:4710".into()],
-                gives: yori_client::Gives::Owner,
-                ssh: None,
-                last_seen: None,
-                let_in: Vec::new(),
-                relay: None,
-                is_sandbox: false,
-            },
-            yori_client::Machine {
-                name: "remote-sandbox".into(),
-                fingerprint: yori_client::Fingerprint::parse("2222222222222222").unwrap(),
-                addresses: vec!["10.0.0.3:4710".into()],
-                gives: yori_client::Gives::Owner,
-                ssh: None,
-                last_seen: None,
-                let_in: Vec::new(),
-                relay: None,
-                is_sandbox: true,
-            },
-        ]);
-        machines.remote_only = true;
-        assert!(machines.get(&remote_sb_id).unwrap().is_sandbox);
-        assert_eq!(machines.starred().id, srv_id, "remote sandbox must not jump ahead of ordered servers");
-    }
-}
+#[path = "sandbox_feedback_tests.rs"]
+mod tests;

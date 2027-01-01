@@ -348,12 +348,10 @@ impl Workspace {
         }
         if !self.sandbox.watch_stopped {
             if self.sandbox.feedback.as_ref().is_some_and(SandboxFeedback::is_error) {
-                (self.sandbox.pending_discarded_feedback, self.sandbox.pending_discarded_target) =
-                    (Some(feedback), None);
+                self.sandbox.store_deferred_notice(feedback);
             } else {
                 if !self.sandbox.snapshot_received || feedback == SandboxFeedback::CloneOutcomeUnknown {
-                    (self.sandbox.pending_discarded_feedback, self.sandbox.pending_discarded_target) =
-                        (Some(feedback.clone()), None);
+                    self.sandbox.store_deferred_notice(feedback.clone());
                 }
                 self.sandbox.set_feedback(Some(feedback), None);
             }

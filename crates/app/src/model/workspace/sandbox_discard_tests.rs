@@ -334,7 +334,7 @@ fn deferred_stale_clone_success_retains_target_and_is_suppressed_on_replacement_
         Some(1),
         Some(want_key.clone()),
     ));
-    assert_eq!(w.sandbox.pending_discarded_target, Some((Some(1), Some(want_key))));
+    assert_eq!(w.sandbox.pending_clone_target, Some((Some(1), Some(want_key))));
 
     // When the problem clears on a replacement VM (gen 2), deferred gen-1 Cloned must NOT appear.
     let mut gen2 = running_gen1();

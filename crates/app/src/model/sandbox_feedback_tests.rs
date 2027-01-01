@@ -1,0 +1,170 @@
+//! Unit tests for sandbox feedback reconciliation and clone-target binding.
+
+use super::*;
+
+#[test]
+fn stale_clone_failure_preserves_replacement_vm_diagnostics_and_superseded_ok_never_resurfaces() {
+    let mut sb = SandboxModel::default();
+    sb.snapshot_received = true;
+    sb.generation = Some(2);
+    let repl_err = SandboxFeedback::Error("replacement VM boot failed".into());
+    sb.set_feedback(Some(repl_err.clone()), None);
+    // Live clone refusal from replaced gen 1 must not erase gen 2's diagnostic.
+    sb.record_live_clone_outcome(Err("gen 1 refused".into()), (Some(1), Some("k1".into())), false, false);
+    assert_eq!(sb.feedback, Some(repl_err.clone()));
+
+    // Same-target live clone refusal must defer behind an active daemon diagnostic,
+    // stay bound to its originating target, and be dropped if the VM is replaced.
+    sb.feedback_from_problem = true;
+    sb.record_live_clone_outcome(Err("clone denied".into()), (Some(2), Some("k2".into())), true, true);
+    assert_eq!(sb.feedback, Some(repl_err));
+    assert_eq!(sb.pending_clone_feedback, Some(SandboxFeedback::Error("clone denied".into())));
+    assert_eq!(sb.pending_clone_target, Some((Some(2), Some("k2".into()))));
+    // Unrelated config/mount edit preserves deferred clone feedback; replacement VM drops it on apply.
+    sb.prepare_queued_effect(&crate::model::sandbox::SandboxEffect::RemoveMount {
+        guest_name: "broken".into(),
+        expected_host_path: String::new(),
+    });
+    assert_eq!(sb.pending_clone_feedback, Some(SandboxFeedback::Error("clone denied".into())));
+    (sb.pending_rpcs, sb.busy, sb.generation, sb.feedback_from_problem) = (0, false, Some(3), false);
+    sb.set_feedback(Some(SandboxFeedback::Running), None);
+    sb.apply_deferred_feedback();
+    assert_eq!(sb.feedback, Some(SandboxFeedback::Running), "stale deferred clone error must not overwrite gen 3");
+
+    // Stale clone A success after reconnect while clone B is pending must not defer CloneOutcomeUnknown.
+    sb.set_feedback(None, None);
+    sb.pending_rpcs = 1;
+    let ok_a = Ok(SandboxCloned { guest_path: "/home/yori/projects/a".into(), method: "git".into() });
+    sb.record_stale_clone_outcome(ok_a, (Some(1), Some("k1".into())), false);
+    assert_eq!(sb.pending_clone_feedback, None);
+
+    // Even if a prior CloneOutcomeUnknown was already deferred before retry B, B's live success clears it.
+    sb.pending_rpcs = 0;
+    sb.pending_clone_feedback = Some(SandboxFeedback::CloneOutcomeUnknown);
+    sb.record_live_clone_outcome(
+        Ok(SandboxCloned { guest_path: "/home/yori/projects/b".into(), method: "git".into() }),
+        (Some(2), Some("k2".into())),
+        true,
+        false,
+    );
+    assert_eq!(sb.feedback, Some(SandboxFeedback::Cloned { guest_path: "/home/yori/projects/b".into() }));
+    assert_eq!(sb.pending_clone_feedback, None);
+}
+
+#[test]
+fn stale_clone_failure_while_reconnecting_waits_for_snapshot_and_drops_on_replacement_vm() {
+    let mut sb = SandboxModel::default();
+    sb.snapshot_received = false;
+    sb.set_feedback(Some(SandboxFeedback::Reconnecting), None);
+    // Targeted clone error arrives after Disconnected, before the replacement VM's first snapshot.
+    sb.record_stale_clone_outcome(Err("old vm clone failed".into()), (Some(1), Some("k1".into())), false);
+    assert_eq!(sb.feedback, Some(SandboxFeedback::Reconnecting), "must stay deferred until target can be verified");
+    assert_eq!(sb.pending_clone_feedback, Some(SandboxFeedback::Error("old vm clone failed".into())));
+
+    // Reconnecting to a healthy replacement VM (gen 2, k2) drops the stale gen-1 failure.
+    sb.snapshot_received = true;
+    sb.phase = super::super::SandboxPhase::Running;
+    sb.generation = Some(2);
+    sb.last_authoritative = Some(super::super::SandboxState {
+        generation: Some(2),
+        verified_public_key: "k2".into(),
+        phase: super::super::SandboxPhase::Running,
+        ..Default::default()
+    });
+    sb.set_feedback(None, None);
+    sb.apply_deferred_feedback();
+    assert_eq!(sb.feedback, None, "replacement VM must not display stale gen-1 clone failure");
+
+    // Reconnecting to the SAME VM (gen 2, k2) DOES display its deferred failure.
+    sb.snapshot_received = false;
+    sb.set_feedback(Some(SandboxFeedback::Reconnecting), None);
+    sb.record_stale_clone_outcome(Err("gen 2 clone failed".into()), (Some(2), Some("k2".into())), false);
+    assert_eq!(sb.feedback, Some(SandboxFeedback::Reconnecting));
+    sb.snapshot_received = true;
+    sb.set_feedback(None, None);
+    sb.apply_deferred_feedback();
+    assert_eq!(sb.feedback, Some(SandboxFeedback::Error("gen 2 clone failed".into())));
+}
+
+#[test]
+fn unrelated_rpc_failure_behind_problem_preserves_deferred_clone_outcome() {
+    let mut sb = SandboxModel::default();
+    sb.snapshot_received = true;
+    sb.phase = super::super::SandboxPhase::Running;
+    sb.generation = Some(2);
+    sb.last_authoritative = Some(super::super::SandboxState {
+        generation: Some(2),
+        verified_public_key: "k2".into(),
+        phase: super::super::SandboxPhase::Running,
+        ..Default::default()
+    });
+    sb.set_problem_feedback("mount path invalid".into());
+    // Clone succeeds while mount problem is active -> deferred in clone slot.
+    sb.record_live_clone_success("/home/yori/projects/app".into(), (Some(2), Some("k2".into())));
+    // User tries to remove the broken mount and that RPC fails while a buffered problem stays active.
+    sb.prepare_queued_effect(&crate::model::sandbox::SandboxEffect::RemoveMount {
+        guest_name: "broken".into(),
+        expected_host_path: String::new(),
+    });
+    (sb.pending_rpcs, sb.busy) = (0, false);
+    sb.record_live_rpc_failure("remove mount refused".into(), true);
+    assert_eq!(sb.pending_discarded_feedback, Some(SandboxFeedback::Error("remove mount refused".into())));
+    assert_eq!(
+        sb.pending_clone_feedback,
+        Some(SandboxFeedback::Cloned { guest_path: "/home/yori/projects/app".into() }),
+        "unrelated RPC refusal must not overwrite deferred clone success"
+    );
+
+    // When the daemon problem clears, the removal error surfaces while keeping the clone notice intact.
+    sb.set_feedback(None, None);
+    sb.apply_deferred_feedback();
+    assert_eq!(sb.feedback, Some(SandboxFeedback::Error("remove mount refused".into())));
+    assert_eq!(
+        sb.pending_clone_feedback,
+        Some(SandboxFeedback::Cloned { guest_path: "/home/yori/projects/app".into() })
+    );
+
+    // Retrying RemoveMount succeeds -> clears the removal error and reveals the deferred clone success.
+    sb.prepare_queued_effect(&crate::model::sandbox::SandboxEffect::RemoveMount {
+        guest_name: "broken".into(),
+        expected_host_path: String::new(),
+    });
+    (sb.pending_rpcs, sb.busy) = (0, false);
+    sb.apply_deferred_feedback();
+    assert_eq!(sb.feedback, Some(SandboxFeedback::Cloned { guest_path: "/home/yori/projects/app".into() }));
+}
+
+#[test]
+fn remote_sandbox_flag_does_not_jump_ahead_of_ordered_servers() {
+    let mut machines = crate::model::machines::Machines::new("mac".into());
+    let srv_id = crate::model::machines::MachineId::new("1111111111111111");
+    let remote_sb_id = crate::model::machines::MachineId::new("2222222222222222");
+    machines.order = vec![srv_id.clone()];
+    machines.set_dialed(vec![
+        yori_client::Machine {
+            name: "prod".into(),
+            fingerprint: yori_client::Fingerprint::parse("1111111111111111").unwrap(),
+            addresses: vec!["10.0.0.2:4710".into()],
+            gives: yori_client::Gives::Owner,
+            ssh: None,
+            last_seen: None,
+            let_in: Vec::new(),
+            relay: None,
+            is_sandbox: false,
+        },
+        yori_client::Machine {
+            name: "remote-sandbox".into(),
+            fingerprint: yori_client::Fingerprint::parse("2222222222222222").unwrap(),
+            addresses: vec!["10.0.0.3:4710".into()],
+            gives: yori_client::Gives::Owner,
+            ssh: None,
+            last_seen: None,
+            let_in: Vec::new(),
+            relay: None,
+            is_sandbox: true,
+        },
+    ]);
+    machines.remote_only = true;
+    assert!(machines.get(&remote_sb_id).unwrap().is_sandbox);
+    assert_eq!(machines.starred().id, srv_id, "remote sandbox must not jump ahead of ordered servers");
+}

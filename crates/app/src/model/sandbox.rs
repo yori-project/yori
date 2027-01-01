@@ -67,8 +67,10 @@ pub struct SandboxModel {
     pub feedback_target: Option<(Option<u64>, Option<String>)>,
     /// Discarded-request feedback preserved across transient watch errors until recovery.
     pub pending_discarded_feedback: Option<SandboxFeedback>,
-    /// Originating `(generation, verified_key)` for deferred `Cloned` feedback.
-    pub pending_discarded_target: Option<(Option<u64>, Option<String>)>,
+    /// Deferred clone outcome preserved separately from unrelated RPC refusals.
+    pub pending_clone_feedback: Option<SandboxFeedback>,
+    /// Originating `(generation, verified_key)` for deferred clone feedback.
+    pub pending_clone_target: Option<(Option<u64>, Option<String>)>,
     /// Last daemon-reported `problems[0]` copied into `feedback`.
     pub last_problem: Option<String>,
     /// Live progress while starting, downloading, verifying, stopping, or resetting.
@@ -145,7 +147,8 @@ impl Default for SandboxModel {
             deferred_operation_error: None,
             feedback_target: None,
             pending_discarded_feedback: None,
-            pending_discarded_target: None,
+            pending_clone_feedback: None,
+            pending_clone_target: None,
             last_problem: None,
             progress: None,
             seen_operation_id: 0,
