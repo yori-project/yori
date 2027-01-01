@@ -198,11 +198,7 @@ impl Workspace {
     /// Start `agent` at `spot`. A row's favourite, the first time there are
     /// several to choose from, is asked about first.
     fn start_quick_agent(&mut self, agent: &Agent, opens: Opens, spot: &Spot) -> Result<(), String> {
-        let target = if spot.row.is_none() {
-            self.effective_spot_machine(&spot.machine).map_err(|d| d.why)?
-        } else {
-            spot.machine.clone()
-        };
+        let target = self.agent_target_machine(spot)?;
         if let (Agent::Favourite, Some(row)) = (agent, &spot.row)
             && row.surface != Surface::Machine
             && self.needs_preferred_agent(&target)
@@ -213,15 +209,28 @@ impl Workspace {
         }
         let entry = self.agent_at(agent, &target).map_err(|dimmed| dimmed.why)?.clone();
         let run = self.agent_run(&entry, &target).map_err(|why| self.languages.show(&why).text().to_owned())?;
-        if target != spot.machine {
-            self.new_session_on(target.clone(), run).map_err(|why| self.languages.show(&why).text().to_owned())?;
-        } else if spot.pane.is_some() {
-            self.open_in_pane(None, opens, run)?;
-        } else {
-            self.open_quick_terminal(None, spot, run)?;
-        }
+        self.open_quick_agent_run(&target, opens, spot, run)?;
         self.started_agent(&target, &entry.id);
         Ok(())
+    }
+
+    fn agent_target_machine(&self, spot: &Spot) -> Result<MachineId, String> {
+        if spot.row.is_none() {
+            return self.effective_spot_machine(&spot.machine).map_err(|d| d.why);
+        }
+        Ok(spot.machine.clone())
+    }
+
+    fn open_quick_agent_run(&mut self, target: &MachineId, opens: Opens, spot: &Spot, run: Run) -> Result<(), String> {
+        if target != &spot.machine {
+            self.new_session_on(target.clone(), run).map_err(|why| self.languages.show(&why).text().to_owned())?;
+            return Ok(());
+        }
+        if spot.pane.is_some() {
+            self.open_in_pane(None, opens, run)
+        } else {
+            self.open_quick_terminal(None, spot, run)
+        }
     }
 
     fn open_panel(&mut self, panel: Panel, spot: &Spot) -> Result<(), String> {
