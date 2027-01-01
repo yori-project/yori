@@ -114,8 +114,8 @@ impl App {
         if matches!(
             hit,
             SandboxHit::CancelReset
-                | SandboxHit::DismissFeedback(_)
-                | SandboxHit::DismissSecondaryFeedback(_)
+                | SandboxHit::DismissFeedback(_, _)
+                | SandboxHit::DismissSecondaryFeedback(_, _)
                 | SandboxHit::Visibility(_)
         ) {
             self.workspace.press_sandbox(hit);

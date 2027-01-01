@@ -1574,17 +1574,20 @@ fn confirmed_clone_ok_survives_reconnect_and_dismiss_advances_deferred_clone() {
         true,
     );
     assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::Error("network denied".into())));
-    w.press_sandbox(SandboxHit::DismissFeedback(SandboxFeedback::Error("network denied".into())));
+    let rev = w.sandbox.feedback_rev;
+    w.press_sandbox(SandboxHit::DismissFeedback(rev, SandboxFeedback::Error("network denied".into())));
     let next_cloned = SandboxFeedback::Cloned { guest_path: "/home/yori/projects/next".into() };
     assert_eq!(w.sandbox.feedback, Some(next_cloned.clone()));
 
     // Disconnected clone notice displayed immediately is not duplicated in deferred slot.
-    w.press_sandbox(SandboxHit::DismissFeedback(next_cloned));
+    let rev = w.sandbox.feedback_rev;
+    w.press_sandbox(SandboxHit::DismissFeedback(rev, next_cloned));
     assert_eq!(w.sandbox.feedback, None);
     w.sandbox.record_disconnected_clone((Some(2), Some("k2".into())), false);
     assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::CloneOutcomeUnknown));
     assert_eq!(w.sandbox.pending_clone_feedback, None);
-    w.press_sandbox(SandboxHit::DismissFeedback(SandboxFeedback::CloneOutcomeUnknown));
+    let rev = w.sandbox.feedback_rev;
+    w.press_sandbox(SandboxHit::DismissFeedback(rev, SandboxFeedback::CloneOutcomeUnknown));
     assert_eq!(w.sandbox.feedback, None);
 }
 
@@ -1679,7 +1682,8 @@ fn menu_session_panels_keep_eligibility_and_disconnected_dismiss_hide_unverified
     w.on_sandbox(SandboxNotice::Disconnected);
     w.sandbox.record_discarded_feedback(SandboxFeedback::MountTargetChanged, false);
     assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::MountTargetChanged));
-    w.press_sandbox(SandboxHit::DismissFeedback(SandboxFeedback::MountTargetChanged));
+    let rev = w.sandbox.feedback_rev;
+    w.press_sandbox(SandboxHit::DismissFeedback(rev, SandboxFeedback::MountTargetChanged));
     assert_eq!(w.sandbox.feedback, None, "must not surface unverified clone while disconnected");
     assert!(w.sandbox.pending_clone_feedback.is_some());
 }
@@ -1725,16 +1729,26 @@ fn closed_pane_bar_and_changes_menu_reject_stale_targets_and_secondary_feedback_
     w.sandbox.record_stale_rpc_failure("permission denied".into(), Some(ConfigMutationScope::Patch(1)));
     assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::Error("missing mount /Volumes/disk".into())));
     assert_eq!(w.sandbox.secondary_feedback(), Some(&SandboxFeedback::Error("permission denied".into())));
-    w.press_sandbox(SandboxHit::DismissSecondaryFeedback(SandboxFeedback::Error("permission denied".into())));
+    let sec_rev = w.sandbox.secondary_feedback_rev;
+    w.press_sandbox(SandboxHit::DismissSecondaryFeedback(sec_rev, SandboxFeedback::Error("permission denied".into())));
     assert_eq!(w.sandbox.secondary_feedback(), None);
     assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::Error("missing mount /Volumes/disk".into())));
 
-    // Dismissing a direct config refusal with identical text must preserve an independent deferred clone error.
+    // Dismissing a direct config refusal with identical text must preserve an independent deferred clone error,
+    // and repeating the stale hit from the same rendered frame must NOT dismiss the promoted clone error.
     w.on_sandbox(SandboxNotice::State(Box::new(running_state(2, 2, "k2", vec![], vec![]))));
     w.sandbox.record_stale_rpc_failure("permission denied".into(), Some(ConfigMutationScope::Patch(1)));
     w.sandbox.record_live_clone_outcome(Err("permission denied".into()), (Some(2), Some("k2".into())), true);
-    w.press_sandbox(SandboxHit::DismissFeedback(SandboxFeedback::Error("permission denied".into())));
+    let first_hit =
+        SandboxHit::DismissFeedback(w.sandbox.feedback_rev, SandboxFeedback::Error("permission denied".into()));
+    w.press_sandbox(first_hit.clone());
     assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::Error("permission denied".into())));
+    w.press_sandbox(first_hit);
+    assert_eq!(
+        w.sandbox.feedback,
+        Some(SandboxFeedback::Error("permission denied".into())),
+        "stale duplicate dismiss hit must not dismiss newly promoted identical-text error"
+    );
     let _ = local_id;
 }
 
@@ -1760,7 +1774,11 @@ fn failed_lifecycle_op_keeps_existing_problem_primary_and_surfaces_op_as_seconda
     assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::Error("missing mount /Volumes/ext".into())));
     assert!(w.sandbox.feedback_from_problem);
     assert_eq!(w.sandbox.secondary_feedback(), Some(&SandboxFeedback::Error("start failed: disk full".into())));
-    w.press_sandbox(SandboxHit::DismissSecondaryFeedback(SandboxFeedback::Error("start failed: disk full".into())));
+    let rev = w.sandbox.secondary_feedback_rev;
+    w.press_sandbox(SandboxHit::DismissSecondaryFeedback(
+        rev,
+        SandboxFeedback::Error("start failed: disk full".into()),
+    ));
     assert_eq!(w.sandbox.secondary_feedback(), None);
     assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::Error("missing mount /Volumes/ext".into())));
 }
@@ -2026,7 +2044,8 @@ fn clone_outcome_unknown_survives_lifecycle_failure_until_dismissed() {
         Some(1),
         Some("k1".into()),
     ));
-    w.press_sandbox(crate::model::sandbox::SandboxHit::DismissFeedback(SandboxFeedback::Running));
+    let rev = w.sandbox.feedback_rev;
+    w.press_sandbox(crate::model::sandbox::SandboxHit::DismissFeedback(rev, SandboxFeedback::Running));
     assert!(matches!(w.sandbox.feedback, Some(SandboxFeedback::Cloned { .. })));
     w.sandbox.dismiss_feedback();
     assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::RequestOutcomeUnknown));
@@ -2098,4 +2117,68 @@ fn late_clone_replies_preserve_request_outcome_unknown_and_disconnected_dismiss_
     reconnected.state_rev = 3;
     w.on_sandbox(SandboxNotice::State(Box::new(reconnected)));
     assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::Error("boot failed".into())));
+}
+
+#[test]
+fn new_terminal_machine_filter_follows_sandbox_only_redirect() {
+    use crate::model::quick_actions::{Placed, Surface};
+    use crate::model::sandbox::{HostVisibility, SandboxNotice};
+    use crate::model::workspace::quick_actions::PressedAt;
+
+    let (mut w, _pane) = crate::model::workspace::tests::connected_one();
+    let local_name = w.machines.get(w.machines.local_id()).unwrap().name.clone();
+    let sb_fp = "3333333333333333";
+    w.on_machines(vec![sandbox_machine(sb_fp)]);
+    w.on_sandbox(SandboxNotice::Connected(1, 1));
+    w.sandbox.visibility = HostVisibility::SandboxOnly;
+    let mut sb_state = running_state(1, 1, "k1", vec![], vec![]);
+    (sb_state.config.enabled, sb_state.verified_fingerprint) = (true, sb_fp.into());
+    w.on_sandbox(SandboxNotice::State(Box::new(sb_state)));
+    let toml = format!(
+        "[[action]]\nid = \"host-term\"\nlabel = \"Host Term\"\nkind = \"builtin\"\nbuiltin = \"new-terminal\"\nmachines = [\"{local_name}\"]\n\n\
+         [[action]]\nid = \"sb-term\"\nlabel = \"Sandbox Term\"\nkind = \"builtin\"\nbuiltin = \"new-terminal\"\nmachines = [\"Mac Sandbox\"]\n\n\
+         [surfaces]\ntop_bar = [\"host-term\", \"sb-term\"]\n[surfaces.sidebar]\nmachine = [\"host-term\", \"sb-term\"]\n"
+    );
+    let parsed = crate::model::quick_actions::parse(&toml, &crate::model::quick_actions::Surfaces::default()).unwrap();
+    w.quick_actions.file =
+        crate::model::quick_actions::QuickActions { actions: parsed.actions, surfaces: parsed.surfaces };
+    let btns = w.quick_buttons(Surface::TopBar, &PressedAt::TopBar);
+    assert!(!btns.iter().any(|b| b.placed == Placed::Action("host-term".into())));
+    assert!(btns.iter().any(|b| b.placed == Placed::Action("sb-term".into())));
+    let local_id = w.machines.local_id().clone();
+    let row_at = PressedAt::Row(crate::model::workspace::quick_actions::ActionRow::Machine { machine: local_id });
+    let row_btns = w.quick_buttons(Surface::Machine, &row_at);
+    assert!(row_btns.iter().any(|b| b.placed == Placed::Action("host-term".into())));
+    assert!(!row_btns.iter().any(|b| b.placed == Placed::Action("sb-term".into())));
+}
+
+#[test]
+fn routine_watch_preserves_cloned_and_identical_secondary_dismiss_uses_revision() {
+    use crate::model::sandbox::{ConfigMutationScope, SandboxFeedback, SandboxHit, SandboxNotice};
+    let mut w = connected_local_workspace();
+    w.on_sandbox(SandboxNotice::Connected(1, 1));
+    w.on_sandbox(SandboxNotice::State(Box::new(running_state(1, 1, "k1", vec![], vec![]))));
+    w.sandbox.set_feedback(Some(SandboxFeedback::RequestOutcomeUnknown), None);
+    w.sandbox.record_live_clone_success("/home/yori/projects/demo".into(), (Some(1), Some("k1".into())));
+    let mut mem_tick = running_state(2, 1, "k1", vec![], vec![]);
+    mem_tick.target_memory_mib = Some(2048);
+    w.on_sandbox(SandboxNotice::State(Box::new(mem_tick)));
+    assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::Cloned { guest_path: "/home/yori/projects/demo".into() }));
+    let rev = w.sandbox.feedback_rev;
+    w.press_sandbox(SandboxHit::DismissFeedback(
+        rev,
+        SandboxFeedback::Cloned { guest_path: "/home/yori/projects/demo".into() },
+    ));
+    assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::RequestOutcomeUnknown));
+
+    let prob = running_state(3, 1, "k1", vec!["mount missing".into()], vec![]);
+    w.on_sandbox(SandboxNotice::State(Box::new(prob)));
+    w.sandbox.record_stale_rpc_failure("denied".into(), Some(ConfigMutationScope::Patch(1)));
+    w.sandbox.record_stale_rpc_failure("denied".into(), Some(ConfigMutationScope::Patch(2)));
+    let sec_hit =
+        SandboxHit::DismissSecondaryFeedback(w.sandbox.secondary_feedback_rev, SandboxFeedback::Error("denied".into()));
+    w.press_sandbox(sec_hit.clone());
+    assert_eq!(w.sandbox.secondary_feedback(), Some(&SandboxFeedback::Error("denied".into())));
+    w.press_sandbox(sec_hit);
+    assert_eq!(w.sandbox.secondary_feedback(), Some(&SandboxFeedback::Error("denied".into())));
 }

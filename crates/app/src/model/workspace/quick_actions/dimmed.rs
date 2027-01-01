@@ -137,9 +137,9 @@ impl Workspace {
     }
 
     /// Whether `def` passes its `machines` filter at `spot`, resolving non-row
-    /// agent actions against their effective target machine.
+    /// agent and new-terminal actions against their effective target machine.
     pub(super) fn action_included_at(&self, def: &crate::model::quick_actions::Definition, spot: &Spot) -> bool {
-        if !matches!(def.does, Does::Agent { .. }) || spot.row.is_some() {
+        if !matches!(def.does, Does::Agent { .. } | Does::Builtin(Builtin::NewTerminal)) || spot.row.is_some() {
             return def.machines.include(&spot.on);
         }
         let target_name = match self.agent_target_machine(spot) {

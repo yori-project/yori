@@ -11,9 +11,14 @@ mod stale;
 impl SandboxModel {
     /// Replace displayed feedback from a non-problem source (operation, RPC, or user action).
     pub fn set_feedback(&mut self, feedback: Option<SandboxFeedback>, target: Option<(Option<u64>, Option<String>)>) {
+        self.feedback_rev = self.feedback_rev.wrapping_add(1);
         (self.feedback, self.feedback_target, self.feedback_from_problem, self.feedback_origin) =
             (feedback, target, false, super::FeedbackOrigin::Direct);
         (self.feedback_op_id, self.feedback_rpc_scope) = (None, None);
+    }
+
+    pub(super) fn bump_secondary_rev(&mut self) {
+        self.secondary_feedback_rev = self.secondary_feedback_rev.wrapping_add(1);
     }
 
     /// Stash a failed operation error behind a temporary problem or disconnect.
@@ -22,6 +27,7 @@ impl SandboxModel {
             && prev.is_error()
         {
             self.deferred_operation_error = Some((op_id, prev));
+            self.bump_secondary_rev();
         }
     }
 
@@ -38,9 +44,9 @@ impl SandboxModel {
     pub fn stash_displayed_outcome_unknown(&mut self) {
         if matches!(self.feedback, Some(SandboxFeedback::RequestOutcomeUnknown)) {
             self.pending_outcome_unknown = true;
+            self.bump_secondary_rev();
         }
     }
-
     /// Display a daemon problem or watch error while preserving any failed operation,
     /// displayed RPC refusal, or displayed target-bound clone outcome.
     pub fn set_problem_feedback(&mut self, problem: String) {
@@ -48,46 +54,48 @@ impl SandboxModel {
         self.stash_displayed_rpc_failure();
         self.stash_displayed_clone_feedback();
         self.stash_displayed_outcome_unknown();
+        self.feedback_rev = self.feedback_rev.wrapping_add(1);
         self.feedback = Some(SandboxFeedback::Error(problem.clone()));
-        (
-            self.feedback_target,
-            self.last_problem,
-            self.feedback_from_problem,
-            self.feedback_op_id,
-            self.feedback_rpc_scope,
-        ) = (None, Some(problem), true, None, None);
+        (self.feedback_target, self.last_problem, self.feedback_from_problem) = (None, Some(problem), true);
+        (self.feedback_op_id, self.feedback_rpc_scope) = (None, None);
     }
-
     /// Stash a displayed target-bound clone outcome behind a temporary problem or disconnect.
     pub fn stash_displayed_clone_feedback(&mut self) {
         if self.pending_clone_feedback.is_some() {
             return;
         }
         let Some(fb) = self.feedback.clone() else { return };
-        let is_clone_outcome = matches!(
+        let is_clone = matches!(
             fb,
             SandboxFeedback::Cloned { .. }
                 | SandboxFeedback::CloneOutcomeUnknown
                 | SandboxFeedback::Error(_)
                 | SandboxFeedback::OperationFailed
         );
-        if is_clone_outcome && (self.feedback_target.is_some() || matches!(fb, SandboxFeedback::CloneOutcomeUnknown)) {
-            (self.pending_clone_feedback, self.pending_clone_target) = (Some(fb), self.feedback_target.clone());
+        if is_clone && (self.feedback_target.is_some() || matches!(fb, SandboxFeedback::CloneOutcomeUnknown)) {
+            self.set_pending_clone(Some(fb), self.feedback_target.clone());
         }
     }
-
+    pub(super) fn set_pending_clone(
+        &mut self,
+        fb: Option<SandboxFeedback>,
+        target: Option<(Option<u64>, Option<String>)>,
+    ) {
+        (self.pending_clone_feedback, self.pending_clone_target) = (fb, target);
+        self.bump_secondary_rev();
+    }
     /// Restore an independent operation failure that was hidden behind a now-cleared problem.
     pub fn restore_deferred_operation_error(&mut self) -> bool {
         if !self.snapshot_received {
             return false;
         }
-        let Some((op_id, fb)) = self.deferred_operation_error.take() else {
-            return false;
-        };
+        let Some((op_id, fb)) = self.deferred_operation_error.take() else { return false };
+        self.bump_secondary_rev();
         if op_id != self.seen_operation_id {
             return false;
         }
         self.stash_displayed_uncertain_outcomes();
+        self.stash_displayed_clone_feedback();
         self.set_feedback(Some(fb), None);
         self.feedback_op_id = Some(op_id);
         true
@@ -100,32 +108,29 @@ impl SandboxModel {
         }
         (self.seen_operation_id, self.last_seen_operation, self.deferred_operation_error) =
             (outcome.id, Some(outcome.clone()), None);
+        self.bump_secondary_rev();
         let has_scoped_refusal = self.feedback_rpc_scope.as_ref().is_some_and(Option::is_some);
         if !outcome.ok {
             if has_scoped_refusal {
                 self.stash_displayed_rpc_failure();
             }
-            self.stash_displayed_outcome_unknown();
-            if matches!(self.feedback, Some(SandboxFeedback::CloneOutcomeUnknown)) {
-                self.stash_displayed_clone_feedback();
-            }
-            let fb = match outcome.error.filter(|e| !e.trim().is_empty()) {
-                Some(err) => SandboxFeedback::Error(err),
-                None => SandboxFeedback::OperationFailed,
-            };
+            self.stash_displayed_uncertain_outcomes();
+            let fb = outcome
+                .error
+                .filter(|e| !e.trim().is_empty())
+                .map_or(SandboxFeedback::OperationFailed, SandboxFeedback::Error);
             self.set_feedback(Some(fb), None);
             self.feedback_op_id = Some(outcome.id);
             return true;
         }
-        if has_scoped_refusal
+        let keep_visible = has_scoped_refusal
             || matches!(
                 self.feedback,
                 Some(SandboxFeedback::RequestOutcomeUnknown | SandboxFeedback::CloneOutcomeUnknown)
-            )
-        {
-            return true;
+            );
+        if !keep_visible {
+            self.set_feedback(operation_success_feedback(outcome.kind), None);
         }
-        self.set_feedback(operation_success_feedback(outcome.kind), None);
         true
     }
 
@@ -145,7 +150,7 @@ impl SandboxModel {
         }
         self.prune_deferred_refusals(&kind);
         if !matches!(kind, PendingRpcKind::Config(_)) {
-            (self.pending_clone_feedback, self.pending_clone_target) = (None, None);
+            self.set_pending_clone(None, None);
         }
         if !self.feedback_from_problem {
             self.set_feedback(None, None);
@@ -168,6 +173,7 @@ impl SandboxModel {
                 }
             }
         }
+        self.bump_secondary_rev();
     }
 
     /// True when `ws` carries a daemon problem or an unseen failed operation.
@@ -182,9 +188,9 @@ impl SandboxModel {
         })
     }
 
-    /// Dismiss displayed non-problem feedback only if it still matches `expected`.
-    pub fn dismiss_feedback_if(&mut self, expected: &SandboxFeedback) {
-        if self.feedback.as_ref() == Some(expected) {
+    /// Dismiss displayed non-problem feedback only if its revision and content match.
+    pub fn dismiss_feedback_if(&mut self, rev: u64, expected: &SandboxFeedback) {
+        if self.feedback_rev == rev && self.feedback.as_ref() == Some(expected) {
             self.dismiss_feedback();
         }
     }
@@ -196,10 +202,11 @@ impl SandboxModel {
         }
         match self.feedback_origin {
             super::FeedbackOrigin::Direct => {}
-            super::FeedbackOrigin::MirrorsDiscarded => self.pending_discarded_feedback = None,
-            super::FeedbackOrigin::MirrorsClone => {
-                (self.pending_clone_feedback, self.pending_clone_target) = (None, None);
+            super::FeedbackOrigin::MirrorsDiscarded => {
+                self.pending_discarded_feedback = None;
+                self.bump_secondary_rev();
             }
+            super::FeedbackOrigin::MirrorsClone => self.set_pending_clone(None, None),
         }
         self.set_feedback(None, None);
         if !self.restore_deferred_operation_error() {
@@ -222,9 +229,9 @@ impl SandboxModel {
             .or_else(|| self.verified_pending_clone_feedback())
     }
 
-    /// Dismiss the secondary feedback only if it still matches `expected`.
-    pub fn dismiss_secondary_feedback_if(&mut self, expected: &SandboxFeedback) {
-        if self.secondary_feedback() == Some(expected) {
+    /// Dismiss the secondary feedback only if its revision and content match.
+    pub fn dismiss_secondary_feedback_if(&mut self, rev: u64, expected: &SandboxFeedback) {
+        if self.secondary_feedback_rev == rev && self.secondary_feedback() == Some(expected) {
             self.dismiss_secondary_feedback();
         }
     }
@@ -235,22 +242,19 @@ impl SandboxModel {
         if !self.feedback_from_problem {
             return;
         }
-        if self.deferred_operation_error.take().is_some() {
-            return;
-        }
-        if !self.pending_scoped_refusals.is_empty() {
-            self.pending_scoped_refusals.remove(0);
-            return;
-        }
-        if self.pending_discarded_feedback.take().is_some() {
-            return;
-        }
-        if self.pending_outcome_unknown {
-            self.pending_outcome_unknown = false;
-            return;
-        }
-        if self.verified_pending_clone_feedback().is_some() {
-            (self.pending_clone_feedback, self.pending_clone_target) = (None, None);
+        let changed = self.deferred_operation_error.take().is_some()
+            || (!self.pending_scoped_refusals.is_empty() && {
+                self.pending_scoped_refusals.remove(0);
+                true
+            })
+            || self.pending_discarded_feedback.take().is_some()
+            || std::mem::take(&mut self.pending_outcome_unknown)
+            || (self.verified_pending_clone_feedback().is_some() && {
+                (self.pending_clone_feedback, self.pending_clone_target) = (None, None);
+                true
+            });
+        if changed {
+            self.bump_secondary_rev();
         }
     }
 
@@ -284,8 +288,7 @@ impl SandboxModel {
         match result {
             Ok(out) if status == CloneTargetState::Matched => self.record_live_clone_success(out.guest_path, target),
             Ok(out) if status == CloneTargetState::Unverified && target.0.is_some() => {
-                (self.pending_clone_feedback, self.pending_clone_target) =
-                    (Some(SandboxFeedback::Cloned { guest_path: out.guest_path }), Some(target));
+                self.set_pending_clone(Some(SandboxFeedback::Cloned { guest_path: out.guest_path }), Some(target));
             }
             Ok(_) => {}
             Err(err) => self.record_live_clone_err(err, target, status),
@@ -300,8 +303,7 @@ impl SandboxModel {
             return;
         }
         if target.0.is_some() && status == CloneTargetState::Unverified {
-            (self.pending_clone_feedback, self.pending_clone_target) =
-                (Some(Self::rpc_error_feedback(err)), Some(target));
+            self.set_pending_clone(Some(Self::rpc_error_feedback(err)), Some(target));
             return;
         }
         let bound = target.0.is_some().then_some(target);
@@ -312,10 +314,10 @@ impl SandboxModel {
     pub fn record_live_clone_success(&mut self, guest_path: String, target: (Option<u64>, Option<String>)) {
         let fb = SandboxFeedback::Cloned { guest_path };
         if self.feedback.as_ref().is_some_and(SandboxFeedback::is_error) {
-            (self.pending_clone_feedback, self.pending_clone_target) = (Some(fb), Some(target));
+            self.set_pending_clone(Some(fb), Some(target));
         } else {
             self.stash_displayed_outcome_unknown();
-            (self.pending_clone_feedback, self.pending_clone_target) = (None, None);
+            self.set_pending_clone(None, None);
             self.set_feedback(Some(fb), Some(target));
         }
     }
@@ -323,7 +325,7 @@ impl SandboxModel {
     fn record_live_clone_failure(&mut self, err: String, target: Option<(Option<u64>, Option<String>)>) {
         let fb = Self::rpc_error_feedback(err);
         if self.feedback.as_ref().is_some_and(SandboxFeedback::is_error) {
-            (self.pending_clone_feedback, self.pending_clone_target) = (Some(fb), target);
+            self.set_pending_clone(Some(fb), target);
         } else {
             self.stash_displayed_outcome_unknown();
             self.set_feedback(Some(fb), target);
@@ -355,6 +357,7 @@ impl SandboxModel {
         } else {
             self.pending_discarded_feedback = Some(fb);
         }
+        self.bump_secondary_rev();
     }
 
     /// Map an RPC error string into structured feedback, using a localized fallback if blank.

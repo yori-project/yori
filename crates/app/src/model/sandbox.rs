@@ -16,8 +16,8 @@ mod legacy;
 #[path = "sandbox_protocol.rs"]
 mod protocol;
 pub use protocol::{
-    ConfigMutationScope, FeedbackOrigin, HostVisibility, PendingRpcKind, SandboxCloneTarget, SandboxEffect,
-    SandboxFeedback, SandboxHit, SandboxMountTarget, SandboxNotice, patch_field_mask, progress_fraction,
+    ConfigMutationScope, FeedbackOrigin, HostVisibility, MountDisplay, PendingRpcKind, SandboxCloneTarget,
+    SandboxEffect, SandboxFeedback, SandboxHit, SandboxMountTarget, SandboxNotice, patch_field_mask, progress_fraction,
 };
 
 /// Live sandbox state held by [`crate::model::workspace::Workspace`].
@@ -57,6 +57,10 @@ pub struct SandboxModel {
     pub confirm_reset_generation: Option<u64>,
     /// Latest structured feedback shown at the foot of the sandbox card.
     pub feedback: Option<SandboxFeedback>,
+    /// Monotonic revision bumped whenever displayed `feedback` changes.
+    pub feedback_rev: u64,
+    /// Monotonic revision bumped whenever any secondary/deferred feedback slot changes.
+    pub secondary_feedback_rev: u64,
     /// True when displayed `feedback` originated from daemon `problems[0]` or a watch error.
     pub feedback_from_problem: bool,
     /// Provenance of displayed `feedback` for exact dismissal.
@@ -157,6 +161,8 @@ impl SandboxModel {
             confirm_reset: false,
             confirm_reset_generation: None,
             feedback: None,
+            feedback_rev: 0,
+            secondary_feedback_rev: 0,
             feedback_from_problem: false,
             feedback_origin: FeedbackOrigin::Direct,
             feedback_op_id: None,
@@ -360,11 +366,11 @@ impl SandboxModel {
         (prev_id != self.verified_id, prev_auth != self.id_authoritative)
     }
 
-    /// Surface deferred operation errors or notices when no error or warning is shown.
+    /// Surface deferred operation errors or notices when no error, warning, or clone confirmation is shown.
     pub(crate) fn advance_deferred_when_clear(&mut self) {
         if !self.feedback.as_ref().is_some_and(SandboxFeedback::is_error)
             && !self.restore_deferred_operation_error()
-            && !self.feedback.as_ref().is_some_and(SandboxFeedback::is_warning_or_error)
+            && !self.feedback.as_ref().is_some_and(SandboxFeedback::blocks_mount_confirmation)
         {
             self.apply_deferred_feedback();
         }
@@ -382,17 +388,6 @@ pub(crate) enum CloneTargetState {
     Matched,
     Unverified,
     Replaced,
-}
-
-/// Structured view of configured vs live VM project mounts for UI rendering.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct MountDisplay {
-    /// Configured mounts paired with `true` when not yet active in the running VM.
-    pub configured: Vec<(SandboxMount, bool)>,
-    /// Mounts removed from config that remain read-write in the running VM until restart.
-    pub removed_still_active: Vec<SandboxMount>,
-    /// True when the VM may be running but the supervisor could not report live mounts.
-    pub unknown_live: bool,
 }
 
 #[cfg(test)]

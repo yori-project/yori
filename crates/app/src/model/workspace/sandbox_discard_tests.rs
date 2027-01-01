@@ -45,7 +45,8 @@ fn discarded_mount_before_reconnect_survives_cleared_operation_baseline() {
     w.on_sandbox(SandboxNotice::Disconnected);
     w.on_sandbox(SandboxNotice::Discarded(SandboxFeedback::MountTargetChanged));
     assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::MountTargetChanged));
-    w.press_sandbox(crate::model::sandbox::SandboxHit::DismissFeedback(SandboxFeedback::MountTargetChanged));
+    let rev = w.sandbox.feedback_rev;
+    w.press_sandbox(crate::model::sandbox::SandboxHit::DismissFeedback(rev, SandboxFeedback::MountTargetChanged));
     assert_eq!(w.sandbox.feedback, None);
     assert_eq!(w.sandbox.pending_discarded_feedback, None);
     w.on_sandbox(SandboxNotice::Connected(3, 3));

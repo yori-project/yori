@@ -1,8 +1,21 @@
 //! UI hit targets, feedback messages, and bridge RPC effects/notices for the local sandbox.
 
-use super::{NetworkMode, SandboxCloned, SandboxConfigPatch, SandboxOperation, SandboxProgress, SandboxState};
+use super::{
+    NetworkMode, SandboxCloned, SandboxConfigPatch, SandboxMount, SandboxOperation, SandboxProgress, SandboxState,
+};
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
+
+/// Structured view of configured vs live VM project mounts for UI rendering.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MountDisplay {
+    /// Configured mounts paired with `true` when not yet active in the running VM.
+    pub configured: Vec<(SandboxMount, bool)>,
+    /// Mounts removed from config that remain read-write in the running VM until restart.
+    pub removed_still_active: Vec<SandboxMount>,
+    /// True when the VM may be running but the supervisor could not report live mounts.
+    pub unknown_live: bool,
+}
 
 /// How `This machine` and the local sandbox appear in the sidebar (`layout.json`).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -80,11 +93,11 @@ pub enum SandboxHit {
     /// bound to the watch epoch, generation, and verified key shown when drawn.
     PickClone(SandboxCloneTarget),
     /// Dismiss the displayed non-problem feedback banner if it still matches
-    /// the feedback drawn on the button, surfacing any deferred refusal or clone.
-    DismissFeedback(SandboxFeedback),
+    /// the revision and feedback drawn on the button, surfacing any deferred refusal or clone.
+    DismissFeedback(u64, SandboxFeedback),
     /// Dismiss the secondary action-failure/clone banner beneath an active
-    /// daemon problem if it still matches the drawn secondary feedback.
-    DismissSecondaryFeedback(SandboxFeedback),
+    /// daemon problem if it still matches the drawn revision and secondary feedback.
+    DismissSecondaryFeedback(u64, SandboxFeedback),
 }
 
 /// Provenance of the currently displayed feedback banner so dismissing it never

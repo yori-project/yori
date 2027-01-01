@@ -52,7 +52,7 @@ impl SandboxModel {
         let bound = target.0.is_some().then_some(target);
         let fb = SandboxFeedback::CloneOutcomeUnknown;
         if self.should_defer_clone_notice(was_current, target_status) {
-            (self.pending_clone_feedback, self.pending_clone_target) = (Some(fb), bound);
+            self.set_pending_clone(Some(fb), bound);
         } else {
             self.set_feedback(Some(fb), bound);
         }
@@ -72,18 +72,20 @@ impl SandboxModel {
     pub fn store_deferred_notice(&mut self, feedback: SandboxFeedback) -> bool {
         if is_clone_feedback(&feedback) {
             if self.can_store_deferred_clone(&feedback) {
-                (self.pending_clone_feedback, self.pending_clone_target) = (Some(feedback), None);
+                self.set_pending_clone(Some(feedback), None);
                 return true;
             }
             return false;
         }
         if matches!(feedback, SandboxFeedback::RequestOutcomeUnknown) {
             self.pending_outcome_unknown = true;
+            self.bump_secondary_rev();
             return false;
         }
         let existing_error = self.pending_discarded_feedback.as_ref().is_some_and(SandboxFeedback::is_error);
         if feedback.is_error() || (!existing_error && self.pending_scoped_refusals.is_empty()) {
             self.pending_discarded_feedback = Some(feedback);
+            self.bump_secondary_rev();
             return true;
         }
         false
@@ -160,8 +162,7 @@ impl SandboxModel {
         };
         let defer_only = self.must_defer_stale_clone(status, action.target.is_some());
         if action.defer || defer_only || !self.snapshot_received {
-            self.pending_clone_feedback = Some(action.feedback.clone());
-            self.pending_clone_target = action.target.clone();
+            self.set_pending_clone(Some(action.feedback.clone()), action.target.clone());
         }
         if !defer_only {
             self.set_feedback(Some(action.feedback), action.target);
@@ -196,14 +197,16 @@ impl SandboxModel {
             self.pending_discarded_feedback.take().map(|fb| (fb, None))
         };
         if let Some((fb, rpc_scope)) = next {
+            self.bump_secondary_rev();
             self.set_feedback(Some(fb), None);
             self.feedback_rpc_scope = rpc_scope;
             if let Some((clone_fb, clone_target)) = valid_clone {
-                (self.pending_clone_feedback, self.pending_clone_target) = (Some(clone_fb), clone_target);
+                self.set_pending_clone(Some(clone_fb), clone_target);
             }
             return;
         }
         if let Some((clone_fb, clone_target)) = valid_clone {
+            self.bump_secondary_rev();
             self.set_feedback(Some(clone_fb), clone_target);
         }
     }
@@ -236,7 +239,7 @@ impl SandboxModel {
                 let fb = self.feedback.take();
                 self.set_feedback(None, None);
                 if self.pending_clone_feedback.is_none() {
-                    (self.pending_clone_feedback, self.pending_clone_target) = (fb, Some((g, k)));
+                    self.set_pending_clone(fb, Some((g, k)));
                 }
             }
             CloneTargetState::Replaced => self.set_feedback(None, None),
@@ -262,6 +265,7 @@ impl SandboxModel {
             self.pending_discarded_feedback = held.unscoped;
         }
         self.pending_outcome_unknown |= held.outcome_unknown;
+        self.bump_secondary_rev();
     }
 
     fn restore_held_deferred_clone(&mut self, held: (Option<SandboxFeedback>, Option<CloneVmTarget>)) {
