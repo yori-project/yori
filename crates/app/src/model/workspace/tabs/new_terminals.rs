@@ -247,13 +247,18 @@ impl Workspace {
         // Its new terminal starts on its machine, solo session or not.
         self.reachable(&place.machine)?;
         self.room_for_a_terminal(&place.machine)?;
+        self.split_fits(pane, axis)?;
+        Ok((place, sp))
+    }
+
+    fn split_fits(&self, pane: PaneId, axis: Axis) -> Result<(), Said> {
         if let Some(mut root) = self.layout.active().map(|t| t.root.clone())
             && root.split(pane, axis, PaneId(u64::MAX))
             && !self.fits(&root)
         {
             return Err(refusals::no_room_for_a_pane(Theirs::number(MIN_COLS), Theirs::number(MIN_ROWS)).into());
         }
-        Ok((place, sp))
+        Ok(())
     }
 
     fn split_target(&self, focused: PaneId) -> Result<(Place, SPaneId), Said> {
