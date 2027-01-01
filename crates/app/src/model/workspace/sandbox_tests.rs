@@ -60,8 +60,11 @@ pub(in super::super) fn running_state(fp: &str) -> SandboxState {
 #[test]
 fn start_stop_follows_live_phase_and_requires_reset_confirmation() {
     let mut w = test_workspace();
+    w.on_sandbox(SandboxNotice::Connected(1, 1));
+    let mut off = running_state("");
+    (off.phase, off.generation, off.state_rev, off.verified_fingerprint) = (SandboxPhase::Off, None, 1, String::new());
+    w.on_sandbox(SandboxNotice::State(Box::new(off.clone())));
     w.effects.clear();
-    w.sandbox.config.enabled = true;
     w.press_sandbox(SandboxHit::Start);
     assert!(matches!(
         w.effects.last(),
@@ -75,9 +78,15 @@ fn start_stop_follows_live_phase_and_requires_reset_confirmation() {
     w.press_sandbox(SandboxHit::Stop);
     assert_eq!(w.effects.len(), count);
 
+    // Complete start via the real Accepted(op_id) + matching outcome snapshot path.
+    w.on_sandbox(SandboxNotice::Accepted(1));
+    off.state_rev = 2;
+    off.last_operation =
+        Some(OperationOutcome { id: 1, kind: SandboxOperation::Start, ok: false, error: Some("stopped".into()) });
+    w.on_sandbox(SandboxNotice::State(Box::new(off)));
+    assert!(!w.sandbox.busy);
+
     // Reset disk requires confirmation first
-    w.on_sandbox(SandboxNotice::Settled(None));
-    w.sandbox.busy = false;
     w.press_sandbox(SandboxHit::AskReset);
     assert!(w.sandbox.confirm_reset);
     assert_eq!(w.effects.len(), count);
@@ -93,7 +102,10 @@ fn start_stop_follows_live_phase_and_requires_reset_confirmation() {
 #[test]
 fn first_start_from_image_missing_immediately_transitions_to_starting_and_streams_progress() {
     let mut w = test_workspace();
-    w.sandbox.phase = SandboxPhase::ImageMissing;
+    w.on_sandbox(SandboxNotice::Connected(1, 1));
+    let mut missing = running_state("");
+    (missing.phase, missing.generation, missing.state_rev) = (SandboxPhase::ImageMissing, None, 1);
+    w.on_sandbox(SandboxNotice::State(Box::new(missing)));
     w.press_sandbox(SandboxHit::Start);
 
     assert_eq!(w.sandbox.phase, SandboxPhase::Starting);
@@ -105,13 +117,15 @@ fn first_start_from_image_missing_immediately_transitions_to_starting_and_stream
     let mut state = running_state("");
     state.phase = SandboxPhase::Starting;
     state.busy = true;
+    state.state_rev = 2;
+    state.active_operation = Some(yori_client::sandbox::ActiveOperation { id: 1, kind: SandboxOperation::Start });
     state.progress = Some(SandboxProgress {
         stage: ProgressStage::DownloadingImage,
         label: "Downloading Linux system image (750 MB / 1.50 GB · 50%)…".into(),
         downloaded_bytes: Some(750),
         total_bytes: Some(1500),
     });
-    w.on_sandbox(SandboxNotice::Settled(None));
+    w.on_sandbox(SandboxNotice::Accepted(1));
     w.on_sandbox(SandboxNotice::State(Box::new(state)));
     assert!((progress_fraction(w.sandbox.progress.as_ref().unwrap()).unwrap() - 0.5).abs() < 0.001);
 }
@@ -159,8 +173,11 @@ fn failed_start_does_not_hide_local_and_visibility_toggle_preserves_star() {
         },
     ]);
     w.machines.set_star(&remote);
+    w.on_sandbox(SandboxNotice::Connected(1, 1));
+    let mut off = running_state("");
+    (off.phase, off.config.enabled, off.state_rev) = (SandboxPhase::Off, false, 1);
+    w.on_sandbox(SandboxNotice::State(Box::new(off)));
     w.sandbox.visibility = HostVisibility::SandboxOnly;
-    w.sandbox.config.enabled = false;
     w.press_sandbox(SandboxHit::Start);
     // Pressing Start must NOT hide This Mac before the VM actually starts.
     assert!(!w.machines.local_hidden());
@@ -168,8 +185,9 @@ fn failed_start_does_not_hide_local_and_visibility_toggle_preserves_star() {
 
     // Once running, SandboxOnly targets sandbox without overwriting user's saved star.
     let mut running = running_state("2222222222222222");
+    running.state_rev = 2;
     running.last_operation = Some(OperationOutcome { id: 1, kind: SandboxOperation::Start, ok: true, error: None });
-    w.on_sandbox(SandboxNotice::Settled(None));
+    w.on_sandbox(SandboxNotice::Accepted(1));
     w.on_sandbox(SandboxNotice::State(Box::new(running)));
     assert!(w.machines.local_hidden());
     assert_eq!(w.machines.starred().id, sb_id);

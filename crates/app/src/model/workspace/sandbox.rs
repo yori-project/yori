@@ -170,7 +170,8 @@ impl Workspace {
     fn on_sandbox_unsupported(&mut self, why: String) {
         self.sandbox.restore_supported |= self.sandbox.supported;
         let sb = &mut self.sandbox;
-        (sb.supported, sb.watch_stopped, sb.initial_loaded, sb.effective_network) = (false, true, true, None);
+        (sb.supported, sb.watch_stopped, sb.initial_loaded, sb.effective_network, sb.effective_mounts) =
+            (false, true, true, None, None);
         (sb.last_authoritative, sb.active_operation, sb.live_verified_id) = (None, None, None);
         self.reset_sandbox_connection_state();
         (self.sandbox.phase, self.sandbox.detail) = (SandboxPhase::Unsupported, why);
@@ -292,6 +293,7 @@ impl Workspace {
 
     fn suspend_stale_live_routing(&mut self, incoming: &SandboxState) {
         self.sandbox.effective_network = incoming.effective_network;
+        self.sandbox.effective_mounts = incoming.effective_mounts.clone();
         let same_live = incoming.phase == SandboxPhase::Running
             && self.sandbox.live_verified_id.as_ref().is_some_and(|id| id.as_str() == incoming.verified_fingerprint);
         if self.sandbox.live_verified_id.is_some() && !same_live {
@@ -341,6 +343,7 @@ impl Workspace {
         sb.detail = if state.detail.is_empty() { state.unsupported_reason.clone() } else { state.detail.clone() };
         (sb.effective_cpus, sb.effective_memory_mib, sb.target_memory_mib, sb.effective_network) =
             (state.effective_cpus, state.effective_memory_mib, state.target_memory_mib, state.effective_network);
+        sb.effective_mounts = state.effective_mounts.clone();
         if state.progress.is_some() || state.phase != SandboxPhase::Running {
             sb.progress = state.progress.clone();
         }

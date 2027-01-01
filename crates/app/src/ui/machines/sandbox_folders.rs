@@ -59,26 +59,47 @@ pub(super) fn draw_action_button(
 }
 
 fn draw_mount_list(ctx: &mut CardCtx, mut y: f32) -> f32 {
-    if ctx.ink.w.sandbox.config.mounts.is_empty() {
+    let display = ctx.ink.w.sandbox.mount_display();
+    if display.configured.is_empty() && display.removed_still_active.is_empty() && !display.unknown_live {
         let muted = ctx.ink.look.theme.ui.muted;
         let none = ctx.ink.look.show(msg::no_mounts());
         text(ctx.ink.s, ctx.ink.fonts, Face::Ui, ctx.small, ctx.left, y, ROW, muted, none);
         return y + ROW;
     }
     let editable = ctx.ink.w.sandbox.snapshot_received && !ctx.ink.w.sandbox.busy;
-    let mounts = ctx.ink.w.sandbox.config.mounts.clone();
     let text_colour = ctx.ink.look.theme.ui.text;
-    for mount in &mounts {
+    let accent = ctx.ink.look.theme.ui.accent;
+    let pending_tag = ctx.ink.look.show(msg::mount_pending_restart());
+    for (mount, pending) in &display.configured {
         let rm_label = ctx.ink.look.show(msg::remove());
         let rm_target = editable.then_some(Target::Sandbox(SandboxHit::RemoveMount {
             guest_name: mount.guest_name.clone(),
             host_path: mount.host_path.clone(),
         }));
         let rm = draw_action_button(ctx, (ctx.right, y + 1.0), rm_label, rm_target, false);
-        let line = format!("/workspace/{}  ←  {}", mount.guest_name, mount.host_path);
+        let line = if *pending {
+            format!("/workspace/{}  ←  {} ({})", mount.guest_name, mount.host_path, pending_tag.text())
+        } else {
+            format!("/workspace/{}  ←  {}", mount.guest_name, mount.host_path)
+        };
         let fit = ctx.ink.fonts.fit(Face::Mono, ctx.small, &line, (rm.x - ctx.left - 8.0).max(0.0));
         let shown = ctx.ink.look.show(Theirs::path(fit));
         text(ctx.ink.s, ctx.ink.fonts, Face::Mono, ctx.small, ctx.left, y, ROW, text_colour, shown);
+        y += ROW;
+    }
+    let active_tag = ctx.ink.look.show(msg::mount_active_until_restart());
+    for mount in &display.removed_still_active {
+        let line = format!("/workspace/{}  ←  {} ({})", mount.guest_name, mount.host_path, active_tag.text());
+        let fit = ctx.ink.fonts.fit(Face::Mono, ctx.small, &line, (ctx.right - ctx.left).max(0.0));
+        let shown = ctx.ink.look.show(Theirs::path(fit));
+        text(ctx.ink.s, ctx.ink.fonts, Face::Mono, ctx.small, ctx.left, y, ROW, accent, shown);
+        y += ROW;
+    }
+    if display.unknown_live {
+        let note = ctx.ink.look.show(msg::mounts_active_unknown());
+        let fit = ctx.ink.fonts.fit(Face::Ui, ctx.small, note.text(), (ctx.right - ctx.left).max(40.0));
+        let shown = ctx.ink.look.show(Theirs::typed(fit));
+        text(ctx.ink.s, ctx.ink.fonts, Face::Ui, ctx.small, ctx.left, y, ROW, accent, shown);
         y += ROW;
     }
     y

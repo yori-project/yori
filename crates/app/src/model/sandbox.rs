@@ -107,6 +107,8 @@ pub struct SandboxModel {
     pub target_memory_mib: Option<u64>,
     /// Live network policy currently enforced by the running VM supervisor, when known.
     pub effective_network: Option<NetworkMode>,
+    /// Live host folder mounts currently active in the running VM, when known.
+    pub effective_mounts: Option<Vec<SandboxMount>>,
     /// True once initial startup no longer waits on a daemon sandbox snapshot.
     pub initial_loaded: bool,
     /// True when startup deferred opening a fallback host shell in `SandboxOnly`.
@@ -163,6 +165,7 @@ impl Default for SandboxModel {
             effective_memory_mib: 0,
             target_memory_mib: None,
             effective_network: None,
+            effective_mounts: None,
             initial_loaded: true,
             deferred_default_shell: false,
             watch_stopped: false,
@@ -246,6 +249,49 @@ impl SandboxModel {
             ),
         }
     }
+    /// True when the VM may currently be running and live policy matters.
+    pub fn is_potentially_live(&self) -> bool {
+        self.snapshot_received
+            && matches!(
+                self.phase,
+                SandboxPhase::Running
+                    | SandboxPhase::Starting
+                    | SandboxPhase::Authenticating
+                    | SandboxPhase::Stopping
+                    | SandboxPhase::SupervisorUnreachable
+                    | SandboxPhase::IdentityMismatch
+                    | SandboxPhase::RecoveryRequired
+                    | SandboxPhase::Error
+            )
+    }
+
+    /// Distinguish active VM mounts from saved config (and explicit unknown state).
+    pub fn mount_display(&self) -> MountDisplay {
+        let potentially_live = self.is_potentially_live();
+        let unknown_live = potentially_live && self.effective_mounts.is_none();
+        let live = if potentially_live { self.effective_mounts.as_deref() } else { None };
+        let configured = self
+            .config
+            .mounts
+            .iter()
+            .map(|m| {
+                let pending = live.is_some_and(|active| !active.contains(m));
+                (m.clone(), pending)
+            })
+            .collect();
+        let removed_still_active = live
+            .map(|active| active.iter().filter(|m| !self.config.mounts.contains(m)).cloned().collect())
+            .unwrap_or_default();
+        MountDisplay { configured, removed_still_active, unknown_live }
+    }
+
+    /// Number of rows rendered inside the mounts list for layout sizing.
+    pub fn mount_list_row_count(&self) -> usize {
+        let d = self.mount_display();
+        let item_rows = d.configured.len() + d.removed_still_active.len();
+        if d.unknown_live { item_rows + 1 } else { item_rows.max(1) }
+    }
+
     /// True while a lifecycle operation or download is actively in progress.
     pub fn is_working(&self) -> bool {
         self.busy
@@ -285,6 +331,17 @@ impl SandboxModel {
     pub fn indeterminate(stage: ProgressStage, label: &str) -> SandboxProgress {
         SandboxProgress { stage, label: label.into(), downloaded_bytes: None, total_bytes: None }
     }
+}
+
+/// Structured view of configured vs live VM project mounts for UI rendering.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MountDisplay {
+    /// Configured mounts paired with `true` when not yet active in the running VM.
+    pub configured: Vec<(SandboxMount, bool)>,
+    /// Mounts removed from config that remain read-write in the running VM until restart.
+    pub removed_still_active: Vec<SandboxMount>,
+    /// True when the VM may be running but the supervisor could not report live mounts.
+    pub unknown_live: bool,
 }
 
 #[cfg(test)]

@@ -63,7 +63,7 @@ fn expanded_section_height(w: &Workspace, header_h: f32, inner: f32) -> f32 {
     if !w.sandbox.snapshot_received {
         return header_h + 44.0 + (ROW + extra_label + 6.0) + feedback_h + 8.0;
     }
-    let mounts_rows = w.sandbox.config.mounts.len().max(1) as f32 * ROW;
+    let mounts_rows = w.sandbox.mount_list_row_count() as f32 * ROW;
     let footer_h = if w.sandbox.confirm_reset { 2.0 * LINE + ROW + 12.0 } else { BUTTON + 10.0 };
     let progress_h = if w.sandbox.is_working() { 14.0 } else { 0.0 };
     let net_note_h = if w.sandbox.has_effective_network_note() { LINE } else { 0.0 };

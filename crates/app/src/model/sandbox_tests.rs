@@ -370,3 +370,27 @@ fn agent_machine_filter_uses_effective_sandbox_target_and_config_edit_keeps_defe
     w.on_sandbox(SandboxNotice::Settled(Some(Box::new(cleared))));
     assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::Error("start failed earlier".into())));
 }
+
+#[test]
+fn mount_display_distinguishes_active_removed_pending_and_unknown_mounts() {
+    let (mut w, _) = workspace_with_host_pane_and_split_agent();
+    w.on_sandbox(SandboxNotice::Connected(1, 1));
+    let m_live = SandboxMount { host_path: "/tmp/live".into(), guest_name: "live".into() };
+    let m_new = SandboxMount { host_path: "/tmp/new".into(), guest_name: "new".into() };
+    let mut state = running_test_state(1);
+    state.config.mounts = vec![m_new.clone()];
+    state.effective_mounts = Some(vec![m_live.clone()]);
+    w.on_sandbox(SandboxNotice::State(Box::new(state.clone())));
+    let d = w.sandbox.mount_display();
+    assert_eq!(d.configured, vec![(m_new, true)]);
+    assert_eq!(d.removed_still_active, vec![m_live]);
+    assert!(!d.unknown_live && w.sandbox.mount_list_row_count() == 2);
+
+    state.state_rev = 2;
+    state.config.mounts.clear();
+    state.effective_mounts = None;
+    w.on_sandbox(SandboxNotice::State(Box::new(state)));
+    let unknown = w.sandbox.mount_display();
+    assert!(unknown.unknown_live && unknown.configured.is_empty() && unknown.removed_still_active.is_empty());
+    assert_eq!(w.sandbox.mount_list_row_count(), 1);
+}
