@@ -41,6 +41,10 @@ impl Workspace {
             self.sandbox.dismiss_feedback();
             return;
         }
+        if hit == SandboxHit::DismissSecondaryFeedback {
+            self.sandbox.dismiss_secondary_feedback();
+            return;
+        }
         if let SandboxHit::Visibility(vis) = hit {
             self.clear_reset_confirmation();
             self.set_sandbox_visibility(vis);

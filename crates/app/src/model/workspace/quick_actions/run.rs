@@ -248,24 +248,34 @@ impl Workspace {
     }
 
     fn open_panel(&mut self, panel: Panel, spot: &Spot) -> Result<(), String> {
-        let res = match (panel, &spot.row) {
-            (Panel::Changes, Some(row)) => self.open_changes_of(
+        let res = match panel {
+            Panel::Changes => return self.open_changes_panel(spot),
+            Panel::Worktrees => self.open_worktrees(&spot.machine),
+            Panel::Folders => self.run(Command::ToggleFolders, &[spot.machine.to_string()]),
+            Panel::History => {
+                let key = self.session_at(spot)?;
+                self.open_history(&key.machine, &key.session)
+            }
+            Panel::Chat => self.run(Command::Chat, &[]),
+            Panel::Agents => self.run(Command::AgentsView, &[]),
+            Panel::Settings => self.run(Command::Settings, &[]),
+            Panel::RemoteDesktop => self.open_remote_desktop_panel(spot),
+        };
+        res.map_err(|why| self.languages.show(&why).text().to_owned())
+    }
+
+    fn open_changes_panel(&mut self, spot: &Spot) -> Result<(), String> {
+        let res = match &spot.row {
+            Some(row) => self.open_changes_of(
                 &spot.machine,
                 row.folder.clone()?,
                 Origin { place: None, host: None, focus: Focus::User },
                 None,
             ),
-            (Panel::Changes, None) => self.open_changes(),
-            (Panel::Worktrees, _) => self.open_worktrees(&spot.machine),
-            (Panel::Folders, _) => self.run(Command::ToggleFolders, &[spot.machine.to_string()]),
-            (Panel::History, _) => {
-                let key = self.session_at(spot)?;
-                self.open_history(&key.machine, &key.session)
+            None => {
+                self.require_menu_pane(spot)?;
+                self.open_changes()
             }
-            (Panel::Chat, _) => self.run(Command::Chat, &[]),
-            (Panel::Agents, _) => self.run(Command::AgentsView, &[]),
-            (Panel::Settings, _) => self.run(Command::Settings, &[]),
-            (Panel::RemoteDesktop, _) => self.open_remote_desktop_panel(spot),
         };
         res.map_err(|why| self.languages.show(&why).text().to_owned())
     }

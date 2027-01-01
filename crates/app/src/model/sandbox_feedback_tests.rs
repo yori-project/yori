@@ -1650,10 +1650,64 @@ fn menu_session_panels_keep_eligibility_and_disconnected_dismiss_hide_unverified
         (Some(2), Some("k2".into())),
         true,
     );
-    w.on_sandbox(SandboxNotice::Unavailable("daemon restarting".into()));
+    w.on_sandbox(SandboxNotice::Disconnected);
     w.sandbox.record_discarded_feedback(SandboxFeedback::MountTargetChanged, false);
-    w.sandbox.set_feedback(Some(SandboxFeedback::MountTargetChanged), None);
+    assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::MountTargetChanged));
     w.press_sandbox(SandboxHit::DismissFeedback);
     assert_eq!(w.sandbox.feedback, None, "must not surface unverified clone while disconnected");
     assert!(w.sandbox.pending_clone_feedback.is_some());
+}
+
+#[test]
+fn closed_pane_bar_and_changes_menu_reject_stale_targets_and_secondary_feedback_surfaces_behind_problem() {
+    use crate::model::quick_actions::{Builtin, Panel, Placed, Surface};
+    use crate::model::sandbox::{ConfigMutationScope, SandboxFeedback, SandboxHit, SandboxNotice};
+    use crate::model::workspace::quick_actions::{PressedAt, QuickTarget};
+    let (mut w, pane) = crate::model::workspace::tests::connected_one();
+    let local_id = w.machines.local_id().clone();
+    w.panes.get_mut(&pane).unwrap().folder = Some("/tmp/host-repo".into());
+    // Detached pane still in `self.panes` but gone from `self.layout` must be rejected.
+    let detached = crate::model::layout::PaneId(999);
+    let mut ghost = crate::model::pane::Pane::new(detached, w.panes[&pane].cells);
+    ghost.machine = local_id.clone();
+    w.panes.insert(detached, ghost);
+    assert!(w.run_quick_action(&Placed::Builtin(Builtin::SplitDown), &PressedAt::PaneBar(detached)).is_err());
+
+    // Changes in sandbox NewTabMenu with host pane focused must be Unresolved & dimmed.
+    let (sb_fp, sb_id) = ("2222222222222222", crate::model::machines::MachineId::new("2222222222222222"));
+    w.on_machines(vec![sandbox_machine(sb_fp)]);
+    w.quick_actions.file.surfaces = crate::model::quick_actions::parse(
+        &format!("[surfaces]\nnew_tab_menu = [\"{}\"]\n", Placed::Panel(Panel::Changes).word()),
+        &crate::model::quick_actions::Surfaces::default(),
+    )
+    .unwrap()
+    .surfaces;
+    let ch = w
+        .quick_buttons(Surface::NewTabMenu, &PressedAt::NewTabMenu(sb_id.clone()))
+        .into_iter()
+        .find(|b| b.placed == Placed::Panel(Panel::Changes))
+        .unwrap();
+    assert_eq!(ch.target, QuickTarget::Unresolved);
+    assert!(ch.dimmed.is_some());
+    assert!(w.run_quick_action(&Placed::Panel(Panel::Changes), &PressedAt::NewTabMenu(sb_id)).is_err());
+
+    // Persistent problem keeps active diagnostic AND exposes queued refusal as dismissible secondary feedback.
+    w.on_sandbox(SandboxNotice::Connected(1, 1));
+    let mut prob = running_state(1, 2, "k2", vec![], vec![]);
+    prob.problems = vec!["missing mount /Volumes/disk".into()];
+    w.on_sandbox(SandboxNotice::State(Box::new(prob)));
+    w.sandbox.record_stale_rpc_failure("permission denied".into(), Some(ConfigMutationScope::Patch(1)));
+    assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::Error("missing mount /Volumes/disk".into())));
+    assert_eq!(w.sandbox.secondary_feedback(), Some(&SandboxFeedback::Error("permission denied".into())));
+    w.press_sandbox(SandboxHit::DismissSecondaryFeedback);
+    assert_eq!(w.sandbox.secondary_feedback(), None);
+    assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::Error("missing mount /Volumes/disk".into())));
+
+    // Dismissing a direct config refusal with identical text must preserve an independent deferred clone error.
+    w.on_sandbox(SandboxNotice::State(Box::new(running_state(2, 2, "k2", vec![], vec![]))));
+    w.sandbox.record_stale_rpc_failure("permission denied".into(), Some(ConfigMutationScope::Patch(1)));
+    w.sandbox.record_live_clone_outcome(Err("permission denied".into()), (Some(2), Some("k2".into())), true);
+    w.press_sandbox(SandboxHit::DismissFeedback);
+    assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::Error("permission denied".into())));
+    let _ = local_id;
 }

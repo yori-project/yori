@@ -142,6 +142,7 @@ impl Workspace {
                 (at.machine.clone(), Some(self.entry_spot(at, *folder)), None, false, false)
             }
             PressedAt::PaneBar(pane) => {
+                self.layout.tab_of(*pane)?;
                 let p = self.panes.get(pane)?;
                 (p.machine.clone(), None, Some(*pane), true, false)
             }

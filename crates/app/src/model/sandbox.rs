@@ -16,8 +16,8 @@ mod legacy;
 #[path = "sandbox_protocol.rs"]
 mod protocol;
 pub use protocol::{
-    ConfigMutationScope, HostVisibility, PendingRpcKind, SandboxCloneTarget, SandboxEffect, SandboxFeedback,
-    SandboxHit, SandboxMountTarget, SandboxNotice, patch_field_mask, progress_fraction,
+    ConfigMutationScope, FeedbackOrigin, HostVisibility, PendingRpcKind, SandboxCloneTarget, SandboxEffect,
+    SandboxFeedback, SandboxHit, SandboxMountTarget, SandboxNotice, patch_field_mask, progress_fraction,
 };
 
 /// Live sandbox state held by [`crate::model::workspace::Workspace`].
@@ -57,8 +57,10 @@ pub struct SandboxModel {
     pub confirm_reset_generation: Option<u64>,
     /// Latest structured feedback shown at the foot of the sandbox card.
     pub feedback: Option<SandboxFeedback>,
-    /// True when the currently displayed `feedback` originated from daemon `problems[0]` or a watch error.
+    /// True when displayed `feedback` originated from daemon `problems[0]` or a watch error.
     pub feedback_from_problem: bool,
+    /// Provenance of displayed `feedback` for exact dismissal.
+    pub(crate) feedback_origin: FeedbackOrigin,
     /// Operation ID that produced the current non-problem `feedback` error, if any.
     pub feedback_op_id: Option<u64>,
     /// Mutation scope of a displayed RPC refusal (`Some(None)` when unscoped) to preserve across reconnects.
@@ -154,6 +156,7 @@ impl SandboxModel {
             confirm_reset_generation: None,
             feedback: None,
             feedback_from_problem: false,
+            feedback_origin: FeedbackOrigin::Direct,
             feedback_op_id: None,
             feedback_rpc_scope: None,
             deferred_operation_error: None,
@@ -192,12 +195,8 @@ impl SandboxModel {
 
     /// Initialize sandbox UI state from `layout.json` (skipping legacy reads on unsupported hosts).
     pub fn load_initial(saved_visibility: Option<&OrUnknown<HostVisibility>>, saved_id: Option<&str>) -> Self {
-        Self::load_initial_from(
-            saved_visibility,
-            saved_id,
-            &crate::paths::Paths::from_env(),
-            cfg!(all(target_os = "macos", target_arch = "aarch64")),
-        )
+        let supported = cfg!(all(target_os = "macos", target_arch = "aarch64"));
+        Self::load_initial_from(saved_visibility, saved_id, &crate::paths::Paths::from_env(), supported)
     }
 
     pub(crate) fn load_initial_from(

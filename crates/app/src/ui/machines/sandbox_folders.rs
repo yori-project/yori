@@ -165,7 +165,7 @@ fn network_mode_label(mode: NetworkMode) -> Option<crate::language::Message> {
 
 pub(super) fn draw_feedback(ctx: &mut CardCtx, y: f32) -> f32 {
     let ui = &ctx.ink.look.theme.ui;
-    if let Some(
+    let next_y = if let Some(
         fb @ (SandboxFeedback::Error(_)
         | SandboxFeedback::OperationFailed
         | SandboxFeedback::CloneTargetChanged
@@ -178,7 +178,8 @@ pub(super) fn draw_feedback(ctx: &mut CardCtx, y: f32) -> f32 {
     ) = &ctx.ink.w.sandbox.feedback
     {
         let (colour, shown) = feedback_shown(fb, ctx.ink.look);
-        draw_dismissible_feedback(ctx, y, colour, shown, ctx.ink.w.sandbox.can_dismiss_feedback());
+        let hit = ctx.ink.w.sandbox.can_dismiss_feedback().then_some(SandboxHit::DismissFeedback);
+        draw_dismissible_feedback(ctx, y, colour, shown, hit);
         y + LINE + 4.0
     } else if ctx.ink.w.sandbox.snapshot_received && ctx.ink.w.sandbox.restart_needed && ctx.ink.w.sandbox.is_running()
     {
@@ -187,10 +188,18 @@ pub(super) fn draw_feedback(ctx: &mut CardCtx, y: f32) -> f32 {
         y + LINE + 4.0
     } else if let Some(fb) = &ctx.ink.w.sandbox.feedback {
         let (colour, shown) = feedback_shown(fb, ctx.ink.look);
-        draw_dismissible_feedback(ctx, y, colour, shown, ctx.ink.w.sandbox.can_dismiss_feedback());
+        let hit = ctx.ink.w.sandbox.can_dismiss_feedback().then_some(SandboxHit::DismissFeedback);
+        draw_dismissible_feedback(ctx, y, colour, shown, hit);
         y + LINE + 4.0
     } else {
         y
+    };
+    if let Some(secondary) = ctx.ink.w.sandbox.secondary_feedback().cloned() {
+        let (colour, shown) = feedback_shown(&secondary, ctx.ink.look);
+        draw_dismissible_feedback(ctx, next_y, colour, shown, Some(SandboxHit::DismissSecondaryFeedback));
+        next_y + LINE + 4.0
+    } else {
+        next_y
     }
 }
 
@@ -199,14 +208,14 @@ fn draw_dismissible_feedback(
     y: f32,
     colour: crate::model::theme::Rgba,
     shown: Shown,
-    dismissible: bool,
+    dismiss_hit: Option<SandboxHit>,
 ) {
-    let dismiss_w = if dismissible { 20.0 } else { 0.0 };
+    let dismiss_w = if dismiss_hit.is_some() { 20.0 } else { 0.0 };
     let max_w = (ctx.right - ctx.left - dismiss_w).max(40.0);
     let fit = ctx.ink.fonts.fit(Face::Ui, ctx.small, shown.text(), max_w);
     let fitted = ctx.ink.look.show(Theirs::typed(fit));
     text(ctx.ink.s, ctx.ink.fonts, Face::Ui, ctx.small, ctx.left, y, LINE, colour, fitted);
-    if dismissible {
+    if let Some(hit) = dismiss_hit {
         let btn = Rect::new(ctx.right - 18.0, y, 18.0, LINE);
         text(
             ctx.ink.s,
@@ -219,7 +228,7 @@ fn draw_dismissible_feedback(
             ctx.ink.look.theme.ui.label,
             ctx.ink.look.show(Theirs::typed("×")),
         );
-        ctx.ink.s.hit_area(btn, Target::Sandbox(SandboxHit::DismissFeedback), ctx.ink.look.show(msg::dismiss()));
+        ctx.ink.s.hit_area(btn, Target::Sandbox(hit), ctx.ink.look.show(msg::dismiss()));
     }
 }
 

@@ -59,7 +59,9 @@ pub(super) fn sandbox_section_height(w: &Workspace, look: &Look, fonts: &mut Fon
 
 fn expanded_section_height(w: &Workspace, header_h: f32, inner: f32) -> f32 {
     let extra_label = if inner < WIDE { LINE } else { 0.0 };
-    let feedback_h = if w.sandbox.feedback.is_some() || w.sandbox.restart_needed { LINE + 4.0 } else { 0.0 };
+    let primary_fb = if w.sandbox.feedback.is_some() || w.sandbox.restart_needed { LINE + 4.0 } else { 0.0 };
+    let secondary_fb = if w.sandbox.secondary_feedback().is_some() { LINE + 4.0 } else { 0.0 };
+    let feedback_h = primary_fb + secondary_fb;
     if !w.sandbox.snapshot_received {
         return header_h + 44.0 + (ROW + extra_label + 6.0) + feedback_h + 8.0;
     }

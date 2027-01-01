@@ -15,9 +15,10 @@ impl SandboxModel {
             self.feedback,
             self.feedback_target,
             self.feedback_from_problem,
+            self.feedback_origin,
             self.feedback_op_id,
             self.feedback_rpc_scope,
-        ) = (feedback, target, false, None, None);
+        ) = (feedback, target, false, super::FeedbackOrigin::Direct, None, None);
     }
 
     /// Stash a failed operation error behind a temporary problem or disconnect.
@@ -169,15 +170,66 @@ impl SandboxModel {
         if !self.can_dismiss_feedback() {
             return;
         }
-        let dismissed = self.feedback.clone();
-        if self.pending_discarded_feedback == dismissed {
-            self.pending_discarded_feedback = None;
-        }
-        if self.pending_clone_feedback == dismissed {
-            (self.pending_clone_feedback, self.pending_clone_target) = (None, None);
+        match self.feedback_origin {
+            super::FeedbackOrigin::Direct => {}
+            super::FeedbackOrigin::MirrorsDiscarded => self.pending_discarded_feedback = None,
+            super::FeedbackOrigin::MirrorsClone => {
+                (self.pending_clone_feedback, self.pending_clone_target) = (None, None);
+            }
         }
         self.set_feedback(None, None);
         self.apply_deferred_feedback();
+    }
+
+    /// Next queued action refusal or verified clone outcome waiting behind an
+    /// active daemon problem so failures remain visible alongside persistent diagnostics.
+    pub fn secondary_feedback(&self) -> Option<&SandboxFeedback> {
+        if !self.feedback_from_problem {
+            return None;
+        }
+        self.deferred_operation_error
+            .as_ref()
+            .map(|(_, fb)| fb)
+            .or_else(|| self.pending_scoped_refusals.first().map(|(_, fb)| fb))
+            .or(self.pending_discarded_feedback.as_ref())
+            .or_else(|| self.verified_pending_clone_feedback())
+    }
+
+    /// Dismiss the currently displayed secondary action refusal or clone outcome
+    /// without clearing the active daemon problem above it.
+    pub fn dismiss_secondary_feedback(&mut self) {
+        if !self.feedback_from_problem {
+            return;
+        }
+        if self.deferred_operation_error.take().is_some() {
+            return;
+        }
+        if !self.pending_scoped_refusals.is_empty() {
+            self.pending_scoped_refusals.remove(0);
+            return;
+        }
+        if self.pending_discarded_feedback.take().is_some() {
+            return;
+        }
+        if self.verified_pending_clone_feedback().is_some() {
+            (self.pending_clone_feedback, self.pending_clone_target) = (None, None);
+        }
+    }
+
+    fn verified_pending_clone_feedback(&self) -> Option<&SandboxFeedback> {
+        let fb = self.pending_clone_feedback.as_ref()?;
+        let target_required = matches!(fb, SandboxFeedback::Cloned { .. }) || self.pending_clone_target.is_some();
+        if !target_required {
+            return Some(fb);
+        }
+        if !self.snapshot_received {
+            return None;
+        }
+        let matched = self
+            .pending_clone_target
+            .as_ref()
+            .is_some_and(|(g, k)| self.check_clone_target_state(*g, k.as_deref()) == CloneTargetState::Matched);
+        matched.then_some(fb)
     }
 
     /// Apply a live clone outcome while preserving active diagnostics and deferring unverified targets.

@@ -211,16 +211,7 @@ impl Workspace {
     fn panel_refused(&self, panel: Panel, spot: &Spot) -> Option<String> {
         let said = |s: crate::language::Said| self.languages.show(&s).text().to_owned();
         match panel {
-            Panel::Changes => match (&spot.row, spot.pane) {
-                (Some(row), _) => {
-                    self.refused_on(&spot.machine).map(said).or_else(|| row.folder.as_ref().err().cloned())
-                }
-                (None, Some(pane)) => self
-                    .refused_on(&spot.machine)
-                    .map(said)
-                    .or_else(|| self.pane_folder(pane).is_none().then(|| "this pane's folder isn't known yet".into())),
-                (None, None) => self.changes_refused().map(said),
-            },
+            Panel::Changes => self.changes_panel_refused(spot),
             Panel::Worktrees => self.worktrees_refused(&spot.machine).map(said),
             Panel::Folders => self.owned_machine(spot.machine.as_str()).err().map(said),
             Panel::History => match self.session_at(spot) {
@@ -239,6 +230,23 @@ impl Workspace {
             return Some("only available on remote machines".into());
         }
         self.owned_machine(machine.as_str()).err().map(said).or_else(|| self.reachable(machine).err().map(said))
+    }
+
+    fn changes_panel_refused(&self, spot: &Spot) -> Option<String> {
+        let said = |s: crate::language::Said| self.languages.show(&s).text().to_owned();
+        if let Some(row) = &spot.row {
+            return self.refused_on(&spot.machine).map(said).or_else(|| row.folder.as_ref().err().cloned());
+        }
+        if let Some(pane) = self.resolved_action_pane(spot) {
+            return self
+                .refused_on(&spot.machine)
+                .map(said)
+                .or_else(|| self.pane_folder(pane).is_none().then(|| "this pane's folder isn't known yet".into()));
+        }
+        if spot.new_tab_menu {
+            return Some(format!("there's no focused terminal on {}", spot.on));
+        }
+        self.changes_refused().map(said)
     }
 
     fn builtin_refused(&self, builtin: Builtin, spot: &Spot) -> Option<String> {

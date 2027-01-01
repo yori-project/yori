@@ -121,11 +121,11 @@ impl Workspace {
         }
     }
 
-    /// Resolve the pane acted on by pane-dependent quick actions, requiring a
-    /// `+` new-tab menu's focused pane to actually belong to `spot.machine`.
+    /// Resolve the pane acted on by pane-dependent quick actions, requiring the
+    /// pane to still exist in the layout and a `+` menu pane to belong to `spot.machine`.
     pub(super) fn resolved_action_pane(&self, spot: &Spot) -> Option<PaneId> {
         if let Some(pane) = spot.pane {
-            return Some(pane);
+            return self.layout.tab_of(pane).map(|_| pane);
         }
         if spot.new_tab_menu {
             return self
@@ -138,7 +138,7 @@ impl Workspace {
 
     fn panel_quick_target(&self, panel: Panel, spot: &Spot) -> QuickTarget {
         match panel {
-            Panel::Changes => self.path_target(&spot.machine, self.folder_at(spot)),
+            Panel::Changes => self.changes_quick_target(spot),
             Panel::Worktrees | Panel::Folders => QuickTarget::Machine(spot.machine.clone()),
             Panel::RemoteDesktop => {
                 spot.pane.map_or_else(|| QuickTarget::Machine(spot.machine.clone()), QuickTarget::Pane)
@@ -148,6 +148,20 @@ impl Workspace {
                 .map_or(QuickTarget::Unresolved, |key| QuickTarget::Session(key.machine, key.session)),
             Panel::Agents | Panel::Settings => QuickTarget::Fixed,
         }
+    }
+
+    fn changes_quick_target(&self, spot: &Spot) -> QuickTarget {
+        if spot.row.is_some() {
+            return self.path_target(&spot.machine, self.folder_at(spot));
+        }
+        let pane = if spot.pane.is_some() || spot.new_tab_menu {
+            self.resolved_action_pane(spot)
+        } else {
+            self.layout.focused()
+        };
+        pane.and_then(|id| self.panes.get(&id))
+            .and_then(|p| p.folder.as_deref().map(|f| QuickTarget::Path(p.machine.clone(), PathBuf::from(f))))
+            .unwrap_or(QuickTarget::Unresolved)
     }
 
     fn path_target(&self, machine: &MachineId, path: Result<PathBuf, String>) -> QuickTarget {

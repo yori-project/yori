@@ -14,10 +14,18 @@ impl SandboxModel {
             self.store_deferred_notice(feedback);
             return;
         }
-        if !self.snapshot_received || feedback == SandboxFeedback::CloneOutcomeUnknown {
+        let origin = if !self.snapshot_received || feedback == SandboxFeedback::CloneOutcomeUnknown {
             self.store_deferred_notice(feedback.clone());
-        }
+            if is_clone_feedback(&feedback) {
+                super::super::FeedbackOrigin::MirrorsClone
+            } else {
+                super::super::FeedbackOrigin::MirrorsDiscarded
+            }
+        } else {
+            super::super::FeedbackOrigin::Direct
+        };
         self.set_feedback(Some(feedback), None);
+        self.feedback_origin = origin;
     }
 
     /// Preserve outcome-unknown feedback from a disconnected RPC until reconnect.

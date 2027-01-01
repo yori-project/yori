@@ -82,6 +82,22 @@ pub enum SandboxHit {
     /// Dismiss the currently displayed non-problem feedback banner and surface
     /// any deferred refusal or clone outcome behind it.
     DismissFeedback,
+    /// Dismiss the secondary action-failure/clone banner shown beneath an active
+    /// daemon problem without clearing the persistent problem itself.
+    DismissSecondaryFeedback,
+}
+
+/// Provenance of the currently displayed feedback banner so dismissing it never
+/// drops an unrelated deferred failure that happens to carry identical text.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum FeedbackOrigin {
+    /// Displayed directly without mirroring a deferred slot.
+    #[default]
+    Direct,
+    /// Mirrors `pending_discarded_feedback` across disconnect.
+    MirrorsDiscarded,
+    /// Mirrors `pending_clone_feedback` across disconnect.
+    MirrorsClone,
 }
 
 /// Structured user-facing feedback rendered through the active language pack.
