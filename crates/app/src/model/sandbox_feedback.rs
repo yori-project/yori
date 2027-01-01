@@ -94,9 +94,7 @@ impl SandboxModel {
     fn preserves_deferred_refusal(&self, kind: &PendingRpcKind) -> bool {
         let Some(scope) = kind.config_scope() else { return false };
         let overlaps = self.pending_discarded_scope.as_ref().is_some_and(|prev| prev.overlaps(scope));
-        self.feedback_from_problem
-            && self.pending_discarded_feedback.as_ref().is_some_and(SandboxFeedback::is_error)
-            && !overlaps
+        self.pending_discarded_feedback.as_ref().is_some_and(SandboxFeedback::is_error) && !overlaps
     }
 
     /// True when `ws` carries a daemon problem or an unseen failed operation.

@@ -490,6 +490,32 @@ fn live_clone_defers_while_authenticating_stale_mount_refusal_survives_running_a
     w.sandbox.record_client_notice(SandboxFeedback::MountTargetChanged);
     assert_eq!(w.sandbox.pending_discarded_feedback, Some(SandboxFeedback::Error("remove refused".into())));
     assert_eq!(w.sandbox.pending_discarded_scope, Some(scope));
+
+    // 4. Deferred RPC refusal behind a failed lifecycle operation survives an unrelated config edit.
+    w.sandbox.set_feedback(None, None);
+    (w.sandbox.pending_discarded_feedback, w.sandbox.pending_discarded_scope) = (None, None);
+    assert!(w.sandbox.apply_operation_outcome(OperationOutcome {
+        id: 9,
+        kind: SandboxOperation::Start,
+        ok: false,
+        error: Some("start failed".into()),
+    }));
+    w.sandbox.record_live_rpc_failure(
+        "add mount refused".into(),
+        false,
+        Some(ConfigMutationScope::AddMount("/tmp/proj".into())),
+    );
+    w.sandbox.prepare_queued_effect(&crate::model::sandbox::SandboxEffect::PatchConfig(
+        crate::model::sandbox::SandboxConfigPatch {
+            network: Some(super::super::NetworkMode::Offline),
+            ..Default::default()
+        },
+    ));
+    assert_eq!(w.sandbox.pending_discarded_feedback, Some(SandboxFeedback::Error("add mount refused".into())));
+    (w.sandbox.pending_rpcs, w.sandbox.busy) = (0, false);
+    w.sandbox.pending_rpc_kinds.clear();
+    w.sandbox.apply_deferred_feedback();
+    assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::Error("add mount refused".into())));
 }
 
 #[test]
