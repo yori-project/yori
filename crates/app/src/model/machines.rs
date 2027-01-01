@@ -232,12 +232,13 @@ impl Machines {
     /// order, then the rest as their daemon listed them.
     fn sort(&mut self) {
         let order = &self.order;
+        let local_sandbox = self.sandbox_id.as_ref();
         let local = self.list.remove(0);
         let mut rest: Vec<(usize, MachineView)> = self.list.drain(..).enumerate().collect();
         rest.sort_by_key(|(i, m)| {
             if let Some(pos) = order.iter().position(|o| o == &m.id) {
                 (1, pos, *i)
-            } else if m.is_sandbox {
+            } else if local_sandbox == Some(&m.id) {
                 (0, 0, *i)
             } else {
                 (2, 0, *i)

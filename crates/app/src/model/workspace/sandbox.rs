@@ -187,11 +187,8 @@ impl Workspace {
         let mut preserve_buffered_error = false;
         if self.sandbox.pending_rpcs == 0 {
             if let Some(ws) = self.sandbox.pending_watch_state.take() {
-                let had_problem = !ws.problems.is_empty();
-                let had_failed_op =
-                    ws.last_operation.as_ref().is_some_and(|op| op.id > self.sandbox.seen_operation_id && !op.ok);
+                preserve_buffered_error = self.sandbox.snapshot_has_new_error(&ws);
                 self.apply_daemon_sandbox_state(ws);
-                preserve_buffered_error = had_problem || had_failed_op;
             } else {
                 self.restore_authoritative_sandbox_state();
             }
@@ -210,15 +207,17 @@ impl Workspace {
             let matches = self.clone_target_matches(target.0, target.1.as_deref());
             return self.sandbox.record_stale_clone_outcome(result, target, matches);
         }
+        let mut preserve_buffered_error = false;
         if self.sandbox.pending_rpcs == 0 {
             if let Some(ws) = self.sandbox.pending_watch_state.take() {
+                preserve_buffered_error = self.sandbox.snapshot_has_new_error(&ws);
                 self.apply_daemon_sandbox_state(ws);
             } else {
                 (self.sandbox.busy, self.sandbox.progress) = (false, None);
             }
         }
         let target_matches = self.clone_target_matches(target.0, target.1.as_deref());
-        self.sandbox.record_live_clone_outcome(result, target, target_matches);
+        self.sandbox.record_live_clone_outcome(result, target, target_matches, preserve_buffered_error);
         if self.sandbox.pending_rpcs == 0 {
             self.sync_sandbox_machine_state();
             self.try_open_deferred_default_shell();

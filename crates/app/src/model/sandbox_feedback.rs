@@ -69,13 +69,19 @@ impl SandboxModel {
         true
     }
 
+    /// True when `ws` carries a daemon problem or an unseen failed operation.
+    pub fn snapshot_has_new_error(&self, ws: &super::SandboxState) -> bool {
+        !ws.problems.is_empty() || ws.last_operation.as_ref().is_some_and(|op| op.id > self.seen_operation_id && !op.ok)
+    }
+
     /// Apply a live (current-connection) clone outcome, preserving replacement VM
-    /// diagnostics when the clone's originating target no longer matches.
+    /// diagnostics and any active daemon problem or failed operation.
     pub fn record_live_clone_outcome(
         &mut self,
         result: Result<SandboxCloned, String>,
         target: (Option<u64>, Option<String>),
         target_matches: bool,
+        preserve_buffered_error: bool,
     ) {
         if self.pending_rpcs > 0 {
             return;
@@ -85,8 +91,14 @@ impl SandboxModel {
             Ok(_) => {}
             Err(err) => {
                 let target_changed = target.0.is_some() && !target_matches;
-                if !target_changed || self.feedback.is_none() {
-                    self.set_feedback(Some(Self::rpc_error_feedback(err)), None);
+                if target_changed {
+                    if self.feedback.is_none() {
+                        self.set_feedback(Some(Self::rpc_error_feedback(err)), None);
+                    }
+                } else {
+                    let active_diag =
+                        preserve_buffered_error || self.feedback_from_problem || self.feedback_op_id.is_some();
+                    self.record_live_rpc_failure(err, active_diag);
                 }
             }
         }
@@ -243,8 +255,16 @@ mod tests {
         let repl_err = SandboxFeedback::Error("replacement VM boot failed".into());
         sb.set_feedback(Some(repl_err.clone()), None);
         // Live clone refusal from replaced gen 1 must not erase gen 2's diagnostic.
-        sb.record_live_clone_outcome(Err("gen 1 refused".into()), (Some(1), Some("k1".into())), false);
+        sb.record_live_clone_outcome(Err("gen 1 refused".into()), (Some(1), Some("k1".into())), false, false);
+        assert_eq!(sb.feedback, Some(repl_err.clone()));
+
+        // Same-target live clone refusal must defer behind an active daemon diagnostic.
+        sb.feedback_from_problem = true;
+        sb.record_live_clone_outcome(Err("clone denied".into()), (Some(2), Some("k2".into())), true, true);
         assert_eq!(sb.feedback, Some(repl_err));
+        assert_eq!(sb.pending_discarded_feedback, Some(SandboxFeedback::Error("clone denied".into())));
+        sb.feedback_from_problem = false;
+        sb.pending_discarded_feedback = None;
 
         // Stale clone A success after reconnect while clone B is pending must not defer CloneOutcomeUnknown.
         sb.set_feedback(None, None);
@@ -260,8 +280,44 @@ mod tests {
             Ok(SandboxCloned { guest_path: "/home/yori/projects/b".into(), method: "git".into() }),
             (Some(2), Some("k2".into())),
             true,
+            false,
         );
         assert_eq!(sb.feedback, Some(SandboxFeedback::Cloned { guest_path: "/home/yori/projects/b".into() }));
         assert_eq!(sb.pending_discarded_feedback, None);
+    }
+
+    #[test]
+    fn remote_sandbox_flag_does_not_jump_ahead_of_ordered_servers() {
+        let mut machines = crate::model::machines::Machines::new("mac".into());
+        let srv_id = crate::model::machines::MachineId::new("1111111111111111");
+        let remote_sb_id = crate::model::machines::MachineId::new("2222222222222222");
+        machines.order = vec![srv_id.clone()];
+        machines.set_dialed(vec![
+            yori_client::Machine {
+                name: "prod".into(),
+                fingerprint: yori_client::Fingerprint::parse("1111111111111111").unwrap(),
+                addresses: vec!["10.0.0.2:4710".into()],
+                gives: yori_client::Gives::Owner,
+                ssh: None,
+                last_seen: None,
+                let_in: Vec::new(),
+                relay: None,
+                is_sandbox: false,
+            },
+            yori_client::Machine {
+                name: "remote-sandbox".into(),
+                fingerprint: yori_client::Fingerprint::parse("2222222222222222").unwrap(),
+                addresses: vec!["10.0.0.3:4710".into()],
+                gives: yori_client::Gives::Owner,
+                ssh: None,
+                last_seen: None,
+                let_in: Vec::new(),
+                relay: None,
+                is_sandbox: true,
+            },
+        ]);
+        machines.remote_only = true;
+        assert!(machines.get(&remote_sb_id).unwrap().is_sandbox);
+        assert_eq!(machines.starred().id, srv_id, "remote sandbox must not jump ahead of ordered servers");
     }
 }
