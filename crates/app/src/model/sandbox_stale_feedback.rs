@@ -368,7 +368,7 @@ impl SandboxModel {
     }
 }
 
-fn is_clone_feedback(fb: &SandboxFeedback) -> bool {
+pub(super) fn is_clone_feedback(fb: &SandboxFeedback) -> bool {
     matches!(
         fb,
         SandboxFeedback::CloneOutcomeUnknown | SandboxFeedback::Cloned { .. } | SandboxFeedback::CloneTargetChanged

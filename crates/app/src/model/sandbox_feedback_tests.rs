@@ -2045,6 +2045,46 @@ fn late_disconnected_and_discarded_notices_after_reconnect_preserve_cloned_confi
     assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::MountTargetChanged));
     w.sandbox.dismiss_feedback();
     assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::Cloned { guest_path: "/home/yori/projects/repo".into() }));
+
+    // A stale folder-picker client notice must also stash Cloned until dismissed.
+    w.sandbox.record_client_notice(SandboxFeedback::MountTargetChanged);
+    assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::MountTargetChanged));
+    w.sandbox.dismiss_feedback();
+    assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::Cloned { guest_path: "/home/yori/projects/repo".into() }));
+}
+
+#[test]
+fn refused_or_discarded_lifecycle_preserves_clone_outcome_unknown_until_dismissed_or_reset() {
+    use crate::model::sandbox::{OperationOutcome, SandboxEffect, SandboxFeedback, SandboxNotice, SandboxOperation};
+    let mut w = connected_local_workspace();
+    w.on_sandbox(SandboxNotice::Connected(1, 1));
+    w.on_sandbox(SandboxNotice::State(Box::new(running_state(1, 1, "k1", vec![], vec![]))));
+    w.sandbox.prepare_queued_effect(&SandboxEffect::CloneProject {
+        host_path: std::path::PathBuf::from("/tmp/repo"),
+        expected_generation: Some(1),
+        expected_verified_key: Some("k1".into()),
+    });
+    w.on_sandbox(SandboxNotice::CloneDisconnected(Some(1), Some("k1".into())));
+    w.on_sandbox(SandboxNotice::Disconnected);
+    w.on_sandbox(SandboxNotice::Connected(2, 2));
+    w.on_sandbox(SandboxNotice::State(Box::new(running_state(2, 1, "k1", vec![], vec![]))));
+    assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::CloneOutcomeUnknown));
+
+    // Queuing Stop that is then refused must keep CloneOutcomeUnknown when the refusal is dismissed.
+    w.sandbox.prepare_queued_effect(&SandboxEffect::Action(SandboxOperation::Stop));
+    w.on_sandbox(SandboxNotice::Failed("stop refused".into()));
+    assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::Error("stop refused".into())));
+    w.sandbox.dismiss_feedback();
+    assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::CloneOutcomeUnknown));
+
+    // A successful ResetDisk clears CloneOutcomeUnknown since the guest disk was wiped.
+    let mut reset_ok = running_state(3, 1, "k1", vec![], vec![]);
+    reset_ok.last_operation =
+        Some(OperationOutcome { id: 5, kind: SandboxOperation::ResetDisk, ok: true, error: None });
+    w.on_sandbox(SandboxNotice::State(Box::new(reset_ok)));
+    assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::DiskReset));
+    w.sandbox.dismiss_feedback();
+    assert_eq!(w.sandbox.feedback, None);
 }
 
 #[test]

@@ -30,7 +30,6 @@ impl SandboxModel {
             self.bump_secondary_rev();
         }
     }
-
     /// Stash a displayed RPC refusal behind a temporary problem or disconnect.
     pub fn stash_displayed_rpc_failure(&mut self) {
         if let (Some(scope), Some(fb)) = (self.feedback_rpc_scope.take(), self.feedback.clone())
@@ -39,7 +38,6 @@ impl SandboxModel {
             self.store_deferred_rpc_failure(fb, scope);
         }
     }
-
     /// Stash a displayed `RequestOutcomeUnknown` notice across transient problems or disconnects.
     pub fn stash_displayed_outcome_unknown(&mut self) {
         if matches!(self.feedback, Some(SandboxFeedback::RequestOutcomeUnknown)) {
@@ -123,11 +121,14 @@ impl SandboxModel {
             self.feedback_op_id = Some(outcome.id);
             return true;
         }
+        if outcome.kind == SandboxOperation::ResetDisk {
+            self.set_pending_clone(None, None);
+        }
+        let keep_clone_unknown = outcome.kind != SandboxOperation::ResetDisk
+            && matches!(self.feedback, Some(SandboxFeedback::CloneOutcomeUnknown));
         let keep_visible = has_scoped_refusal
-            || matches!(
-                self.feedback,
-                Some(SandboxFeedback::RequestOutcomeUnknown | SandboxFeedback::CloneOutcomeUnknown)
-            );
+            || keep_clone_unknown
+            || matches!(self.feedback, Some(SandboxFeedback::RequestOutcomeUnknown));
         if !keep_visible {
             self.set_feedback(operation_success_feedback(outcome.kind), None);
         }
@@ -140,7 +141,7 @@ impl SandboxModel {
         if matches!(kind, PendingRpcKind::Lifecycle) {
             self.deferred_operation_error = None;
         }
-        self.stash_displayed_outcome_unknown();
+        self.stash_displayed_uncertain_outcomes();
         if matches!(kind, PendingRpcKind::Config(_) | PendingRpcKind::Clone) {
             self.stash_active_operation_error();
             self.stash_displayed_rpc_failure();
@@ -151,9 +152,6 @@ impl SandboxModel {
             self.stash_displayed_rpc_failure();
         }
         self.prune_deferred_refusals(&kind);
-        if !matches!(kind, PendingRpcKind::Config(_)) {
-            self.set_pending_clone(None, None);
-        }
         if !self.feedback_from_problem {
             self.set_feedback(None, None);
         }
@@ -169,6 +167,12 @@ impl SandboxModel {
             || !self.pending_discarded_feedback.as_ref().is_some_and(SandboxFeedback::is_warning_or_error)
         {
             self.pending_discarded_feedback = None;
+        }
+        let drop_clone = matches!(kind, PendingRpcKind::Clone)
+            || (matches!(kind, PendingRpcKind::Lifecycle)
+                && !matches!(self.pending_clone_feedback, Some(SandboxFeedback::CloneOutcomeUnknown)));
+        if drop_clone {
+            self.set_pending_clone(None, None);
         }
         self.bump_secondary_rev();
     }
@@ -318,7 +322,6 @@ impl SandboxModel {
             self.set_feedback(Some(fb), Some(target));
         }
     }
-
     fn record_live_clone_failure(&mut self, err: String, target: Option<(Option<u64>, Option<String>)>) {
         let fb = Self::rpc_error_feedback(err);
         if self.feedback.as_ref().is_some_and(SandboxFeedback::is_error) {
@@ -346,7 +349,6 @@ impl SandboxModel {
             self.feedback_rpc_scope = Some(scope);
         }
     }
-
     pub(super) fn store_deferred_rpc_failure(&mut self, fb: SandboxFeedback, scope: Option<ConfigMutationScope>) {
         if let Some(scope) = scope {
             self.pending_scoped_refusals.retain(|(prev, _)| !prev.overlaps(&scope));
@@ -361,7 +363,6 @@ impl SandboxModel {
     pub fn rpc_error_feedback(err: String) -> SandboxFeedback {
         if err.trim().is_empty() { SandboxFeedback::OperationFailed } else { SandboxFeedback::Error(err) }
     }
-
     /// Stash any displayed uncertain-outcome warning (`RequestOutcomeUnknown` or `CloneOutcomeUnknown`).
     pub(super) fn stash_displayed_uncertain_outcomes(&mut self) {
         self.stash_displayed_outcome_unknown();
@@ -369,25 +370,27 @@ impl SandboxModel {
             self.stash_displayed_clone_feedback();
         }
     }
-
-    /// Record a non-fatal client notice without overwriting active errors or uncertain outcomes.
+    /// Record a non-fatal client notice without overwriting errors, uncertain outcomes, or clones.
     pub fn record_client_notice(&mut self, feedback: SandboxFeedback) {
         if self.feedback.as_ref().is_some_and(SandboxFeedback::is_error) {
             self.store_deferred_notice(feedback);
-        } else {
-            self.stash_displayed_uncertain_outcomes();
-            self.set_feedback(Some(feedback), None);
+            return;
         }
+        self.stash_displayed_uncertain_outcomes();
+        if !stale::is_clone_feedback(&feedback) {
+            self.stash_displayed_clone_feedback();
+        }
+        self.set_feedback(Some(feedback), None);
     }
 }
-
 fn operation_success_feedback(kind: SandboxOperation) -> Option<SandboxFeedback> {
+    use SandboxOperation as Op;
     match kind {
-        SandboxOperation::Start | SandboxOperation::Restart => Some(SandboxFeedback::Running),
-        SandboxOperation::Stop => Some(SandboxFeedback::Stopped),
-        SandboxOperation::ResetDisk => Some(SandboxFeedback::DiskReset),
-        SandboxOperation::RepairImage => Some(SandboxFeedback::ImageRepaired),
-        SandboxOperation::Unknown => None,
+        Op::Start | Op::Restart => Some(SandboxFeedback::Running),
+        Op::Stop => Some(SandboxFeedback::Stopped),
+        Op::ResetDisk => Some(SandboxFeedback::DiskReset),
+        Op::RepairImage => Some(SandboxFeedback::ImageRepaired),
+        Op::Unknown => None,
     }
 }
 
