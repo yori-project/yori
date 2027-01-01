@@ -1574,16 +1574,17 @@ fn confirmed_clone_ok_survives_reconnect_and_dismiss_advances_deferred_clone() {
         true,
     );
     assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::Error("network denied".into())));
-    w.press_sandbox(SandboxHit::DismissFeedback);
-    assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::Cloned { guest_path: "/home/yori/projects/next".into() }));
+    w.press_sandbox(SandboxHit::DismissFeedback(SandboxFeedback::Error("network denied".into())));
+    let next_cloned = SandboxFeedback::Cloned { guest_path: "/home/yori/projects/next".into() };
+    assert_eq!(w.sandbox.feedback, Some(next_cloned.clone()));
 
     // Disconnected clone notice displayed immediately is not duplicated in deferred slot.
-    w.press_sandbox(SandboxHit::DismissFeedback);
+    w.press_sandbox(SandboxHit::DismissFeedback(next_cloned));
     assert_eq!(w.sandbox.feedback, None);
     w.sandbox.record_disconnected_clone((Some(2), Some("k2".into())), false);
     assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::CloneOutcomeUnknown));
     assert_eq!(w.sandbox.pending_clone_feedback, None);
-    w.press_sandbox(SandboxHit::DismissFeedback);
+    w.press_sandbox(SandboxHit::DismissFeedback(SandboxFeedback::CloneOutcomeUnknown));
     assert_eq!(w.sandbox.feedback, None);
 }
 
@@ -1678,7 +1679,7 @@ fn menu_session_panels_keep_eligibility_and_disconnected_dismiss_hide_unverified
     w.on_sandbox(SandboxNotice::Disconnected);
     w.sandbox.record_discarded_feedback(SandboxFeedback::MountTargetChanged, false);
     assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::MountTargetChanged));
-    w.press_sandbox(SandboxHit::DismissFeedback);
+    w.press_sandbox(SandboxHit::DismissFeedback(SandboxFeedback::MountTargetChanged));
     assert_eq!(w.sandbox.feedback, None, "must not surface unverified clone while disconnected");
     assert!(w.sandbox.pending_clone_feedback.is_some());
 }
@@ -1724,7 +1725,7 @@ fn closed_pane_bar_and_changes_menu_reject_stale_targets_and_secondary_feedback_
     w.sandbox.record_stale_rpc_failure("permission denied".into(), Some(ConfigMutationScope::Patch(1)));
     assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::Error("missing mount /Volumes/disk".into())));
     assert_eq!(w.sandbox.secondary_feedback(), Some(&SandboxFeedback::Error("permission denied".into())));
-    w.press_sandbox(SandboxHit::DismissSecondaryFeedback);
+    w.press_sandbox(SandboxHit::DismissSecondaryFeedback(SandboxFeedback::Error("permission denied".into())));
     assert_eq!(w.sandbox.secondary_feedback(), None);
     assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::Error("missing mount /Volumes/disk".into())));
 
@@ -1732,7 +1733,7 @@ fn closed_pane_bar_and_changes_menu_reject_stale_targets_and_secondary_feedback_
     w.on_sandbox(SandboxNotice::State(Box::new(running_state(2, 2, "k2", vec![], vec![]))));
     w.sandbox.record_stale_rpc_failure("permission denied".into(), Some(ConfigMutationScope::Patch(1)));
     w.sandbox.record_live_clone_outcome(Err("permission denied".into()), (Some(2), Some("k2".into())), true);
-    w.press_sandbox(SandboxHit::DismissFeedback);
+    w.press_sandbox(SandboxHit::DismissFeedback(SandboxFeedback::Error("permission denied".into())));
     assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::Error("permission denied".into())));
     let _ = local_id;
 }
@@ -1759,7 +1760,7 @@ fn failed_lifecycle_op_keeps_existing_problem_primary_and_surfaces_op_as_seconda
     assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::Error("missing mount /Volumes/ext".into())));
     assert!(w.sandbox.feedback_from_problem);
     assert_eq!(w.sandbox.secondary_feedback(), Some(&SandboxFeedback::Error("start failed: disk full".into())));
-    w.press_sandbox(SandboxHit::DismissSecondaryFeedback);
+    w.press_sandbox(SandboxHit::DismissSecondaryFeedback(SandboxFeedback::Error("start failed: disk full".into())));
     assert_eq!(w.sandbox.secondary_feedback(), None);
     assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::Error("missing mount /Volumes/ext".into())));
 }
@@ -2012,19 +2013,25 @@ fn clone_outcome_unknown_survives_lifecycle_failure_until_dismissed() {
     w.sandbox.dismiss_feedback();
     assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::CloneOutcomeUnknown));
 
-    // Queuing an unrelated clone must preserve displayed RequestOutcomeUnknown, and
-    // dismissing an unstored MountTargetChanged notice must not clear a deferred error.
+    // Mid-clone buffered snapshot + picker notice must keep RequestOutcomeUnknown, and stale dismiss must fail.
     w.sandbox.set_feedback(Some(SandboxFeedback::RequestOutcomeUnknown), None);
     w.sandbox.prepare_queued_effect(&SandboxEffect::CloneProject {
         host_path: std::path::PathBuf::from("/tmp/repo3"),
         expected_generation: Some(1),
         expected_verified_key: Some("k1".into()),
     });
+    w.on_sandbox(SandboxNotice::State(Box::new(running_state(4, 1, "k1", vec![], vec![]))));
     w.on_sandbox(SandboxNotice::Cloned(
         Ok(yori_client::SandboxCloned { guest_path: "/home/yori/projects/repo3".into(), method: "git".into() }),
         Some(1),
         Some("k1".into()),
     ));
+    w.press_sandbox(crate::model::sandbox::SandboxHit::DismissFeedback(SandboxFeedback::Running));
+    assert!(matches!(w.sandbox.feedback, Some(SandboxFeedback::Cloned { .. })));
+    w.sandbox.dismiss_feedback();
+    assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::RequestOutcomeUnknown));
+    w.sandbox.record_client_notice(SandboxFeedback::MountTargetChanged);
+    assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::MountTargetChanged));
     w.sandbox.dismiss_feedback();
     assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::RequestOutcomeUnknown));
 

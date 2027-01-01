@@ -179,7 +179,7 @@ pub(super) fn draw_feedback(ctx: &mut CardCtx, y: f32) -> f32 {
     ) = &ctx.ink.w.sandbox.feedback
     {
         let (colour, shown) = feedback_shown(fb, ctx.ink.look);
-        let hit = ctx.ink.w.sandbox.can_dismiss_feedback().then_some(SandboxHit::DismissFeedback);
+        let hit = ctx.ink.w.sandbox.can_dismiss_feedback().then(|| SandboxHit::DismissFeedback(fb.clone()));
         draw_dismissible_feedback(ctx, y, colour, shown, hit);
         y + LINE + 4.0
     } else if ctx.ink.w.sandbox.snapshot_received && ctx.ink.w.sandbox.restart_needed && ctx.ink.w.sandbox.is_running()
@@ -189,7 +189,7 @@ pub(super) fn draw_feedback(ctx: &mut CardCtx, y: f32) -> f32 {
         y + LINE + 4.0
     } else if let Some(fb) = &ctx.ink.w.sandbox.feedback {
         let (colour, shown) = feedback_shown(fb, ctx.ink.look);
-        let hit = ctx.ink.w.sandbox.can_dismiss_feedback().then_some(SandboxHit::DismissFeedback);
+        let hit = ctx.ink.w.sandbox.can_dismiss_feedback().then(|| SandboxHit::DismissFeedback(fb.clone()));
         draw_dismissible_feedback(ctx, y, colour, shown, hit);
         y + LINE + 4.0
     } else {
@@ -197,7 +197,7 @@ pub(super) fn draw_feedback(ctx: &mut CardCtx, y: f32) -> f32 {
     };
     if let Some(secondary) = ctx.ink.w.sandbox.secondary_feedback().cloned() {
         let (colour, shown) = feedback_shown(&secondary, ctx.ink.look);
-        draw_dismissible_feedback(ctx, next_y, colour, shown, Some(SandboxHit::DismissSecondaryFeedback));
+        draw_dismissible_feedback(ctx, next_y, colour, shown, Some(SandboxHit::DismissSecondaryFeedback(secondary)));
         next_y + LINE + 4.0
     } else {
         next_y

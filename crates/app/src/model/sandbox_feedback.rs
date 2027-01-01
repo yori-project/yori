@@ -183,6 +183,13 @@ impl SandboxModel {
         })
     }
 
+    /// Dismiss displayed non-problem feedback only if it still matches `expected`.
+    pub fn dismiss_feedback_if(&mut self, expected: &SandboxFeedback) {
+        if self.feedback.as_ref() == Some(expected) {
+            self.dismiss_feedback();
+        }
+    }
+
     /// Dismiss displayed non-problem feedback and surface the next queued refusal or clone result.
     pub fn dismiss_feedback(&mut self) {
         if !self.can_dismiss_feedback() {
@@ -214,6 +221,13 @@ impl SandboxModel {
             .or(self.pending_discarded_feedback.as_ref())
             .or_else(|| self.pending_outcome_unknown.then_some(&SandboxFeedback::RequestOutcomeUnknown))
             .or_else(|| self.verified_pending_clone_feedback())
+    }
+
+    /// Dismiss the secondary feedback only if it still matches `expected`.
+    pub fn dismiss_secondary_feedback_if(&mut self, expected: &SandboxFeedback) {
+        if self.secondary_feedback() == Some(expected) {
+            self.dismiss_secondary_feedback();
+        }
     }
 
     /// Dismiss the currently displayed secondary action refusal or clone outcome
@@ -301,6 +315,7 @@ impl SandboxModel {
         if self.feedback.as_ref().is_some_and(SandboxFeedback::is_error) {
             (self.pending_clone_feedback, self.pending_clone_target) = (Some(fb), Some(target));
         } else {
+            self.stash_displayed_outcome_unknown();
             (self.pending_clone_feedback, self.pending_clone_target) = (None, None);
             self.set_feedback(Some(fb), Some(target));
         }
@@ -311,6 +326,7 @@ impl SandboxModel {
         if self.feedback.as_ref().is_some_and(SandboxFeedback::is_error) {
             (self.pending_clone_feedback, self.pending_clone_target) = (Some(fb), target);
         } else {
+            self.stash_displayed_outcome_unknown();
             self.set_feedback(Some(fb), target);
         }
     }
@@ -327,6 +343,7 @@ impl SandboxModel {
         if active_diag && self.feedback.as_ref().is_some_and(SandboxFeedback::is_error) {
             self.store_deferred_rpc_failure(fb, scope);
         } else {
+            self.stash_displayed_outcome_unknown();
             self.set_feedback(Some(fb), None);
             self.feedback_rpc_scope = Some(scope);
         }
@@ -346,11 +363,15 @@ impl SandboxModel {
         if err.trim().is_empty() { SandboxFeedback::OperationFailed } else { SandboxFeedback::Error(err) }
     }
 
-    /// Record a non-fatal client notice without overwriting active or deferred errors.
+    /// Record a non-fatal client notice without overwriting active errors or uncertain outcomes.
     pub fn record_client_notice(&mut self, feedback: SandboxFeedback) {
         if self.feedback.as_ref().is_some_and(SandboxFeedback::is_error) {
             self.store_deferred_notice(feedback);
         } else {
+            self.stash_displayed_outcome_unknown();
+            if matches!(self.feedback, Some(SandboxFeedback::CloneOutcomeUnknown)) {
+                self.stash_displayed_clone_feedback();
+            }
             self.set_feedback(Some(feedback), None);
         }
     }

@@ -79,12 +79,12 @@ pub enum SandboxHit {
     /// Open the OS folder picker to clone a host project folder into the VM,
     /// bound to the watch epoch, generation, and verified key shown when drawn.
     PickClone(SandboxCloneTarget),
-    /// Dismiss the currently displayed non-problem feedback banner and surface
-    /// any deferred refusal or clone outcome behind it.
-    DismissFeedback,
-    /// Dismiss the secondary action-failure/clone banner shown beneath an active
-    /// daemon problem without clearing the persistent problem itself.
-    DismissSecondaryFeedback,
+    /// Dismiss the displayed non-problem feedback banner if it still matches
+    /// the feedback drawn on the button, surfacing any deferred refusal or clone.
+    DismissFeedback(SandboxFeedback),
+    /// Dismiss the secondary action-failure/clone banner beneath an active
+    /// daemon problem if it still matches the drawn secondary feedback.
+    DismissSecondaryFeedback(SandboxFeedback),
 }
 
 /// Provenance of the currently displayed feedback banner so dismissing it never

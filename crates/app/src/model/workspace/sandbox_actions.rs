@@ -37,12 +37,12 @@ impl Workspace {
             self.clear_reset_confirmation();
             return;
         }
-        if hit == SandboxHit::DismissFeedback {
-            self.sandbox.dismiss_feedback();
+        if let SandboxHit::DismissFeedback(expected) = hit {
+            self.sandbox.dismiss_feedback_if(&expected);
             return;
         }
-        if hit == SandboxHit::DismissSecondaryFeedback {
-            self.sandbox.dismiss_secondary_feedback();
+        if let SandboxHit::DismissSecondaryFeedback(expected) = hit {
+            self.sandbox.dismiss_secondary_feedback_if(&expected);
             return;
         }
         if let SandboxHit::Visibility(vis) = hit {
