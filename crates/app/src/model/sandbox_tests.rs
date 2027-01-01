@@ -77,3 +77,58 @@ fn migrates_legacy_visibility_and_reads_persisted_identity_for_immediate_guardra
 
     let _ = std::fs::remove_dir_all(&root);
 }
+
+#[test]
+fn blank_rpc_failure_keeps_connection_healthy_and_disconnect_preserves_lifecycle_error() {
+    use crate::model::keymap::{Keymap, Platform};
+    use crate::model::workspace::Workspace;
+    let mut w = Workspace::new(Keymap::defaults(Platform::Mac), None, "host".into(), None);
+    w.on_sandbox(SandboxNotice::Connected(7, 1));
+    let mut st = SandboxState {
+        supported: true,
+        recipe: SandboxRecipe::MacOsVirtualization,
+        phase: SandboxPhase::Running,
+        generation: Some(1),
+        verified_fingerprint: "1111111111111111".into(),
+        verified_public_key: "yori-key-1".into(),
+        state_rev: 1,
+        ..SandboxState::default()
+    };
+    w.on_sandbox(SandboxNotice::State(Box::new(st.clone())));
+
+    // A refusal with an empty diagnostic must use OperationFailed and NOT disconnect a healthy watch.
+    w.press_sandbox(SandboxHit::Network(NetworkMode::Offline));
+    w.on_sandbox(SandboxNotice::Failed(String::new()));
+    assert_eq!(w.sandbox.connection_epoch, 7, "blank RPC refusal must NOT drop watch connection_epoch");
+    assert!(w.sandbox.snapshot_received);
+    assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::OperationFailed));
+
+    // Explicit RpcDisconnected DOES transition to reconnecting.
+    w.press_sandbox(SandboxHit::Network(NetworkMode::Offline));
+    w.on_sandbox(SandboxNotice::RpcDisconnected);
+    assert_eq!(w.sandbox.connection_epoch, 0);
+    assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::Reconnecting));
+
+    // Reconnect with a failed lifecycle operation, then suffer a transient Disconnected and recover.
+    w.on_sandbox(SandboxNotice::Connected(8, 2));
+    st.state_rev = 2;
+    st.last_operation = Some(OperationOutcome {
+        id: 5,
+        kind: SandboxOperation::Start,
+        ok: false,
+        error: Some("image verification failed".into()),
+    });
+    w.on_sandbox(SandboxNotice::State(Box::new(st.clone())));
+    assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::Error("image verification failed".into())));
+
+    w.on_sandbox(SandboxNotice::Disconnected);
+    assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::Reconnecting));
+    w.on_sandbox(SandboxNotice::Connected(9, 3));
+    st.state_rev = 3;
+    w.on_sandbox(SandboxNotice::State(Box::new(st)));
+    assert_eq!(
+        w.sandbox.feedback,
+        Some(SandboxFeedback::Error("image verification failed".into())),
+        "transient disconnect must restore the still-authoritative failed lifecycle operation error"
+    );
+}

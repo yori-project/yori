@@ -9,14 +9,20 @@ impl SandboxModel {
             (feedback, target, false, None);
     }
 
-    /// Display a daemon problem or transient watch error, preserving any
-    /// independent operation failure behind it until the problem clears.
-    pub fn set_problem_feedback(&mut self, problem: String) {
+    /// Preserve the currently displayed failed operation error behind a temporary
+    /// problem or transient disconnect so recovery can restore it if still current.
+    pub fn stash_active_operation_error(&mut self) {
         if let (Some(op_id), Some(prev)) = (self.feedback_op_id, self.feedback.clone())
             && prev.is_error()
         {
             self.deferred_operation_error = Some((op_id, prev));
         }
+    }
+
+    /// Display a daemon problem or transient watch error, preserving any
+    /// independent operation failure behind it until the problem clears.
+    pub fn set_problem_feedback(&mut self, problem: String) {
+        self.stash_active_operation_error();
         self.feedback = Some(SandboxFeedback::Error(problem.clone()));
         (self.feedback_target, self.last_problem, self.feedback_from_problem, self.feedback_op_id) =
             (None, Some(problem), true, None);
@@ -73,12 +79,17 @@ impl SandboxModel {
         }
     }
 
+    /// Map an RPC error string into structured feedback, using a localized fallback if blank.
+    pub fn rpc_error_feedback(err: String) -> SandboxFeedback {
+        if err.trim().is_empty() { SandboxFeedback::OperationFailed } else { SandboxFeedback::Error(err) }
+    }
+
     /// Retain a concrete refusal from a pre-interruption RPC without applying stale state.
     pub fn record_stale_rpc_failure(&mut self, err: String) {
-        if self.watch_stopped || err.is_empty() || self.pending_rpcs > 0 || self.should_drop_stale_error() {
+        if self.watch_stopped || self.pending_rpcs > 0 || self.should_drop_stale_error() {
             return;
         }
-        let fb = SandboxFeedback::Error(err);
+        let fb = Self::rpc_error_feedback(err);
         let has_error = self.feedback.as_ref().is_some_and(SandboxFeedback::is_error);
         if !self.snapshot_received || has_error {
             (self.pending_discarded_feedback, self.pending_discarded_target) = (Some(fb.clone()), None);
@@ -145,7 +156,7 @@ impl SandboxModel {
                 Some(StaleCloneAction { feedback: SandboxFeedback::CloneOutcomeUnknown, target: None, defer: true })
             }
             Err(_) if self.should_drop_stale_error() => None,
-            Err(err) => Some(StaleCloneAction { feedback: SandboxFeedback::Error(err), target: None, defer: false }),
+            Err(err) => Some(StaleCloneAction { feedback: Self::rpc_error_feedback(err), target: None, defer: false }),
         }
     }
 }

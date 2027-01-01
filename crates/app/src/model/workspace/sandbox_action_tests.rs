@@ -21,7 +21,7 @@ fn reconnect_picker_clone_target_and_stale_phase_feedback_are_safe() {
         ..running("")
     })));
     w.press_sandbox(SandboxHit::Start);
-    w.on_sandbox(SandboxNotice::Failed(String::new()));
+    w.on_sandbox(SandboxNotice::RpcDisconnected);
     assert!(!w.sandbox.snapshot_received && w.machines.starred_now().is_err());
     assert!(!w.sandbox_spins());
 

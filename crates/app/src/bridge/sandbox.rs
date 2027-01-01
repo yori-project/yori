@@ -322,7 +322,7 @@ async fn execute(effect: SandboxEffect, session: &SandboxSession) -> Option<Sand
             };
             Some(match session.add_mount_for_generation(path, expected_generation).await {
                 Ok(state) => SandboxNotice::Mounted { state: Box::new(state), host_path },
-                Err(Error::Disconnected) => SandboxNotice::Failed(String::new()),
+                Err(Error::Disconnected) => SandboxNotice::RpcDisconnected,
                 Err(err) => SandboxNotice::Failed(err.to_string()),
             })
         }
@@ -362,7 +362,7 @@ fn conn_nth(connection: Connection) -> u64 {
 fn settled_state(res: Result<SandboxState, Error>) -> Option<SandboxNotice> {
     Some(match res {
         Ok(state) => SandboxNotice::Settled(Some(Box::new(state))),
-        Err(Error::Disconnected) => SandboxNotice::Failed(String::new()),
+        Err(Error::Disconnected) => SandboxNotice::RpcDisconnected,
         Err(err) => SandboxNotice::Failed(err.to_string()),
     })
 }
@@ -370,7 +370,7 @@ fn settled_state(res: Result<SandboxState, Error>) -> Option<SandboxNotice> {
 fn settled_action(res: Result<u64, Error>) -> Option<SandboxNotice> {
     Some(match res {
         Ok(op_id) => SandboxNotice::Accepted(op_id),
-        Err(Error::Disconnected) => SandboxNotice::Failed(String::new()),
+        Err(Error::Disconnected) => SandboxNotice::RpcDisconnected,
         Err(err) => SandboxNotice::Failed(err.to_string()),
     })
 }

@@ -15,6 +15,8 @@ impl Workspace {
             SandboxNotice::Accepted(op_id) => self.on_sandbox_accepted(op_id),
             SandboxNotice::Mounted { state, host_path } => self.on_sandbox_mounted(*state, host_path),
             SandboxNotice::Discarded(feedback) => self.on_sandbox_discarded(feedback),
+            SandboxNotice::RpcDisconnected if self.finish_pending_rpc() => self.on_sandbox_unavailable(None, false),
+            SandboxNotice::RpcDisconnected => {}
             SandboxNotice::Failed(err) => self.on_sandbox_failed(err),
             SandboxNotice::Cloned(result, gen_id, key) => self.on_sandbox_cloned(result, (gen_id, key)),
             other => self.on_sandbox_connection_notice(other),
@@ -75,19 +77,14 @@ impl Workspace {
         let was_loaded = self.sandbox.initial_loaded;
         self.reset_sandbox_connection_state();
         if !terminal && self.sandbox.last_authoritative.is_some() {
-            // Roll back interrupted optimistic edits while keeping live routing cleared.
             self.restore_authoritative_sandbox_state();
-            self.sandbox.busy = false;
-            self.sandbox.progress = None;
+            (self.sandbox.busy, self.sandbox.progress) = (false, None);
         }
         self.sandbox.live_verified_id = None;
         if terminal {
-            (
-                self.sandbox.watch_stopped,
-                self.sandbox.last_authoritative,
-                self.sandbox.active_operation,
-                self.sandbox.phase,
-            ) = (true, None, None, SandboxPhase::Error);
+            let sb = &mut self.sandbox;
+            (sb.watch_stopped, sb.last_authoritative, sb.active_operation, sb.phase) =
+                (true, None, None, SandboxPhase::Error);
         } else if self.sandbox.last_authoritative.is_none() {
             self.sandbox.phase = SandboxPhase::Error;
         }
@@ -105,8 +102,8 @@ impl Workspace {
     fn reset_sandbox_connection_state(&mut self) {
         let sb = &mut self.sandbox;
         (sb.connection_epoch, sb.snapshot_received, sb.last_state_rev, sb.seen_operation_id) = (0, false, 0, 0);
-        (sb.confirm_reset, sb.confirm_reset_generation) = (false, None);
-        (sb.pending_watch_state, sb.pending_operation_id) = (None, None);
+        (sb.confirm_reset, sb.confirm_reset_generation, sb.pending_watch_state, sb.pending_operation_id) =
+            (false, None, None, None);
         sb.stale_pending_rpcs += sb.pending_rpcs;
         sb.pending_rpc_lifecycle.clear();
         (sb.pending_rpcs, sb.busy, sb.progress) = (0, false, None);
@@ -119,6 +116,11 @@ impl Workspace {
                 self.sandbox.set_problem_feedback(msg);
             }
             None => {
+                if terminal {
+                    self.sandbox.deferred_operation_error = None;
+                } else {
+                    self.sandbox.stash_active_operation_error();
+                }
                 (self.sandbox.detail, self.sandbox.last_problem) = (String::new(), None);
                 let fb = if terminal { SandboxFeedback::WatchStopped } else { SandboxFeedback::Reconnecting };
                 self.sandbox.set_feedback(Some(fb), None);
@@ -168,10 +170,9 @@ impl Workspace {
 
     fn on_sandbox_unsupported(&mut self, why: String) {
         self.sandbox.restore_supported |= self.sandbox.supported;
-        (self.sandbox.supported, self.sandbox.watch_stopped, self.sandbox.initial_loaded) = (false, true, true);
-        (self.sandbox.last_authoritative, self.sandbox.active_operation, self.sandbox.live_verified_id) =
-            (None, None, None);
-        self.sandbox.effective_network = None;
+        let sb = &mut self.sandbox;
+        (sb.supported, sb.watch_stopped, sb.initial_loaded, sb.effective_network) = (false, true, true, None);
+        (sb.last_authoritative, sb.active_operation, sb.live_verified_id) = (None, None, None);
         self.reset_sandbox_connection_state();
         (self.sandbox.phase, self.sandbox.detail) = (SandboxPhase::Unsupported, why);
         self.sync_sandbox_machine_state();
@@ -183,10 +184,6 @@ impl Workspace {
         if !self.finish_pending_rpc() {
             return self.sandbox.record_stale_rpc_failure(err);
         }
-        if err.is_empty() {
-            self.on_sandbox_unavailable(None, false);
-            return;
-        }
         if self.sandbox.pending_rpcs == 0 {
             if let Some(ws) = self.sandbox.pending_watch_state.take() {
                 self.apply_daemon_sandbox_state(ws);
@@ -194,7 +191,7 @@ impl Workspace {
                 self.restore_authoritative_sandbox_state();
             }
         }
-        self.sandbox.set_feedback(Some(SandboxFeedback::Error(err)), None);
+        self.sandbox.set_feedback(Some(super::super::sandbox::SandboxModel::rpc_error_feedback(err)), None);
         self.sync_sandbox_machine_state();
         self.try_open_deferred_default_shell();
     }
@@ -220,7 +217,9 @@ impl Workspace {
                 self.sandbox.record_live_clone_success(out.guest_path, target);
             }
             Ok(_) => {}
-            Err(err) => self.sandbox.set_feedback(Some(SandboxFeedback::Error(err)), None),
+            Err(err) => {
+                self.sandbox.set_feedback(Some(super::super::sandbox::SandboxModel::rpc_error_feedback(err)), None)
+            }
         }
         if self.sandbox.pending_rpcs == 0 {
             self.sync_sandbox_machine_state();
