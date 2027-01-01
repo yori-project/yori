@@ -198,7 +198,7 @@ impl Workspace {
     /// Start `agent` at `spot`. A row's favourite, the first time there are
     /// several to choose from, is asked about first.
     fn start_quick_agent(&mut self, agent: &Agent, opens: Opens, spot: &Spot) -> Result<(), String> {
-        let target = self.agent_target_machine(spot)?;
+        let target = self.agent_target_machine(spot).map_err(|d| d.why)?;
         if let (Agent::Favourite, Some(row)) = (agent, &spot.row)
             && row.surface != Surface::Machine
             && self.needs_preferred_agent(&target)
@@ -212,13 +212,6 @@ impl Workspace {
         self.open_quick_agent_run(&target, opens, spot, run)?;
         self.started_agent(&target, &entry.id);
         Ok(())
-    }
-
-    fn agent_target_machine(&self, spot: &Spot) -> Result<MachineId, String> {
-        if spot.row.is_none() {
-            return self.effective_spot_machine(&spot.machine).map_err(|d| d.why);
-        }
-        Ok(spot.machine.clone())
     }
 
     fn open_quick_agent_run(&mut self, target: &MachineId, opens: Opens, spot: &Spot, run: Run) -> Result<(), String> {

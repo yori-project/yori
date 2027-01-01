@@ -35,7 +35,10 @@ impl Workspace {
     pub(super) fn look_of(&self, does: &Does, spot: &Spot) -> ActionLook {
         match does {
             Does::Snippet { icon, tint, .. } | Does::Group { icon, tint, .. } => self.chosen_icon_look(icon, *tint),
-            Does::Agent { agent, .. } => ActionLook::Mark(self.agent_mark(agent, &spot.machine)),
+            Does::Agent { agent, .. } => {
+                let target = self.agent_target_machine(spot).ok();
+                ActionLook::Mark(self.agent_mark(agent, target.as_ref()))
+            }
             Does::Panel(panel) => panel_look(*panel, spot),
             Does::Extension(repository) => ActionLook::Letter(initial(repository)),
             Does::Builtin(builtin) => self.builtin_look(*builtin, spot),
@@ -66,12 +69,12 @@ impl Workspace {
     }
 
     /// The mark of `agent`, installed on `machine` or not.
-    fn agent_mark(&self, agent: &Agent, machine: &MachineId) -> Mark {
+    fn agent_mark(&self, agent: &Agent, machine: Option<&MachineId>) -> Mark {
         let named = match agent {
             Agent::Entry(id) => Some(id.as_str()),
             Agent::Favourite => self.agent.as_deref(),
         };
-        let entry = self.agent_at(agent, machine).ok();
+        let entry = machine.and_then(|m| self.agent_at(agent, m).ok());
         let entry = entry.or_else(|| self.catalog.get(named?).filter(|e| e.kind == Kind::Agent));
         entry.map_or_else(Mark::generic, |e| e.mark.clone())
     }

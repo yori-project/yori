@@ -206,16 +206,19 @@ fn stale_clone_error_ignored_during_newer_clone_and_stale_picker_preserves_lifec
     assert_eq!(w.sandbox.pending_discarded_feedback, Some(SandboxFeedback::MountTargetChanged));
 }
 
-#[test]
-fn quick_action_agent_split_respects_sandbox_only_local_launch_block() {
+fn workspace_with_host_pane_and_split_agent() -> (crate::model::workspace::Workspace, crate::model::layout::PaneId) {
+    use crate::model::catalog::Installed;
     use crate::model::keymap::{Keymap, Platform};
-    use crate::model::quick_actions::{Placed, QuickActions, Surfaces, parse};
+    use crate::model::quick_actions::{QuickActions, Surfaces, parse};
     use crate::model::workspace::Workspace;
-    use crate::model::workspace::quick_actions::PressedAt;
     let mut w = Workspace::new(Keymap::defaults(Platform::Mac), None, "host".into(), None);
     let local = w.machines.local_id().clone();
     w.on_this_machine(local.clone(), "host".into());
     w.on_connected();
+    w.on_looked(
+        &local,
+        Ok(Installed { shell: Some("/bin/sh".into()), paths: [("claude".into(), "/usr/bin/claude".into())].into() }),
+    );
     let term = yori_client::Terminal {
         id: yori_client::TerminalId::new("t1"),
         session: yori_client::SessionId::new("s1"),
@@ -247,11 +250,20 @@ fn quick_action_agent_split_respects_sandbox_only_local_launch_block() {
     w.open_terminal(local.as_str(), "s1", "t1").unwrap();
     let host_pane = w.layout.focused().unwrap();
     let parsed = parse(
-        "[[action]]\nid = \"split-agent\"\nlabel = \"Split Agent\"\nkind = \"agent\"\nagent = \"favourite\"\nopens = \"split_right\"\n\n[surfaces]\ntop_bar = [\"split-agent\"]\n",
+        "[[action]]\nid = \"split-agent\"\nlabel = \"Split Agent\"\nkind = \"agent\"\nagent = \"favourite\"\nin_pane = \"split-right\"\n\n[surfaces]\ntop_bar = [\"split-agent\", \"builtin:favourite-agent\"]\n",
         &Surfaces::default(),
     )
     .unwrap();
     w.quick_actions.file = QuickActions { actions: parsed.actions, surfaces: parsed.surfaces };
+    (w, host_pane)
+}
+
+#[test]
+fn quick_action_agent_split_respects_sandbox_only_local_launch_block() {
+    use crate::model::catalog::Installed;
+    use crate::model::quick_actions::{Placed, Surface};
+    use crate::model::workspace::quick_actions::{ActionLook, PressedAt};
+    let (mut w, host_pane) = workspace_with_host_pane_and_split_agent();
 
     // Enter SandboxOnly during a sandbox restart while host pane is focused: agent split must be refused.
     w.sandbox.visibility = HostVisibility::SandboxOnly;
@@ -261,7 +273,52 @@ fn quick_action_agent_split_respects_sandbox_only_local_launch_block() {
     starting.verified_fingerprint.clear();
     w.on_sandbox(SandboxNotice::State(Box::new(starting)));
     assert!(w.machines.local_launch_blocked());
-    assert!(w.run_quick_action(&Placed::Action("split-agent".into()), &PressedAt::TopBar).is_err());
+    let blocked_err = w.run_quick_action(&Placed::Action("split-agent".into()), &PressedAt::TopBar).unwrap_err();
+    assert!(blocked_err.to_lowercase().contains("sandbox"), "unexpected refusal: {blocked_err}");
     assert_eq!(w.panes.len(), 1, "blocked host pane must NOT split during sandbox restart");
     assert_eq!(w.layout.focused(), Some(host_pane));
+
+    // When sandbox is online with a different favourite agent (codex vs host's claude), the top-bar
+    // favourite-agent button must advertise the sandbox's agent name and icon, not the host's.
+    let sb = MachineId::new("2222222222222222");
+    w.on_machines(vec![yori_client::Machine {
+        name: "Mac Sandbox".into(),
+        fingerprint: yori_client::Fingerprint::parse("2222222222222222").unwrap(),
+        addresses: vec!["127.0.0.1:41234".into()],
+        gives: yori_client::Gives::Owner,
+        ssh: None,
+        last_seen: None,
+        let_in: Vec::new(),
+        relay: None,
+        is_sandbox: true,
+    }]);
+    w.machines.get_mut(&sb).unwrap().reach = crate::model::machines::Reach::Online {
+        rtt: std::time::Duration::from_millis(1),
+        path: yori_client::Path::Direct { at: "127.0.0.1:41234".parse().unwrap(), lan: true },
+    };
+    let mut running = running_test_state(2);
+    running.config.enabled = true;
+    running.verified_fingerprint = sb.as_str().into();
+    w.on_sandbox(SandboxNotice::State(Box::new(running)));
+    assert!(w.sandbox.hides_local());
+    assert!(w.machines.local_launch_blocked());
+    w.installs.reached(&sb);
+    w.on_looked(
+        &sb,
+        Ok(Installed { shell: Some("/bin/sh".into()), paths: [("codex".into(), "/usr/bin/codex".into())].into() }),
+    );
+    let fav = w
+        .quick_buttons(Surface::TopBar, &PressedAt::TopBar)
+        .into_iter()
+        .find(|b| b.placed == Placed::FavouriteAgent)
+        .expect("favourite-agent button");
+    assert_eq!(fav.name, "Start Codex", "top-bar favourite must reflect effective sandbox target");
+    assert_eq!(fav.look, ActionLook::Mark(w.catalog.get("codex").unwrap().mark.clone()));
+
+    // Outside SandboxOnly, the exact same split-agent action succeeds and splits the host pane.
+    w.sandbox.visibility = HostVisibility::Both;
+    w.on_sandbox(SandboxNotice::State(Box::new(running_test_state(3))));
+    assert!(!w.machines.local_launch_blocked());
+    w.run_quick_action(&Placed::Action("split-agent".into()), &PressedAt::TopBar).unwrap();
+    assert_eq!(w.panes.len(), 2, "unblocked split-right agent action must actually split the host pane");
 }

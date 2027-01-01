@@ -106,14 +106,15 @@ impl Workspace {
         self.pane_takes_no_tab(pane)
     }
 
+    /// Effective machine for an agent quick action at `spot`.
+    pub(super) fn agent_target_machine(&self, spot: &Spot) -> Result<MachineId, Dimmed> {
+        if spot.row.is_none() { self.effective_spot_machine(&spot.machine) } else { Ok(spot.machine.clone()) }
+    }
+
     fn starts_no_agent(&self, agent: &Agent, opens: Opens, spot: &Spot) -> Option<Dimmed> {
-        let target = if spot.row.is_none() {
-            match self.effective_spot_machine(&spot.machine) {
-                Ok(m) => m,
-                Err(dimmed) => return Some(dimmed),
-            }
-        } else {
-            spot.machine.clone()
+        let target = match self.agent_target_machine(spot) {
+            Ok(m) => m,
+            Err(dimmed) => return Some(dimmed),
         };
         if let Err(why) = self.reachable(&target) {
             return Some(self.languages.show(&why).text().to_owned().into());

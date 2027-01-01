@@ -210,7 +210,7 @@ impl Workspace {
             Does::Builtin(Builtin::OpenEditor) => format!("Open in {}", self.editor_words(&spot.machine)),
             Does::Builtin(Builtin::PinToggle) => self.pin_words(spot).to_string(),
             Does::Builtin(builtin) => builtin_name(*builtin).to_string(),
-            Does::Agent { agent, .. } => match self.agent_at(agent, &spot.machine) {
+            Does::Agent { agent, .. } => match self.agent_target_machine(spot).and_then(|m| self.agent_at(agent, &m)) {
                 Ok(entry) => format!("Start {}", entry.name),
                 Err(_) => "Start the favourite agent".to_string(),
             },
