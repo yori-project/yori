@@ -181,7 +181,8 @@ fn result(s: &mut Scene, look: &Look, fonts: &mut Fonts, jump: &Jump, at: Result
     let ui = &look.theme.ui;
     let base = look.ui_size;
     let selected = jump.selected == Some(i);
-    let hovered = look.hover == Some(Target::JumpItem(i));
+    let hit = Target::JumpItem(i, item.target.clone());
+    let hovered = look.hover.as_ref() == Some(&hit);
     if selected {
         s.rect(row, ui.accent, 12.0);
     } else if hovered {
@@ -199,7 +200,7 @@ fn result(s: &mut Scene, look: &Look, fonts: &mut Fonts, jump: &Jump, at: Result
     let words = fonts.fit_shown(Face::UiMedium, base, item.title.clone(), (rx - 16.0 - x).max(0.0));
     let title = Title { words: &words, matched: &jump.results[i].matched, x, row, size: base, lit, dim };
     lit_title(s, fonts, &title);
-    s.hit_area(row, Target::JumpItem(i), item.title.clone());
+    s.hit_area(row, hit, item.title.clone());
 }
 
 /// More about `item` at the right of its row, a snippet's its command: where

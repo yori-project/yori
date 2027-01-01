@@ -216,8 +216,8 @@ pub enum Target {
     JumpOutside,
     /// Jump anywhere's card itself.
     JumpCard,
-    /// A Jump anywhere result, by its place in the results.
-    JumpItem(usize),
+    /// A Jump anywhere result, by its place and rendered target.
+    JumpItem(usize, crate::model::jump::Target),
     /// Outside the SSH address card: a click closes it.
     SshOutside,
     /// The SSH address card itself, and its field.

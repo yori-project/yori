@@ -25,7 +25,7 @@ macro_rules! taken_above {
             | Target::GitMenu(_)
             | Target::JumpOutside
             | Target::JumpCard
-            | Target::JumpItem(_)
+            | Target::JumpItem(..)
             | Target::SshOutside
             | Target::SshCard
             | Target::SshSuggest(_)

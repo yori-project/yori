@@ -51,7 +51,11 @@ impl App {
             self.press_non_left(&target, button, (x, y));
             return;
         }
-        let double = self.ui().last_click.as_ref().is_some_and(|(at, t)| at.elapsed() < double_click() && *t == target);
+        let double = self
+            .ui()
+            .last_click
+            .as_ref()
+            .is_some_and(|(at, t)| at.elapsed() < double_click() && same_click_target(t, &target));
         self.ui_mut().last_click = if double { None } else { Some((Instant::now(), target.clone())) };
         self.redraw();
         if self.workspace.win().prompt.is_some() && !matches!(target, Target::PromptYes | Target::PromptNo) {
@@ -135,5 +139,57 @@ impl App {
                 self.pane_pointer_down(id, press.button, press.shift);
             }
         }
+    }
+}
+
+/// Whether two pointer hits represent the same control for double-click suppression.
+fn same_click_target(a: &Target, b: &Target) -> bool {
+    match (a, b) {
+        (Target::QuickAction(p1, a1, _), Target::QuickAction(p2, a2, _)) => p1 == p2 && a1 == a2,
+        _ => a == b,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::open_cards::select_jump_item;
+    use super::{Target, same_click_target};
+    use crate::language::{Languages, Said};
+    use crate::model::jump::{Item, Jump, Target as JumpTarget};
+    use crate::model::machines::MachineId;
+    use crate::model::quick_actions::Placed;
+    use crate::model::workspace::quick_actions::{PressedAt, QuickTarget};
+
+    #[test]
+    fn quick_action_double_click_ignores_execution_target_change() {
+        let placed = Placed::Action("deploy".into());
+        let first =
+            Target::QuickAction(placed.clone(), PressedAt::TopBar, QuickTarget::Machine(MachineId::new("local")));
+        let second =
+            Target::QuickAction(placed.clone(), PressedAt::TopBar, QuickTarget::Pane(crate::model::layout::PaneId(7)));
+        let other_action = Target::QuickAction(Placed::FavouriteAgent, PressedAt::TopBar, QuickTarget::Unresolved);
+        assert!(same_click_target(&first, &second));
+        assert!(!same_click_target(&first, &other_action));
+    }
+
+    #[test]
+    fn jump_click_rejects_stale_rendered_target() {
+        let lang = Languages::default();
+        let old_target =
+            JumpTarget::QuickAction { id: "fav".into(), snippet: false, target_key: "machine:local".into() };
+        let new_target =
+            JumpTarget::QuickAction { id: "fav".into(), snippet: false, target_key: "machine:sb-1".into() };
+        let item = |target: JumpTarget| Item {
+            target,
+            title: Said::AsSent("Fav".into()),
+            detail: None,
+            key: None,
+            runs: None,
+        };
+        let mut jump = Jump::new(vec![item(old_target.clone())], &[], &lang);
+        jump.set_items(vec![item(new_target.clone())], &[], &lang);
+        assert!(!select_jump_item(&mut jump, 0, &old_target));
+        assert!(select_jump_item(&mut jump, 0, &new_target));
+        assert_eq!(jump.selected, Some(0));
     }
 }

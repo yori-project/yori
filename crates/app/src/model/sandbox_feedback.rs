@@ -34,7 +34,8 @@ impl SandboxModel {
             (None, Some(problem), true, None);
     }
 
-    fn stash_displayed_clone_feedback(&mut self) {
+    /// Stash a displayed target-bound clone outcome behind a temporary problem or disconnect.
+    pub fn stash_displayed_clone_feedback(&mut self) {
         if self.pending_clone_feedback.is_some() {
             return;
         }

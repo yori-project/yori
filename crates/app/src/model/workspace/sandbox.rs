@@ -116,6 +116,7 @@ impl Workspace {
                     self.sandbox.deferred_operation_error = None;
                 } else {
                     self.sandbox.stash_active_operation_error();
+                    self.sandbox.stash_displayed_clone_feedback();
                 }
                 (self.sandbox.detail, self.sandbox.last_problem) = (String::new(), None);
                 let fb = if terminal { SandboxFeedback::WatchStopped } else { SandboxFeedback::Reconnecting };

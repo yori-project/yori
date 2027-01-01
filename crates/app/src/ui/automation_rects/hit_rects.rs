@@ -42,7 +42,7 @@ pub(super) fn add_hit_rects(s: &mut Value, hits: &[Hit]) {
                 let key = if matches!(hit.target, Target::AgentsRow { .. }) { "rect" } else { "button_rect" };
                 agents_view_rect(s, (machine.as_str(), terminal.as_str()), key, at);
             }
-            Target::JumpItem(i) => {
+            Target::JumpItem(i, _) => {
                 set(s["jump"]["items"].as_array_mut().and_then(|items| items.get_mut(*i)), "rect", at);
             }
             Target::Pin { machine, pin } => {

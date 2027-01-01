@@ -885,6 +885,7 @@ fn displayed_clone_outcome_survives_temporary_authenticating_phase() {
     assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::Cloned { guest_path: "/home/yori/projects/app".into() }));
 
     // Stale RPC failure before reconnect snapshot is deferred cleanly and NOT replayed after an unrelated edit.
+    w.sandbox.set_feedback(None, None);
     w.on_sandbox(SandboxNotice::Disconnected);
     let net_scope =
         ConfigMutationScope::Patch(super::super::patch_field_mask(&crate::model::sandbox::SandboxConfigPatch {
@@ -936,4 +937,40 @@ fn remote_sandbox_flag_does_not_jump_ahead_of_ordered_servers() {
     machines.remote_only = true;
     assert!(machines.get(&remote_sb_id).unwrap().is_sandbox);
     assert_eq!(machines.starred().id, srv_id, "remote sandbox must not jump ahead of ordered servers");
+}
+
+#[test]
+fn displayed_clone_outcome_survives_second_transient_disconnect_for_same_vm() {
+    use crate::model::sandbox::SandboxNotice;
+    let mut w = crate::model::workspace::Workspace::new(
+        crate::model::keymap::Keymap::defaults(crate::model::keymap::Platform::Mac),
+        None,
+        "mac".into(),
+        None,
+    );
+    w.on_sandbox(SandboxNotice::Connected(1, 1));
+    w.on_sandbox(SandboxNotice::State(Box::new(running_state(1, 2, "k2", vec![], vec![]))));
+    w.sandbox.prepare_queued_effect(&crate::model::sandbox::SandboxEffect::CloneProject {
+        host_path: std::path::PathBuf::from("/tmp/app"),
+        expected_generation: Some(2),
+        expected_verified_key: Some("k2".into()),
+    });
+    w.on_sandbox(SandboxNotice::Disconnected);
+    w.on_sandbox(SandboxNotice::CloneDisconnected(Some(2), Some("k2".into())));
+    w.on_sandbox(SandboxNotice::Connected(2, 2));
+    w.on_sandbox(SandboxNotice::State(Box::new(running_state(2, 2, "k2", vec![], vec![]))));
+    assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::CloneOutcomeUnknown));
+
+    // A second transient disconnect must preserve the displayed warning for the same VM.
+    w.on_sandbox(SandboxNotice::Disconnected);
+    assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::Reconnecting));
+    w.on_sandbox(SandboxNotice::Connected(3, 3));
+    w.on_sandbox(SandboxNotice::State(Box::new(running_state(3, 2, "k2", vec![], vec![]))));
+    assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::CloneOutcomeUnknown));
+
+    // If a replacement VM connects after a subsequent disconnect, the warning is dropped.
+    w.on_sandbox(SandboxNotice::Disconnected);
+    w.on_sandbox(SandboxNotice::Connected(4, 4));
+    w.on_sandbox(SandboxNotice::State(Box::new(running_state(4, 3, "k3", vec![], vec![]))));
+    assert_eq!(w.sandbox.feedback, None);
 }
