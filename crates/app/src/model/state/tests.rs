@@ -206,6 +206,7 @@ const MACHINE_KEYS: &[&str] = &[
     "meta_short",
     "label",
     "this",
+    "sandbox",
     "starred",
     "collapsed",
     "addresses",

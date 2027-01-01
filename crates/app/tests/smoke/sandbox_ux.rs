@@ -10,27 +10,42 @@ use super::*;
 #[ignore = "needs a display server: just app-smoke"]
 fn sandbox_ux() {
     let mut app = Smoke::build("sandbox-ux", Some("cursor_blink = false\n"), (1100.0, 900.0), &[], false, false);
-    let sb = app.add_peer("Mac Sandbox");
-    let fp = app.peers[sb].fingerprint.clone();
+    let _sb = app.add_peer("Mac Sandbox");
+
+    // Stop the local daemon so we can mark the paired peer as daemon-classified
+    // sandbox in trust.json and write daemon-owned sandbox/config.toml before
+    // the app launches and reconnects.
+    app.yori(&["stop"]);
+    let trust_path = app.root.join("home/trust.json");
+    let mut trust: Value = serde_json::from_str(&std::fs::read_to_string(&trust_path).unwrap()).unwrap();
+    let entry = trust["machines"]
+        .as_array_mut()
+        .unwrap()
+        .iter_mut()
+        .find(|m| m["name"] == "Mac Sandbox")
+        .expect("Mac Sandbox entry in trust.json");
+    entry["is_sandbox"] = json!(true);
+    std::fs::write(&trust_path, serde_json::to_vec_pretty(&trust).unwrap()).unwrap();
 
     let project = app.root.join("h/projects/demo");
     std::fs::create_dir_all(&project).unwrap();
-    let cfg_dir = app.root.join("config");
-    std::fs::create_dir_all(&cfg_dir).unwrap();
+    let sandbox_dir = app.root.join("home/sandbox");
+    std::fs::create_dir_all(&sandbox_dir).unwrap();
     let toml = format!(
-        "enabled = true\nname = \"Mac Sandbox\"\nvisibility = \"both\"\nnetwork = \"internet\"\nrosetta = true\n\n[[mounts]]\nhost_path = \"{}\"\nguest_name = \"demo\"\n",
+        "enabled = true\nname = \"Mac Sandbox\"\nnetwork = \"internet\"\nrosetta = true\n\n[[mounts]]\nhost_path = \"{}\"\nguest_name = \"demo\"\n",
         project.display()
     );
-    std::fs::write(cfg_dir.join("sandbox.toml"), toml).unwrap();
-
-    let state_dir = app.root.join("app/sandbox/default");
-    std::fs::create_dir_all(&state_dir).unwrap();
-    let state_json = json!({ "fingerprint": fp, "public_key": "a".repeat(52) });
-    std::fs::write(state_dir.join("state.json"), serde_json::to_vec_pretty(&state_json).unwrap()).unwrap();
+    std::fs::write(sandbox_dir.join("config.toml"), toml).unwrap();
 
     app.launch();
     app.until_ready();
     app.until_machine("Mac Sandbox", "direct", WAIT);
+    app.until("Mac Sandbox classified as sandbox in sidebar", |s| {
+        s["sidebar"]["machines"]
+            .as_array()
+            .and_then(|arr| arr.iter().find(|m| m["name"] == "Mac Sandbox"))
+            .is_some_and(|m| m["sandbox"] == true)
+    });
 
     app.run("settings.machines");
     app.until("Machines section with expanded Trust protection", |s| {

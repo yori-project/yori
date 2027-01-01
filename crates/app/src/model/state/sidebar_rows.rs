@@ -147,6 +147,7 @@ fn machine_json(w: &Workspace, m: &MachineView, starred: bool, now: SystemTime) 
         // What its row says: "This machine" for this one.
         "label": say(Some(m.label())),
         "this": m.kind == super::super::machines::Kind::Local,
+        "sandbox": m.is_sandbox,
         "starred": starred,
         "collapsed": w.machines.is_collapsed(&m.id),
         "addresses": m.addresses,

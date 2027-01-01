@@ -353,10 +353,12 @@ impl Workspace {
             self.restore_authoritative_sandbox_state();
         }
         if !self.sandbox.watch_stopped {
-            if !self.sandbox.snapshot_received {
-                self.sandbox.pending_discarded_feedback = Some(feedback.clone());
-            }
-            if !matches!(self.sandbox.feedback, Some(SandboxFeedback::Error(_))) {
+            if matches!(self.sandbox.feedback, Some(SandboxFeedback::Error(_))) {
+                self.sandbox.pending_discarded_feedback = Some(feedback);
+            } else {
+                if !self.sandbox.snapshot_received {
+                    self.sandbox.pending_discarded_feedback = Some(feedback.clone());
+                }
                 (self.sandbox.feedback, self.sandbox.feedback_target) = (Some(feedback), None);
             }
         }

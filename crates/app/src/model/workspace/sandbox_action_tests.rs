@@ -363,6 +363,28 @@ fn discarded_mount_before_reconnect_snapshot_survives_cleared_operation_baseline
         Some(SandboxFeedback::MountTargetChanged),
         "discarded mount feedback must surface once transient Unavailable error clears"
     );
+
+    // Discarded arriving AFTER reconnect while a daemon problem is displayed must surface once that problem clears.
+    let target3 = w.sandbox_mount_target().unwrap();
+    w.submit_sandbox_mount_for("/tmp/proj3".into(), target3);
+    w.on_sandbox(SandboxNotice::Disconnected);
+    w.on_sandbox(SandboxNotice::Connected(4, 4));
+    let mut with_problem = running("1111111111111111");
+    with_problem.generation = Some(1);
+    with_problem.state_rev = 3;
+    with_problem.problems = vec!["mount check failed".into()];
+    w.on_sandbox(SandboxNotice::State(Box::new(with_problem)));
+    assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::Error("mount check failed".into())));
+    w.on_sandbox(SandboxNotice::Discarded(SandboxFeedback::MountTargetChanged));
+    let mut cleared = running("1111111111111111");
+    cleared.generation = Some(1);
+    cleared.state_rev = 4;
+    w.on_sandbox(SandboxNotice::State(Box::new(cleared)));
+    assert_eq!(
+        w.sandbox.feedback,
+        Some(SandboxFeedback::MountTargetChanged),
+        "discarded mount feedback hidden behind active daemon problem must surface once problem clears"
+    );
 }
 
 #[test]
