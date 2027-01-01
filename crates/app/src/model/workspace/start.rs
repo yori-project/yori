@@ -264,7 +264,8 @@ fn sandbox_phase_awaiting_routing(sb: &super::super::sandbox::SandboxModel) -> b
         SandboxPhase::Unknown
         | SandboxPhase::SupervisorUnreachable
         | SandboxPhase::IdentityMismatch
-        | SandboxPhase::RecoveryRequired => sb.config.enabled,
+        | SandboxPhase::RecoveryRequired
+        | SandboxPhase::Error => sb.config.enabled,
         SandboxPhase::Running => sb.config.enabled && sb.live_verified_id.is_none(),
         _ => false,
     }
