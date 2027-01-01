@@ -67,9 +67,9 @@ impl Workspace {
         match self.plan_quick_snippet(snippet, runs, spot) {
             Ok(QuickSnippetPlan::SendTo(pane)) => QuickTarget::Pane(pane),
             Ok(QuickSnippetPlan::OpenOn { machine, opens }) => {
-                if opens.is_some()
-                    && machine == spot.machine
+                if machine == spot.machine
                     && let Some(pane) = spot.pane
+                    && (opens.is_some() || spot.row.is_none())
                 {
                     QuickTarget::Pane(pane)
                 } else {
@@ -86,10 +86,29 @@ impl Workspace {
             Builtin::OpenEditor => self.path_target(&spot.machine, self.edited_at(spot)),
             Builtin::CopyPath => self.path_target(&spot.machine, self.path_at(spot)),
             Builtin::PinToggle => self.path_target(&spot.machine, self.pinnable_at(spot)),
-            Builtin::SplitDown | Builtin::KeepTerminal | Builtin::Find => {
-                spot.pane.map_or(QuickTarget::Unresolved, QuickTarget::Pane)
+            Builtin::SplitDown => self
+                .resolved_action_pane(spot)
+                .filter(|_| !(self.machines.local_launch_blocked() && &spot.machine == self.machines.local_id()))
+                .map_or(QuickTarget::Unresolved, QuickTarget::Pane),
+            Builtin::KeepTerminal | Builtin::Find => {
+                self.resolved_action_pane(spot).map_or(QuickTarget::Unresolved, QuickTarget::Pane)
             }
         }
+    }
+
+    /// Resolve the pane acted on by pane-dependent quick actions, requiring a
+    /// `+` new-tab menu's focused pane to actually belong to `spot.machine`.
+    pub(super) fn resolved_action_pane(&self, spot: &Spot) -> Option<PaneId> {
+        if let Some(pane) = spot.pane {
+            return Some(pane);
+        }
+        if spot.new_tab_menu {
+            return self
+                .layout
+                .focused()
+                .filter(|p| self.panes.get(p).is_some_and(|pane| pane.machine == spot.machine));
+        }
+        None
     }
 
     fn panel_quick_target(&self, panel: Panel, spot: &Spot) -> QuickTarget {

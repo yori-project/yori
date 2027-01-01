@@ -323,7 +323,11 @@ impl SandboxModel {
         }
         if !self.snapshot_received {
             return Some(StaleCloneAction {
-                feedback: SandboxFeedback::CloneOutcomeUnknown,
+                feedback: if bound.is_some() {
+                    SandboxFeedback::Cloned { guest_path: out.guest_path }
+                } else {
+                    SandboxFeedback::CloneOutcomeUnknown
+                },
                 target: bound,
                 defer: true,
             });

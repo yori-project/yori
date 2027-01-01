@@ -157,6 +157,22 @@ impl SandboxModel {
         !ws.problems.is_empty() || ws.last_operation.as_ref().is_some_and(|op| op.id > self.seen_operation_id && !op.ok)
     }
 
+    /// Whether the currently displayed feedback banner can be dismissed by the user.
+    pub fn can_dismiss_feedback(&self) -> bool {
+        self.feedback.as_ref().is_some_and(|fb| {
+            !self.feedback_from_problem && !matches!(fb, SandboxFeedback::Reconnecting | SandboxFeedback::WatchStopped)
+        })
+    }
+
+    /// Dismiss displayed non-problem feedback and surface the next queued refusal or clone result.
+    pub fn dismiss_feedback(&mut self) {
+        if !self.can_dismiss_feedback() {
+            return;
+        }
+        self.set_feedback(None, None);
+        self.apply_deferred_feedback();
+    }
+
     /// Apply a live clone outcome while preserving active diagnostics and deferring unverified targets.
     pub fn record_live_clone_outcome(
         &mut self,

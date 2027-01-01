@@ -2,7 +2,7 @@
 //! Machines sandbox card, backed by the native OS folder picker.
 
 use super::sandbox::CardCtx;
-use super::{BUTTON, LINE, ROW, button, text};
+use super::{BUTTON, LINE, ROW, Rect, button, text};
 use crate::language::messages::sandbox as msg;
 use crate::language::{Shown, Theirs};
 use crate::model::sandbox::{NetworkMode, SandboxFeedback, SandboxHit};
@@ -178,7 +178,7 @@ pub(super) fn draw_feedback(ctx: &mut CardCtx, y: f32) -> f32 {
     ) = &ctx.ink.w.sandbox.feedback
     {
         let (colour, shown) = feedback_shown(fb, ctx.ink.look);
-        text(ctx.ink.s, ctx.ink.fonts, Face::Ui, ctx.small, ctx.left, y, LINE, colour, shown);
+        draw_dismissible_feedback(ctx, y, colour, shown, ctx.ink.w.sandbox.can_dismiss_feedback());
         y + LINE + 4.0
     } else if ctx.ink.w.sandbox.snapshot_received && ctx.ink.w.sandbox.restart_needed && ctx.ink.w.sandbox.is_running()
     {
@@ -187,10 +187,39 @@ pub(super) fn draw_feedback(ctx: &mut CardCtx, y: f32) -> f32 {
         y + LINE + 4.0
     } else if let Some(fb) = &ctx.ink.w.sandbox.feedback {
         let (colour, shown) = feedback_shown(fb, ctx.ink.look);
-        text(ctx.ink.s, ctx.ink.fonts, Face::Ui, ctx.small, ctx.left, y, LINE, colour, shown);
+        draw_dismissible_feedback(ctx, y, colour, shown, ctx.ink.w.sandbox.can_dismiss_feedback());
         y + LINE + 4.0
     } else {
         y
+    }
+}
+
+fn draw_dismissible_feedback(
+    ctx: &mut CardCtx,
+    y: f32,
+    colour: crate::model::theme::Rgba,
+    shown: Shown,
+    dismissible: bool,
+) {
+    let dismiss_w = if dismissible { 20.0 } else { 0.0 };
+    let max_w = (ctx.right - ctx.left - dismiss_w).max(40.0);
+    let fit = ctx.ink.fonts.fit(Face::Ui, ctx.small, shown.text(), max_w);
+    let fitted = ctx.ink.look.show(Theirs::typed(fit));
+    text(ctx.ink.s, ctx.ink.fonts, Face::Ui, ctx.small, ctx.left, y, LINE, colour, fitted);
+    if dismissible {
+        let btn = Rect::new(ctx.right - 18.0, y, 18.0, LINE);
+        text(
+            ctx.ink.s,
+            ctx.ink.fonts,
+            Face::Ui,
+            ctx.small,
+            btn.x + 5.0,
+            y,
+            LINE,
+            ctx.ink.look.theme.ui.label,
+            ctx.ink.look.show(Theirs::typed("×")),
+        );
+        ctx.ink.s.hit_area(btn, Target::Sandbox(SandboxHit::DismissFeedback), ctx.ink.look.show(msg::dismiss()));
     }
 }
 

@@ -79,6 +79,9 @@ pub enum SandboxHit {
     /// Open the OS folder picker to clone a host project folder into the VM,
     /// bound to the watch epoch, generation, and verified key shown when drawn.
     PickClone(SandboxCloneTarget),
+    /// Dismiss the currently displayed non-problem feedback banner and surface
+    /// any deferred refusal or clone outcome behind it.
+    DismissFeedback,
 }
 
 /// Structured user-facing feedback rendered through the active language pack.

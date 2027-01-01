@@ -308,7 +308,7 @@ fn supervisor_unreachable_keeps_sandbox_only_blocked_and_stale_clone_reply_prese
     w.on_sandbox(SandboxNotice::Connected(2, 2));
     gen1.state_rev = 3;
     w.on_sandbox(SandboxNotice::State(Box::new(gen1)));
-    assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::CloneOutcomeUnknown));
+    assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::Cloned { guest_path: "/home/yori/projects/repo".into() }));
 }
 
 #[test]

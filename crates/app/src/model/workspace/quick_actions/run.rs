@@ -289,11 +289,31 @@ impl Workspace {
                 return Ok(());
             }
             Builtin::PinToggle => return self.toggle_pin(&spot.machine, self.pinnable_at(spot)?),
-            Builtin::SplitDown => self.run(Command::SplitDown, &[]),
-            Builtin::KeepTerminal => self.run(Command::KeepTerminal, &[]),
-            Builtin::Find => self.run(Command::TerminalFind, &[]),
+            Builtin::SplitDown => return self.run_split_down_builtin(spot),
+            Builtin::KeepTerminal => return self.run_menu_pane_command(spot, Command::KeepTerminal),
+            Builtin::Find => return self.run_menu_pane_command(spot, Command::TerminalFind),
         };
         res.map_err(|why| self.languages.show(&why).text().to_owned())
+    }
+
+    fn run_split_down_builtin(&mut self, spot: &Spot) -> Result<(), String> {
+        self.require_menu_pane(spot)?;
+        if self.machines.local_launch_blocked() && &spot.machine == self.machines.local_id() {
+            return Err(self.languages.show(&crate::language::messages::sandbox::not_ready().into()).text().to_owned());
+        }
+        self.run(Command::SplitDown, &[]).map_err(|why| self.languages.show(&why).text().to_owned())
+    }
+
+    fn run_menu_pane_command(&mut self, spot: &Spot, command: Command) -> Result<(), String> {
+        self.require_menu_pane(spot)?;
+        self.run(command, &[]).map_err(|why| self.languages.show(&why).text().to_owned())
+    }
+
+    fn require_menu_pane(&self, spot: &Spot) -> Result<(), String> {
+        if spot.new_tab_menu && self.resolved_action_pane(spot).is_none() {
+            return Err(format!("there's no focused terminal on {}", spot.on));
+        }
+        Ok(())
     }
 
     fn start_quick_terminal(&mut self, spot: &Spot) -> Result<(), String> {

@@ -1440,3 +1440,119 @@ fn split_and_folder_quick_actions_bind_rendered_pane_and_path() {
     assert!(w.run_quick_action_for(&split_btn.placed, &PressedAt::TopBar, Some(&split_btn.target)).is_err());
     assert!(w.run_quick_action_for(&pin_btn.placed, &PressedAt::TopBar, Some(&pin_btn.target)).is_err());
 }
+
+fn connected_local_workspace() -> crate::model::workspace::Workspace {
+    let mut w = crate::model::workspace::Workspace::new(
+        crate::model::keymap::Keymap::defaults(crate::model::keymap::Platform::Mac),
+        None,
+        "mac".into(),
+        None,
+    );
+    w.set_geometry(test_geometry());
+    let local_id = w.machines.local_id().clone();
+    w.on_this_machine(local_id, "mac".into());
+    w.on_connected();
+    w.on_sessions(vec![]);
+    w
+}
+
+#[test]
+fn new_tab_menu_split_requires_focused_pane_on_menu_machine() {
+    use crate::model::quick_actions::{Builtin, Placed, Surface};
+    use crate::model::sandbox::{HostVisibility, SandboxNotice};
+    use crate::model::workspace::quick_actions::{PressedAt, QuickTarget};
+    let mut w = connected_local_workspace();
+    w.run(crate::model::commands::Command::NewSession, &[]).unwrap();
+    let (sb_fp, sb_id) = ("2222222222222222", crate::model::machines::MachineId::new("2222222222222222"));
+    w.on_machines(vec![sandbox_machine(sb_fp)]);
+    let sb = w.machines.get_mut(&sb_id).unwrap();
+    (sb.listed, sb.reach) = (true, crate::model::machines::Reach::Local);
+    w.sandbox.visibility = HostVisibility::SandboxOnly;
+    w.on_sandbox(SandboxNotice::Connected(1, 1));
+    let mut running = running_state(1, 1, "k1", vec![], vec![]);
+    (running.config.enabled, running.verified_fingerprint) = (true, sb_fp.into());
+    w.on_sandbox(SandboxNotice::State(Box::new(running)));
+    w.quick_actions.file.surfaces = crate::model::quick_actions::parse(
+        &format!("[surfaces]\nnew_tab_menu = [\"{}\"]\n", Placed::Builtin(Builtin::SplitDown).word()),
+        &crate::model::quick_actions::Surfaces::default(),
+    )
+    .unwrap()
+    .surfaces;
+    let split = w
+        .quick_buttons(Surface::NewTabMenu, &PressedAt::NewTabMenu(sb_id.clone()))
+        .into_iter()
+        .find(|b| b.placed == Placed::Builtin(Builtin::SplitDown))
+        .unwrap();
+    assert_eq!(split.target, QuickTarget::Unresolved);
+    assert!(split.dimmed.is_some());
+    assert!(w.run_quick_action(&Placed::Builtin(Builtin::SplitDown), &PressedAt::NewTabMenu(sb_id)).is_err());
+}
+
+#[test]
+fn new_tab_snippet_jump_key_binds_focused_session_and_folder() {
+    let (mut w, pane_a) = crate::model::workspace::tests::connected_one();
+    let local_id = w.machines.local_id().clone();
+    w.installs.reached(&local_id);
+    w.installs.take_asks();
+    w.on_looked(
+        &local_id,
+        Ok(crate::model::catalog::Installed { shell: Some("/bin/zsh".into()), paths: Default::default() }),
+    );
+    w.panes.get_mut(&pane_a).unwrap().folder = Some("/tmp/proj-a".into());
+    w.snippets.list = vec![crate::model::snippets::Snippet {
+        handle: "build".into(),
+        name: "Build".into(),
+        command: "cargo build".into(),
+        targeting: crate::model::snippets::Targeting::new(None, crate::model::snippets::SnippetTarget::Shell, true),
+    }];
+    let key_a = w
+        .jump_items()
+        .into_iter()
+        .find_map(|i| match i.target {
+            crate::model::jump::Target::Snippet { id, target_key } if id == "build" => Some(target_key),
+            _ => None,
+        })
+        .unwrap();
+    assert!(key_a.contains("/tmp/proj-a"), "key must bind focused folder: {key_a}");
+    w.panes.get_mut(&pane_a).unwrap().folder = Some("/tmp/proj-b".into());
+    assert!(w.check_snippet_jump_target("build", &key_a).is_err());
+}
+
+#[test]
+fn confirmed_clone_ok_survives_reconnect_and_dismiss_advances_deferred_clone() {
+    use crate::model::sandbox::{SandboxCloned, SandboxFeedback, SandboxHit, SandboxNotice};
+    let mut w = crate::model::workspace::Workspace::new(
+        crate::model::keymap::Keymap::defaults(crate::model::keymap::Platform::Mac),
+        None,
+        "mac".into(),
+        None,
+    );
+    w.on_sandbox(SandboxNotice::Connected(1, 1));
+    w.on_sandbox(SandboxNotice::State(Box::new(running_state(1, 2, "k2", vec![], vec![]))));
+    w.on_sandbox(SandboxNotice::Disconnected);
+    w.sandbox.record_stale_clone_outcome(
+        Ok(SandboxCloned { guest_path: "/home/yori/projects/kept".into(), method: "git".into() }),
+        (Some(2), Some("k2".into())),
+        false,
+    );
+    assert_eq!(
+        w.sandbox.pending_clone_feedback,
+        Some(SandboxFeedback::Cloned { guest_path: "/home/yori/projects/kept".into() })
+    );
+    w.on_sandbox(SandboxNotice::Connected(2, 2));
+    w.on_sandbox(SandboxNotice::State(Box::new(running_state(2, 2, "k2", vec![], vec![]))));
+    assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::Cloned { guest_path: "/home/yori/projects/kept".into() }));
+
+    // Dismissing a displayed scoped refusal immediately surfaces a deferred clone outcome behind it.
+    let net_scope = crate::model::sandbox::ConfigMutationScope::Patch(1);
+    w.sandbox.set_feedback(None, None);
+    w.sandbox.record_stale_rpc_failure("network denied".into(), Some(net_scope));
+    w.sandbox.record_live_clone_outcome(
+        Ok(SandboxCloned { guest_path: "/home/yori/projects/next".into(), method: "git".into() }),
+        (Some(2), Some("k2".into())),
+        true,
+    );
+    assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::Error("network denied".into())));
+    w.press_sandbox(SandboxHit::DismissFeedback);
+    assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::Cloned { guest_path: "/home/yori/projects/next".into() }));
+}

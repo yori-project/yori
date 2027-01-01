@@ -250,17 +250,44 @@ impl Workspace {
             }
             Builtin::CopyPath => self.path_at(spot).err(),
             Builtin::PinToggle => self.refused_on(&spot.machine).map(said).or_else(|| self.pinnable_at(spot).err()),
-            Builtin::SplitDown => match spot.pane {
-                Some(pane) => self.opens_refused(Opens::SplitDown, pane, spot),
-                None => self.takes_no_tab().or_else(|| self.split_check(Axis::Down).err().map(said)),
-            },
-            Builtin::KeepTerminal => match spot.pane {
-                Some(_) => self.reachable(&spot.machine).err().map(said),
-                None => self.keep_check().err().map(said),
-            },
-            Builtin::Find => (spot.pane.is_none() && self.quick_focused_terminal().is_none())
-                .then(|| "there's no terminal to find in".into()),
+            Builtin::SplitDown => self.split_down_refused(spot),
+            Builtin::KeepTerminal => self.keep_terminal_refused(spot),
+            Builtin::Find => self.find_refused(spot),
         }
+    }
+
+    fn keep_terminal_refused(&self, spot: &Spot) -> Option<String> {
+        let said = |s: crate::language::Said| self.languages.show(&s).text().to_owned();
+        match self.resolved_action_pane(spot) {
+            Some(_) => self.reachable(&spot.machine).err().map(said),
+            None if spot.new_tab_menu => Some(format!("there's no focused terminal on {}", spot.on)),
+            None => self.keep_check().err().map(said),
+        }
+    }
+
+    fn find_refused(&self, spot: &Spot) -> Option<String> {
+        if spot.new_tab_menu {
+            return self
+                .resolved_action_pane(spot)
+                .is_none()
+                .then(|| format!("there's no focused terminal on {}", spot.on));
+        }
+        (spot.pane.is_none() && self.quick_focused_terminal().is_none())
+            .then(|| "there's no terminal to find in".into())
+    }
+
+    fn split_down_refused(&self, spot: &Spot) -> Option<String> {
+        let said = |s: crate::language::Said| self.languages.show(&s).text().to_owned();
+        if let Some(pane) = self.resolved_action_pane(spot) {
+            if self.machines.local_launch_blocked() && &spot.machine == self.machines.local_id() {
+                return Some(said(crate::language::messages::sandbox::not_ready().into()));
+            }
+            return self.opens_refused(Opens::SplitDown, pane, spot);
+        }
+        if spot.new_tab_menu {
+            return Some(format!("there's no focused terminal on {}", spot.on));
+        }
+        self.takes_no_tab().or_else(|| self.split_check(Axis::Down).err().map(said))
     }
 
     /// What the editor opens at `spot`: the folder, or this machine's file
