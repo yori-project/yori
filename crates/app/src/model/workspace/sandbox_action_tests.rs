@@ -373,14 +373,24 @@ fn clearing_daemon_problem_does_not_erase_independently_failed_operation_with_sa
     w.on_sandbox(SandboxNotice::State(Box::new(same_text_op.clone())));
     assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::Error("disk full".into())));
 
-    // Next snapshot clears the daemon problem while repeating the failed operation.
     let mut problem_cleared = same_text_op;
-    problem_cleared.state_rev = 3;
-    problem_cleared.problems.clear();
-    w.on_sandbox(SandboxNotice::State(Box::new(problem_cleared)));
-    assert_eq!(
-        w.sandbox.feedback,
-        Some(SandboxFeedback::Error("disk full".into())),
-        "clearing an older daemon problem must not erase a failed operation that happened to share its message"
-    );
+    (problem_cleared.state_rev, problem_cleared.problems) = (3, Vec::new());
+    w.on_sandbox(SandboxNotice::State(Box::new(problem_cleared.clone())));
+    assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::Error("disk full".into())));
+
+    // A pending mount RPC refusal must preserve a buffered newer lifecycle failure.
+    let target = w.sandbox_mount_target().unwrap();
+    w.submit_sandbox_mount_for("/tmp/proj".into(), target);
+    let mut repl_fail = problem_cleared;
+    (repl_fail.generation, repl_fail.state_rev) = (Some(2), 4);
+    repl_fail.last_operation = Some(crate::model::sandbox::OperationOutcome {
+        id: 3,
+        kind: SandboxOperation::Start,
+        ok: false,
+        error: Some("replacement boot failed".into()),
+    });
+    w.on_sandbox(SandboxNotice::State(Box::new(repl_fail)));
+    w.on_sandbox(SandboxNotice::Failed("mount target changed".into()));
+    assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::Error("replacement boot failed".into())));
+    assert_eq!(w.sandbox.pending_discarded_feedback, Some(SandboxFeedback::Error("mount target changed".into())));
 }

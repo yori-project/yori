@@ -184,14 +184,19 @@ impl Workspace {
         if !self.finish_pending_rpc() {
             return self.sandbox.record_stale_rpc_failure(err);
         }
+        let mut preserve_buffered_error = false;
         if self.sandbox.pending_rpcs == 0 {
             if let Some(ws) = self.sandbox.pending_watch_state.take() {
+                let had_problem = !ws.problems.is_empty();
+                let had_failed_op =
+                    ws.last_operation.as_ref().is_some_and(|op| op.id > self.sandbox.seen_operation_id && !op.ok);
                 self.apply_daemon_sandbox_state(ws);
+                preserve_buffered_error = had_problem || had_failed_op;
             } else {
                 self.restore_authoritative_sandbox_state();
             }
         }
-        self.sandbox.set_feedback(Some(super::super::sandbox::SandboxModel::rpc_error_feedback(err)), None);
+        self.sandbox.record_live_rpc_failure(err, preserve_buffered_error);
         self.sync_sandbox_machine_state();
         self.try_open_deferred_default_shell();
     }

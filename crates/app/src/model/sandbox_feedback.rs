@@ -108,6 +108,17 @@ impl SandboxModel {
         }
     }
 
+    /// Record a live RPC failure, preserving an independent buffered lifecycle
+    /// failure or daemon problem surfaced while reconciling watch state.
+    pub fn record_live_rpc_failure(&mut self, err: String, preserve_buffered_error: bool) {
+        let fb = Self::rpc_error_feedback(err);
+        if preserve_buffered_error && self.feedback.as_ref().is_some_and(SandboxFeedback::is_error) {
+            (self.pending_discarded_feedback, self.pending_discarded_target) = (Some(fb), None);
+        } else {
+            self.set_feedback(Some(fb), None);
+        }
+    }
+
     /// Map an RPC error string into structured feedback, using a localized fallback if blank.
     pub fn rpc_error_feedback(err: String) -> SandboxFeedback {
         if err.trim().is_empty() { SandboxFeedback::OperationFailed } else { SandboxFeedback::Error(err) }
