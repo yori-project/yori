@@ -309,15 +309,7 @@ impl Workspace {
     }
 
     fn queue_sandbox_effect(&mut self, effect: SandboxEffect) {
-        if effect.is_lifecycle() {
-            self.sandbox.deferred_operation_error = None;
-        }
-        if !self.sandbox.feedback_from_problem {
-            self.sandbox.set_feedback(None, None);
-        }
-        self.sandbox.pending_rpc_lifecycle.push_back(effect.is_lifecycle());
-        (self.sandbox.pending_rpcs, self.sandbox.busy, self.sandbox.pending_discarded_feedback) =
-            (self.sandbox.pending_rpcs + 1, true, None);
+        self.sandbox.prepare_queued_effect(&effect);
         self.sync_sandbox_machine_state();
         self.effects.push(Effect::Sandbox { epoch: self.sandbox.connection_epoch, effect });
     }

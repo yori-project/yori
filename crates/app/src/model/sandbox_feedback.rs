@@ -69,6 +69,30 @@ impl SandboxModel {
         true
     }
 
+    /// Update pending-RPC counters and clear only feedback superseded by `effect`.
+    /// Unrelated config/mount edits preserve deferred clone outcomes so fixing a
+    /// broken mount does not swallow a pending clone notice behind that problem.
+    pub fn prepare_queued_effect(&mut self, effect: &super::SandboxEffect) {
+        let is_lifecycle = effect.is_lifecycle();
+        if is_lifecycle {
+            self.deferred_operation_error = None;
+        }
+        let supersedes_clone = is_lifecycle || matches!(effect, super::SandboxEffect::CloneProject { .. });
+        let is_clone_notice = self.pending_discarded_target.is_some()
+            || matches!(
+                self.pending_discarded_feedback,
+                Some(SandboxFeedback::CloneOutcomeUnknown | SandboxFeedback::Cloned { .. })
+            );
+        if supersedes_clone || !is_clone_notice {
+            (self.pending_discarded_feedback, self.pending_discarded_target) = (None, None);
+        }
+        if !self.feedback_from_problem {
+            self.set_feedback(None, None);
+        }
+        self.pending_rpc_lifecycle.push_back(is_lifecycle);
+        (self.pending_rpcs, self.busy) = (self.pending_rpcs + 1, true);
+    }
+
     /// True when `ws` carries a daemon problem or an unseen failed operation.
     pub fn snapshot_has_new_error(&self, ws: &super::SandboxState) -> bool {
         !ws.problems.is_empty() || ws.last_operation.as_ref().is_some_and(|op| op.id > self.seen_operation_id && !op.ok)
@@ -98,7 +122,8 @@ impl SandboxModel {
                 } else {
                     let active_diag =
                         preserve_buffered_error || self.feedback_from_problem || self.feedback_op_id.is_some();
-                    self.record_live_rpc_failure(err, active_diag);
+                    let bound = target.0.is_some().then_some(target);
+                    self.record_live_rpc_failure_for_target(err, active_diag, bound);
                 }
             }
         }
@@ -123,9 +148,18 @@ impl SandboxModel {
     /// Record a live RPC failure, preserving an independent buffered lifecycle
     /// failure or daemon problem surfaced while reconciling watch state.
     pub fn record_live_rpc_failure(&mut self, err: String, preserve_buffered_error: bool) {
+        self.record_live_rpc_failure_for_target(err, preserve_buffered_error, None);
+    }
+
+    fn record_live_rpc_failure_for_target(
+        &mut self,
+        err: String,
+        preserve_buffered_error: bool,
+        target: Option<(Option<u64>, Option<String>)>,
+    ) {
         let fb = Self::rpc_error_feedback(err);
         if preserve_buffered_error && self.feedback.as_ref().is_some_and(SandboxFeedback::is_error) {
-            (self.pending_discarded_feedback, self.pending_discarded_target) = (Some(fb), None);
+            (self.pending_discarded_feedback, self.pending_discarded_target) = (Some(fb), target);
         } else {
             self.set_feedback(Some(fb), None);
         }
@@ -201,15 +235,15 @@ impl SandboxModel {
         }
     }
 
-    /// Pop deferred discarded/clone feedback, verifying `Cloned` still matches the live sandbox.
+    /// Pop deferred discarded/clone feedback, verifying targeted clone outcomes
+    /// still match the live sandbox generation and key before displaying.
     pub fn apply_deferred_feedback(&mut self) {
         let Some(fb) = self.pending_discarded_feedback.take() else {
             return;
         };
         let target = self.pending_discarded_target.take();
-        if matches!(fb, SandboxFeedback::Cloned { .. })
-            && !target.as_ref().is_some_and(|(g, k)| self.clone_target_matches(*g, k.as_deref()))
-        {
+        let target_required = matches!(fb, SandboxFeedback::Cloned { .. }) || target.is_some();
+        if target_required && !target.as_ref().is_some_and(|(g, k)| self.clone_target_matches(*g, k.as_deref())) {
             return;
         }
         self.set_feedback(Some(fb), target);
@@ -232,7 +266,11 @@ impl SandboxModel {
                 Some(StaleCloneAction { feedback: SandboxFeedback::CloneOutcomeUnknown, target: None, defer: true })
             }
             Err(_) if self.pending_rpcs > 0 || self.should_drop_stale_error() => None,
-            Err(err) => Some(StaleCloneAction { feedback: Self::rpc_error_feedback(err), target: None, defer: false }),
+            Err(err) => Some(StaleCloneAction {
+                feedback: Self::rpc_error_feedback(err),
+                target: target.0.is_some().then_some(target),
+                defer: false,
+            }),
         }
     }
 }
@@ -258,13 +296,23 @@ mod tests {
         sb.record_live_clone_outcome(Err("gen 1 refused".into()), (Some(1), Some("k1".into())), false, false);
         assert_eq!(sb.feedback, Some(repl_err.clone()));
 
-        // Same-target live clone refusal must defer behind an active daemon diagnostic.
+        // Same-target live clone refusal must defer behind an active daemon diagnostic,
+        // stay bound to its originating target, and be dropped if the VM is replaced.
         sb.feedback_from_problem = true;
         sb.record_live_clone_outcome(Err("clone denied".into()), (Some(2), Some("k2".into())), true, true);
         assert_eq!(sb.feedback, Some(repl_err));
         assert_eq!(sb.pending_discarded_feedback, Some(SandboxFeedback::Error("clone denied".into())));
-        sb.feedback_from_problem = false;
-        sb.pending_discarded_feedback = None;
+        assert_eq!(sb.pending_discarded_target, Some((Some(2), Some("k2".into()))));
+        // Unrelated config/mount edit preserves deferred clone feedback; replacement VM drops it on apply.
+        sb.prepare_queued_effect(&crate::model::sandbox::SandboxEffect::RemoveMount {
+            guest_name: "broken".into(),
+            expected_host_path: String::new(),
+        });
+        assert_eq!(sb.pending_discarded_feedback, Some(SandboxFeedback::Error("clone denied".into())));
+        (sb.pending_rpcs, sb.busy, sb.generation, sb.feedback_from_problem) = (0, false, Some(3), false);
+        sb.set_feedback(Some(SandboxFeedback::Running), None);
+        sb.apply_deferred_feedback();
+        assert_eq!(sb.feedback, Some(SandboxFeedback::Running), "stale deferred clone error must not overwrite gen 3");
 
         // Stale clone A success after reconnect while clone B is pending must not defer CloneOutcomeUnknown.
         sb.set_feedback(None, None);
