@@ -115,7 +115,7 @@ impl Workspace {
             return;
         }
         if self.sandbox_mount_target() != Some(target) {
-            self.sandbox.set_feedback(Some(SandboxFeedback::MountTargetChanged), None);
+            self.sandbox.record_client_notice(SandboxFeedback::MountTargetChanged);
             return;
         }
         self.sandbox.confirm_reset = false;
@@ -131,7 +131,7 @@ impl Workspace {
             return;
         }
         if !self.sandbox.snapshot_received || self.sandbox.busy {
-            self.sandbox.set_feedback(Some(SandboxFeedback::MountTargetChanged), None);
+            self.sandbox.record_client_notice(SandboxFeedback::MountTargetChanged);
             return;
         }
         let expected_generation = Some(self.sandbox.generation.unwrap_or(0));
@@ -168,7 +168,7 @@ impl Workspace {
             return;
         }
         if self.sandbox_clone_target().as_ref() != Some(&target) {
-            self.sandbox.set_feedback(Some(SandboxFeedback::CloneTargetChanged), None);
+            self.sandbox.record_client_notice(SandboxFeedback::CloneTargetChanged);
             return;
         }
         self.queue_sandbox_clone(path, Some(target.generation), Some(target.verified_key));

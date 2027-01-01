@@ -115,7 +115,7 @@ impl Workspace {
         Ok(QuickSnippetPlan::OpenOn { machine, opens: None })
     }
 
-    fn effective_spot_machine(&self, machine: &MachineId) -> Result<MachineId, Dimmed> {
+    pub(super) fn effective_spot_machine(&self, machine: &MachineId) -> Result<MachineId, Dimmed> {
         if self.machines.local_launch_blocked() && machine == self.machines.local_id() {
             return self
                 .machines

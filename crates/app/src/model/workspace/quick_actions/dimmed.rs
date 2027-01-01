@@ -107,11 +107,22 @@ impl Workspace {
     }
 
     fn starts_no_agent(&self, agent: &Agent, opens: Opens, spot: &Spot) -> Option<Dimmed> {
-        if let Err(why) = self.reachable(&spot.machine) {
+        let target = if spot.row.is_none() {
+            match self.effective_spot_machine(&spot.machine) {
+                Ok(m) => m,
+                Err(dimmed) => return Some(dimmed),
+            }
+        } else {
+            spot.machine.clone()
+        };
+        if let Err(why) = self.reachable(&target) {
             return Some(self.languages.show(&why).text().to_owned().into());
         }
-        if let Err(dimmed) = self.agent_at(agent, &spot.machine) {
+        if let Err(dimmed) = self.agent_at(agent, &target) {
             return Some(dimmed);
+        }
+        if target != spot.machine {
+            return None;
         }
         match spot.pane {
             Some(pane) => self.opens_refused(opens, pane, spot).map(Dimmed::from),

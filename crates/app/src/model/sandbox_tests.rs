@@ -168,3 +168,100 @@ fn non_mutating_clicks_and_transient_disconnects_preserve_sandbox_diagnostics() 
     w.on_sandbox(SandboxNotice::State(Box::new(st)));
     assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::Error("image verification failed".into())));
 }
+
+#[test]
+fn stale_clone_error_ignored_during_newer_clone_and_stale_picker_preserves_lifecycle_error() {
+    use crate::model::keymap::{Keymap, Platform};
+    use crate::model::workspace::Workspace;
+    let mut w = Workspace::new(Keymap::defaults(Platform::Mac), None, "host".into(), None);
+    w.on_sandbox(SandboxNotice::Connected(1, 1));
+    w.on_sandbox(SandboxNotice::State(Box::new(running_test_state(1))));
+
+    // Clone A disconnects, reconnects, user starts Clone B, then stale Clone A fails before B succeeds.
+    let t1 = w.sandbox_clone_target().unwrap();
+    w.submit_sandbox_clone_for("/tmp/a".into(), t1);
+    w.on_sandbox(SandboxNotice::Disconnected);
+    w.on_sandbox(SandboxNotice::Connected(2, 2));
+    w.on_sandbox(SandboxNotice::State(Box::new(running_test_state(2))));
+    let t2 = w.sandbox_clone_target().unwrap();
+    w.submit_sandbox_clone_for("/tmp/b".into(), t2.clone());
+    w.on_sandbox(SandboxNotice::Cloned(Err("stale clone A error".into()), Some(1), Some(t2.verified_key.clone())));
+    assert_eq!(w.sandbox.feedback, None, "superseded stale clone failure must not mask pending clone B");
+    w.on_sandbox(SandboxNotice::Cloned(
+        Ok(SandboxCloned { guest_path: "/home/yori/projects/b".into(), method: "git".into() }),
+        Some(1),
+        Some(t2.verified_key),
+    ));
+    assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::Cloned { guest_path: "/home/yori/projects/b".into() }));
+
+    // Open mount picker, receive a failed lifecycle op, then submit stale mount target: op error must stay visible.
+    let mount_t = w.sandbox_mount_target().unwrap();
+    let mut failed = running_test_state(3);
+    failed.generation = Some(2);
+    failed.last_operation =
+        Some(OperationOutcome { id: 7, kind: SandboxOperation::Start, ok: false, error: Some("disk full".into()) });
+    w.on_sandbox(SandboxNotice::State(Box::new(failed)));
+    w.submit_sandbox_mount_for("/tmp/proj".into(), mount_t);
+    assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::Error("disk full".into())));
+    assert_eq!(w.sandbox.pending_discarded_feedback, Some(SandboxFeedback::MountTargetChanged));
+}
+
+#[test]
+fn quick_action_agent_split_respects_sandbox_only_local_launch_block() {
+    use crate::model::keymap::{Keymap, Platform};
+    use crate::model::quick_actions::{Placed, QuickActions, Surfaces, parse};
+    use crate::model::workspace::Workspace;
+    use crate::model::workspace::quick_actions::PressedAt;
+    let mut w = Workspace::new(Keymap::defaults(Platform::Mac), None, "host".into(), None);
+    let local = w.machines.local_id().clone();
+    w.on_this_machine(local.clone(), "host".into());
+    w.on_connected();
+    let term = yori_client::Terminal {
+        id: yori_client::TerminalId::new("t1"),
+        session: yori_client::SessionId::new("s1"),
+        name: "sh".into(),
+        command: "/bin/sh".into(),
+        title: None,
+        size: yori_client::Size::new(80, 24),
+        folder: None,
+        state: yori_client::TerminalState::Running,
+        driver: None,
+        watchers: Vec::new(),
+        keep: false,
+        program: None,
+        started_by: None,
+        agent: None,
+        parent: None,
+        conversation: None,
+        ports: Vec::new(),
+        mic_ready: false,
+    };
+    w.on_sessions(vec![yori_client::Session {
+        id: yori_client::SessionId::new("s1"),
+        name: "work".into(),
+        terminals: vec![term],
+        role: yori_client::Role::Owner,
+        shared: false,
+        structure: yori_client::Structure::default(),
+    }]);
+    w.open_terminal(local.as_str(), "s1", "t1").unwrap();
+    let host_pane = w.layout.focused().unwrap();
+    let parsed = parse(
+        "[[action]]\nid = \"split-agent\"\nlabel = \"Split Agent\"\nkind = \"agent\"\nagent = \"favourite\"\nopens = \"split_right\"\n\n[surfaces]\ntop_bar = [\"split-agent\"]\n",
+        &Surfaces::default(),
+    )
+    .unwrap();
+    w.quick_actions.file = QuickActions { actions: parsed.actions, surfaces: parsed.surfaces };
+
+    // Enter SandboxOnly during a sandbox restart while host pane is focused: agent split must be refused.
+    w.sandbox.visibility = HostVisibility::SandboxOnly;
+    w.on_sandbox(SandboxNotice::Connected(1, 1));
+    let mut starting = running_test_state(1);
+    starting.phase = SandboxPhase::Starting;
+    starting.verified_fingerprint.clear();
+    w.on_sandbox(SandboxNotice::State(Box::new(starting)));
+    assert!(w.machines.local_launch_blocked());
+    assert!(w.run_quick_action(&Placed::Action("split-agent".into()), &PressedAt::TopBar).is_err());
+    assert_eq!(w.panes.len(), 1, "blocked host pane must NOT split during sandbox restart");
+    assert_eq!(w.layout.focused(), Some(host_pane));
+}

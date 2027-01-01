@@ -84,6 +84,16 @@ impl SandboxModel {
         if err.trim().is_empty() { SandboxFeedback::OperationFailed } else { SandboxFeedback::Error(err) }
     }
 
+    /// Record a non-fatal client notice (such as a stale folder picker target)
+    /// without overwriting an active daemon problem or failed operation error.
+    pub fn record_client_notice(&mut self, feedback: SandboxFeedback) {
+        if self.feedback.as_ref().is_some_and(SandboxFeedback::is_error) {
+            (self.pending_discarded_feedback, self.pending_discarded_target) = (Some(feedback), None);
+        } else {
+            self.set_feedback(Some(feedback), None);
+        }
+    }
+
     /// Preserve optional outcome-unknown feedback from a disconnected RPC without
     /// overwriting active errors or dropping it before reconnect completes.
     pub fn record_disconnected_feedback(&mut self, feedback: Option<SandboxFeedback>, was_current: bool) {
@@ -168,7 +178,7 @@ impl SandboxModel {
             Ok(_) => {
                 Some(StaleCloneAction { feedback: SandboxFeedback::CloneOutcomeUnknown, target: None, defer: true })
             }
-            Err(_) if self.should_drop_stale_error() => None,
+            Err(_) if self.pending_rpcs > 0 || self.should_drop_stale_error() => None,
             Err(err) => Some(StaleCloneAction { feedback: Self::rpc_error_feedback(err), target: None, defer: false }),
         }
     }

@@ -119,13 +119,24 @@ impl Workspace {
     }
 
     fn open_in_pane(&mut self, machine: Option<&MachineId>, opens: Opens, run: Run) -> Result<(), String> {
-        let res = match opens {
-            Opens::NewTab => match machine {
-                Some(m) => self.new_tab_in_focused_session_for(m.clone(), run),
-                None => self.new_tab_in_session(run),
-            },
-            Opens::SplitRight => self.split_running(Axis::Right, run),
-            Opens::SplitDown => self.split_running(Axis::Down, run),
+        let reroute_local = machine.is_none()
+            && self.machines.local_launch_blocked()
+            && self
+                .layout
+                .focused()
+                .and_then(|p| self.panes.get(&p))
+                .is_some_and(|p| &p.machine == self.machines.local_id());
+        let res = if reroute_local {
+            self.new_session(run)
+        } else {
+            match opens {
+                Opens::NewTab => match machine {
+                    Some(m) => self.new_tab_in_focused_session_for(m.clone(), run),
+                    None => self.new_tab_in_session(run),
+                },
+                Opens::SplitRight => self.split_running(Axis::Right, run),
+                Opens::SplitDown => self.split_running(Axis::Down, run),
+            }
         };
         res.map_err(|why| self.languages.show(&why).text().to_owned())
     }
@@ -187,22 +198,29 @@ impl Workspace {
     /// Start `agent` at `spot`. A row's favourite, the first time there are
     /// several to choose from, is asked about first.
     fn start_quick_agent(&mut self, agent: &Agent, opens: Opens, spot: &Spot) -> Result<(), String> {
+        let target = if spot.row.is_none() {
+            self.effective_spot_machine(&spot.machine).map_err(|d| d.why)?
+        } else {
+            spot.machine.clone()
+        };
         if let (Agent::Favourite, Some(row)) = (agent, &spot.row)
             && row.surface != Surface::Machine
-            && self.needs_preferred_agent(&spot.machine)
+            && self.needs_preferred_agent(&target)
         {
             return self
-                .open_agent_picker(&spot.machine, row.folder.clone()?)
+                .open_agent_picker(&target, row.folder.clone()?)
                 .map_err(|why| self.languages.show(&why).text().to_owned());
         }
-        let entry = self.agent_at(agent, &spot.machine).map_err(|dimmed| dimmed.why)?.clone();
-        let run = self.agent_run(&entry, &spot.machine).map_err(|why| self.languages.show(&why).text().to_owned())?;
-        if spot.pane.is_some() {
+        let entry = self.agent_at(agent, &target).map_err(|dimmed| dimmed.why)?.clone();
+        let run = self.agent_run(&entry, &target).map_err(|why| self.languages.show(&why).text().to_owned())?;
+        if target != spot.machine {
+            self.new_session_on(target.clone(), run).map_err(|why| self.languages.show(&why).text().to_owned())?;
+        } else if spot.pane.is_some() {
             self.open_in_pane(None, opens, run)?;
         } else {
             self.open_quick_terminal(None, spot, run)?;
         }
-        self.started_agent(&spot.machine, &entry.id);
+        self.started_agent(&target, &entry.id);
         Ok(())
     }
 
