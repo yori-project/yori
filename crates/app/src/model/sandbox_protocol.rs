@@ -73,10 +73,12 @@ pub enum SandboxHit {
         /// Host path shown in the rendered mount row.
         host_path: String,
     },
-    /// Open the OS folder picker to mount a host project folder read-write.
-    PickMount,
-    /// Open the OS folder picker to clone a host project folder into the VM.
-    PickClone,
+    /// Open the OS folder picker to mount a host project folder read-write,
+    /// bound to the watch epoch and generation shown when drawn.
+    PickMount(SandboxMountTarget),
+    /// Open the OS folder picker to clone a host project folder into the VM,
+    /// bound to the watch epoch, generation, and verified key shown when drawn.
+    PickClone(SandboxCloneTarget),
 }
 
 /// Structured user-facing feedback rendered through the active language pack.

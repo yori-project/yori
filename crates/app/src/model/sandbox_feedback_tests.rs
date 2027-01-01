@@ -1130,3 +1130,57 @@ fn jump_dispatch_revalidates_target_key_and_recency_ignores_destination() {
     assert_eq!(w.recent.len(), 1, "reusing same snippet on another pane must not duplicate history");
     assert!(s2.same_for_recency(&JumpTarget::Snippet { id: "build".into(), target_key: "shell:local".into() }));
 }
+
+#[test]
+fn folder_picker_hit_targets_change_on_vm_replacement_and_new_terminal_honors_resolved_machine() {
+    use crate::model::machines::MachineId;
+    use crate::model::quick_actions::Placed;
+    use crate::model::sandbox::{SandboxHit, SandboxNotice};
+    use crate::model::workspace::Effect;
+    use crate::model::workspace::quick_actions::PressedAt;
+    let mut w = crate::model::workspace::Workspace::new(
+        crate::model::keymap::Keymap::defaults(crate::model::keymap::Platform::Mac),
+        None,
+        "mac".into(),
+        None,
+    );
+    w.on_sandbox(SandboxNotice::Connected(1, 1));
+    w.on_sandbox(SandboxNotice::State(Box::new(running_state(1, 2, "k2", vec![], vec![]))));
+    let drawn_mount = w.sandbox_mount_target().unwrap();
+    let drawn_clone = w.sandbox_clone_target().unwrap();
+    assert_eq!(SandboxHit::PickMount(drawn_mount), SandboxHit::PickMount(drawn_mount));
+    assert_eq!(SandboxHit::PickClone(drawn_clone.clone()), SandboxHit::PickClone(drawn_clone.clone()));
+    w.on_sandbox(SandboxNotice::State(Box::new(running_state(2, 3, "k3", vec![], vec![]))));
+    assert_ne!(w.sandbox_mount_target(), Some(drawn_mount));
+    assert_ne!(w.sandbox_clone_target(), Some(drawn_clone));
+
+    // Builtin::NewTerminal opened from a NewTabMenu bound to a specific machine honors that machine.
+    let srv_id = MachineId::new("1111111111111111");
+    w.on_machines(vec![yori_client::Machine {
+        name: "prod".into(),
+        fingerprint: yori_client::Fingerprint::parse("1111111111111111").unwrap(),
+        addresses: vec!["10.0.0.2:4710".into()],
+        gives: yori_client::Gives::Owner,
+        ssh: None,
+        last_seen: None,
+        let_in: Vec::new(),
+        relay: None,
+        is_sandbox: false,
+    }]);
+    let srv = w.machines.get_mut(&srv_id).unwrap();
+    srv.listed = true;
+    srv.reach = crate::model::machines::Reach::Online {
+        rtt: std::time::Duration::from_millis(5),
+        path: yori_client::Path::Direct { at: "10.0.0.2:4710".parse().unwrap(), lan: true },
+    };
+    w.effects.clear();
+    w.run_quick_action(
+        &Placed::Builtin(crate::model::quick_actions::Builtin::NewTerminal),
+        &PressedAt::NewTabMenu(srv_id.clone()),
+    )
+    .unwrap();
+    assert!(
+        w.effects.iter().any(|e| matches!(e, Effect::Start { machine, .. } if machine == &srv_id)),
+        "Builtin::NewTerminal must open on the menu's resolved machine"
+    );
+}

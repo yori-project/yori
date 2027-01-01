@@ -101,9 +101,7 @@ impl App {
     }
 
     fn press_sandbox_hit(&mut self, hit: crate::model::sandbox::SandboxHit) {
-        use crate::language::messages::sandbox as msg;
         use crate::model::sandbox::SandboxHit;
-        use crate::ui::folder_chooser::{FolderPickPurpose, request_folder};
 
         if !self.workspace.sandbox.supported {
             return;
@@ -116,18 +114,32 @@ impl App {
             return;
         }
         match hit {
-            SandboxHit::PickMount => {
-                let Some(target) = self.workspace.sandbox_mount_target() else { return };
-                let title = self.workspace.languages.show(&msg::choose_mount_title().into()).text().to_string();
-                request_folder(self.proxy.clone(), FolderPickPurpose::SandboxMount(target), title);
-            }
-            SandboxHit::PickClone => {
-                let Some(target) = self.workspace.sandbox_clone_target() else { return };
-                let title = self.workspace.languages.show(&msg::choose_clone_title().into()).text().to_string();
-                request_folder(self.proxy.clone(), FolderPickPurpose::SandboxClone(target), title);
-            }
+            SandboxHit::PickMount(expected) => self.pick_sandbox_mount(expected),
+            SandboxHit::PickClone(expected) => self.pick_sandbox_clone(expected),
             other => self.workspace.press_sandbox(other),
         }
+    }
+
+    fn pick_sandbox_mount(&mut self, expected: crate::model::sandbox::SandboxMountTarget) {
+        use crate::language::messages::sandbox as msg;
+        use crate::ui::folder_chooser::{FolderPickPurpose, request_folder};
+        if self.workspace.sandbox_mount_target() != Some(expected) {
+            self.workspace.sandbox.record_client_notice(crate::model::sandbox::SandboxFeedback::MountTargetChanged);
+            return;
+        }
+        let title = self.workspace.languages.show(&msg::choose_mount_title().into()).text().to_string();
+        request_folder(self.proxy.clone(), FolderPickPurpose::SandboxMount(expected), title);
+    }
+
+    fn pick_sandbox_clone(&mut self, expected: crate::model::sandbox::SandboxCloneTarget) {
+        use crate::language::messages::sandbox as msg;
+        use crate::ui::folder_chooser::{FolderPickPurpose, request_folder};
+        if self.workspace.sandbox_clone_target().as_ref() != Some(&expected) {
+            self.workspace.sandbox.record_client_notice(crate::model::sandbox::SandboxFeedback::CloneTargetChanged);
+            return;
+        }
+        let title = self.workspace.languages.show(&msg::choose_clone_title().into()).text().to_string();
+        request_folder(self.proxy.clone(), FolderPickPurpose::SandboxClone(expected), title);
     }
 
     /// Apply the directory chosen in the native OS folder picker.

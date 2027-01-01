@@ -59,7 +59,7 @@ impl Workspace {
             }
             SandboxHit::ConfirmReset => self.confirm_sandbox_reset(),
             SandboxHit::RepairImage => self.repair_sandbox_image(),
-            SandboxHit::PickMount | SandboxHit::PickClone => {}
+            SandboxHit::PickMount(_) | SandboxHit::PickClone(_) => {}
             other => self.apply_sandbox_option(other),
         }
     }

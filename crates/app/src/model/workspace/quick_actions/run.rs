@@ -282,7 +282,7 @@ impl Workspace {
 
     fn run_builtin(&mut self, builtin: Builtin, spot: &Spot) -> Result<(), String> {
         let res = match builtin {
-            Builtin::NewTerminal => return self.open_quick_terminal(None, spot, Run::Shell),
+            Builtin::NewTerminal => return self.open_quick_terminal(Some(&spot.machine), spot, Run::Shell),
             Builtin::OpenEditor => self.open_in_editor(&spot.machine, vec![self.edited_at(spot)?]),
             Builtin::CopyPath => {
                 self.copy_out = Some(self.path_at(spot)?.display().to_string());
