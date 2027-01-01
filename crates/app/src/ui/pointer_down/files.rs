@@ -7,7 +7,7 @@ use crate::model::layout::Rect;
 use crate::model::machines::MachineId;
 use crate::model::quick_actions::Placed;
 use crate::model::settings::FolderMode;
-use crate::model::workspace::quick_actions::{MoreAnchor, PressedAt, QuickOutcome};
+use crate::model::workspace::quick_actions::{MoreAnchor, PressedAt, QuickOutcome, QuickTarget};
 use crate::ui::drag::Drag;
 use crate::ui::field_text::FieldText;
 use crate::ui::scene::Target;
@@ -21,13 +21,13 @@ impl App {
         &mut self,
         placed: Placed,
         at: PressedAt,
-        expected_machine: Option<MachineId>,
+        expected_target: QuickTarget,
         double: bool,
     ) {
         if double {
             return;
         }
-        let res = self.workspace.run_quick_action_for(&placed, &at, expected_machine.as_ref());
+        let res = self.workspace.run_quick_action_for(&placed, &at, Some(&expected_target));
         self.finish_quick_outcome(res);
     }
 

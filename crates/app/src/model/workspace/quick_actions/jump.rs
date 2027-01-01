@@ -29,7 +29,11 @@ impl Workspace {
                     (None, None) => (false, jump_hint(&button.does, &spot.machine != local).into()),
                 };
                 Some(Item {
-                    target: Target::QuickAction { id: action.handle.clone(), snippet },
+                    target: Target::QuickAction {
+                        id: action.handle.clone(),
+                        snippet,
+                        target_key: button.target.jump_key(),
+                    },
                     title: crate::language::Said::AsSent(button.name),
                     detail: Some(crate::language::Said::AsSent(detail)),
                     key: None,

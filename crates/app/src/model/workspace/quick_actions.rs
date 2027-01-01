@@ -20,7 +20,7 @@ mod targeting_tests;
 #[cfg(test)]
 mod tests;
 
-pub use button::{ActionLook, QuickButton, panel_title};
+pub use button::{ActionLook, QuickButton, QuickTarget, panel_title};
 pub use dimmed::Dimmed;
 pub use editing::{LibraryRow, MenuItem, MenuOf, QuickItem, QuickOp, QuickPanel, RowCommand, RowMenu};
 pub use flyout::GroupFlyout;

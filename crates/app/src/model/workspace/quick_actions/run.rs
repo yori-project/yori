@@ -3,6 +3,7 @@
 
 use super::super::Workspace;
 use super::super::agent_tools::{Focus, Origin};
+use super::button::QuickTarget;
 use super::snippet_plan::QuickSnippetPlan;
 use super::spot::{PressedAt, Spot};
 use crate::model::catalog;
@@ -34,21 +35,21 @@ impl Workspace {
         self.run_quick_action_for(placed, at, None)
     }
 
-    /// Run `placed` as pressed at `at`, refusing if its effective target machine
-    /// changed since `expected_machine` was captured when the button was drawn.
+    /// Run `placed` as pressed at `at`, refusing if its effective execution
+    /// target changed since `expected_target` was captured when drawn.
     pub fn run_quick_action_for(
         &mut self,
         placed: &Placed,
         at: &PressedAt,
-        expected_machine: Option<&MachineId>,
+        expected_target: Option<&QuickTarget>,
     ) -> Result<QuickOutcome, String> {
         let gone = "that quick action isn't here any more";
         let spot = self.spot(at).ok_or(gone)?;
         let button = self.button_at(placed, &spot).ok_or(gone)?;
-        if let Some(expected) = expected_machine
-            && button.target_machine.as_ref() != Some(expected)
+        if let Some(expected) = expected_target
+            && &button.target != expected
         {
-            return Err("that button's target machine changed; try again".into());
+            return Err("that button's target changed; try again".into());
         }
         if let Some(dimmed) = button.dimmed {
             return Err(dimmed.why);

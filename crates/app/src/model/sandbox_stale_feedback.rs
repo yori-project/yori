@@ -191,6 +191,45 @@ impl SandboxModel {
         }
     }
 
+    /// Reconcile a displayed target-bound clone outcome (`Cloned`, `CloneOutcomeUnknown`,
+    /// or targeted clone error) against the current VM phase/identity: keep when matched,
+    /// move back to `pending_clone_feedback` during temporary verification loss (`Unverified`),
+    /// and discard only on confirmed replacement.
+    pub(crate) fn reconcile_displayed_clone_target(&mut self) -> bool {
+        let is_clone_fb = matches!(
+            self.feedback,
+            Some(
+                SandboxFeedback::Cloned { .. }
+                    | SandboxFeedback::CloneOutcomeUnknown
+                    | SandboxFeedback::Error(_)
+                    | SandboxFeedback::OperationFailed
+            )
+        );
+        if !is_clone_fb {
+            return false;
+        }
+        let Some((g, k)) = self.feedback_target.clone() else {
+            if matches!(self.feedback, Some(SandboxFeedback::Cloned { .. }))
+                && self.phase != super::super::SandboxPhase::Running
+            {
+                self.set_feedback(None, None);
+            }
+            return true;
+        };
+        match self.check_clone_target_state(g, k.as_deref()) {
+            CloneTargetState::Matched => {}
+            CloneTargetState::Unverified => {
+                let fb = self.feedback.take();
+                self.set_feedback(None, None);
+                if self.pending_clone_feedback.is_none() {
+                    (self.pending_clone_feedback, self.pending_clone_target) = (fb, Some((g, k)));
+                }
+            }
+            CloneTargetState::Replaced => self.set_feedback(None, None),
+        }
+        true
+    }
+
     /// Capture all deferred feedback slots before reconciling a buffered watch snapshot.
     pub(crate) fn take_held_deferred_feedback(&mut self) -> HeldDeferredFeedback {
         HeldDeferredFeedback {

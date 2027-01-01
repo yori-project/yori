@@ -198,20 +198,12 @@ impl Workspace {
                 !still_mounted
                     || self.sandbox.feedback_target.as_ref().is_some_and(|(g, _)| *g != self.sandbox.generation)
             }
-            Some(SandboxFeedback::Cloned { .. }) => {
-                self.sandbox.phase != SandboxPhase::Running
-                    || self
-                        .sandbox
-                        .feedback_target
-                        .as_ref()
-                        .is_some_and(|(g, k)| !self.clone_target_matches(*g, k.as_deref()))
+            _ => {
+                if self.sandbox.reconcile_displayed_clone_target() {
+                    return;
+                }
+                false
             }
-            Some(
-                SandboxFeedback::Error(_) | SandboxFeedback::OperationFailed | SandboxFeedback::CloneOutcomeUnknown,
-            ) => {
-                self.sandbox.feedback_target.as_ref().is_some_and(|(g, k)| !self.clone_target_matches(*g, k.as_deref()))
-            }
-            _ => false,
         };
         if stale {
             self.sandbox.set_feedback(None, None);

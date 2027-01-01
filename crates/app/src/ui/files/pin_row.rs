@@ -158,7 +158,7 @@ pub(in crate::ui) fn place_buttons(w: &Workspace, row: &ActionRow, rect: Rect, n
         let slot_rect = Rect::new(x, y, w, BUTTON);
         let target = match (&button.placed, button.does.is_group()) {
             (Placed::Action(id), true) => Target::QuickGroup(id.clone(), at.clone(), slot_rect),
-            _ => Target::QuickAction(button.placed.clone(), at.clone(), button.target_machine.clone()),
+            _ => Target::QuickAction(button.placed.clone(), at.clone(), button.target.clone()),
         };
         slots.push(PlacedSlot { rect: slot_rect, target, tip: button.tip.clone(), button: Some(button) });
         x += w + BUTTON_GAP;

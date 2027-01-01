@@ -57,6 +57,8 @@ pub enum Target {
         id: String,
         /// Whether `detail` is a snippet command preview.
         snippet: bool,
+        /// Effective execution target token when listed (invalidates selection on routing changes).
+        target_key: String,
     },
 }
 

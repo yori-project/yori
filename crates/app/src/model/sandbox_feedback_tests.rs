@@ -780,13 +780,103 @@ fn unscoped_lifecycle_refusal_survives_buffered_clear_and_inline_agent_button_bi
         .into_iter()
         .find(|b| b.placed == Placed::FavouriteAgent)
         .expect("favourite agent button on top bar");
-    assert_eq!(btn.target_machine.as_ref(), Some(&sb_id));
+    assert_eq!(btn.target, crate::model::workspace::quick_actions::QuickTarget::Machine(sb_id));
 
     let mut stopped = running_state(4, 2, "", vec![], vec![]);
     (stopped.phase, stopped.config.enabled, stopped.verified_fingerprint) = (SandboxPhase::Off, false, String::new());
     w.on_sandbox(SandboxNotice::State(Box::new(stopped)));
-    let err = w.run_quick_action_for(&btn.placed, &PressedAt::TopBar, btn.target_machine.as_ref()).unwrap_err();
-    assert!(err.contains("target machine changed"), "unexpected error: {err}");
+    let err = w.run_quick_action_for(&btn.placed, &PressedAt::TopBar, Some(&btn.target)).unwrap_err();
+    assert!(err.contains("target changed"), "unexpected error: {err}");
+}
+
+#[test]
+fn unresolved_quick_action_target_and_jump_routing_invalidate_stale_triggers() {
+    use crate::model::quick_actions::{Placed, QuickActions, Surfaces, parse};
+    use crate::model::sandbox::{HostVisibility, SandboxNotice, SandboxPhase};
+    use crate::model::workspace::quick_actions::{PressedAt, QuickTarget};
+    let mut w = crate::model::workspace::Workspace::new(
+        crate::model::keymap::Keymap::defaults(crate::model::keymap::Platform::Mac),
+        None,
+        "mac".into(),
+        None,
+    );
+    let toml = format!(
+        "[surfaces]\ntop_bar = [\"{}\"]\n[[action]]\nid = \"fav\"\nlabel = \"Fav\"\nkind = \"agent\"\nagent = \"favourite\"\n",
+        Placed::FavouriteAgent.word()
+    );
+    let parsed = parse(&toml, &Surfaces::default()).unwrap();
+    w.quick_actions.file = QuickActions { actions: parsed.actions, surfaces: parsed.surfaces };
+
+    // 1. Unresolved button drawn while SandboxOnly awaits snapshot refuses stale click after Off arrives.
+    (w.sandbox.supported, w.sandbox.visibility, w.sandbox.snapshot_received, w.machines.sandbox_blocks_local_launch) =
+        (true, HostVisibility::SandboxOnly, false, true);
+    let unresolved = w
+        .quick_buttons(crate::model::quick_actions::Surface::TopBar, &PressedAt::TopBar)
+        .into_iter()
+        .find(|b| b.placed == Placed::FavouriteAgent)
+        .unwrap();
+    assert_eq!(unresolved.target, QuickTarget::Unresolved);
+    w.on_sandbox(SandboxNotice::Connected(1, 1));
+    let mut off = running_state(1, 2, "", vec![], vec![]);
+    (off.phase, off.config.enabled, off.verified_fingerprint) = (SandboxPhase::Off, false, String::new());
+    w.on_sandbox(SandboxNotice::State(Box::new(off)));
+    let err = w.run_quick_action_for(&unresolved.placed, &PressedAt::TopBar, Some(&unresolved.target)).unwrap_err();
+    assert!(err.contains("target changed"), "unresolved target must reject later host launch: {err}");
+
+    // 2. Jump selection for a quick action clears when sandbox routing switches from SandboxOnly to Both.
+    w.on_machines(vec![yori_client::Machine {
+        name: "Mac Sandbox".into(),
+        fingerprint: yori_client::Fingerprint::parse("1111111111111111").unwrap(),
+        addresses: vec!["127.0.0.1:41234".into()],
+        gives: yori_client::Gives::Owner,
+        ssh: None,
+        last_seen: None,
+        let_in: Vec::new(),
+        relay: None,
+        is_sandbox: true,
+    }]);
+    let mut running = running_state(2, 2, "k2", vec![], vec![]);
+    running.config.enabled = true;
+    w.on_sandbox(SandboxNotice::State(Box::new(running)));
+    let mut jump = crate::model::jump::Jump::new(w.jump_items(), &w.recent, &w.languages);
+    jump.type_text("Fav", &w.recent);
+    w.win_mut().jump = Some(jump);
+    assert!(matches!(
+        w.win().jump.as_ref().and_then(|j| j.selected_item()).map(|i| &i.target),
+        Some(crate::model::jump::Target::QuickAction { id, .. }) if id == "fav"
+    ));
+    w.press_sandbox(crate::model::sandbox::SandboxHit::Visibility(HostVisibility::Both));
+    assert!(
+        w.win().jump.as_ref().and_then(|j| j.selected_item()).is_none(),
+        "routing change must clear Jump selection"
+    );
+}
+
+#[test]
+fn displayed_clone_outcome_survives_temporary_authenticating_phase() {
+    use crate::model::sandbox::{SandboxNotice, SandboxPhase};
+    let mut w = crate::model::workspace::Workspace::new(
+        crate::model::keymap::Keymap::defaults(crate::model::keymap::Platform::Mac),
+        None,
+        "mac".into(),
+        None,
+    );
+    w.on_sandbox(SandboxNotice::Connected(1, 1));
+    w.on_sandbox(SandboxNotice::State(Box::new(running_state(1, 2, "k2", vec![], vec![]))));
+    w.sandbox.set_feedback(
+        Some(SandboxFeedback::Cloned { guest_path: "/home/yori/projects/app".into() }),
+        Some((Some(2), Some("k2".into()))),
+    );
+    let mut authing = running_state(2, 2, "", vec![], vec![]);
+    authing.phase = SandboxPhase::Authenticating;
+    w.on_sandbox(SandboxNotice::State(Box::new(authing)));
+    assert_eq!(w.sandbox.feedback, None);
+    assert_eq!(
+        w.sandbox.pending_clone_feedback,
+        Some(SandboxFeedback::Cloned { guest_path: "/home/yori/projects/app".into() })
+    );
+    w.on_sandbox(SandboxNotice::State(Box::new(running_state(3, 2, "k2", vec![], vec![]))));
+    assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::Cloned { guest_path: "/home/yori/projects/app".into() }));
 }
 
 #[test]
