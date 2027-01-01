@@ -159,6 +159,7 @@ impl Workspace {
                     Err(_) => QuickTarget::Unresolved,
                 }
             }
+            _ if does.needs_pane() => spot.pane.map_or(QuickTarget::Unresolved, QuickTarget::Pane),
             _ => QuickTarget::Fixed,
         }
     }

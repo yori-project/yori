@@ -126,6 +126,9 @@ impl SandboxModel {
         if matches!(kind, PendingRpcKind::Lifecycle) {
             self.deferred_operation_error = None;
         }
+        if self.feedback_rpc_scope.as_ref().is_some_and(Option::is_some) {
+            self.stash_displayed_rpc_failure();
+        }
         self.prune_deferred_refusals(&kind);
         if !matches!(kind, PendingRpcKind::Config(_)) {
             (self.pending_clone_feedback, self.pending_clone_target) = (None, None);

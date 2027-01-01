@@ -901,7 +901,19 @@ fn displayed_clone_outcome_survives_temporary_authenticating_phase() {
         crate::model::sandbox::SandboxConfigPatch { rosetta: Some(false), ..Default::default() },
     ));
     w.on_sandbox(SandboxNotice::Settled(Some(Box::new(running_state(7, 2, "k2", vec![], vec![])))));
-    assert_eq!(w.sandbox.feedback, None, "unrelated successful edit must not replay already-displayed stale refusal");
+    assert_eq!(
+        w.sandbox.feedback,
+        Some(SandboxFeedback::Error("old network refused".into())),
+        "unrelated successful edit preserves unaddressed scoped refusal"
+    );
+    w.sandbox.prepare_queued_effect(&crate::model::sandbox::SandboxEffect::PatchConfig(
+        crate::model::sandbox::SandboxConfigPatch {
+            network: Some(super::super::NetworkMode::Offline),
+            ..Default::default()
+        },
+    ));
+    w.on_sandbox(SandboxNotice::Settled(Some(Box::new(running_state(8, 2, "k2", vec![], vec![])))));
+    assert_eq!(w.sandbox.feedback, None, "matching retry clears the scoped refusal");
 }
 
 #[test]
@@ -1296,24 +1308,91 @@ fn unreachable_supervisor_stop_button_dispatches_stop_rpc_and_ignores_start() {
 }
 
 #[test]
-fn displayed_scoped_refusal_survives_subsequent_lifecycle_outcomes() {
-    use crate::model::sandbox::{ConfigMutationScope, OperationOutcome, SandboxFeedback, SandboxOperation};
-    let mut sb = SandboxModel::default();
-    sb.snapshot_received = true;
-    let scope = ConfigMutationScope::AddMount("/tmp/proj".into());
-    sb.record_stale_rpc_failure("mount denied".into(), Some(scope.clone()));
-    assert_eq!(sb.feedback, Some(SandboxFeedback::Error("mount denied".into())));
+fn displayed_scoped_refusal_survives_unrelated_queues_and_lifecycle_outcomes() {
+    use crate::model::sandbox::{
+        OperationOutcome, PendingRpcKind, SandboxConfigPatch, SandboxEffect, SandboxFeedback, SandboxNotice,
+        SandboxOperation,
+    };
+    let mut w = crate::model::workspace::Workspace::new(
+        crate::model::keymap::Keymap::defaults(crate::model::keymap::Platform::Mac),
+        None,
+        "mac".into(),
+        None,
+    );
+    w.on_sandbox(SandboxNotice::Connected(1, 1));
+    w.on_sandbox(SandboxNotice::State(Box::new(running_state(1, 1, "k1", vec![], vec![]))));
+    let net_effect = SandboxEffect::PatchConfig(SandboxConfigPatch {
+        network: Some(crate::model::sandbox::NetworkMode::Offline),
+        ..Default::default()
+    });
+    let net_scope = PendingRpcKind::for_effect(&net_effect).config_scope().cloned().unwrap();
+    w.sandbox.record_stale_rpc_failure("network denied".into(), Some(net_scope));
+    assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::Error("network denied".into())));
 
-    // A successful lifecycle outcome arriving right after must not bury the scoped refusal.
-    let ok_start = OperationOutcome { id: 1, kind: SandboxOperation::Start, ok: true, error: None };
-    assert!(sb.apply_operation_outcome(ok_start));
-    assert_eq!(sb.feedback, Some(SandboxFeedback::Error("mount denied".into())));
-    assert_eq!(sb.feedback_rpc_scope, Some(Some(scope.clone())));
+    // Queuing an unrelated Rosetta edit must stash and restore the Network refusal when Rosetta succeeds.
+    w.sandbox.prepare_queued_effect(&SandboxEffect::PatchConfig(SandboxConfigPatch {
+        rosetta: Some(false),
+        ..Default::default()
+    }));
+    w.sandbox.pending_rpcs = 0;
+    w.sandbox.busy = false;
+    w.on_sandbox(SandboxNotice::State(Box::new(running_state(2, 1, "k1", vec![], vec![]))));
+    assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::Error("network denied".into())));
 
-    // A failed lifecycle outcome takes display precedence while stashing the scoped refusal.
-    let failed_stop =
-        OperationOutcome { id: 2, kind: SandboxOperation::Stop, ok: false, error: Some("stop failed".into()) };
-    assert!(sb.apply_operation_outcome(failed_stop));
-    assert_eq!(sb.feedback, Some(SandboxFeedback::Error("stop failed".into())));
-    assert_eq!(sb.pending_scoped_refusals, vec![(scope, SandboxFeedback::Error("mount denied".into()))]);
+    // Queuing a Start lifecycle op and receiving its successful outcome must also preserve the Network refusal.
+    w.sandbox.prepare_queued_effect(&SandboxEffect::Action(SandboxOperation::Start));
+    w.sandbox.pending_rpcs = 0;
+    w.sandbox.busy = false;
+    let mut started = running_state(3, 1, "k1", vec![], vec![]);
+    started.last_operation = Some(OperationOutcome { id: 1, kind: SandboxOperation::Start, ok: true, error: None });
+    w.on_sandbox(SandboxNotice::State(Box::new(started)));
+    assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::Error("network denied".into())));
+
+    // A matching Network retry prunes the stashed refusal.
+    w.sandbox.prepare_queued_effect(&SandboxEffect::PatchConfig(SandboxConfigPatch {
+        network: Some(crate::model::sandbox::NetworkMode::Offline),
+        ..Default::default()
+    }));
+    assert!(w.sandbox.pending_scoped_refusals.is_empty());
+}
+
+#[test]
+fn pane_dependent_quick_actions_bind_rendered_pane_and_reject_focus_change() {
+    use crate::model::quick_actions::{Builtin, Placed, Surface};
+    use crate::model::workspace::quick_actions::{PressedAt, QuickTarget};
+    let mut w = crate::model::workspace::Workspace::new(
+        crate::model::keymap::Keymap::defaults(crate::model::keymap::Platform::Mac),
+        None,
+        "mac".into(),
+        None,
+    );
+    w.set_geometry(test_geometry());
+    let local_id = w.machines.local_id().clone();
+    w.on_this_machine(local_id.clone(), "mac".into());
+    w.on_connected();
+    w.on_sessions(vec![]);
+    w.quick_actions.file.surfaces = crate::model::quick_actions::parse(
+        &format!(
+            "[surfaces]\ntop_bar = [\"{}\", \"{}\"]\n",
+            Placed::Builtin(Builtin::SplitDown).word(),
+            Placed::Builtin(Builtin::KeepTerminal).word(),
+        ),
+        &crate::model::quick_actions::Surfaces::default(),
+    )
+    .unwrap()
+    .surfaces;
+    w.run(crate::model::commands::Command::NewSession, &[]).unwrap();
+    let pane_a = w.layout.focused().unwrap();
+    let drawn = w
+        .quick_buttons(Surface::TopBar, &PressedAt::TopBar)
+        .into_iter()
+        .find(|b| b.placed == Placed::Builtin(Builtin::SplitDown))
+        .unwrap();
+    assert_eq!(drawn.target, QuickTarget::Pane(pane_a));
+
+    w.run(crate::model::commands::Command::NewSession, &[]).unwrap();
+    let pane_b = w.layout.focused().unwrap();
+    assert_ne!(pane_a, pane_b);
+    let err = w.run_quick_action_for(&drawn.placed, &PressedAt::TopBar, Some(&drawn.target)).unwrap_err();
+    assert!(err.contains("target changed"), "expected stale target refusal, got: {err}");
 }
