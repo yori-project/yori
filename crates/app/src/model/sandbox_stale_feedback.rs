@@ -64,22 +64,25 @@ impl SandboxModel {
             || self.feedback.as_ref().is_some_and(SandboxFeedback::is_error)
     }
 
-    /// Route a deferred notice to the clone or general slot so they stay isolated.
+    /// Route a deferred notice to the clone or general slot without erasing a
+    /// concrete deferred RPC refusal with a non-error notice.
     pub fn store_deferred_notice(&mut self, feedback: SandboxFeedback) {
         if is_clone_feedback(&feedback) {
-            (self.pending_clone_feedback, self.pending_clone_target) = (Some(feedback), None);
-        } else {
+            if feedback.is_error() || !self.pending_clone_feedback.as_ref().is_some_and(SandboxFeedback::is_error) {
+                (self.pending_clone_feedback, self.pending_clone_target) = (Some(feedback), None);
+            }
+        } else if feedback.is_error()
+            || !self.pending_discarded_feedback.as_ref().is_some_and(SandboxFeedback::is_error)
+        {
             (self.pending_discarded_feedback, self.pending_discarded_scope) = (Some(feedback), None);
         }
     }
 
-    /// Retain a pre-interruption RPC refusal unless a lifecycle or overlapping retry is pending.
+    /// Retain a pre-interruption RPC refusal unless a superseding mutation or
+    /// matching retry is pending (never dropping config/mount refusals solely
+    /// because an unrelated lifecycle operation succeeded).
     pub fn record_stale_rpc_failure(&mut self, err: String, scope: Option<ConfigMutationScope>) {
-        if self.watch_stopped
-            || self.has_pending_lifecycle_rpc()
-            || self.has_pending_overlapping_config_rpc(scope.as_ref())
-            || self.should_drop_stale_error()
-        {
+        if self.should_drop_stale_rpc_failure(scope.as_ref()) {
             return;
         }
         let fb = Self::rpc_error_feedback(err);
@@ -92,13 +95,28 @@ impl SandboxModel {
         }
     }
 
+    fn should_drop_stale_rpc_failure(&self, scope: Option<&ConfigMutationScope>) -> bool {
+        self.watch_stopped
+            || self.has_pending_overlapping_config_rpc(scope)
+            || (scope.is_none() && (self.has_pending_lifecycle_rpc() || self.has_lifecycle_outcome_feedback()))
+    }
+
     fn has_pending_overlapping_config_rpc(&self, scope: Option<&ConfigMutationScope>) -> bool {
         scope
             .is_some_and(|inc| self.pending_rpc_kinds.iter().any(|k| k.config_scope().is_some_and(|p| p.overlaps(inc))))
     }
 
-    fn should_drop_stale_error(&self) -> bool {
-        self.snapshot_received && self.feedback.as_ref().is_some_and(|fb| !fb.is_error())
+    fn has_lifecycle_outcome_feedback(&self) -> bool {
+        self.snapshot_received
+            && matches!(
+                self.feedback,
+                Some(
+                    SandboxFeedback::Running
+                        | SandboxFeedback::Stopped
+                        | SandboxFeedback::DiskReset
+                        | SandboxFeedback::ImageRepaired
+                )
+            )
     }
 
     /// Preserve a clone outcome settled after a watch interruption until target identity is verified.
@@ -111,7 +129,7 @@ impl SandboxModel {
         if self.watch_stopped {
             return;
         }
-        let status = self.resolve_stale_clone_status(&target, target_matches);
+        let status = self.resolve_clone_target_status(&target, target_matches);
         let Some(action) = self.classify_stale_clone(result, target, status) else {
             return;
         };
@@ -125,7 +143,11 @@ impl SandboxModel {
         }
     }
 
-    fn resolve_stale_clone_status(&self, target: &(Option<u64>, Option<String>), matches: bool) -> CloneTargetState {
+    pub(super) fn resolve_clone_target_status(
+        &self,
+        target: &(Option<u64>, Option<String>),
+        matches: bool,
+    ) -> CloneTargetState {
         if matches { CloneTargetState::Matched } else { self.check_clone_target_state(target.0, target.1.as_deref()) }
     }
 
@@ -173,7 +195,8 @@ impl SandboxModel {
 
     fn should_drop_stale_clone_error(&self, target: &(Option<u64>, Option<String>), status: CloneTargetState) -> bool {
         self.has_pending_clone_superseding_rpc()
-            || self.should_drop_stale_error()
+            || (self.snapshot_received && matches!(self.feedback, Some(SandboxFeedback::Cloned { .. })))
+            || (self.snapshot_received && target.0.is_none() && self.has_lifecycle_outcome_feedback())
             || (self.snapshot_received && target.0.is_some() && status == CloneTargetState::Replaced)
     }
 

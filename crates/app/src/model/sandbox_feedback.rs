@@ -1,8 +1,8 @@
 //! Sandbox operation-outcome, problem, and deferred/stale feedback reconciliation.
 
 use super::{
-    ConfigMutationScope, OperationOutcome, PendingRpcKind, SandboxCloned, SandboxFeedback, SandboxModel,
-    SandboxOperation,
+    CloneTargetState, ConfigMutationScope, OperationOutcome, PendingRpcKind, SandboxCloned, SandboxFeedback,
+    SandboxModel, SandboxOperation,
 };
 
 #[path = "sandbox_stale_feedback.rs"]
@@ -104,7 +104,7 @@ impl SandboxModel {
         !ws.problems.is_empty() || ws.last_operation.as_ref().is_some_and(|op| op.id > self.seen_operation_id && !op.ok)
     }
 
-    /// Apply a live clone outcome while preserving active diagnostics.
+    /// Apply a live clone outcome while preserving active diagnostics and deferring unverified targets.
     pub fn record_live_clone_outcome(
         &mut self,
         result: Result<SandboxCloned, String>,
@@ -115,23 +115,39 @@ impl SandboxModel {
         if self.pending_rpcs > 0 {
             return;
         }
+        let status = self.resolve_clone_target_status(&target, target_matches);
         match result {
-            Ok(out) if target_matches => self.record_live_clone_success(out.guest_path, target),
-            Ok(_) => {}
-            Err(err) => {
-                let target_changed = target.0.is_some() && !target_matches;
-                if target_changed {
-                    if self.feedback.is_none() {
-                        self.set_feedback(Some(SandboxFeedback::CloneTargetChanged), None);
-                    }
-                } else {
-                    let active_diag =
-                        preserve_buffered_error || self.feedback_from_problem || self.feedback_op_id.is_some();
-                    let bound = target.0.is_some().then_some(target);
-                    self.record_live_clone_failure(err, active_diag, bound);
-                }
+            Ok(out) if status == CloneTargetState::Matched => self.record_live_clone_success(out.guest_path, target),
+            Ok(out) if status == CloneTargetState::Unverified && target.0.is_some() => {
+                (self.pending_clone_feedback, self.pending_clone_target) =
+                    (Some(SandboxFeedback::Cloned { guest_path: out.guest_path }), Some(target));
             }
+            Ok(_) => {}
+            Err(err) => self.record_live_clone_err(err, target, status, preserve_buffered_error),
         }
+    }
+
+    fn record_live_clone_err(
+        &mut self,
+        err: String,
+        target: (Option<u64>, Option<String>),
+        status: CloneTargetState,
+        preserve_buffered_error: bool,
+    ) {
+        if target.0.is_some() && status == CloneTargetState::Replaced {
+            if self.feedback.is_none() {
+                self.set_feedback(Some(SandboxFeedback::CloneTargetChanged), None);
+            }
+            return;
+        }
+        if target.0.is_some() && status == CloneTargetState::Unverified {
+            (self.pending_clone_feedback, self.pending_clone_target) =
+                (Some(Self::rpc_error_feedback(err)), Some(target));
+            return;
+        }
+        let active_diag = preserve_buffered_error || self.feedback_from_problem || self.feedback_op_id.is_some();
+        let bound = target.0.is_some().then_some(target);
+        self.record_live_clone_failure(err, active_diag, bound);
     }
 
     /// Show or defer a matching live clone success behind any active diagnostic.
@@ -180,10 +196,10 @@ impl SandboxModel {
         if err.trim().is_empty() { SandboxFeedback::OperationFailed } else { SandboxFeedback::Error(err) }
     }
 
-    /// Record a non-fatal client notice without overwriting an active error.
+    /// Record a non-fatal client notice without overwriting active or deferred errors.
     pub fn record_client_notice(&mut self, feedback: SandboxFeedback) {
         if self.feedback.as_ref().is_some_and(SandboxFeedback::is_error) {
-            self.pending_discarded_feedback = Some(feedback);
+            self.store_deferred_notice(feedback);
         } else {
             self.set_feedback(Some(feedback), None);
         }

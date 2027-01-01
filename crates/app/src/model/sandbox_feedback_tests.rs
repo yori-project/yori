@@ -445,6 +445,54 @@ fn stale_refusal_suppressed_by_pending_retry_and_stale_clone_deferred_while_auth
 }
 
 #[test]
+fn live_clone_defers_while_authenticating_stale_mount_refusal_survives_running_and_picker_preserves_deferred_err() {
+    let mut w = crate::model::workspace::Workspace::new(
+        crate::model::keymap::Keymap::defaults(crate::model::keymap::Platform::Mac),
+        None,
+        "mac".into(),
+        None,
+    );
+    w.on_sandbox(crate::model::sandbox::SandboxNotice::Connected(1, 1));
+    w.on_sandbox(crate::model::sandbox::SandboxNotice::State(Box::new(running_state(1, 2, "k2", vec![], vec![]))));
+
+    // 1. Live clone Ok and Err arriving during Authenticating defer and display once the same VM verifies.
+    let mut authing = running_state(2, 2, "", vec![], vec![]);
+    authing.phase = super::super::SandboxPhase::Authenticating;
+    w.on_sandbox(crate::model::sandbox::SandboxNotice::State(Box::new(authing)));
+    w.sandbox.record_live_clone_outcome(
+        Ok(SandboxCloned { guest_path: "/home/yori/projects/live".into(), method: "git".into() }),
+        (Some(2), Some("k2".into())),
+        false,
+        false,
+    );
+    assert_eq!(w.sandbox.feedback, None);
+    w.on_sandbox(crate::model::sandbox::SandboxNotice::State(Box::new(running_state(3, 2, "k2", vec![], vec![]))));
+    assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::Cloned { guest_path: "/home/yori/projects/live".into() }));
+
+    w.sandbox.set_feedback(None, None);
+    let mut authing2 = running_state(4, 2, "", vec![], vec![]);
+    authing2.phase = super::super::SandboxPhase::Authenticating;
+    w.on_sandbox(crate::model::sandbox::SandboxNotice::State(Box::new(authing2)));
+    w.sandbox.record_live_clone_outcome(Err("clone refused".into()), (Some(2), Some("k2".into())), false, false);
+    assert_eq!(w.sandbox.feedback, None, "must not misreport CloneTargetChanged while Authenticating");
+    w.on_sandbox(crate::model::sandbox::SandboxNotice::State(Box::new(running_state(5, 2, "k2", vec![], vec![]))));
+    assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::Error("clone refused".into())));
+
+    // 2. Stale mount refusal is preserved even after an unrelated Start succeeded (feedback = Running).
+    w.sandbox.set_feedback(Some(SandboxFeedback::Running), None);
+    w.sandbox.record_stale_rpc_failure("mount denied".into(), Some(ConfigMutationScope::AddMount("/tmp/x".into())));
+    assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::Error("mount denied".into())));
+
+    // 3. Stale picker notice behind an active daemon problem must not erase an existing deferred RPC error or scope.
+    w.sandbox.set_problem_feedback("daemon problem".into());
+    let scope = ConfigMutationScope::RemoveMount("broken".into());
+    w.sandbox.record_live_rpc_failure("remove refused".into(), false, Some(scope.clone()));
+    w.sandbox.record_client_notice(SandboxFeedback::MountTargetChanged);
+    assert_eq!(w.sandbox.pending_discarded_feedback, Some(SandboxFeedback::Error("remove refused".into())));
+    assert_eq!(w.sandbox.pending_discarded_scope, Some(scope));
+}
+
+#[test]
 fn remote_sandbox_flag_does_not_jump_ahead_of_ordered_servers() {
     let mut machines = crate::model::machines::Machines::new("mac".into());
     let srv_id = crate::model::machines::MachineId::new("1111111111111111");
