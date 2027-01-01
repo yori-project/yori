@@ -109,7 +109,11 @@ fn unrelated_rpc_failure_behind_problem_preserves_deferred_clone_outcome() {
         expected_host_path: String::new(),
     });
     (sb.pending_rpcs, sb.busy) = (0, false);
-    sb.record_live_rpc_failure("remove mount refused".into(), true);
+    sb.record_live_rpc_failure(
+        "remove mount refused".into(),
+        true,
+        Some(ConfigMutationScope::RemoveMount("broken".into())),
+    );
     assert_eq!(sb.pending_discarded_feedback, Some(SandboxFeedback::Error("remove mount refused".into())));
     assert_eq!(
         sb.pending_clone_feedback,
@@ -151,7 +155,7 @@ fn rpc_refusal_preserves_active_problem_stale_clone_survives_config_edit_and_rep
     });
     // 1. Active daemon problem is preserved when an RPC is refused without an intervening watch snapshot.
     sb.set_problem_feedback("mount missing".into());
-    sb.record_live_rpc_failure("remove refused".into(), false);
+    sb.record_live_rpc_failure("remove refused".into(), false, Some(ConfigMutationScope::RemoveMount("x".into())));
     assert_eq!(sb.feedback, Some(SandboxFeedback::Error("mount missing".into())));
     assert!(sb.feedback_from_problem);
     assert_eq!(sb.pending_discarded_feedback, Some(SandboxFeedback::Error("remove refused".into())));
@@ -273,9 +277,10 @@ fn stale_clone_mismatch_discards_success_and_deferred_refusal_survives_unrelated
     assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::DiskReset));
     assert_eq!(w.sandbox.pending_clone_feedback, None);
 
-    // Deferred RPC refusal behind an active daemon problem survives an unrelated mount/config edit.
+    // Deferred RPC refusal behind an active daemon problem survives an unrelated mount/config edit,
+    // but retrying the SAME mutation supersedes its obsolete refusal.
     w.sandbox.set_problem_feedback("missing mount".into());
-    w.sandbox.record_live_rpc_failure("network change refused".into(), false);
+    w.sandbox.record_live_rpc_failure("network change refused".into(), false, Some(ConfigMutationScope::Config));
     w.sandbox.prepare_queued_effect(&crate::model::sandbox::SandboxEffect::RemoveMount {
         guest_name: "broken".into(),
         expected_host_path: String::new(),
@@ -285,6 +290,65 @@ fn stale_clone_mismatch_discards_success_and_deferred_refusal_survives_unrelated
     w.sandbox.pending_rpc_kinds.clear();
     w.on_sandbox(crate::model::sandbox::SandboxNotice::State(Box::new(running_state(2, 3, "k3", vec![], vec![]))));
     assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::Error("network change refused".into())));
+}
+
+#[test]
+fn same_mutation_retry_clears_refusal_stale_rpc_survives_config_edit_and_clone_disconnect_binds_vm() {
+    let mut w = crate::model::workspace::Workspace::new(
+        crate::model::keymap::Keymap::defaults(crate::model::keymap::Platform::Mac),
+        None,
+        "mac".into(),
+        None,
+    );
+    w.on_sandbox(crate::model::sandbox::SandboxNotice::Connected(1, 1));
+    w.on_sandbox(crate::model::sandbox::SandboxNotice::State(Box::new(running_state(
+        1,
+        2,
+        "k2",
+        vec!["broken".into()],
+        vec![],
+    ))));
+
+    // 1. Retrying the SAME RemoveMount clears its obsolete deferred refusal when it succeeds.
+    w.sandbox.record_live_rpc_failure(
+        "remove failed".into(),
+        false,
+        Some(ConfigMutationScope::RemoveMount("broken".into())),
+    );
+    w.sandbox.prepare_queued_effect(&crate::model::sandbox::SandboxEffect::RemoveMount {
+        guest_name: "broken".into(),
+        expected_host_path: String::new(),
+    });
+    assert_eq!(w.sandbox.pending_discarded_feedback, None);
+
+    // 2. Stale RPC refusal arriving while an unrelated config edit is pending is deferred, not dropped.
+    w.sandbox.record_stale_rpc_failure("old mount refused".into());
+    assert_eq!(w.sandbox.pending_discarded_feedback, Some(SandboxFeedback::Error("old mount refused".into())));
+    (w.sandbox.pending_rpcs, w.sandbox.busy) = (0, false);
+    w.sandbox.pending_rpc_kinds.clear();
+    w.on_sandbox(crate::model::sandbox::SandboxNotice::State(Box::new(running_state(2, 2, "k2", vec![], vec![]))));
+    assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::Error("old mount refused".into())));
+
+    // 3. Disconnected clone warning bound to gen 2 is suppressed when replacement VM gen 3 reconnects.
+    w.sandbox.prepare_queued_effect(&crate::model::sandbox::SandboxEffect::CloneProject {
+        host_path: std::path::PathBuf::from("/tmp/repo"),
+        expected_generation: Some(2),
+        expected_verified_key: Some("k2".into()),
+    });
+    w.on_sandbox(crate::model::sandbox::SandboxNotice::CloneDisconnected(Some(2), Some("k2".into())));
+    w.on_sandbox(crate::model::sandbox::SandboxNotice::Connected(2, 2));
+    w.on_sandbox(crate::model::sandbox::SandboxNotice::State(Box::new(running_state(3, 3, "k3", vec![], vec![]))));
+    assert_eq!(w.sandbox.feedback, None, "replacement VM must not display old VM CloneOutcomeUnknown");
+
+    // 4. Superseded stale CloneTargetChanged discard is ignored when a newer clone is queued.
+    w.sandbox.prepare_queued_effect(&crate::model::sandbox::SandboxEffect::CloneProject {
+        host_path: std::path::PathBuf::from("/tmp/repo2"),
+        expected_generation: Some(3),
+        expected_verified_key: Some("k3".into()),
+    });
+    w.sandbox.record_discarded_feedback(SandboxFeedback::CloneTargetChanged, false);
+    assert_eq!(w.sandbox.pending_discarded_feedback, None);
+    assert_eq!(w.sandbox.pending_clone_feedback, None);
 }
 
 #[test]

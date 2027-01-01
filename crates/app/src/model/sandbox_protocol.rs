@@ -211,6 +211,8 @@ pub enum SandboxNotice {
     /// A mutating RPC failed specifically because the daemon connection dropped mid-call,
     /// optionally carrying outcome-unknown feedback to preserve across reconnect.
     RpcDisconnected(Option<SandboxFeedback>),
+    /// A project clone RPC disconnected mid-call, carrying its originating `(generation, verified_key)`.
+    CloneDisconnected(Option<u64>, Option<String>),
     /// A non-operation RPC (`PatchConfig`, `AddMount`, `RemoveMount`, `Action`) failed.
     Failed(String),
     /// Result of cloning a host project folder, paired with its originating `(generation, verified_key)`.

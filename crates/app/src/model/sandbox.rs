@@ -20,15 +20,37 @@ pub use protocol::{
     progress_fraction,
 };
 
+/// Specific config/mount mutation scope used to supersede matching retried refusals
+/// without discarding unrelated deferred RPC errors.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ConfigMutationScope {
+    /// General sandbox configuration patch (network, resources, etc.).
+    Config,
+    /// Adding a specific host folder mount.
+    AddMount(std::path::PathBuf),
+    /// Removing a specific mount by guest name.
+    RemoveMount(String),
+}
+
 /// Kind of queued current-connection sandbox RPC for watch buffering and clone superseding.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PendingRpcKind {
     /// Non-lifecycle config or mount edit that does not supersede a clone.
-    Config,
+    Config(ConfigMutationScope),
     /// Project clone RPC that supersedes earlier clone outcomes.
     Clone,
     /// Lifecycle transition (start, stop, restart, reset, repair) that supersedes clones and live routing.
     Lifecycle,
+}
+
+impl PendingRpcKind {
+    /// Config mutation scope for non-lifecycle config/mount RPCs, if any.
+    pub fn config_scope(&self) -> Option<&ConfigMutationScope> {
+        match self {
+            Self::Config(scope) => Some(scope),
+            Self::Clone | Self::Lifecycle => None,
+        }
+    }
 }
 
 /// Live sandbox state held by [`crate::model::workspace::Workspace`].
@@ -78,6 +100,8 @@ pub struct SandboxModel {
     pub feedback_target: Option<(Option<u64>, Option<String>)>,
     /// Discarded-request feedback preserved across transient watch errors until recovery.
     pub pending_discarded_feedback: Option<SandboxFeedback>,
+    /// Originating config/mount scope for a deferred RPC refusal, if any.
+    pub pending_discarded_scope: Option<ConfigMutationScope>,
     /// Deferred clone outcome preserved separately from unrelated RPC refusals.
     pub pending_clone_feedback: Option<SandboxFeedback>,
     /// Originating `(generation, verified_key)` for deferred clone feedback.
@@ -158,6 +182,7 @@ impl Default for SandboxModel {
             deferred_operation_error: None,
             feedback_target: None,
             pending_discarded_feedback: None,
+            pending_discarded_scope: None,
             pending_clone_feedback: None,
             pending_clone_target: None,
             last_problem: None,
@@ -312,12 +337,12 @@ impl SandboxModel {
     }
     /// True when any queued current-connection RPC is a lifecycle phase transition.
     pub fn has_pending_lifecycle_rpc(&self) -> bool {
-        self.pending_rpc_kinds.iter().any(|&k| k == PendingRpcKind::Lifecycle)
+        self.pending_rpc_kinds.iter().any(|k| matches!(k, PendingRpcKind::Lifecycle))
     }
 
     /// True when any queued current-connection RPC supersedes an older clone (lifecycle or newer clone).
     pub fn has_pending_clone_superseding_rpc(&self) -> bool {
-        self.pending_rpc_kinds.iter().any(|&k| k != PendingRpcKind::Config)
+        self.pending_rpc_kinds.iter().any(|k| !matches!(k, PendingRpcKind::Config(_)))
     }
 
     /// True when the sandbox is running with the same generation and verified guest key.

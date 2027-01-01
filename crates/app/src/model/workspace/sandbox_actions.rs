@@ -206,7 +206,9 @@ impl Workspace {
                         .as_ref()
                         .is_some_and(|(g, k)| !self.clone_target_matches(*g, k.as_deref()))
             }
-            Some(SandboxFeedback::Error(_) | SandboxFeedback::OperationFailed) => {
+            Some(
+                SandboxFeedback::Error(_) | SandboxFeedback::OperationFailed | SandboxFeedback::CloneOutcomeUnknown,
+            ) => {
                 self.sandbox.feedback_target.as_ref().is_some_and(|(g, k)| !self.clone_target_matches(*g, k.as_deref()))
             }
             _ => false,
@@ -341,7 +343,7 @@ impl Workspace {
     }
 
     pub(super) fn on_sandbox_discarded(&mut self, feedback: SandboxFeedback) {
-        let was_current = self.finish_pending_rpc();
+        let was_current = self.finish_pending_rpc().is_some();
         if was_current && self.sandbox.pending_rpcs == 0 {
             if let Some(ws) = self.sandbox.pending_watch_state.take() {
                 self.apply_daemon_sandbox_state(ws);
@@ -357,11 +359,19 @@ impl Workspace {
     }
 
     pub(super) fn on_sandbox_rpc_disconnected(&mut self, feedback: Option<SandboxFeedback>) {
-        let was_current = self.finish_pending_rpc();
+        let was_current = self.finish_pending_rpc().is_some();
         if was_current {
             self.on_sandbox_unavailable(None, false);
         }
         self.sandbox.record_disconnected_feedback(feedback, was_current);
+    }
+
+    pub(super) fn on_sandbox_clone_disconnected(&mut self, target: (Option<u64>, Option<String>)) {
+        let was_current = self.finish_pending_rpc().is_some();
+        if was_current {
+            self.on_sandbox_unavailable(None, false);
+        }
+        self.sandbox.record_disconnected_clone(target, was_current);
     }
 
     pub(super) fn enforce_sandbox_clipboard_guard(&mut self) {

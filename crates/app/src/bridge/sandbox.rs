@@ -341,7 +341,7 @@ async fn execute(effect: SandboxEffect, session: &SandboxSession) -> Option<Sand
                 {
                     Ok(cloned) => SandboxNotice::Cloned(Ok(cloned), expected_generation, expected_verified_key),
                     Err(Error::Disconnected) => {
-                        SandboxNotice::RpcDisconnected(Some(SandboxFeedback::CloneOutcomeUnknown))
+                        SandboxNotice::CloneDisconnected(expected_generation, expected_verified_key)
                     }
                     Err(err) => SandboxNotice::Cloned(Err(err.to_string()), expected_generation, expected_verified_key),
                 },
