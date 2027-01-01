@@ -235,7 +235,9 @@ impl Workspace {
     }
 
     fn start_sandbox(&mut self) {
-        if self.sandbox.is_stoppable() || self.sandbox.phase == SandboxPhase::Unknown {
+        if self.sandbox.is_stoppable()
+            || matches!(self.sandbox.phase, SandboxPhase::Unknown | SandboxPhase::SupervisorUnreachable)
+        {
             return;
         }
         self.sandbox.confirm_reset = false;
@@ -250,7 +252,7 @@ impl Workspace {
     }
 
     fn stop_sandbox(&mut self) {
-        if !self.sandbox.is_stoppable() {
+        if !self.sandbox.is_stoppable() && self.sandbox.phase != SandboxPhase::SupervisorUnreachable {
             return;
         }
         self.sandbox.confirm_reset = false;

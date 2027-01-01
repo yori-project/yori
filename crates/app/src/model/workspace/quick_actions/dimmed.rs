@@ -87,6 +87,20 @@ impl Workspace {
         None
     }
 
+    fn new_terminal_refused(&self, spot: &Spot) -> Option<String> {
+        let target = match self.agent_target_machine(spot) {
+            Ok(m) => m,
+            Err(dimmed) => return Some(dimmed.why),
+        };
+        if let Err(why) = self.reachable(&target) {
+            return Some(self.languages.show(&why).text().to_owned());
+        }
+        if target != spot.machine {
+            return None;
+        }
+        self.starts_nothing(spot)
+    }
+
     /// Why no terminal can be opened at `spot`.
     pub(super) fn starts_nothing(&self, spot: &Spot) -> Option<String> {
         if let Err(why) = self.reachable(&spot.machine) {
@@ -230,7 +244,7 @@ impl Workspace {
     fn builtin_refused(&self, builtin: Builtin, spot: &Spot) -> Option<String> {
         let said = |s: crate::language::Said| self.languages.show(&s).text().to_owned();
         match builtin {
-            Builtin::NewTerminal => self.starts_nothing(spot),
+            Builtin::NewTerminal => self.new_terminal_refused(spot),
             Builtin::OpenEditor => {
                 self.edited_at(spot).err().or_else(|| self.usable_editor(&spot.machine).err().map(said))
             }

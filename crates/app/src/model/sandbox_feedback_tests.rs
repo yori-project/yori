@@ -1184,3 +1184,113 @@ fn folder_picker_hit_targets_change_on_vm_replacement_and_new_terminal_honors_re
         "Builtin::NewTerminal must open on the menu's resolved machine"
     );
 }
+
+fn test_geometry() -> crate::model::workspace::Geometry {
+    crate::model::workspace::Geometry {
+        pane_area: crate::model::layout::Rect::new(268.0, 44.0, 1164.0, 848.0),
+        strip_right: 1432.0,
+        cell_w: 8.0,
+        cell_h: 20.0,
+        gap: 6.0,
+        border: 1.0,
+        bar: 25.0,
+        pad_y: 10.0,
+        pad_x: 14.0,
+        chat: None,
+        shells: None,
+    }
+}
+
+fn sandbox_machine(fp: &str) -> yori_client::Machine {
+    yori_client::Machine {
+        name: "Mac Sandbox".into(),
+        fingerprint: yori_client::Fingerprint::parse(fp).unwrap(),
+        addresses: vec!["127.0.0.1:41234".into()],
+        gives: yori_client::Gives::Owner,
+        ssh: None,
+        last_seen: None,
+        let_in: Vec::new(),
+        relay: None,
+        is_sandbox: true,
+    }
+}
+
+#[test]
+fn new_terminal_respects_sandbox_only_routing_from_focused_host_pane() {
+    use crate::model::quick_actions::{Builtin, Placed, Surface};
+    use crate::model::sandbox::{HostVisibility, SandboxNotice, SandboxPhase};
+    use crate::model::workspace::Effect;
+    use crate::model::workspace::quick_actions::{PressedAt, QuickTarget};
+    let mut w = crate::model::workspace::Workspace::new(
+        crate::model::keymap::Keymap::defaults(crate::model::keymap::Platform::Mac),
+        None,
+        "mac".into(),
+        None,
+    );
+    w.set_geometry(test_geometry());
+    let local_id = w.machines.local_id().clone();
+    w.on_this_machine(local_id.clone(), "mac".into());
+    w.on_connected();
+    w.on_sessions(vec![]);
+    w.run(crate::model::commands::Command::NewSession, &[]).unwrap();
+    let host_pane = w.layout.focused().unwrap();
+    let (sb_fp, sb_id) = ("2222222222222222", crate::model::machines::MachineId::new("2222222222222222"));
+    w.on_machines(vec![sandbox_machine(sb_fp)]);
+    let sb = w.machines.get_mut(&sb_id).unwrap();
+    (sb.listed, sb.reach) = (true, crate::model::machines::Reach::Local);
+    w.sandbox.visibility = HostVisibility::SandboxOnly;
+    w.quick_actions.file.surfaces = crate::model::quick_actions::parse(
+        &format!("[surfaces]\npane_bar = [\"{}\"]\n", Placed::Builtin(Builtin::NewTerminal).word()),
+        &crate::model::quick_actions::Surfaces::default(),
+    )
+    .unwrap()
+    .surfaces;
+    w.on_sandbox(SandboxNotice::Connected(1, 1));
+    let mut running = running_state(1, 1, "k1", vec![], vec![]);
+    (running.config.enabled, running.verified_fingerprint) = (true, sb_fp.into());
+    w.on_sandbox(SandboxNotice::State(Box::new(running)));
+    w.effects.clear();
+    w.run_quick_action(&Placed::Builtin(Builtin::NewTerminal), &PressedAt::PaneBar(host_pane)).unwrap();
+    assert!(w.effects.iter().any(|e| matches!(e, Effect::Start { machine, .. } if machine == &sb_id)));
+    assert!(!w.effects.iter().any(|e| matches!(e, Effect::Start { machine, .. } if machine == &local_id)));
+
+    let mut starting = running_state(2, 1, "k1", vec![], vec![]);
+    (starting.config.enabled, starting.phase, starting.verified_fingerprint, starting.verified_public_key) =
+        (true, SandboxPhase::Starting, String::new(), String::new());
+    w.on_sandbox(SandboxNotice::State(Box::new(starting)));
+    let btn = w
+        .quick_buttons(Surface::PaneBar, &PressedAt::PaneBar(host_pane))
+        .into_iter()
+        .find(|b| b.placed == Placed::Builtin(Builtin::NewTerminal))
+        .unwrap();
+    assert_eq!(btn.target, QuickTarget::Unresolved);
+    assert!(btn.dimmed.is_some());
+    w.effects.clear();
+    assert!(w.run_quick_action(&Placed::Builtin(Builtin::NewTerminal), &PressedAt::PaneBar(host_pane)).is_err());
+    assert!(w.effects.is_empty());
+}
+
+#[test]
+fn unreachable_supervisor_stop_button_dispatches_stop_rpc_and_ignores_start() {
+    use crate::model::sandbox::{SandboxEffect, SandboxHit, SandboxNotice, SandboxOperation, SandboxPhase};
+    use crate::model::workspace::Effect;
+    let mut w = crate::model::workspace::Workspace::new(
+        crate::model::keymap::Keymap::defaults(crate::model::keymap::Platform::Mac),
+        None,
+        "mac".into(),
+        None,
+    );
+    w.on_sandbox(SandboxNotice::Connected(1, 1));
+    let mut unreach = running_state(1, 1, "k1", vec![], vec![]);
+    unreach.phase = SandboxPhase::SupervisorUnreachable;
+    w.on_sandbox(SandboxNotice::State(Box::new(unreach)));
+    assert!(!w.sandbox.is_stoppable());
+    w.effects.clear();
+    w.press_sandbox(SandboxHit::Start);
+    assert!(w.effects.is_empty());
+    w.press_sandbox(SandboxHit::Stop);
+    assert!(matches!(
+        w.effects.as_slice(),
+        [Effect::Sandbox { effect: SandboxEffect::Action(SandboxOperation::Stop), .. }]
+    ));
+}
