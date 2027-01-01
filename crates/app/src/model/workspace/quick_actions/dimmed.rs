@@ -108,7 +108,18 @@ impl Workspace {
 
     /// Effective machine for an agent quick action at `spot`.
     pub(super) fn agent_target_machine(&self, spot: &Spot) -> Result<MachineId, Dimmed> {
-        if spot.row.is_none() { self.effective_spot_machine(&spot.machine) } else { Ok(spot.machine.clone()) }
+        if spot.row.is_some() {
+            return Ok(spot.machine.clone());
+        }
+        let base = if spot.pane.is_none() && !spot.new_tab_menu {
+            self.machines
+                .starred_now()
+                .map(|m| m.id.clone())
+                .map_err(|why| self.languages.show(&why).text().to_owned())?
+        } else {
+            spot.machine.clone()
+        };
+        self.effective_spot_machine(&base)
     }
 
     /// Whether `def` passes its `machines` filter at `spot`, resolving non-row
@@ -120,9 +131,10 @@ impl Workspace {
         let target_name = match self.agent_target_machine(spot) {
             Ok(m) if m == spot.machine => spot.on.as_str(),
             Ok(m) => self.machine_view(&m).map(|v| v.name.as_str()).unwrap_or(""),
-            Err(_) => {
+            Err(_) if self.machines.local_launch_blocked() => {
                 self.sandbox.machine_id().and_then(|id| self.machine_view(&id)).map(|v| v.name.as_str()).unwrap_or("")
             }
+            Err(_) => spot.on.as_str(),
         };
         def.machines.include(target_name)
     }

@@ -83,7 +83,9 @@ impl SandboxModel {
         if kind == PendingRpcKind::Lifecycle {
             self.deferred_operation_error = None;
         }
-        self.pending_discarded_feedback = None;
+        if !self.preserves_deferred_refusal(kind) {
+            self.pending_discarded_feedback = None;
+        }
         if kind != PendingRpcKind::Config {
             (self.pending_clone_feedback, self.pending_clone_target) = (None, None);
         }
@@ -92,6 +94,12 @@ impl SandboxModel {
         }
         self.pending_rpc_kinds.push_back(kind);
         (self.pending_rpcs, self.busy) = (self.pending_rpcs + 1, true);
+    }
+
+    fn preserves_deferred_refusal(&self, kind: PendingRpcKind) -> bool {
+        kind == PendingRpcKind::Config
+            && self.feedback_from_problem
+            && self.pending_discarded_feedback.as_ref().is_some_and(SandboxFeedback::is_error)
     }
 
     /// True when `ws` carries a daemon problem or an unseen failed operation.
@@ -318,6 +326,7 @@ impl SandboxModel {
                 target: Some(target),
                 defer: false,
             }),
+            Ok(_) if self.snapshot_received && target.0.is_some() => None,
             Ok(_) => {
                 Some(StaleCloneAction { feedback: SandboxFeedback::CloneOutcomeUnknown, target: None, defer: true })
             }

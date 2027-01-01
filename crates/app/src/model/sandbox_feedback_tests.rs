@@ -186,6 +186,26 @@ fn rpc_refusal_preserves_active_problem_stale_clone_survives_config_edit_and_rep
     assert_eq!(sb.feedback_target, Some((Some(2), Some("k2".into()))));
 }
 
+fn running_state(
+    rev: u64,
+    gen_id: u64,
+    key: &str,
+    problems: Vec<String>,
+    mounts: Vec<crate::model::sandbox::SandboxMount>,
+) -> crate::model::sandbox::SandboxState {
+    crate::model::sandbox::SandboxState {
+        state_rev: rev,
+        supported: true,
+        phase: super::super::SandboxPhase::Running,
+        generation: Some(gen_id),
+        verified_public_key: key.into(),
+        verified_fingerprint: "1111111111111111".into(),
+        problems,
+        config: crate::model::sandbox::SandboxConfig { mounts, ..Default::default() },
+        ..Default::default()
+    }
+}
+
 #[test]
 fn add_mount_clearing_problem_preserves_restored_clone_notice_and_replacement_clears_targeted_clone_err() {
     let mut w = crate::model::workspace::Workspace::new(
@@ -194,22 +214,8 @@ fn add_mount_clearing_problem_preserves_restored_clone_notice_and_replacement_cl
         "mac".into(),
         None,
     );
-    let base =
-        |rev: u64, gen_id: u64, key: &str, problems: Vec<String>, mounts: Vec<crate::model::sandbox::SandboxMount>| {
-            crate::model::sandbox::SandboxState {
-                state_rev: rev,
-                supported: true,
-                phase: super::super::SandboxPhase::Running,
-                generation: Some(gen_id),
-                verified_public_key: key.into(),
-                verified_fingerprint: "1111111111111111".into(),
-                problems,
-                config: crate::model::sandbox::SandboxConfig { mounts, ..Default::default() },
-                ..Default::default()
-            }
-        };
     w.on_sandbox(crate::model::sandbox::SandboxNotice::Connected(1, 1));
-    w.on_sandbox(crate::model::sandbox::SandboxNotice::State(Box::new(base(
+    w.on_sandbox(crate::model::sandbox::SandboxNotice::State(Box::new(running_state(
         1,
         2,
         "k2",
@@ -217,23 +223,33 @@ fn add_mount_clearing_problem_preserves_restored_clone_notice_and_replacement_cl
         vec![],
     ))));
     w.sandbox.record_live_clone_success("/home/yori/projects/app".into(), (Some(2), Some("k2".into())));
-    // AddMount clears the problem and restores the deferred Cloned notice; Mounted must NOT overwrite it.
     let m = crate::model::sandbox::SandboxMount { host_path: "/tmp/proj".into(), guest_name: "proj".into() };
     w.sandbox.prepare_queued_effect(&crate::model::sandbox::SandboxEffect::AddMount {
         host_path: std::path::PathBuf::from("/tmp/proj"),
         expected_generation: Some(2),
     });
     w.on_sandbox(crate::model::sandbox::SandboxNotice::Mounted {
-        state: Box::new(base(2, 2, "k2", vec![], vec![m])),
+        state: Box::new(running_state(2, 2, "k2", vec![], vec![m])),
         host_path: std::path::PathBuf::from("/tmp/proj"),
     });
     assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::Cloned { guest_path: "/home/yori/projects/app".into() }));
 
-    // Displayed targeted clone failure is cleared when a replacement VM snapshot arrives.
     w.sandbox
         .set_feedback(Some(SandboxFeedback::Error("gen 2 clone failed".into())), Some((Some(2), Some("k2".into()))));
-    w.on_sandbox(crate::model::sandbox::SandboxNotice::State(Box::new(base(3, 3, "k3", vec![], vec![]))));
+    w.on_sandbox(crate::model::sandbox::SandboxNotice::State(Box::new(running_state(3, 3, "k3", vec![], vec![]))));
     assert_eq!(w.sandbox.feedback, None, "replacement VM must clear prior VM's targeted clone failure");
+}
+
+#[test]
+fn stale_clone_mismatch_discards_success_and_deferred_refusal_survives_unrelated_config_edit() {
+    let mut w = crate::model::workspace::Workspace::new(
+        crate::model::keymap::Keymap::defaults(crate::model::keymap::Platform::Mac),
+        None,
+        "mac".into(),
+        None,
+    );
+    w.on_sandbox(crate::model::sandbox::SandboxNotice::Connected(1, 1));
+    w.on_sandbox(crate::model::sandbox::SandboxNotice::State(Box::new(running_state(1, 3, "k3", vec![], vec![]))));
 
     // Stale disconnected CloneOutcomeUnknown is suppressed when a newer clone or lifecycle RPC is pending.
     w.sandbox.prepare_queued_effect(&crate::model::sandbox::SandboxEffect::CloneProject {
@@ -244,6 +260,31 @@ fn add_mount_clearing_problem_preserves_restored_clone_notice_and_replacement_cl
     w.sandbox.record_disconnected_feedback(Some(SandboxFeedback::CloneOutcomeUnknown), false);
     assert_eq!(w.sandbox.feedback, None);
     assert_eq!(w.sandbox.pending_clone_feedback, None);
+
+    // Verified target mismatch on stale clone Ok after reconnect discards old success.
+    (w.sandbox.pending_rpcs, w.sandbox.busy) = (0, false);
+    w.sandbox.pending_rpc_kinds.clear();
+    w.sandbox.set_feedback(Some(SandboxFeedback::DiskReset), None);
+    w.sandbox.record_stale_clone_outcome(
+        Ok(SandboxCloned { guest_path: "/home/yori/projects/old".into(), method: "git".into() }),
+        (Some(2), Some("k2".into())),
+        false,
+    );
+    assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::DiskReset));
+    assert_eq!(w.sandbox.pending_clone_feedback, None);
+
+    // Deferred RPC refusal behind an active daemon problem survives an unrelated mount/config edit.
+    w.sandbox.set_problem_feedback("missing mount".into());
+    w.sandbox.record_live_rpc_failure("network change refused".into(), false);
+    w.sandbox.prepare_queued_effect(&crate::model::sandbox::SandboxEffect::RemoveMount {
+        guest_name: "broken".into(),
+        expected_host_path: String::new(),
+    });
+    assert_eq!(w.sandbox.pending_discarded_feedback, Some(SandboxFeedback::Error("network change refused".into())));
+    (w.sandbox.pending_rpcs, w.sandbox.busy) = (0, false);
+    w.sandbox.pending_rpc_kinds.clear();
+    w.on_sandbox(crate::model::sandbox::SandboxNotice::State(Box::new(running_state(2, 3, "k3", vec![], vec![]))));
+    assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::Error("network change refused".into())));
 }
 
 #[test]
