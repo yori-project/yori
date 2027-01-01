@@ -39,15 +39,20 @@ impl SandboxModel {
         }
     }
 
+    /// Stash a displayed `RequestOutcomeUnknown` notice across transient problems or disconnects.
+    pub fn stash_displayed_outcome_unknown(&mut self) {
+        if matches!(self.feedback, Some(SandboxFeedback::RequestOutcomeUnknown)) {
+            self.pending_outcome_unknown = true;
+        }
+    }
+
     /// Display a daemon problem or watch error while preserving any failed operation,
     /// displayed RPC refusal, or displayed target-bound clone outcome.
     pub fn set_problem_feedback(&mut self, problem: String) {
         self.stash_active_operation_error();
         self.stash_displayed_rpc_failure();
         self.stash_displayed_clone_feedback();
-        if matches!(self.feedback, Some(SandboxFeedback::RequestOutcomeUnknown)) {
-            self.pending_outcome_unknown = true;
-        }
+        self.stash_displayed_outcome_unknown();
         self.feedback = Some(SandboxFeedback::Error(problem.clone()));
         (
             self.feedback_target,
@@ -133,9 +138,7 @@ impl SandboxModel {
             self.stash_active_operation_error();
             self.stash_displayed_rpc_failure();
             self.stash_displayed_clone_feedback();
-            if matches!(self.feedback, Some(SandboxFeedback::RequestOutcomeUnknown)) {
-                self.pending_outcome_unknown = true;
-            }
+            self.stash_displayed_outcome_unknown();
         } else if self.feedback_rpc_scope.as_ref().is_some_and(Option::is_some) {
             self.stash_displayed_rpc_failure();
         }

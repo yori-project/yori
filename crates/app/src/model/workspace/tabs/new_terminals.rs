@@ -257,6 +257,13 @@ impl Workspace {
             return Err(refusals::cant_split().into());
         }
         let Some((place, sp, _)) = self.focused_key() else { return Err(refusals::cant_split().into()) };
+        if self.machines.local_launch_blocked() && &place.machine == self.machines.local_id() {
+            return Err(if self.machines.local_hidden() {
+                refusals::cant_split().into()
+            } else {
+                crate::language::messages::sandbox::not_ready().into()
+            });
+        }
         self.editable(&place)?;
         // Its new terminal starts on its machine, solo session or not.
         self.reachable(&place.machine)?;
@@ -273,11 +280,6 @@ impl Workspace {
 
     /// ⌘D and ⌘⇧D: a new terminal beside the focused pane, in its session.
     pub(in super::super) fn split(&mut self, axis: Axis) -> Result<(), Said> {
-        if self.machines.local_launch_blocked()
-            && self.focused_key().is_some_and(|(place, _, _)| &place.machine == self.machines.local_id())
-        {
-            return Err(crate::language::messages::sandbox::not_ready().into());
-        }
         self.split_running(axis, Run::Shell)
     }
 

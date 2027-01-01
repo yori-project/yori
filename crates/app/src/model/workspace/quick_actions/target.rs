@@ -16,8 +16,8 @@ use std::path::PathBuf;
 pub enum QuickTarget {
     /// Opens or acts on this resolved machine.
     Machine(MachineId),
-    /// Sends a snippet command directly into this specific terminal pane.
-    SendTo(PaneId),
+    /// Sends a snippet command directly into this specific terminal pane and terminal instance.
+    SendTo(PaneId, Option<yori_client::TerminalId>),
     /// Opens a new terminal/split on `machine`, bound to any inherited pane and folder.
     Launch {
         /// Target machine where the new terminal or split starts.
@@ -44,7 +44,9 @@ impl QuickTarget {
     pub fn jump_key(&self) -> String {
         match self {
             QuickTarget::Machine(m) => format!("m:{m}"),
-            QuickTarget::SendTo(p) => format!("send:{}", p.0),
+            QuickTarget::SendTo(p, t) => {
+                format!("send:{}:{}", p.0, t.as_ref().map_or(String::new(), ToString::to_string))
+            }
             QuickTarget::Launch { machine, pane, folder } => format!(
                 "launch:{machine}:{}:{}",
                 pane.map_or(0, |p| p.0),
@@ -79,7 +81,9 @@ impl Workspace {
     fn snippet_quick_target(&self, id: &str, runs: crate::model::quick_actions::Runs, spot: &Spot) -> QuickTarget {
         let Some(snippet) = self.snippets.find(id) else { return QuickTarget::Unresolved };
         match self.plan_quick_snippet(snippet, runs, spot) {
-            Ok(QuickSnippetPlan::SendTo(pane)) => QuickTarget::SendTo(pane),
+            Ok(QuickSnippetPlan::SendTo(pane)) => {
+                QuickTarget::SendTo(pane, self.panes.get(&pane).and_then(|p| p.terminal.clone()))
+            }
             Ok(QuickSnippetPlan::OpenOn { machine, .. }) => self.launch_target(machine, spot),
             Err(_) => QuickTarget::Unresolved,
         }

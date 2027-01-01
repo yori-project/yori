@@ -1609,8 +1609,20 @@ fn top_bar_snippet_distinguishes_send_from_launch_target() {
         .into_iter()
         .find(|b| b.placed == Placed::Action("run-ls".into()))
         .unwrap();
-    assert_eq!(send_btn.target, QuickTarget::SendTo(pane));
+    let orig_term = w.panes[&pane].terminal.clone();
+    assert_eq!(send_btn.target, QuickTarget::SendTo(pane, orig_term.clone()));
     assert!(w.run_quick_action_for(&launch_btn.placed, &PressedAt::TopBar, Some(&launch_btn.target)).is_err());
+
+    // Replacing the terminal inside the reused PaneId must invalidate the captured SendTo target.
+    w.panes.get_mut(&pane).unwrap().terminal = Some(yori_client::TerminalId::new("replacement-term"));
+    let updated_send = w
+        .quick_buttons(Surface::TopBar, &PressedAt::TopBar)
+        .into_iter()
+        .find(|b| b.placed == Placed::Action("run-ls".into()))
+        .unwrap();
+    assert_ne!(updated_send.target, send_btn.target);
+    assert_ne!(updated_send.target.jump_key(), send_btn.target.jump_key());
+    assert!(w.run_quick_action_for(&send_btn.placed, &PressedAt::TopBar, Some(&send_btn.target)).is_err());
 }
 
 #[test]
@@ -1755,8 +1767,19 @@ fn keyboard_split_menu_paths_disconnected_mutation_and_clone_warning_across_conf
     let mut running = running_state(1, 2, "k2", vec![], vec![]);
     (running.config.enabled, running.verified_fingerprint) = (true, sb_fp.into());
     w.on_sandbox(SandboxNotice::State(Box::new(running)));
-    // Keyboard Command::SplitDown on focused host pane must also be blocked in SandboxOnly.
+    // Keyboard SplitDown AND pane-menu split items must all be blocked/dimmed in SandboxOnly.
     assert!(w.run(crate::model::commands::Command::SplitDown, &[]).is_err());
+    w.open_pane_menu(pane, (0.0, 0.0), None);
+    let menu = w.pane_menu_items();
+    assert!(
+        menu.iter()
+            .filter(|i| matches!(
+                i.action,
+                crate::model::workspace::PaneMenuAction::SplitDown
+                    | crate::model::workspace::PaneMenuAction::SplitRight
+            ))
+            .all(|i| i.dimmed)
+    );
 
     // Sandbox NewTabMenu path actions must reject host-pane folder.
     w.quick_actions.file.surfaces = crate::model::quick_actions::parse(
@@ -1782,13 +1805,15 @@ fn keyboard_split_menu_paths_disconnected_mutation_and_clone_warning_across_conf
     w.on_sandbox(SandboxNotice::Settled(Some(Box::new(running_state(2, 2, "k2", vec![], vec![])))));
     assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::CloneOutcomeUnknown));
 
-    // Disconnected mutation notice survives reconnect until dismissed.
+    // Disconnected mutation notice survives repeated disconnects until dismissed.
     w.sandbox.set_feedback(None, None);
     w.sandbox.record_disconnected_feedback(Some(SandboxFeedback::RequestOutcomeUnknown), true);
-    w.on_sandbox(SandboxNotice::Disconnected);
-    w.on_sandbox(SandboxNotice::Connected(2, 2));
-    w.on_sandbox(SandboxNotice::State(Box::new(running_state(3, 2, "k2", vec![], vec![]))));
-    assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::RequestOutcomeUnknown));
+    for (epoch, rev) in [(2, 3), (3, 4)] {
+        w.on_sandbox(SandboxNotice::Disconnected);
+        w.on_sandbox(SandboxNotice::Connected(epoch, epoch));
+        w.on_sandbox(SandboxNotice::State(Box::new(running_state(rev, 2, "k2", vec![], vec![]))));
+        assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::RequestOutcomeUnknown));
+    }
 }
 
 #[test]

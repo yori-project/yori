@@ -116,6 +116,7 @@ impl Workspace {
                     self.sandbox.stash_active_operation_error();
                     self.sandbox.stash_displayed_clone_feedback();
                     self.sandbox.stash_displayed_rpc_failure();
+                    self.sandbox.stash_displayed_outcome_unknown();
                 }
                 (self.sandbox.detail, self.sandbox.last_problem) = (String::new(), None);
                 let fb = if terminal { SandboxFeedback::WatchStopped } else { SandboxFeedback::Reconnecting };
