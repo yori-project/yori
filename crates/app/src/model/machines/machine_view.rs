@@ -3,9 +3,10 @@
 use super::{FilesShown, MachineId, Reach, SessionView, Told};
 use crate::language::messages::{machines, words};
 use crate::language::{Said, Theirs};
+use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
-use yori_client::{Build, FilesNotRead, GivenSession, Pins, Role};
+use yori_client::{Build, FilesNotRead, GivenSession, Pins, Role, SessionId};
 
 /// A release as a hover says it: with a `v`, `v0.3.0`.
 pub fn version_short(release: &str) -> String {
@@ -45,6 +46,8 @@ pub struct MachineView {
     /// kept them until it lists; kept (shown dimmed) while it isn't
     /// answering.
     pub sessions: Vec<SessionView>,
+    /// O(1) index of session ids by session name, refreshed whenever `sessions` changes.
+    pub(crate) sessions_by_name: HashMap<String, Vec<SessionId>>,
     /// Whether a list has come from it since the app opened.
     pub listed: bool,
     pub(crate) session_privacy_known: bool,
@@ -92,6 +95,7 @@ impl MachineView {
             ssh: None,
             reach,
             sessions: Vec::new(),
+            sessions_by_name: HashMap::new(),
             listed: false,
             session_privacy_known: false,
             mic_supported: false,
@@ -199,6 +203,15 @@ impl MachineView {
         self.build().map(|b| Theirs::release(version_short(&b.release)).into())
     }
 
+    /// Replace this machine's sessions and refresh its O(1) name index.
+    pub fn set_sessions(&mut self, sessions: Vec<SessionView>) {
+        self.sessions_by_name.clear();
+        for session in &sessions {
+            self.sessions_by_name.entry(session.name.clone()).or_default().push(session.id.clone());
+        }
+        self.sessions = sessions;
+    }
+
     /// A machine as the launch cache kept it: its
     /// last sessions and pins, not listed since launch (shown dimmed and
     /// read-only), being dialed.
@@ -211,7 +224,7 @@ impl MachineView {
     ) -> MachineView {
         let kind = if shared { Kind::Shared(Vec::new()) } else { Kind::Owner };
         let mut view = MachineView::new(id, name, kind, Vec::new());
-        view.sessions = sessions;
+        view.set_sessions(sessions);
         view.pins = pins;
         view
     }

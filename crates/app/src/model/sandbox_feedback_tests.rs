@@ -2011,6 +2011,43 @@ fn request_outcome_unknown_survives_routine_watch_updates_until_dismissed() {
 }
 
 #[test]
+fn late_disconnected_and_discarded_notices_after_reconnect_preserve_cloned_confirmation() {
+    use crate::model::sandbox::{SandboxConfigPatch, SandboxEffect, SandboxFeedback, SandboxNotice};
+    let mut w = connected_local_workspace();
+    w.on_sandbox(SandboxNotice::Connected(1, 1));
+    w.on_sandbox(SandboxNotice::State(Box::new(running_state(1, 1, "k1", vec![], vec![]))));
+    w.sandbox.prepare_queued_effect(&SandboxEffect::CloneProject {
+        host_path: std::path::PathBuf::from("/tmp/repo"),
+        expected_generation: Some(1),
+        expected_verified_key: Some("k1".into()),
+    });
+    w.on_sandbox(SandboxNotice::Cloned(
+        Ok(yori_client::SandboxCloned { guest_path: "/home/yori/projects/repo".into(), method: "git".into() }),
+        Some(1),
+        Some("k1".into()),
+    ));
+
+    // Queue config edit, disconnect + reconnect + restore Cloned BEFORE old worker sends RpcDisconnected.
+    let patch = SandboxEffect::PatchConfig(SandboxConfigPatch { rosetta: Some(true), ..Default::default() });
+    w.sandbox.prepare_queued_effect(&patch);
+    w.on_sandbox(SandboxNotice::Disconnected);
+    w.on_sandbox(SandboxNotice::Connected(2, 2));
+    w.on_sandbox(SandboxNotice::State(Box::new(running_state(2, 1, "k1", vec![], vec![]))));
+    assert!(matches!(w.sandbox.feedback, Some(SandboxFeedback::Cloned { .. })));
+
+    w.on_sandbox(SandboxNotice::RpcDisconnected(Some(SandboxFeedback::RequestOutcomeUnknown)));
+    assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::RequestOutcomeUnknown));
+    w.sandbox.dismiss_feedback();
+    assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::Cloned { guest_path: "/home/yori/projects/repo".into() }));
+
+    // A late Discarded notice arriving while Cloned is displayed must also stash Cloned until dismissed.
+    w.on_sandbox(SandboxNotice::Discarded(SandboxFeedback::MountTargetChanged));
+    assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::MountTargetChanged));
+    w.sandbox.dismiss_feedback();
+    assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::Cloned { guest_path: "/home/yori/projects/repo".into() }));
+}
+
+#[test]
 fn clone_outcome_unknown_survives_lifecycle_failure_until_dismissed() {
     use crate::model::sandbox::{OperationOutcome, SandboxEffect, SandboxFeedback, SandboxNotice, SandboxOperation};
     let mut w = connected_local_workspace();

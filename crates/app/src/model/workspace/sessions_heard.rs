@@ -72,7 +72,7 @@ impl Workspace {
     pub fn on_machine_sessions(&mut self, machine: &MachineId, sessions: Vec<Session>) {
         let Some((sessions, ended)) = self.before_listing(machine, sessions) else { return };
         let Some(m) = self.machines.get_mut(machine) else { return };
-        m.sessions = sessions.into_iter().map(SessionView::from).collect();
+        m.set_sessions(sessions.into_iter().map(SessionView::from).collect());
         m.listed = true;
         self.panes_listed(machine);
         // The chats the app watches by itself there.

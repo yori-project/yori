@@ -339,14 +339,19 @@ impl Workspace {
     /// [`Workspace::new_terminal_in`] picks, running `run` (a pin's agent).
     /// Resolve the existing session that `new_tab_running_in` would reuse for `folder` on `machine`.
     pub(in super::super) fn folder_session(&self, machine: &MachineId, folder: &Path) -> Option<SessionId> {
-        let name = f::pin_name(folder);
-        let named: Vec<SessionId> =
-            self.sessions_of(machine).iter().filter(|s| s.name == name).map(|s| s.id.clone()).collect();
+        let m = self.machine_view(machine)?;
+        let ids = match folder.file_name().and_then(|n| n.to_str()) {
+            Some(name) => m.sessions_by_name.get(name)?,
+            None => m.sessions_by_name.get(&f::pin_name(folder))?,
+        };
+        if ids.len() == 1 {
+            return Some(ids[0].clone());
+        }
         self.recent_places
             .iter()
-            .find(|p| &p.machine == machine && named.contains(&p.session))
+            .find(|p| &p.machine == machine && ids.contains(&p.session))
             .map(|p| p.session.clone())
-            .or_else(|| named.first().cloned())
+            .or_else(|| ids.first().cloned())
     }
 
     pub(in super::super) fn new_tab_running_in(

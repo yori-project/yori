@@ -23,7 +23,7 @@ impl Workspace {
                     let name = self.machines.local().name.clone();
                     self.machines.set_local(id.clone(), name);
                     let local = self.machines.local_mut();
-                    local.sessions = c.sessions();
+                    local.set_sessions(c.sessions());
                     local.pins = c.pins();
                     self.rekey(&old, &id);
                 }

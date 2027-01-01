@@ -434,3 +434,47 @@ fn failed_operation_and_new_problem_in_same_snapshot_restores_operation_error_wh
     w.on_sandbox(SandboxNotice::State(Box::new(both)));
     assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::Error("vm boot failed".into())));
 }
+
+#[test]
+fn indexed_folder_session_resolves_recent_duplicate_and_invalidates_stale_row_target() {
+    use crate::model::quick_actions::{Builtin, Placed, Surface};
+    use crate::model::workspace::quick_actions::{ActionRow, PressedAt, QuickTarget};
+    use yori_client::{Pin, PinId, Pinned, Pins, Role, Session, SessionId};
+
+    let mut w = test_workspace();
+    let local = w.machines.local_id().clone();
+    let folder = std::path::PathBuf::from("/tmp/app");
+    let pin_id = PinId::fresh();
+    w.machines.local_mut().pins = Some(Pins {
+        pinned: vec![Pinned::Pin(Pin { id: pin_id.clone(), folder: folder.clone() })],
+        read_only: None,
+        kept_unseen: 0,
+    });
+    let (s1, s2) = (SessionId::new("s1"), SessionId::new("s2"));
+    let mk = |id: &SessionId, name: &str| Session {
+        id: id.clone(),
+        name: name.into(),
+        terminals: Vec::new(),
+        structure: Default::default(),
+        role: Role::Owner,
+        shared: false,
+    };
+    w.on_sessions(vec![mk(&s1, "app"), mk(&s2, "app")]);
+    let at = PressedAt::Row(ActionRow::Pin { machine: local.clone(), pin: pin_id });
+    let find_new = |ws: &Workspace| {
+        ws.quick_buttons(Surface::Pin, &at)
+            .into_iter()
+            .find(|b| b.placed == Placed::Builtin(Builtin::NewTerminal))
+            .unwrap()
+    };
+    let expect =
+        |session| QuickTarget::Launch { machine: local.clone(), pane: None, session, folder: Some(folder.clone()) };
+    assert_eq!(find_new(&w).target, expect(Some(s1.clone())));
+    w.recent_places.push(crate::model::machines::Place::new(local.clone(), s2.clone()));
+    let before = find_new(&w);
+    assert_eq!(before.target, expect(Some(s2)));
+    w.on_sessions(vec![mk(&s1, "other")]);
+    let after = find_new(&w);
+    assert_eq!(after.target, expect(None));
+    assert!(!before.same_as(&after));
+}

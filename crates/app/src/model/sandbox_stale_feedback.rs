@@ -28,6 +28,9 @@ impl SandboxModel {
         let mirrored = (!self.snapshot_received || feedback == SandboxFeedback::CloneOutcomeUnknown)
             && self.store_deferred_notice(feedback.clone());
         let origin = mirrored_feedback_origin(&feedback, mirrored);
+        if !is_clone_feedback(&feedback) {
+            self.stash_displayed_clone_feedback();
+        }
         self.set_feedback(Some(feedback), None);
         self.feedback_origin = origin;
     }
@@ -43,6 +46,9 @@ impl SandboxModel {
         if self.should_defer_disconnected_notice(was_current) {
             self.store_deferred_notice(fb);
         } else {
+            if !is_clone_feedback(&fb) {
+                self.stash_displayed_clone_feedback();
+            }
             self.set_feedback(Some(fb), None);
         }
     }
@@ -120,6 +126,7 @@ impl SandboxModel {
             self.store_deferred_rpc_failure(fb, scope);
         } else {
             self.stash_displayed_uncertain_outcomes();
+            self.stash_displayed_clone_feedback();
             self.set_feedback(Some(fb), None);
             self.feedback_rpc_scope = Some(scope);
         }
