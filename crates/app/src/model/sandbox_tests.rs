@@ -322,3 +322,51 @@ fn quick_action_agent_split_respects_sandbox_only_local_launch_block() {
     w.run_quick_action(&Placed::Action("split-agent".into()), &PressedAt::TopBar).unwrap();
     assert_eq!(w.panes.len(), 2, "unblocked split-right agent action must actually split the host pane");
 }
+
+#[test]
+fn agent_machine_filter_uses_effective_sandbox_target_and_config_edit_keeps_deferred_error() {
+    use crate::model::quick_actions::{Placed, QuickActions, Surface, Surfaces, parse};
+    use crate::model::workspace::quick_actions::PressedAt;
+    let (mut w, _) = workspace_with_host_pane_and_split_agent();
+    let parsed = parse(
+        "[[action]]\nid = \"host-only\"\nlabel = \"Host Agent\"\nkind = \"agent\"\nagent = \"favourite\"\nmachines = [\"host\"]\n\n[[action]]\nid = \"sb-only\"\nlabel = \"SB Agent\"\nkind = \"agent\"\nagent = \"favourite\"\nmachines = [\"Mac Sandbox\"]\n\n[surfaces]\ntop_bar = [\"host-only\", \"sb-only\"]\n",
+        &Surfaces::default(),
+    )
+    .unwrap();
+    w.quick_actions.file = QuickActions { actions: parsed.actions, surfaces: parsed.surfaces };
+    let sb = MachineId::new("2222222222222222");
+    w.on_machines(vec![yori_client::Machine {
+        name: "Mac Sandbox".into(),
+        fingerprint: yori_client::Fingerprint::parse("2222222222222222").unwrap(),
+        addresses: vec!["127.0.0.1:41234".into()],
+        gives: yori_client::Gives::Owner,
+        ssh: None,
+        last_seen: None,
+        let_in: Vec::new(),
+        relay: None,
+        is_sandbox: true,
+    }]);
+    w.sandbox.visibility = HostVisibility::SandboxOnly;
+    w.on_sandbox(SandboxNotice::Connected(1, 1));
+    let mut running = running_test_state(1);
+    running.config.enabled = true;
+    running.verified_fingerprint = sb.as_str().into();
+    running.problems = vec!["mount '/tmp/gone' missing".into()];
+    running.last_operation = Some(OperationOutcome {
+        id: 8,
+        kind: SandboxOperation::Start,
+        ok: false,
+        error: Some("start failed earlier".into()),
+    });
+    w.on_sandbox(SandboxNotice::State(Box::new(running.clone())));
+    let ids: Vec<_> = w.quick_buttons(Surface::TopBar, &PressedAt::TopBar).into_iter().map(|b| b.placed).collect();
+    assert_eq!(ids, vec![Placed::Action("sb-only".into())], "host-only agent must hide and sandbox-only must show");
+
+    // Removing the broken mount (non-lifecycle edit) must preserve the deferred Start failure.
+    w.press_sandbox(SandboxHit::Network(NetworkMode::Offline));
+    let mut cleared = running;
+    cleared.state_rev = 2;
+    cleared.problems.clear();
+    w.on_sandbox(SandboxNotice::Settled(Some(Box::new(cleared))));
+    assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::Error("start failed earlier".into())));
+}

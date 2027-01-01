@@ -309,7 +309,9 @@ impl Workspace {
     }
 
     fn queue_sandbox_effect(&mut self, effect: SandboxEffect) {
-        self.sandbox.deferred_operation_error = None;
+        if effect.is_lifecycle() {
+            self.sandbox.deferred_operation_error = None;
+        }
         if !self.sandbox.feedback_from_problem {
             self.sandbox.set_feedback(None, None);
         }

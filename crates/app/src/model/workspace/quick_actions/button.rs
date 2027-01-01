@@ -147,7 +147,7 @@ impl Workspace {
 
     fn resolve_placed(&self, placed: &Placed, spot: &Spot) -> Option<(Option<String>, Does)> {
         match placed {
-            Placed::Action(id) => self.resolve_own_action(id, &spot.on),
+            Placed::Action(id) => self.resolve_own_action(id, spot),
             Placed::Builtin(builtin) => Some((None, Does::Builtin(*builtin))),
             Placed::FavouriteAgent => Some((None, Does::Agent { agent: Agent::Favourite, opens: Opens::NewTab })),
             Placed::Agent(id) => {
@@ -160,9 +160,9 @@ impl Workspace {
         }
     }
 
-    fn resolve_own_action(&self, id: &str, on: &str) -> Option<(Option<String>, Does)> {
+    fn resolve_own_action(&self, id: &str, spot: &Spot) -> Option<(Option<String>, Does)> {
         let action = &self.quick_actions.file.find(id)?.definition;
-        action.machines.include(on).then(|| (Some(action.label.clone()), action.does.clone()))
+        self.action_included_at(action, spot).then(|| (Some(action.label.clone()), action.does.clone()))
     }
 
     fn resolve_panel(&self, panel: Panel, spot: &Spot) -> Option<(Option<String>, Does)> {

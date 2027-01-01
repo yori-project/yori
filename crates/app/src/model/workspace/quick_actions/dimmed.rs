@@ -55,7 +55,7 @@ impl Workspace {
                 .quick_actions
                 .file
                 .find(id)
-                .is_some_and(|a| !a.definition.does.is_group() && a.definition.machines.include(&spot.on)),
+                .is_some_and(|a| !a.definition.does.is_group() && self.action_included_at(&a.definition, spot)),
             _ => true,
         });
         (!any_shown).then(|| format!("Group has no actions on {}", spot.on))
@@ -109,6 +109,22 @@ impl Workspace {
     /// Effective machine for an agent quick action at `spot`.
     pub(super) fn agent_target_machine(&self, spot: &Spot) -> Result<MachineId, Dimmed> {
         if spot.row.is_none() { self.effective_spot_machine(&spot.machine) } else { Ok(spot.machine.clone()) }
+    }
+
+    /// Whether `def` passes its `machines` filter at `spot`, resolving non-row
+    /// agent actions against their effective target machine.
+    pub(super) fn action_included_at(&self, def: &crate::model::quick_actions::Definition, spot: &Spot) -> bool {
+        if !matches!(def.does, Does::Agent { .. }) || spot.row.is_some() {
+            return def.machines.include(&spot.on);
+        }
+        let target_name = match self.agent_target_machine(spot) {
+            Ok(m) if m == spot.machine => spot.on.as_str(),
+            Ok(m) => self.machine_view(&m).map(|v| v.name.as_str()).unwrap_or(""),
+            Err(_) => {
+                self.sandbox.machine_id().and_then(|id| self.machine_view(&id)).map(|v| v.name.as_str()).unwrap_or("")
+            }
+        };
+        def.machines.include(target_name)
     }
 
     fn starts_no_agent(&self, agent: &Agent, opens: Opens, spot: &Spot) -> Option<Dimmed> {
