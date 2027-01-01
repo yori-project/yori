@@ -2257,3 +2257,34 @@ fn hidden_tab_pane_bar_is_rejected_and_clone_preserves_unrelated_lifecycle_failu
     w.sandbox.dismiss_feedback();
     assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::Cloned { guest_path: "/home/yori/projects/repo".into() }));
 }
+
+#[test]
+fn unsupported_reconnect_retains_late_disconnect_warnings_until_supported_daemon_returns() {
+    use crate::model::sandbox::{SandboxConfigPatch, SandboxEffect, SandboxFeedback, SandboxNotice};
+    let mut w = connected_local_workspace();
+    w.on_sandbox(SandboxNotice::Connected(1, 1));
+    w.on_sandbox(SandboxNotice::State(Box::new(running_state(1, 1, "k1", vec![], vec![]))));
+    w.sandbox.prepare_queued_effect(&SandboxEffect::PatchConfig(SandboxConfigPatch {
+        rosetta: Some(false),
+        ..Default::default()
+    }));
+    w.sandbox.prepare_queued_effect(&SandboxEffect::CloneProject {
+        host_path: std::path::PathBuf::from("/tmp/repo"),
+        expected_generation: Some(1),
+        expected_verified_key: Some("k1".into()),
+    });
+    // Temporarily connecting to an older daemon (`Unsupported`) before the worker reports
+    // RpcDisconnected / CloneDisconnected must still preserve both warnings for reconnect.
+    w.on_sandbox(SandboxNotice::Unsupported("older daemon".into()));
+    assert!(!w.sandbox.supported && w.sandbox.restore_supported);
+    w.on_sandbox(SandboxNotice::RpcDisconnected(Some(SandboxFeedback::RequestOutcomeUnknown)));
+    w.on_sandbox(SandboxNotice::CloneDisconnected(Some(1), Some("k1".into())));
+
+    w.on_sandbox(SandboxNotice::Connected(0, 2));
+    assert!(w.sandbox.supported);
+    w.on_sandbox(SandboxNotice::Connected(2, 2));
+    w.on_sandbox(SandboxNotice::State(Box::new(running_state(2, 1, "k1", vec![], vec![]))));
+    assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::RequestOutcomeUnknown));
+    w.sandbox.dismiss_feedback();
+    assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::CloneOutcomeUnknown));
+}

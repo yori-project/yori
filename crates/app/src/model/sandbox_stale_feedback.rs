@@ -23,18 +23,13 @@ impl SandboxModel {
 
     /// Preserve outcome-unknown feedback from a disconnected RPC until reconnect.
     pub fn record_disconnected_feedback(&mut self, feedback: Option<SandboxFeedback>, was_current: bool) {
-        let Some(fb) = feedback.filter(|_| self.supported) else {
+        let Some(fb) = feedback.filter(|_| self.supported || self.restore_supported) else {
             return;
         };
         if !was_current && is_clone_feedback(&fb) && self.has_pending_clone_superseding_rpc() {
             return;
         }
-        if was_current
-            || self.watch_stopped
-            || !self.snapshot_received
-            || self.pending_rpcs > 0
-            || self.feedback.as_ref().is_some_and(SandboxFeedback::is_warning_or_error)
-        {
+        if self.should_defer_disconnected_notice(was_current) {
             self.store_deferred_notice(fb);
         } else {
             self.set_feedback(Some(fb), None);
@@ -43,7 +38,7 @@ impl SandboxModel {
 
     /// Preserve a target-bound `CloneOutcomeUnknown` warning from a disconnected clone.
     pub fn record_disconnected_clone(&mut self, target: (Option<u64>, Option<String>), was_current: bool) {
-        if !self.supported || (!was_current && self.has_pending_clone_superseding_rpc()) {
+        if (!self.supported && !self.restore_supported) || (!was_current && self.has_pending_clone_superseding_rpc()) {
             return;
         }
         let target_status = self.check_clone_target_state(target.0, target.1.as_deref());
@@ -52,19 +47,19 @@ impl SandboxModel {
         }
         let bound = target.0.is_some().then_some(target);
         let fb = SandboxFeedback::CloneOutcomeUnknown;
-        if self.should_defer_clone_notice(was_current, target_status) {
+        if self.should_defer_disconnected_notice(was_current) || target_status == CloneTargetState::Unverified {
             self.set_pending_clone(Some(fb), bound);
         } else {
             self.set_feedback(Some(fb), bound);
         }
     }
 
-    fn should_defer_clone_notice(&self, was_current: bool, target_status: CloneTargetState) -> bool {
+    fn should_defer_disconnected_notice(&self, was_current: bool) -> bool {
         was_current
             || self.watch_stopped
+            || !self.supported
             || !self.snapshot_received
             || self.pending_rpcs > 0
-            || target_status == CloneTargetState::Unverified
             || self.feedback.as_ref().is_some_and(SandboxFeedback::is_warning_or_error)
     }
 

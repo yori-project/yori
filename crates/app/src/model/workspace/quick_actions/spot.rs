@@ -146,9 +146,7 @@ impl Workspace {
                 (at.machine.clone(), Some(self.entry_spot(at, *folder)), None, false, false)
             }
             PressedAt::PaneBar(pane) => {
-                if !self.pane_in_current_window_layout(*pane) {
-                    return None;
-                }
+                self.placement().shown(*pane)?;
                 let p = self.panes.get(pane)?;
                 (p.machine.clone(), None, Some(*pane), true, false)
             }
