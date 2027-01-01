@@ -55,6 +55,7 @@ fn stale_clone_failure_preserves_replacement_vm_diagnostics_and_superseded_ok_ne
 #[test]
 fn stale_clone_failure_while_reconnecting_waits_for_snapshot_and_drops_on_replacement_vm() {
     let mut sb = SandboxModel::default();
+    sb.supported = true;
     sb.snapshot_received = false;
     sb.set_feedback(Some(SandboxFeedback::Reconnecting), None);
     // Targeted clone error arrives after Disconnected, before the replacement VM's first snapshot.
@@ -149,6 +150,7 @@ fn unrelated_rpc_failure_behind_problem_preserves_deferred_clone_outcome() {
 #[test]
 fn rpc_refusal_preserves_active_problem_stale_clone_survives_config_edit_and_replaced_vm_hides_old_clone_err() {
     let mut sb = SandboxModel::default();
+    sb.supported = true;
     sb.snapshot_received = true;
     sb.phase = super::super::SandboxPhase::Running;
     sb.generation = Some(2);
@@ -2212,6 +2214,19 @@ fn late_disconnected_warnings_survive_watch_stopped_until_reconnect() {
     assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::RequestOutcomeUnknown));
     w.sandbox.dismiss_feedback();
     assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::CloneOutcomeUnknown));
+
+    // Late Discarded(MountTargetChanged) arriving AFTER WatchStopped must also be retained until reconnect.
+    w.sandbox.dismiss_feedback();
+    w.sandbox.prepare_queued_effect(&SandboxEffect::AddMount {
+        host_path: std::path::PathBuf::from("/tmp/proj"),
+        expected_generation: Some(1),
+    });
+    w.on_sandbox(SandboxNotice::WatchStopped(Some("watch refused".into())));
+    w.on_sandbox(SandboxNotice::Discarded(SandboxFeedback::MountTargetChanged));
+    assert_eq!(w.sandbox.secondary_feedback(), Some(&SandboxFeedback::MountTargetChanged));
+    w.on_sandbox(SandboxNotice::Connected(3, 3));
+    w.on_sandbox(SandboxNotice::State(Box::new(running_state(3, 1, "k1", vec![], vec![]))));
+    assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::MountTargetChanged));
 }
 
 #[test]

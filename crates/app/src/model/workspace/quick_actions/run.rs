@@ -44,6 +44,11 @@ impl Workspace {
         expected_target: Option<&QuickTarget>,
     ) -> Result<QuickOutcome, String> {
         let gone = "that quick action isn't here any more";
+        if let PressedAt::PaneBar(pane) = at
+            && self.placement().shown(*pane).is_none()
+        {
+            return Err(gone.into());
+        }
         let spot = self.spot(at).ok_or(gone)?;
         let button = self.button_at(placed, &spot).ok_or(gone)?;
         if let Some(expected) = expected_target

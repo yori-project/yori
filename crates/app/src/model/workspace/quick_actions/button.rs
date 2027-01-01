@@ -85,8 +85,11 @@ impl Workspace {
     /// What `surface`'s list shows at `at`, in its order. One its own
     /// `machines` hides there, and one that is gone, isn't in it.
     pub fn quick_buttons(&self, surface: Surface, at: &PressedAt) -> Vec<QuickButton> {
-        let Some(spot) = self.spot(at) else { return Vec::new() };
         let list = self.quick_actions.file.surfaces.list(surface);
+        if list.is_empty() {
+            return Vec::new();
+        }
+        let Some(spot) = self.spot(at) else { return Vec::new() };
         let fixed = matches!(at, PressedAt::Row(super::spot::ActionRow::FixedMachine(_)));
         list.iter()
             .filter_map(|placed| self.button_at(placed, &spot))
