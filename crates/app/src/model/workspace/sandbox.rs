@@ -187,7 +187,9 @@ impl Workspace {
         if self.sandbox.pending_rpcs == 0 {
             if let Some(ws) = self.sandbox.pending_watch_state.take() {
                 preserve_buffered_error = self.sandbox.snapshot_has_new_error(&ws);
+                let held = (self.sandbox.pending_clone_feedback.take(), self.sandbox.pending_clone_target.take());
                 self.apply_daemon_sandbox_state(ws);
+                self.sandbox.restore_held_deferred_clone(held);
             } else {
                 self.restore_authoritative_sandbox_state();
             }

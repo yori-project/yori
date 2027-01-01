@@ -173,6 +173,23 @@ impl SandboxModel {
         }
     }
 
+    /// Restore a clone outcome held across a buffered snapshot unless the VM was replaced.
+    pub fn restore_held_deferred_clone(
+        &mut self,
+        held: (Option<SandboxFeedback>, Option<(Option<u64>, Option<String>)>),
+    ) {
+        let (Some(fb), target) = held else { return };
+        if self.pending_clone_feedback.is_some() {
+            return;
+        }
+        let replaced = target
+            .as_ref()
+            .is_some_and(|(g, k)| self.check_clone_target_state(*g, k.as_deref()) == CloneTargetState::Replaced);
+        if !replaced {
+            (self.pending_clone_feedback, self.pending_clone_target) = (Some(fb), target);
+        }
+    }
+
     fn take_valid_deferred_clone(&mut self) -> Option<(SandboxFeedback, Option<(Option<u64>, Option<String>)>)> {
         let fb = self.pending_clone_feedback.take()?;
         let target = self.pending_clone_target.take();

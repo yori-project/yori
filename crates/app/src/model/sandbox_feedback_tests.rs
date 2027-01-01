@@ -531,6 +531,55 @@ fn picker_notice_and_unrelated_config_edit_preserve_deferred_rpc_refusals() {
 }
 
 #[test]
+fn clone_preserves_deferred_config_refusal_and_failed_buffered_rpc_preserves_deferred_clone() {
+    let mut w = crate::model::workspace::Workspace::new(
+        crate::model::keymap::Keymap::defaults(crate::model::keymap::Platform::Mac),
+        None,
+        "mac".into(),
+        None,
+    );
+    w.on_sandbox(crate::model::sandbox::SandboxNotice::Connected(1, 1));
+    w.on_sandbox(crate::model::sandbox::SandboxNotice::State(Box::new(running_state(
+        1,
+        2,
+        "k2",
+        vec!["broken mount".into()],
+        vec![],
+    ))));
+
+    // 1. Starting a clone behind a daemon problem preserves an existing deferred scoped config refusal.
+    let net_scope =
+        ConfigMutationScope::Patch(super::super::patch_field_mask(&crate::model::sandbox::SandboxConfigPatch {
+            network: Some(super::super::NetworkMode::Offline),
+            ..Default::default()
+        }));
+    w.sandbox.record_live_rpc_failure("network refused".into(), false, Some(net_scope));
+    w.sandbox.prepare_queued_effect(&crate::model::sandbox::SandboxEffect::CloneProject {
+        host_path: std::path::PathBuf::from("/tmp/repo"),
+        expected_generation: Some(2),
+        expected_verified_key: Some("k2".into()),
+    });
+    assert_eq!(w.sandbox.pending_discarded_feedback, Some(SandboxFeedback::Error("network refused".into())));
+    (w.sandbox.pending_rpcs, w.sandbox.busy) = (0, false);
+    w.sandbox.pending_rpc_kinds.clear();
+    (w.sandbox.pending_discarded_feedback, w.sandbox.pending_discarded_scope) = (None, None);
+
+    // 2. When a config RPC fails after a buffered watch snapshot clears a problem, a deferred clone result is kept.
+    w.sandbox.record_live_clone_success("/home/yori/projects/kept".into(), (Some(2), Some("k2".into())));
+    w.sandbox.prepare_queued_effect(&crate::model::sandbox::SandboxEffect::RemoveMount {
+        guest_name: "broken".into(),
+        expected_host_path: String::new(),
+    });
+    w.on_sandbox(crate::model::sandbox::SandboxNotice::State(Box::new(running_state(2, 2, "k2", vec![], vec![]))));
+    w.on_sandbox(crate::model::sandbox::SandboxNotice::Failed("remove mount refused".into()));
+    assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::Error("remove mount refused".into())));
+    assert_eq!(
+        w.sandbox.pending_clone_feedback,
+        Some(SandboxFeedback::Cloned { guest_path: "/home/yori/projects/kept".into() })
+    );
+}
+
+#[test]
 fn remote_sandbox_flag_does_not_jump_ahead_of_ordered_servers() {
     let mut machines = crate::model::machines::Machines::new("mac".into());
     let srv_id = crate::model::machines::MachineId::new("1111111111111111");
