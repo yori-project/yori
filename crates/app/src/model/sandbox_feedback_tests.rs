@@ -877,6 +877,30 @@ fn displayed_clone_outcome_survives_temporary_authenticating_phase() {
     );
     w.on_sandbox(SandboxNotice::State(Box::new(running_state(3, 2, "k2", vec![], vec![]))));
     assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::Cloned { guest_path: "/home/yori/projects/app".into() }));
+
+    // Displayed clone outcome followed by a temporary daemon problem is stashed and restored when problem clears.
+    w.on_sandbox(SandboxNotice::State(Box::new(running_state(4, 2, "k2", vec!["temp problem".into()], vec![]))));
+    assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::Error("temp problem".into())));
+    w.on_sandbox(SandboxNotice::State(Box::new(running_state(5, 2, "k2", vec![], vec![]))));
+    assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::Cloned { guest_path: "/home/yori/projects/app".into() }));
+
+    // Stale RPC failure before reconnect snapshot is deferred cleanly and NOT replayed after an unrelated edit.
+    w.on_sandbox(SandboxNotice::Disconnected);
+    let net_scope =
+        ConfigMutationScope::Patch(super::super::patch_field_mask(&crate::model::sandbox::SandboxConfigPatch {
+            network: Some(super::super::NetworkMode::Offline),
+            ..Default::default()
+        }));
+    w.sandbox.record_stale_rpc_failure("old network refused".into(), Some(net_scope));
+    w.on_sandbox(SandboxNotice::Connected(2, 2));
+    w.on_sandbox(SandboxNotice::State(Box::new(running_state(6, 2, "k2", vec![], vec![]))));
+    assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::Error("old network refused".into())));
+    assert!(w.sandbox.pending_scoped_refusals.is_empty(), "displayed stale refusal must not stay duplicated in queue");
+    w.sandbox.prepare_queued_effect(&crate::model::sandbox::SandboxEffect::PatchConfig(
+        crate::model::sandbox::SandboxConfigPatch { rosetta: Some(false), ..Default::default() },
+    ));
+    w.on_sandbox(SandboxNotice::Settled(Some(Box::new(running_state(7, 2, "k2", vec![], vec![])))));
+    assert_eq!(w.sandbox.feedback, None, "unrelated successful edit must not replay already-displayed stale refusal");
 }
 
 #[test]

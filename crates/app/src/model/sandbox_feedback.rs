@@ -24,12 +24,32 @@ impl SandboxModel {
         }
     }
 
-    /// Display a daemon problem or watch error while preserving any failed operation.
+    /// Display a daemon problem or watch error while preserving any failed operation
+    /// or displayed target-bound clone outcome.
     pub fn set_problem_feedback(&mut self, problem: String) {
         self.stash_active_operation_error();
+        self.stash_displayed_clone_feedback();
         self.feedback = Some(SandboxFeedback::Error(problem.clone()));
         (self.feedback_target, self.last_problem, self.feedback_from_problem, self.feedback_op_id) =
             (None, Some(problem), true, None);
+    }
+
+    fn stash_displayed_clone_feedback(&mut self) {
+        if self.pending_clone_feedback.is_some() {
+            return;
+        }
+        let is_clone_outcome = matches!(
+            self.feedback,
+            Some(
+                SandboxFeedback::Cloned { .. }
+                    | SandboxFeedback::CloneOutcomeUnknown
+                    | SandboxFeedback::Error(_)
+                    | SandboxFeedback::OperationFailed
+            )
+        );
+        if is_clone_outcome && let (Some(fb), Some(target)) = (self.feedback.clone(), self.feedback_target.clone()) {
+            (self.pending_clone_feedback, self.pending_clone_target) = (Some(fb), Some(target));
+        }
     }
 
     /// Restore an independent operation failure that was hidden behind a now-cleared problem.

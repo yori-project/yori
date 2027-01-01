@@ -102,9 +102,8 @@ impl SandboxModel {
         let fb = Self::rpc_error_feedback(err);
         let has_error = self.feedback.as_ref().is_some_and(SandboxFeedback::is_error);
         if !self.snapshot_received || has_error || self.pending_rpcs > 0 {
-            self.store_deferred_rpc_failure(fb.clone(), scope);
-        }
-        if !has_error && self.pending_rpcs == 0 {
+            self.store_deferred_rpc_failure(fb, scope);
+        } else {
             self.set_feedback(Some(fb), None);
         }
     }
