@@ -394,6 +394,57 @@ fn clone_disconnect_and_stale_ok_survive_authenticating_and_drop_on_replacement(
 }
 
 #[test]
+fn stale_refusal_suppressed_by_pending_retry_and_stale_clone_deferred_while_authenticating() {
+    let mut w = crate::model::workspace::Workspace::new(
+        crate::model::keymap::Keymap::defaults(crate::model::keymap::Platform::Mac),
+        None,
+        "mac".into(),
+        None,
+    );
+    w.on_sandbox(crate::model::sandbox::SandboxNotice::Connected(1, 1));
+    w.on_sandbox(crate::model::sandbox::SandboxNotice::State(Box::new(running_state(1, 2, "k2", vec![], vec![]))));
+
+    // 1. Retrying the same network patch suppresses a late stale refusal from the pre-reconnect attempt.
+    let net_patch = crate::model::sandbox::SandboxConfigPatch {
+        network: Some(super::super::NetworkMode::Offline),
+        ..Default::default()
+    };
+    let net_scope = ConfigMutationScope::Patch(super::super::patch_field_mask(&net_patch));
+    w.sandbox.prepare_queued_effect(&crate::model::sandbox::SandboxEffect::PatchConfig(net_patch));
+    w.sandbox.record_stale_rpc_failure("old network refused".into(), Some(net_scope));
+    assert_eq!(w.sandbox.pending_discarded_feedback, None, "overlapping pending retry must suppress stale refusal");
+    (w.sandbox.pending_rpcs, w.sandbox.busy) = (0, false);
+    w.sandbox.pending_rpc_kinds.clear();
+
+    // 2. Stale clone Ok AND Err arriving during Authenticating defer until the same VM verifies.
+    let mut authing = running_state(2, 2, "", vec![], vec![]);
+    authing.phase = super::super::SandboxPhase::Authenticating;
+    w.on_sandbox(crate::model::sandbox::SandboxNotice::State(Box::new(authing.clone())));
+    w.sandbox.record_stale_clone_outcome(
+        Ok(SandboxCloned { guest_path: "/home/yori/projects/same".into(), method: "git".into() }),
+        (Some(2), Some("k2".into())),
+        false,
+    );
+    assert_eq!(w.sandbox.feedback, None, "must stay deferred while Authenticating");
+    assert_eq!(
+        w.sandbox.pending_clone_feedback,
+        Some(SandboxFeedback::Cloned { guest_path: "/home/yori/projects/same".into() })
+    );
+    w.on_sandbox(crate::model::sandbox::SandboxNotice::State(Box::new(running_state(3, 2, "k2", vec![], vec![]))));
+    assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::Cloned { guest_path: "/home/yori/projects/same".into() }));
+
+    w.sandbox.set_feedback(None, None);
+    let mut authing2 = running_state(4, 2, "", vec![], vec![]);
+    authing2.phase = super::super::SandboxPhase::Authenticating;
+    w.on_sandbox(crate::model::sandbox::SandboxNotice::State(Box::new(authing2)));
+    w.sandbox.record_stale_clone_outcome(Err("disk full".into()), (Some(2), Some("k2".into())), false);
+    assert_eq!(w.sandbox.feedback, None, "stale clone error must stay deferred while Authenticating");
+    assert_eq!(w.sandbox.pending_clone_feedback, Some(SandboxFeedback::Error("disk full".into())));
+    w.on_sandbox(crate::model::sandbox::SandboxNotice::State(Box::new(running_state(5, 2, "k2", vec![], vec![]))));
+    assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::Error("disk full".into())));
+}
+
+#[test]
 fn remote_sandbox_flag_does_not_jump_ahead_of_ordered_servers() {
     let mut machines = crate::model::machines::Machines::new("mac".into());
     let srv_id = crate::model::machines::MachineId::new("1111111111111111");

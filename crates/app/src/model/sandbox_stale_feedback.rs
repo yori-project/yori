@@ -1,0 +1,243 @@
+//! Disconnected, stale, and deferred sandbox feedback reconciliation across watch reconnects.
+
+use super::super::{CloneTargetState, ConfigMutationScope, SandboxCloned, SandboxFeedback, SandboxModel};
+
+impl SandboxModel {
+    /// Record feedback for a discarded RPC, suppressing superseded clone warnings.
+    pub fn record_discarded_feedback(&mut self, feedback: SandboxFeedback, was_current: bool) {
+        if self.watch_stopped
+            || (!was_current && is_clone_feedback(&feedback) && self.has_pending_clone_superseding_rpc())
+        {
+            return;
+        }
+        if self.feedback.as_ref().is_some_and(SandboxFeedback::is_error) || self.pending_rpcs > 0 {
+            self.store_deferred_notice(feedback);
+            return;
+        }
+        if !self.snapshot_received || feedback == SandboxFeedback::CloneOutcomeUnknown {
+            self.store_deferred_notice(feedback.clone());
+        }
+        self.set_feedback(Some(feedback), None);
+    }
+
+    /// Preserve outcome-unknown feedback from a disconnected RPC until reconnect.
+    pub fn record_disconnected_feedback(&mut self, feedback: Option<SandboxFeedback>, was_current: bool) {
+        let Some(fb) = feedback.filter(|_| !self.watch_stopped) else {
+            return;
+        };
+        if !was_current && is_clone_feedback(&fb) && self.has_pending_clone_superseding_rpc() {
+            return;
+        }
+        if was_current
+            || !self.snapshot_received
+            || self.pending_rpcs > 0
+            || self.feedback.as_ref().is_some_and(SandboxFeedback::is_error)
+        {
+            self.store_deferred_notice(fb);
+        } else {
+            self.set_feedback(Some(fb), None);
+        }
+    }
+
+    /// Preserve a target-bound `CloneOutcomeUnknown` warning from a disconnected clone.
+    pub fn record_disconnected_clone(&mut self, target: (Option<u64>, Option<String>), was_current: bool) {
+        if self.watch_stopped || (!was_current && self.has_pending_clone_superseding_rpc()) {
+            return;
+        }
+        let target_status = self.check_clone_target_state(target.0, target.1.as_deref());
+        if self.snapshot_received && target_status == CloneTargetState::Replaced {
+            return;
+        }
+        let bound = target.0.is_some().then_some(target);
+        let fb = SandboxFeedback::CloneOutcomeUnknown;
+        (self.pending_clone_feedback, self.pending_clone_target) = (Some(fb.clone()), bound.clone());
+        if !self.should_defer_clone_notice(was_current, target_status) {
+            self.set_feedback(Some(fb), bound);
+        }
+    }
+
+    fn should_defer_clone_notice(&self, was_current: bool, target_status: CloneTargetState) -> bool {
+        was_current
+            || !self.snapshot_received
+            || self.pending_rpcs > 0
+            || target_status == CloneTargetState::Unverified
+            || self.feedback.as_ref().is_some_and(SandboxFeedback::is_error)
+    }
+
+    /// Route a deferred notice to the clone or general slot so they stay isolated.
+    pub fn store_deferred_notice(&mut self, feedback: SandboxFeedback) {
+        if is_clone_feedback(&feedback) {
+            (self.pending_clone_feedback, self.pending_clone_target) = (Some(feedback), None);
+        } else {
+            (self.pending_discarded_feedback, self.pending_discarded_scope) = (Some(feedback), None);
+        }
+    }
+
+    /// Retain a pre-interruption RPC refusal unless a lifecycle or overlapping retry is pending.
+    pub fn record_stale_rpc_failure(&mut self, err: String, scope: Option<ConfigMutationScope>) {
+        if self.watch_stopped
+            || self.has_pending_lifecycle_rpc()
+            || self.has_pending_overlapping_config_rpc(scope.as_ref())
+            || self.should_drop_stale_error()
+        {
+            return;
+        }
+        let fb = Self::rpc_error_feedback(err);
+        let has_error = self.feedback.as_ref().is_some_and(SandboxFeedback::is_error);
+        if !self.snapshot_received || has_error || self.pending_rpcs > 0 {
+            (self.pending_discarded_feedback, self.pending_discarded_scope) = (Some(fb.clone()), scope);
+        }
+        if !has_error && self.pending_rpcs == 0 {
+            self.set_feedback(Some(fb), None);
+        }
+    }
+
+    fn has_pending_overlapping_config_rpc(&self, scope: Option<&ConfigMutationScope>) -> bool {
+        scope
+            .is_some_and(|inc| self.pending_rpc_kinds.iter().any(|k| k.config_scope().is_some_and(|p| p.overlaps(inc))))
+    }
+
+    fn should_drop_stale_error(&self) -> bool {
+        self.snapshot_received && self.feedback.as_ref().is_some_and(|fb| !fb.is_error())
+    }
+
+    /// Preserve a clone outcome settled after a watch interruption until target identity is verified.
+    pub fn record_stale_clone_outcome(
+        &mut self,
+        result: Result<SandboxCloned, String>,
+        target: (Option<u64>, Option<String>),
+        target_matches: bool,
+    ) {
+        if self.watch_stopped {
+            return;
+        }
+        let status = self.resolve_stale_clone_status(&target, target_matches);
+        let Some(action) = self.classify_stale_clone(result, target, status) else {
+            return;
+        };
+        let defer_only = self.must_defer_stale_clone(status, action.target.is_some());
+        if action.defer || defer_only || !self.snapshot_received {
+            self.pending_clone_feedback = Some(action.feedback.clone());
+            self.pending_clone_target = action.target.clone();
+        }
+        if !defer_only {
+            self.set_feedback(Some(action.feedback), action.target);
+        }
+    }
+
+    fn resolve_stale_clone_status(&self, target: &(Option<u64>, Option<String>), matches: bool) -> CloneTargetState {
+        if matches { CloneTargetState::Matched } else { self.check_clone_target_state(target.0, target.1.as_deref()) }
+    }
+
+    fn must_defer_stale_clone(&self, status: CloneTargetState, has_target: bool) -> bool {
+        let has_error = self.feedback.as_ref().is_some_and(SandboxFeedback::is_error);
+        let unverified = !self.snapshot_received || status == CloneTargetState::Unverified;
+        has_error || self.pending_rpcs > 0 || (unverified && has_target)
+    }
+
+    /// Pop deferred feedback once targeted clone outcomes match the live VM.
+    pub fn apply_deferred_feedback(&mut self) {
+        let valid_clone = self.take_valid_deferred_clone();
+        if let Some(fb) = self.pending_discarded_feedback.take() {
+            self.pending_discarded_scope = None;
+            self.set_feedback(Some(fb), None);
+            if let Some((clone_fb, clone_target)) = valid_clone {
+                (self.pending_clone_feedback, self.pending_clone_target) = (Some(clone_fb), clone_target);
+            }
+            return;
+        }
+        if let Some((clone_fb, clone_target)) = valid_clone {
+            self.set_feedback(Some(clone_fb), clone_target);
+        }
+    }
+
+    fn take_valid_deferred_clone(&mut self) -> Option<(SandboxFeedback, Option<(Option<u64>, Option<String>)>)> {
+        let fb = self.pending_clone_feedback.take()?;
+        let target = self.pending_clone_target.take();
+        let target_required = matches!(fb, SandboxFeedback::Cloned { .. }) || target.is_some();
+        if !target_required {
+            return Some((fb, target));
+        }
+        let status = target
+            .as_ref()
+            .map_or(CloneTargetState::Replaced, |(g, k)| self.check_clone_target_state(*g, k.as_deref()));
+        match status {
+            CloneTargetState::Matched => Some((fb, target)),
+            CloneTargetState::Unverified => {
+                (self.pending_clone_feedback, self.pending_clone_target) = (Some(fb), target);
+                None
+            }
+            CloneTargetState::Replaced => None,
+        }
+    }
+
+    fn should_drop_stale_clone_error(&self, target: &(Option<u64>, Option<String>), status: CloneTargetState) -> bool {
+        self.has_pending_clone_superseding_rpc()
+            || self.should_drop_stale_error()
+            || (self.snapshot_received && target.0.is_some() && status == CloneTargetState::Replaced)
+    }
+
+    fn classify_stale_clone(
+        &self,
+        result: Result<SandboxCloned, String>,
+        target: (Option<u64>, Option<String>),
+        status: CloneTargetState,
+    ) -> Option<StaleCloneAction> {
+        let bound = target.0.is_some().then_some(target.clone());
+        match result {
+            Ok(out) => self.classify_stale_clone_ok(out, target, bound, status),
+            Err(_) if self.should_drop_stale_clone_error(&target, status) => None,
+            Err(err) => Some(StaleCloneAction {
+                feedback: Self::rpc_error_feedback(err),
+                target: bound,
+                defer: status == CloneTargetState::Unverified,
+            }),
+        }
+    }
+
+    fn classify_stale_clone_ok(
+        &self,
+        out: SandboxCloned,
+        target: (Option<u64>, Option<String>),
+        bound: Option<(Option<u64>, Option<String>)>,
+        status: CloneTargetState,
+    ) -> Option<StaleCloneAction> {
+        if self.has_pending_clone_superseding_rpc() {
+            return None;
+        }
+        if !self.snapshot_received {
+            return Some(StaleCloneAction {
+                feedback: SandboxFeedback::CloneOutcomeUnknown,
+                target: bound,
+                defer: true,
+            });
+        }
+        match status {
+            CloneTargetState::Matched => Some(StaleCloneAction {
+                feedback: SandboxFeedback::Cloned { guest_path: out.guest_path },
+                target: Some(target),
+                defer: false,
+            }),
+            CloneTargetState::Unverified if bound.is_some() => Some(StaleCloneAction {
+                feedback: SandboxFeedback::Cloned { guest_path: out.guest_path },
+                target: bound,
+                defer: true,
+            }),
+            CloneTargetState::Replaced if bound.is_some() => None,
+            _ => Some(StaleCloneAction { feedback: SandboxFeedback::CloneOutcomeUnknown, target: bound, defer: true }),
+        }
+    }
+}
+
+fn is_clone_feedback(fb: &SandboxFeedback) -> bool {
+    matches!(
+        fb,
+        SandboxFeedback::CloneOutcomeUnknown | SandboxFeedback::Cloned { .. } | SandboxFeedback::CloneTargetChanged
+    )
+}
+
+struct StaleCloneAction {
+    feedback: SandboxFeedback,
+    target: Option<(Option<u64>, Option<String>)>,
+    defer: bool,
+}
