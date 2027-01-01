@@ -278,11 +278,15 @@ fn supervisor_unreachable_keeps_sandbox_only_blocked_and_stale_clone_reply_prese
     let mut unreach = running_gen1();
     unreach.phase = SandboxPhase::SupervisorUnreachable;
     unreach.verified_fingerprint.clear();
-    w.on_sandbox(SandboxNotice::State(Box::new(unreach)));
+    w.on_sandbox(SandboxNotice::State(Box::new(unreach.clone())));
     assert!(w.machines.sandbox_blocks_local_launch, "SupervisorUnreachable must keep SandboxOnly off host");
+    unreach.phase = SandboxPhase::IdentityMismatch;
+    unreach.state_rev = 2;
+    w.on_sandbox(SandboxNotice::State(Box::new(unreach)));
+    assert!(w.machines.sandbox_blocks_local_launch, "IdentityMismatch must keep SandboxOnly off host");
 
     let mut gen1 = running_gen1();
-    gen1.state_rev = 2;
+    gen1.state_rev = 3;
     w.on_sandbox(SandboxNotice::State(Box::new(gen1.clone())));
     let target = w.sandbox_clone_target().unwrap();
     w.submit_sandbox_clone_for("/tmp/repo".into(), target);
@@ -372,13 +376,19 @@ fn live_clone_defers_behind_temporary_problem_and_stale_rpc_refusal_survives_wat
     let mt = w.sandbox_mount_target().unwrap();
     w.submit_sandbox_mount_for("/tmp/secret".into(), mt);
     w.on_sandbox(SandboxNotice::Unavailable("watch hiccup".into()));
-    w.on_sandbox(SandboxNotice::Failed("mount path not permitted".into()));
+    // Reconnect snapshot with temporary problem arrives BEFORE the failed RPC returns.
     w.on_sandbox(SandboxNotice::Connected(2, 2));
-    gen1.state_rev = 4;
+    let mut recon_prob = gen1.clone();
+    recon_prob.state_rev = 4;
+    recon_prob.problems = vec!["temporary probe warning".into()];
+    w.on_sandbox(SandboxNotice::State(Box::new(recon_prob)));
+    w.on_sandbox(SandboxNotice::Failed("mount path not permitted".into()));
+    assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::Error("temporary probe warning".into())));
+    gen1.state_rev = 5;
     w.on_sandbox(SandboxNotice::State(Box::new(gen1)));
     assert_eq!(
         w.sandbox.feedback,
         Some(SandboxFeedback::Error("mount path not permitted".into())),
-        "concrete RPC refusal across transient watch error must surface after reconnect"
+        "concrete RPC refusal deferred behind reconnect problem must surface once problem clears"
     );
 }

@@ -281,10 +281,7 @@ impl SandboxModel {
 
     /// Retain a concrete refusal from a pre-interruption RPC without applying stale state.
     pub fn record_stale_rpc_failure(&mut self, err: String) {
-        if self.watch_stopped || err.is_empty() || self.pending_rpcs > 0 {
-            return;
-        }
-        if self.snapshot_received && self.feedback.is_some() {
+        if self.watch_stopped || err.is_empty() || self.pending_rpcs > 0 || self.should_drop_stale_error() {
             return;
         }
         let fb = SandboxFeedback::Error(err);
@@ -295,6 +292,10 @@ impl SandboxModel {
         if !has_error {
             (self.feedback, self.feedback_target) = (Some(fb), None);
         }
+    }
+
+    fn should_drop_stale_error(&self) -> bool {
+        self.snapshot_received && self.feedback.as_ref().is_some_and(|fb| !fb.is_error())
     }
 
     /// Preserve a clone outcome that settled after a watch interruption instead of dropping it.
@@ -359,7 +360,7 @@ impl SandboxModel {
             Ok(_) => {
                 Some(StaleCloneAction { feedback: SandboxFeedback::CloneOutcomeUnknown, target: None, defer: true })
             }
-            Err(_) if self.snapshot_received && self.feedback.is_some() => None,
+            Err(_) if self.should_drop_stale_error() => None,
             Err(err) => Some(StaleCloneAction { feedback: SandboxFeedback::Error(err), target: None, defer: false }),
         }
     }
