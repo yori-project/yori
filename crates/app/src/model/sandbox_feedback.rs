@@ -93,13 +93,20 @@ impl SandboxModel {
         }
         (self.seen_operation_id, self.last_seen_operation, self.deferred_operation_error) =
             (outcome.id, Some(outcome.clone()), None);
+        let has_scoped_refusal = self.feedback_rpc_scope.as_ref().is_some_and(Option::is_some);
         if !outcome.ok {
+            if has_scoped_refusal {
+                self.stash_displayed_rpc_failure();
+            }
             let fb = match outcome.error.filter(|e| !e.trim().is_empty()) {
                 Some(err) => SandboxFeedback::Error(err),
                 None => SandboxFeedback::OperationFailed,
             };
             self.set_feedback(Some(fb), None);
             self.feedback_op_id = Some(outcome.id);
+            return true;
+        }
+        if has_scoped_refusal {
             return true;
         }
         let fb = match outcome.kind {

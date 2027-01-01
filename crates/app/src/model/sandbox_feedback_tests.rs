@@ -1294,3 +1294,26 @@ fn unreachable_supervisor_stop_button_dispatches_stop_rpc_and_ignores_start() {
         [Effect::Sandbox { effect: SandboxEffect::Action(SandboxOperation::Stop), .. }]
     ));
 }
+
+#[test]
+fn displayed_scoped_refusal_survives_subsequent_lifecycle_outcomes() {
+    use crate::model::sandbox::{ConfigMutationScope, OperationOutcome, SandboxFeedback, SandboxOperation};
+    let mut sb = SandboxModel::default();
+    sb.snapshot_received = true;
+    let scope = ConfigMutationScope::AddMount("/tmp/proj".into());
+    sb.record_stale_rpc_failure("mount denied".into(), Some(scope.clone()));
+    assert_eq!(sb.feedback, Some(SandboxFeedback::Error("mount denied".into())));
+
+    // A successful lifecycle outcome arriving right after must not bury the scoped refusal.
+    let ok_start = OperationOutcome { id: 1, kind: SandboxOperation::Start, ok: true, error: None };
+    assert!(sb.apply_operation_outcome(ok_start));
+    assert_eq!(sb.feedback, Some(SandboxFeedback::Error("mount denied".into())));
+    assert_eq!(sb.feedback_rpc_scope, Some(Some(scope.clone())));
+
+    // A failed lifecycle outcome takes display precedence while stashing the scoped refusal.
+    let failed_stop =
+        OperationOutcome { id: 2, kind: SandboxOperation::Stop, ok: false, error: Some("stop failed".into()) };
+    assert!(sb.apply_operation_outcome(failed_stop));
+    assert_eq!(sb.feedback, Some(SandboxFeedback::Error("stop failed".into())));
+    assert_eq!(sb.pending_scoped_refusals, vec![(scope, SandboxFeedback::Error("mount denied".into()))]);
+}
