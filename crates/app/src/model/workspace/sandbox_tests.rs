@@ -373,3 +373,25 @@ fn sandbox_restart_keeps_manual_launches_off_host_and_revalidates_stale_clicks()
     w.on_sandbox(SandboxNotice::Cloned(Err("sandbox not running".into()), None, None));
     assert_eq!(w.machines.starred_now().unwrap().id, *w.machines.local_id());
 }
+
+#[test]
+fn failed_operation_and_new_problem_in_same_snapshot_restores_operation_error_when_problem_clears() {
+    let mut w = test_workspace();
+    w.on_sandbox(SandboxNotice::Connected(1, 1));
+    let mut both = SandboxState {
+        state_rev: 1,
+        problems: vec!["mount '/tmp/missing' unreadable".into()],
+        last_operation: Some(OperationOutcome {
+            id: 2,
+            kind: crate::model::sandbox::SandboxOperation::Start,
+            ok: false,
+            error: Some("vm boot failed".into()),
+        }),
+        ..running_state("1111111111111111")
+    };
+    w.on_sandbox(SandboxNotice::State(Box::new(both.clone())));
+    assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::Error("mount '/tmp/missing' unreadable".into())));
+    (both.state_rev, both.problems) = (2, Vec::new());
+    w.on_sandbox(SandboxNotice::State(Box::new(both)));
+    assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::Error("vm boot failed".into())));
+}

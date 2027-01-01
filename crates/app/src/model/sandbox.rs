@@ -59,6 +59,10 @@ pub struct SandboxModel {
     pub feedback: Option<SandboxFeedback>,
     /// True when the currently displayed `feedback` originated from daemon `problems[0]` or a watch error.
     pub feedback_from_problem: bool,
+    /// Operation ID that produced the current non-problem `feedback` error, if any.
+    pub feedback_op_id: Option<u64>,
+    /// Independent failed operation error temporarily hidden behind a daemon problem.
+    pub deferred_operation_error: Option<(u64, SandboxFeedback)>,
     /// Originating `(generation, verified_key)` for `Mounted` / `Cloned` feedback.
     pub feedback_target: Option<(Option<u64>, Option<String>)>,
     /// Discarded-request feedback preserved across transient watch errors until recovery.
@@ -135,6 +139,8 @@ impl Default for SandboxModel {
             confirm_reset_generation: None,
             feedback: None,
             feedback_from_problem: false,
+            feedback_op_id: None,
+            deferred_operation_error: None,
             feedback_target: None,
             pending_discarded_feedback: None,
             pending_discarded_target: None,

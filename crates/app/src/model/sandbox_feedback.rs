@@ -5,13 +5,34 @@ use super::{OperationOutcome, SandboxCloned, SandboxFeedback, SandboxModel, Sand
 impl SandboxModel {
     /// Replace displayed feedback from a non-problem source (operation, RPC, or user action).
     pub fn set_feedback(&mut self, feedback: Option<SandboxFeedback>, target: Option<(Option<u64>, Option<String>)>) {
-        (self.feedback, self.feedback_target, self.feedback_from_problem) = (feedback, target, false);
+        (self.feedback, self.feedback_target, self.feedback_from_problem, self.feedback_op_id) =
+            (feedback, target, false, None);
     }
 
-    /// Display a daemon problem or transient watch error, marking its provenance.
+    /// Display a daemon problem or transient watch error, preserving any
+    /// independent operation failure behind it until the problem clears.
     pub fn set_problem_feedback(&mut self, problem: String) {
+        if let (Some(op_id), Some(prev)) = (self.feedback_op_id, self.feedback.clone())
+            && prev.is_error()
+        {
+            self.deferred_operation_error = Some((op_id, prev));
+        }
         self.feedback = Some(SandboxFeedback::Error(problem.clone()));
-        (self.feedback_target, self.last_problem, self.feedback_from_problem) = (None, Some(problem), true);
+        (self.feedback_target, self.last_problem, self.feedback_from_problem, self.feedback_op_id) =
+            (None, Some(problem), true, None);
+    }
+
+    /// Restore an independent operation failure that was hidden behind a now-cleared problem.
+    pub fn restore_deferred_operation_error(&mut self) -> bool {
+        let Some((op_id, fb)) = self.deferred_operation_error.take() else {
+            return false;
+        };
+        if op_id != self.seen_operation_id {
+            return false;
+        }
+        self.set_feedback(Some(fb), None);
+        self.feedback_op_id = Some(op_id);
+        true
     }
 
     /// Record an unseen daemon operation outcome into structured feedback.
@@ -20,13 +41,15 @@ impl SandboxModel {
         if outcome.id <= self.seen_operation_id {
             return false;
         }
-        (self.seen_operation_id, self.last_seen_operation) = (outcome.id, Some(outcome.clone()));
+        (self.seen_operation_id, self.last_seen_operation, self.deferred_operation_error) =
+            (outcome.id, Some(outcome.clone()), None);
         if !outcome.ok {
             let fb = match outcome.error.filter(|e| !e.trim().is_empty()) {
                 Some(err) => SandboxFeedback::Error(err),
                 None => SandboxFeedback::OperationFailed,
             };
             self.set_feedback(Some(fb), None);
+            self.feedback_op_id = Some(outcome.id);
             return true;
         }
         let fb = match outcome.kind {

@@ -309,7 +309,7 @@ impl Workspace {
         match (&state.last_operation, &self.sandbox.last_seen_operation) {
             (Some(incoming), Some(prev)) if incoming == prev => self.sandbox.seen_operation_id = incoming.id,
             (None, Some(_)) => {
-                self.sandbox.last_seen_operation = None;
+                (self.sandbox.last_seen_operation, self.sandbox.deferred_operation_error) = (None, None);
                 if self.sandbox.feedback.as_ref().is_some_and(SandboxFeedback::is_operation_result) {
                     self.sandbox.set_feedback(None, None);
                 }
@@ -379,7 +379,9 @@ impl Workspace {
             self.sandbox.set_feedback(None, None);
         }
         self.sandbox.last_problem = None;
-        if !self.sandbox.feedback.as_ref().is_some_and(SandboxFeedback::is_error) {
+        if !self.sandbox.feedback.as_ref().is_some_and(SandboxFeedback::is_error)
+            && !self.sandbox.restore_deferred_operation_error()
+        {
             self.sandbox.apply_deferred_feedback();
         }
     }

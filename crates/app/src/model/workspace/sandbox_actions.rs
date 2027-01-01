@@ -45,6 +45,7 @@ impl Workspace {
         if !self.sandbox.snapshot_received || self.sandbox.busy {
             return;
         }
+        self.sandbox.deferred_operation_error = None;
         self.sandbox.set_feedback(None, None);
         self.dispatch_sandbox_action(hit);
     }
