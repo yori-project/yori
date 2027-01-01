@@ -268,7 +268,7 @@ async fn wait_retry_or_reconnect(connection: &mut ConnectionTold, delay: Duratio
 pub(super) fn not_connected(notify: &Notify, tasks: &mut Vec<tokio::task::JoinHandle<()>>) {
     let notify = notify.clone();
     tasks.push(tokio::spawn(async move {
-        notify.send(Notice::Sandbox(SandboxNotice::Failed("not connected to this machine's daemon".into()))).await;
+        notify.send(Notice::Sandbox(SandboxNotice::Discarded(SandboxFeedback::NotConnected))).await;
     }));
 }
 
@@ -276,7 +276,7 @@ fn discarded_feedback(effect: &SandboxEffect) -> SandboxFeedback {
     match effect {
         SandboxEffect::AddMount { .. } => SandboxFeedback::MountTargetChanged,
         SandboxEffect::CloneProject { .. } => SandboxFeedback::CloneTargetChanged,
-        _ => SandboxFeedback::Error("sandbox connection changed before request was sent; retry if needed".into()),
+        _ => SandboxFeedback::RequestDiscarded,
     }
 }
 
@@ -318,7 +318,7 @@ async fn execute(effect: SandboxEffect, session: &SandboxSession) -> Option<Sand
         SandboxEffect::AddMount { host_path, expected_generation } => {
             let path = match utf8_host_path(&host_path) {
                 Ok(p) => p,
-                Err(err) => return Some(SandboxNotice::Failed(err)),
+                Err(fb) => return Some(SandboxNotice::Discarded(fb)),
             };
             Some(match session.add_mount_for_generation(path, expected_generation).await {
                 Ok(state) => SandboxNotice::Mounted { state: Box::new(state), host_path },
@@ -332,7 +332,7 @@ async fn execute(effect: SandboxEffect, session: &SandboxSession) -> Option<Sand
         SandboxEffect::CloneProject { host_path, expected_generation, expected_verified_key } => {
             let path = match utf8_host_path(&host_path) {
                 Ok(p) => p,
-                Err(err) => return Some(SandboxNotice::Cloned(Err(err), expected_generation, expected_verified_key)),
+                Err(fb) => return Some(SandboxNotice::Discarded(fb)),
             };
             Some(
                 match session
@@ -348,8 +348,8 @@ async fn execute(effect: SandboxEffect, session: &SandboxSession) -> Option<Sand
     }
 }
 
-fn utf8_host_path(path: &std::path::Path) -> Result<String, String> {
-    path.to_str().map(str::to_owned).ok_or_else(|| "selected folder path must be valid UTF-8".into())
+fn utf8_host_path(path: &std::path::Path) -> Result<String, SandboxFeedback> {
+    path.to_str().map(str::to_owned).ok_or(SandboxFeedback::InvalidFolderPath)
 }
 
 fn conn_nth(connection: Connection) -> u64 {

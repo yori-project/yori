@@ -90,6 +90,9 @@ pub(super) fn draw_feedback(ctx: &mut CardCtx, y: f32) -> f32 {
         fb @ (SandboxFeedback::Error(_)
         | SandboxFeedback::CloneTargetChanged
         | SandboxFeedback::MountTargetChanged
+        | SandboxFeedback::RequestDiscarded
+        | SandboxFeedback::InvalidFolderPath
+        | SandboxFeedback::NotConnected
         | SandboxFeedback::WatchStopped),
     ) = &ctx.ink.w.sandbox.feedback
     {
@@ -121,6 +124,9 @@ fn feedback_shown(fb: &SandboxFeedback, look: &Look) -> (crate::model::theme::Rg
         SandboxFeedback::WatchStopped => (ui.needs_you_text, look.show(msg::feedback_watch_stopped())),
         SandboxFeedback::CloneTargetChanged => (ui.needs_you_text, look.show(msg::clone_target_changed())),
         SandboxFeedback::MountTargetChanged => (ui.needs_you_text, look.show(msg::mount_target_changed())),
+        SandboxFeedback::RequestDiscarded => (ui.needs_you_text, look.show(msg::request_discarded())),
+        SandboxFeedback::InvalidFolderPath => (ui.needs_you_text, look.show(msg::invalid_folder_path())),
+        SandboxFeedback::NotConnected => (ui.needs_you_text, look.show(msg::not_connected())),
         SandboxFeedback::Error(err) => (ui.needs_you_text, look.show(Theirs::typed(err))),
         _ => (ui.running, look.show(msg::feedback_running())),
     }

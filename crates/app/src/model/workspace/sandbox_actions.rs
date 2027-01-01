@@ -5,31 +5,10 @@ use super::super::sandbox::{
     HostVisibility, ProgressStage, SandboxConfigPatch, SandboxEffect, SandboxFeedback, SandboxHit, SandboxModel,
     SandboxOperation, SandboxPhase,
 };
+pub use super::super::sandbox::{SandboxCloneTarget, SandboxMountTarget};
 use super::machine_settings::Section;
 use super::{Effect, Workspace};
 use std::path::PathBuf;
-
-/// Confirmed sandbox target captured when opening the mount folder picker so
-/// an intervening reset, replacement, or reconnect rejects stale selections.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct SandboxMountTarget {
-    /// Active `WatchSandbox` connection epoch when the picker opened.
-    pub epoch: u64,
-    /// Confirmed sandbox generation when the picker opened (`0` if none yet).
-    pub generation: u64,
-}
-
-/// Confirmed sandbox target captured when opening the clone folder picker so
-/// an intervening reset or reconnect cannot redirect the clone to another VM.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct SandboxCloneTarget {
-    /// Active `WatchSandbox` connection epoch when the picker opened.
-    pub epoch: u64,
-    /// Confirmed sandbox generation when the picker opened.
-    pub generation: u64,
-    /// Confirmed guest public key when the picker opened.
-    pub verified_key: String,
-}
 
 impl Workspace {
     /// True when Settings → Machines is open and needs an active spinner tick.
@@ -342,16 +321,18 @@ impl Workspace {
     }
 
     fn queue_sandbox_effect(&mut self, effect: SandboxEffect) {
-        self.sandbox.pending_rpcs += 1;
-        self.sandbox.busy = true;
+        (self.sandbox.pending_rpcs, self.sandbox.busy, self.sandbox.pending_discarded_feedback) =
+            (self.sandbox.pending_rpcs + 1, true, None);
         self.sync_sandbox_machine_state();
         self.effects.push(Effect::Sandbox { epoch: self.sandbox.connection_epoch, effect });
     }
 
     pub(super) fn sync_sandbox_machine_state(&mut self) {
-        let hide = self.sandbox.hides_local();
-        let block_launch = super::start::sandbox_routing_pending(&self.sandbox);
-        let id = self.sandbox.machine_id();
+        let (hide, block_launch, id) = (
+            self.sandbox.hides_local(),
+            super::start::sandbox_routing_pending(&self.sandbox),
+            self.sandbox.machine_id(),
+        );
         if (self.machines.sandbox_hides_local, self.machines.sandbox_blocks_local_launch) == (hide, block_launch)
             && self.machines.sandbox_id == id
         {
@@ -371,12 +352,16 @@ impl Workspace {
             self.sandbox.pending_watch_state = None;
             self.restore_authoritative_sandbox_state();
         }
-        if !self.sandbox.watch_stopped && !matches!(self.sandbox.feedback, Some(SandboxFeedback::Error(_))) {
-            (self.sandbox.feedback, self.sandbox.feedback_target) = (Some(feedback), None);
+        if !self.sandbox.watch_stopped {
+            if !self.sandbox.snapshot_received {
+                self.sandbox.pending_discarded_feedback = Some(feedback.clone());
+            }
+            if !matches!(self.sandbox.feedback, Some(SandboxFeedback::Error(_))) {
+                (self.sandbox.feedback, self.sandbox.feedback_target) = (Some(feedback), None);
+            }
         }
         if was_current {
-            self.sync_sandbox_machine_state();
-            self.try_open_deferred_default_shell();
+            (self.sync_sandbox_machine_state(), self.try_open_deferred_default_shell());
         }
     }
 
@@ -385,11 +370,11 @@ impl Workspace {
         for pane in self.panes.values() {
             setups.entry(pane.machine.clone()).or_insert_with(|| self.screen_setup_for(&pane.machine));
         }
-        self.panes.values_mut().for_each(|p| {
+        for p in self.panes.values_mut() {
             if let Some(s) = setups.get(&p.machine) {
                 p.set_setup(s);
             }
-        });
+        }
     }
 }
 #[cfg(test)]

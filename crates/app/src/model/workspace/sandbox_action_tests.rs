@@ -346,6 +346,23 @@ fn discarded_mount_before_reconnect_snapshot_survives_cleared_operation_baseline
         Some(SandboxFeedback::MountTargetChanged),
         "discarded mount feedback must survive a reconnect snapshot with last_operation: None"
     );
+
+    // Transient watch Unavailable error while canonicalizing must not swallow Discarded feedback after recovery.
+    let target2 = w.sandbox_mount_target().unwrap();
+    w.submit_sandbox_mount_for("/tmp/proj2".into(), target2);
+    w.on_sandbox(SandboxNotice::Unavailable("daemon restarting".into()));
+    assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::Error("daemon restarting".into())));
+    w.on_sandbox(SandboxNotice::Discarded(SandboxFeedback::MountTargetChanged));
+    w.on_sandbox(SandboxNotice::Connected(3, 3));
+    let mut recovered = running("1111111111111111");
+    recovered.generation = Some(1);
+    recovered.state_rev = 2;
+    w.on_sandbox(SandboxNotice::State(Box::new(recovered)));
+    assert_eq!(
+        w.sandbox.feedback,
+        Some(SandboxFeedback::MountTargetChanged),
+        "discarded mount feedback must surface once transient Unavailable error clears"
+    );
 }
 
 #[test]

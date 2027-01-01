@@ -49,9 +49,8 @@ impl Workspace {
         if epoch == 0 {
             self.on_sandbox_connection_serving(conn_nth);
         } else if conn_nth == 0 || conn_nth >= self.sandbox.watch_conn_nth {
-            self.sandbox.connection_epoch = epoch;
-            self.sandbox.watch_conn_nth = self.sandbox.watch_conn_nth.max(conn_nth);
-            self.sandbox.awaiting_connection_epoch = false;
+            (self.sandbox.connection_epoch, self.sandbox.watch_conn_nth, self.sandbox.awaiting_connection_epoch) =
+                (epoch, self.sandbox.watch_conn_nth.max(conn_nth), false);
         }
     }
 
@@ -81,10 +80,12 @@ impl Workspace {
         }
         self.sandbox.live_verified_id = None;
         if terminal {
-            self.sandbox.watch_stopped = true;
-            self.sandbox.last_authoritative = None;
-            self.sandbox.active_operation = None;
-            self.sandbox.phase = SandboxPhase::Error;
+            (
+                self.sandbox.watch_stopped,
+                self.sandbox.last_authoritative,
+                self.sandbox.active_operation,
+                self.sandbox.phase,
+            ) = (true, None, None, SandboxPhase::Error);
         } else if self.sandbox.last_authoritative.is_none() {
             self.sandbox.phase = SandboxPhase::Error;
         }
@@ -297,7 +298,7 @@ impl Workspace {
             (Some(incoming), Some(prev)) if incoming == prev => self.sandbox.seen_operation_id = incoming.id,
             (None, Some(_)) => {
                 self.sandbox.last_seen_operation = None;
-                if self.sandbox.feedback.as_ref().is_some_and(is_operation_feedback) {
+                if self.sandbox.feedback.as_ref().is_some_and(SandboxFeedback::is_operation_result) {
                     self.sandbox.feedback = None;
                 }
             }
@@ -376,16 +377,10 @@ impl Workspace {
             self.sandbox.feedback = None;
         }
         self.sandbox.last_problem = None;
+        if let Some(discarded) = self.sandbox.pending_discarded_feedback.take() {
+            (self.sandbox.feedback, self.sandbox.feedback_target) = (Some(discarded), None);
+        }
     }
-}
-fn is_operation_feedback(fb: &SandboxFeedback) -> bool {
-    matches!(
-        fb,
-        SandboxFeedback::Running
-            | SandboxFeedback::Stopped
-            | SandboxFeedback::DiskReset
-            | SandboxFeedback::ImageRepaired
-    )
 }
 fn state_acknowledges_operation(state: &SandboxState, op_id: u64) -> bool {
     state.active_operation.as_ref().is_some_and(|a| a.id >= op_id)
