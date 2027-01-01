@@ -106,6 +106,7 @@ impl SandboxModel {
             if has_scoped_refusal {
                 self.stash_displayed_rpc_failure();
             }
+            self.stash_displayed_outcome_unknown();
             let fb = match outcome.error.filter(|e| !e.trim().is_empty()) {
                 Some(err) => SandboxFeedback::Error(err),
                 None => SandboxFeedback::OperationFailed,
@@ -114,17 +115,10 @@ impl SandboxModel {
             self.feedback_op_id = Some(outcome.id);
             return true;
         }
-        if has_scoped_refusal {
+        if has_scoped_refusal || self.feedback == Some(SandboxFeedback::RequestOutcomeUnknown) {
             return true;
         }
-        let fb = match outcome.kind {
-            SandboxOperation::Start | SandboxOperation::Restart => Some(SandboxFeedback::Running),
-            SandboxOperation::Stop => Some(SandboxFeedback::Stopped),
-            SandboxOperation::ResetDisk => Some(SandboxFeedback::DiskReset),
-            SandboxOperation::RepairImage => Some(SandboxFeedback::ImageRepaired),
-            SandboxOperation::Unknown => None,
-        };
-        self.set_feedback(fb, None);
+        self.set_feedback(operation_success_feedback(outcome.kind), None);
         true
     }
 
@@ -351,6 +345,16 @@ impl SandboxModel {
         } else {
             self.set_feedback(Some(feedback), None);
         }
+    }
+}
+
+fn operation_success_feedback(kind: SandboxOperation) -> Option<SandboxFeedback> {
+    match kind {
+        SandboxOperation::Start | SandboxOperation::Restart => Some(SandboxFeedback::Running),
+        SandboxOperation::Stop => Some(SandboxFeedback::Stopped),
+        SandboxOperation::ResetDisk => Some(SandboxFeedback::DiskReset),
+        SandboxOperation::RepairImage => Some(SandboxFeedback::ImageRepaired),
+        SandboxOperation::Unknown => None,
     }
 }
 

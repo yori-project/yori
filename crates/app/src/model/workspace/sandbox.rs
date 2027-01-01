@@ -323,7 +323,9 @@ impl Workspace {
         if !self.restored || !self.sandbox.deferred_default_shell || self.machines.remote_only {
             return;
         }
-        if !self.layout.tabs().iter().all(|t| self.is_own_tab(t.stored_focus())) {
+        if !self.has_block(self.layout.current(), super::super::blocks::Block::Panes)
+            || !self.layout.tabs().iter().all(|t| self.is_own_tab(t.stored_focus()))
+        {
             self.sandbox.deferred_default_shell = false;
             return;
         }

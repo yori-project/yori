@@ -1945,6 +1945,29 @@ fn request_outcome_unknown_survives_routine_watch_updates_until_dismissed() {
     w.on_sandbox(SandboxNotice::State(Box::new(running_state(3, 1, "k1", vec![], vec![]))));
     assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::RequestOutcomeUnknown));
 
+    // Another client's lifecycle success or failure must not discard RequestOutcomeUnknown.
+    let mut op_ok = running_state(4, 1, "k1", vec![], vec![]);
+    op_ok.last_operation = Some(crate::model::sandbox::OperationOutcome {
+        id: 1,
+        kind: crate::model::sandbox::SandboxOperation::Start,
+        ok: true,
+        error: None,
+    });
+    w.on_sandbox(SandboxNotice::State(Box::new(op_ok)));
+    assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::RequestOutcomeUnknown));
+
+    let mut op_err = running_state(5, 1, "k1", vec![], vec![]);
+    op_err.last_operation = Some(crate::model::sandbox::OperationOutcome {
+        id: 2,
+        kind: crate::model::sandbox::SandboxOperation::Stop,
+        ok: false,
+        error: Some("stop failed".into()),
+    });
+    w.on_sandbox(SandboxNotice::State(Box::new(op_err)));
+    assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::Error("stop failed".into())));
+    w.sandbox.dismiss_feedback();
+    assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::RequestOutcomeUnknown));
+
     // Dismissing RequestOutcomeUnknown then advances to the deferred Cloned confirmation.
     w.sandbox.dismiss_feedback();
     assert!(matches!(w.sandbox.feedback, Some(SandboxFeedback::Cloned { .. })));

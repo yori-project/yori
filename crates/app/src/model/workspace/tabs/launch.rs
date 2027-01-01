@@ -33,6 +33,11 @@ impl Workspace {
         if self.machines.local_launch_blocked() && &place.machine == self.machines.local_id() {
             return Ok(Destination::New(self.machines.starred_now()?.id.clone()));
         }
+        self.pane_tab_destination(pane)
+    }
+
+    fn pane_tab_destination(&self, pane: crate::model::layout::PaneId) -> Result<Destination, Said> {
+        let place = self.place_of_pane(pane).ok_or_else(refusals::no_machine_for_tab)?;
         let after = self.layout.tab_of(pane).and_then(|tab| self.tab_key(tab.id));
         if after.is_none() {
             let shown = &self.panes[&pane];
@@ -49,18 +54,17 @@ impl Workspace {
     }
 
     /// Open a new tab in the focused session when it already belongs to
-    /// `machine`, otherwise open a new session on `machine`. Propagates an
+    /// `machine` (preserving its planned folder even when implicit launches
+    /// avoid local), otherwise open a new session on `machine`. Propagates an
     /// invalid destination on `machine` rather than falling back to home.
     pub(in super::super) fn new_tab_in_focused_session_for(
         &mut self,
         machine: MachineId,
         run: Run,
     ) -> Result<(), Said> {
-        let focused_on_machine = self.chosen_pane().and_then(|p| self.panes.get(&p)).is_some_and(|p| {
-            p.machine == machine && !(self.machines.local_launch_blocked() && &p.machine == self.machines.local_id())
-        });
-        if focused_on_machine {
-            return self.launch_tab(self.tab_destination()?, run);
+        if let Some(pane) = self.chosen_pane().filter(|p| self.panes.get(p).is_some_and(|pane| pane.machine == machine))
+        {
+            return self.launch_tab(self.pane_tab_destination(pane)?, run);
         }
         self.new_session_on(machine, run).map(drop)
     }
