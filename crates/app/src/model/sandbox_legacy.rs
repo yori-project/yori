@@ -7,6 +7,13 @@ use yori_proto::keeping::OrUnknown;
 
 const MAX_LEGACY_SANDBOX_BYTES: u64 = 64 * 1024;
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum LegacyVisibility {
+    Absent,
+    Known(HostVisibility),
+    Failed,
+}
+
 pub(super) fn resolve_initial_visibility(
     saved: Option<&OrUnknown<HostVisibility>>,
     paths: &crate::paths::Paths,
@@ -16,8 +23,12 @@ pub(super) fn resolve_initial_visibility(
         Some(OrUnknown::Known(vis)) => (*vis, true),
         Some(OrUnknown::Unknown(_)) => (HostVisibility::Both, false),
         None if allow_legacy_reads => match read_legacy_visibility(paths) {
-            Some(vis) => (vis, true),
-            None => (HostVisibility::Both, false),
+            LegacyVisibility::Known(vis) => (vis, true),
+            LegacyVisibility::Absent => (HostVisibility::Both, false),
+            // Fail closed on unreadable/oversized/corrupt legacy `sandbox.toml`
+            // without persisting the fallback so startup waits for the daemon
+            // instead of immediately opening an implicit host shell.
+            LegacyVisibility::Failed => (HostVisibility::SandboxOnly, false),
         },
         None => (HostVisibility::Both, false),
     }
@@ -51,14 +62,30 @@ pub(super) fn default_config() -> SandboxConfig {
 }
 
 /// One-time read of legacy v0.2.x `YORI_CONFIG_HOME/sandbox.toml`'s sidebar
-/// `visibility` preference so upgrading users keep `SandboxOnly`.
-pub(super) fn read_legacy_visibility(paths: &crate::paths::Paths) -> Option<HostVisibility> {
-    let text = read_bounded_utf8(&paths.config.join("sandbox.toml"))?;
-    let table = text.parse::<toml::Table>().ok()?;
-    match table.get("visibility").and_then(toml::Value::as_str) {
-        Some("sandbox_only") => Some(HostVisibility::SandboxOnly),
-        Some("both") => Some(HostVisibility::Both),
-        _ => None,
+/// `visibility` preference so upgrading users keep `SandboxOnly` and migration
+/// failures fail closed rather than looking like an absent file.
+fn read_legacy_visibility(paths: &crate::paths::Paths) -> LegacyVisibility {
+    let path = paths.config.join("sandbox.toml");
+    let bytes = match crate::config::files::read_bytes(&path, MAX_LEGACY_SANDBOX_BYTES) {
+        Ok(Some(bytes)) => bytes,
+        Ok(None) => {
+            return if crate::config::files::links_to_nothing(&path) {
+                LegacyVisibility::Failed
+            } else {
+                LegacyVisibility::Absent
+            };
+        }
+        Err(_) => return LegacyVisibility::Failed,
+    };
+    let Ok(text) = String::from_utf8(bytes) else { return LegacyVisibility::Failed };
+    let Ok(table) = text.parse::<toml::Table>() else { return LegacyVisibility::Failed };
+    match table.get("visibility") {
+        None => LegacyVisibility::Absent,
+        Some(v) => match v.as_str() {
+            Some("sandbox_only") => LegacyVisibility::Known(HostVisibility::SandboxOnly),
+            Some("both") => LegacyVisibility::Known(HostVisibility::Both),
+            _ => LegacyVisibility::Failed,
+        },
     }
 }
 
@@ -106,7 +133,20 @@ mod tests {
         .unwrap();
         let unsupported = SandboxModel::load_initial_from(None, None, &paths, false);
         assert_eq!(unsupported.visibility, HostVisibility::Both);
-        assert!(!unsupported.visibility_explicit && unsupported.verified_id.is_none());
+        assert!(!unsupported.visibility_explicit && unsupported.verified_id.is_none() && unsupported.initial_loaded);
+
+        // Oversized legacy sandbox.toml fails closed without persisting visibility or marking startup ready.
+        let oversized = format!("# {}\nvisibility = \"sandbox_only\"\n", "a".repeat(70 * 1024));
+        std::fs::write(paths.config.join("sandbox.toml"), oversized).unwrap();
+        let failed = SandboxModel::load_initial_from(None, None, &paths, true);
+        assert_eq!(failed.visibility, HostVisibility::SandboxOnly);
+        assert!(!failed.visibility_explicit && !failed.initial_loaded);
+
+        // Genuinely absent legacy sandbox.toml defaults to Both and leaves startup ready.
+        std::fs::remove_file(paths.config.join("sandbox.toml")).unwrap();
+        let absent = SandboxModel::load_initial_from(None, None, &paths, true);
+        assert_eq!(absent.visibility, HostVisibility::Both);
+        assert!(!absent.visibility_explicit && absent.initial_loaded);
 
         #[cfg(unix)]
         {
@@ -116,7 +156,8 @@ mod tests {
                 assert_eq!(unsafe { libc::mkfifo(c_path.as_ptr(), 0o600) }, 0);
             }
             let nonblocking = SandboxModel::load_initial_from(None, None, &paths, true);
-            assert_eq!(nonblocking.visibility, HostVisibility::Both);
+            assert_eq!(nonblocking.visibility, HostVisibility::SandboxOnly);
+            assert!(!nonblocking.visibility_explicit && !nonblocking.initial_loaded);
             assert_eq!(nonblocking.verified_id, None);
         }
         let _ = std::fs::remove_dir_all(&root);

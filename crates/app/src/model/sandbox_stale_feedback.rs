@@ -72,9 +72,10 @@ impl SandboxModel {
                 (self.pending_clone_feedback, self.pending_clone_target) = (Some(feedback), None);
             }
         } else if feedback.is_error()
-            || !self.pending_discarded_feedback.as_ref().is_some_and(SandboxFeedback::is_error)
+            || (self.pending_scoped_refusals.is_empty()
+                && !self.pending_discarded_feedback.as_ref().is_some_and(SandboxFeedback::is_error))
         {
-            (self.pending_discarded_feedback, self.pending_discarded_scope) = (Some(feedback), None);
+            self.pending_discarded_feedback = Some(feedback);
         }
     }
 
@@ -88,7 +89,7 @@ impl SandboxModel {
         let fb = Self::rpc_error_feedback(err);
         let has_error = self.feedback.as_ref().is_some_and(SandboxFeedback::is_error);
         if !self.snapshot_received || has_error || self.pending_rpcs > 0 {
-            (self.pending_discarded_feedback, self.pending_discarded_scope) = (Some(fb.clone()), scope);
+            self.store_deferred_rpc_failure(fb.clone(), scope);
         }
         if !has_error && self.pending_rpcs == 0 {
             self.set_feedback(Some(fb), None);
@@ -160,8 +161,12 @@ impl SandboxModel {
     /// Pop deferred feedback once targeted clone outcomes match the live VM.
     pub fn apply_deferred_feedback(&mut self) {
         let valid_clone = self.take_valid_deferred_clone();
-        if let Some(fb) = self.pending_discarded_feedback.take() {
-            self.pending_discarded_scope = None;
+        let next = if !self.pending_scoped_refusals.is_empty() {
+            Some(self.pending_scoped_refusals.remove(0).1)
+        } else {
+            self.pending_discarded_feedback.take()
+        };
+        if let Some(fb) = next {
             self.set_feedback(Some(fb), None);
             if let Some((clone_fb, clone_target)) = valid_clone {
                 (self.pending_clone_feedback, self.pending_clone_target) = (Some(clone_fb), clone_target);

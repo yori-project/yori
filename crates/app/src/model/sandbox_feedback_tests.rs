@@ -113,7 +113,13 @@ fn unrelated_rpc_failure_behind_problem_preserves_deferred_clone_outcome() {
         true,
         Some(ConfigMutationScope::RemoveMount("broken".into())),
     );
-    assert_eq!(sb.pending_discarded_feedback, Some(SandboxFeedback::Error("remove mount refused".into())));
+    assert_eq!(
+        sb.pending_scoped_refusals,
+        vec![(
+            ConfigMutationScope::RemoveMount("broken".into()),
+            SandboxFeedback::Error("remove mount refused".into())
+        )]
+    );
     assert_eq!(
         sb.pending_clone_feedback,
         Some(SandboxFeedback::Cloned { guest_path: "/home/yori/projects/app".into() }),
@@ -157,11 +163,14 @@ fn rpc_refusal_preserves_active_problem_stale_clone_survives_config_edit_and_rep
     sb.record_live_rpc_failure("remove refused".into(), false, Some(ConfigMutationScope::RemoveMount("x".into())));
     assert_eq!(sb.feedback, Some(SandboxFeedback::Error("mount missing".into())));
     assert!(sb.feedback_from_problem);
-    assert_eq!(sb.pending_discarded_feedback, Some(SandboxFeedback::Error("remove refused".into())));
+    assert_eq!(
+        sb.pending_scoped_refusals,
+        vec![(ConfigMutationScope::RemoveMount("x".into()), SandboxFeedback::Error("remove refused".into()))]
+    );
 
     // 2. Stale clone success/failure arriving while an unrelated config/mount edit is pending is deferred, not dropped.
     sb.set_feedback(None, None);
-    sb.pending_discarded_feedback = None;
+    sb.pending_scoped_refusals.clear();
     sb.prepare_queued_effect(&crate::model::sandbox::SandboxEffect::RemoveMount {
         guest_name: "old".into(),
         expected_host_path: String::new(),
@@ -284,19 +293,25 @@ fn stale_clone_mismatch_discards_success_and_deferred_refusal_survives_unrelated
             network: Some(super::super::NetworkMode::Offline),
             ..Default::default()
         }));
-    w.sandbox.record_live_rpc_failure("network change refused".into(), false, Some(net_scope));
+    w.sandbox.record_live_rpc_failure("network change refused".into(), false, Some(net_scope.clone()));
     // Unrelated Rosetta patch must NOT clear the deferred network refusal.
     w.sandbox.prepare_queued_effect(&crate::model::sandbox::SandboxEffect::PatchConfig(
         crate::model::sandbox::SandboxConfigPatch { rosetta: Some(false), ..Default::default() },
     ));
-    assert_eq!(w.sandbox.pending_discarded_feedback, Some(SandboxFeedback::Error("network change refused".into())));
+    assert_eq!(
+        w.sandbox.pending_scoped_refusals,
+        vec![(net_scope.clone(), SandboxFeedback::Error("network change refused".into()))]
+    );
     (w.sandbox.pending_rpcs, w.sandbox.busy) = (0, false);
     w.sandbox.pending_rpc_kinds.clear();
     w.sandbox.prepare_queued_effect(&crate::model::sandbox::SandboxEffect::RemoveMount {
         guest_name: "broken".into(),
         expected_host_path: String::new(),
     });
-    assert_eq!(w.sandbox.pending_discarded_feedback, Some(SandboxFeedback::Error("network change refused".into())));
+    assert_eq!(
+        w.sandbox.pending_scoped_refusals,
+        vec![(net_scope, SandboxFeedback::Error("network change refused".into()))]
+    );
     (w.sandbox.pending_rpcs, w.sandbox.busy) = (0, false);
     w.sandbox.pending_rpc_kinds.clear();
     w.on_sandbox(crate::model::sandbox::SandboxNotice::State(Box::new(running_state(2, 3, "k3", vec![], vec![]))));
@@ -330,12 +345,15 @@ fn same_mutation_retry_clears_refusal_stale_rpc_survives_config_edit_and_clone_d
         guest_name: "broken".into(),
         expected_host_path: String::new(),
     });
-    assert_eq!(w.sandbox.pending_discarded_feedback, None);
+    assert!(w.sandbox.pending_scoped_refusals.is_empty());
 
     // 2. Stale RPC refusal arriving while an unrelated config edit is pending is deferred with scope, not dropped.
     w.sandbox
         .record_stale_rpc_failure("old mount refused".into(), Some(ConfigMutationScope::RemoveMount("old".into())));
-    assert_eq!(w.sandbox.pending_discarded_feedback, Some(SandboxFeedback::Error("old mount refused".into())));
+    assert_eq!(
+        w.sandbox.pending_scoped_refusals,
+        vec![(ConfigMutationScope::RemoveMount("old".into()), SandboxFeedback::Error("old mount refused".into()))]
+    );
     (w.sandbox.pending_rpcs, w.sandbox.busy) = (0, false);
     w.sandbox.pending_rpc_kinds.clear();
     w.on_sandbox(crate::model::sandbox::SandboxNotice::State(Box::new(running_state(2, 2, "k2", vec![], vec![]))));
@@ -411,7 +429,7 @@ fn stale_refusal_suppressed_by_pending_retry_and_stale_clone_deferred_while_auth
     let net_scope = ConfigMutationScope::Patch(super::super::patch_field_mask(&net_patch));
     w.sandbox.prepare_queued_effect(&crate::model::sandbox::SandboxEffect::PatchConfig(net_patch));
     w.sandbox.record_stale_rpc_failure("old network refused".into(), Some(net_scope));
-    assert_eq!(w.sandbox.pending_discarded_feedback, None, "overlapping pending retry must suppress stale refusal");
+    assert!(w.sandbox.pending_scoped_refusals.is_empty(), "overlapping pending retry must suppress stale refusal");
     (w.sandbox.pending_rpcs, w.sandbox.busy) = (0, false);
     w.sandbox.pending_rpc_kinds.clear();
 
@@ -498,12 +516,12 @@ fn picker_notice_and_unrelated_config_edit_preserve_deferred_rpc_refusals() {
     let scope = ConfigMutationScope::RemoveMount("broken".into());
     w.sandbox.record_live_rpc_failure("remove refused".into(), false, Some(scope.clone()));
     w.sandbox.record_client_notice(SandboxFeedback::MountTargetChanged);
-    assert_eq!(w.sandbox.pending_discarded_feedback, Some(SandboxFeedback::Error("remove refused".into())));
-    assert_eq!(w.sandbox.pending_discarded_scope, Some(scope));
+    assert_eq!(w.sandbox.pending_scoped_refusals, vec![(scope, SandboxFeedback::Error("remove refused".into()))]);
+    assert_eq!(w.sandbox.pending_discarded_feedback, None);
 
     // 2. Deferred RPC refusal behind a failed lifecycle operation survives an unrelated config edit.
     w.sandbox.set_feedback(None, None);
-    (w.sandbox.pending_discarded_feedback, w.sandbox.pending_discarded_scope) = (None, None);
+    w.sandbox.pending_scoped_refusals.clear();
     assert!(w.sandbox.apply_operation_outcome(OperationOutcome {
         id: 9,
         kind: SandboxOperation::Start,
@@ -521,7 +539,10 @@ fn picker_notice_and_unrelated_config_edit_preserve_deferred_rpc_refusals() {
             ..Default::default()
         },
     ));
-    assert_eq!(w.sandbox.pending_discarded_feedback, Some(SandboxFeedback::Error("add mount refused".into())));
+    assert_eq!(
+        w.sandbox.pending_scoped_refusals,
+        vec![(ConfigMutationScope::AddMount("/tmp/proj".into()), SandboxFeedback::Error("add mount refused".into()))]
+    );
     (w.sandbox.pending_rpcs, w.sandbox.busy) = (0, false);
     w.sandbox.pending_rpc_kinds.clear();
     w.sandbox.apply_deferred_feedback();
@@ -551,16 +572,16 @@ fn clone_preserves_deferred_config_refusal_and_failed_buffered_rpc_preserves_def
             network: Some(super::super::NetworkMode::Offline),
             ..Default::default()
         }));
-    w.sandbox.record_live_rpc_failure("network refused".into(), false, Some(net_scope));
+    w.sandbox.record_live_rpc_failure("network refused".into(), false, Some(net_scope.clone()));
     w.sandbox.prepare_queued_effect(&crate::model::sandbox::SandboxEffect::CloneProject {
         host_path: std::path::PathBuf::from("/tmp/repo"),
         expected_generation: Some(2),
         expected_verified_key: Some("k2".into()),
     });
-    assert_eq!(w.sandbox.pending_discarded_feedback, Some(SandboxFeedback::Error("network refused".into())));
+    assert_eq!(w.sandbox.pending_scoped_refusals, vec![(net_scope, SandboxFeedback::Error("network refused".into()))]);
     (w.sandbox.pending_rpcs, w.sandbox.busy) = (0, false);
     w.sandbox.pending_rpc_kinds.clear();
-    (w.sandbox.pending_discarded_feedback, w.sandbox.pending_discarded_scope) = (None, None);
+    w.sandbox.pending_scoped_refusals.clear();
 
     // 2. When a config RPC fails after a buffered watch snapshot clears a problem, a deferred clone result is kept.
     w.sandbox.record_live_clone_success("/home/yori/projects/kept".into(), (Some(2), Some("k2".into())));
@@ -612,6 +633,52 @@ fn failed_clone_preserves_restored_deferred_config_refusal_from_buffered_snapsho
     ));
     assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::Error("network refused".into())));
     assert_eq!(w.sandbox.pending_clone_feedback, Some(SandboxFeedback::Error("clone disk full".into())));
+}
+
+#[test]
+fn consecutive_unrelated_edit_failures_behind_problem_are_preserved_independently_by_scope() {
+    use crate::model::sandbox::{SandboxConfigPatch, SandboxEffect, SandboxNotice};
+    let mut w = crate::model::workspace::Workspace::new(
+        crate::model::keymap::Keymap::defaults(crate::model::keymap::Platform::Mac),
+        None,
+        "mac".into(),
+        None,
+    );
+    w.on_sandbox(SandboxNotice::Connected(1, 1));
+    w.on_sandbox(SandboxNotice::State(Box::new(running_state(1, 2, "k2", vec!["broken mount".into()], vec![]))));
+    let net_patch = SandboxConfigPatch { network: Some(super::super::NetworkMode::Offline), ..Default::default() };
+    let rosetta_patch = SandboxConfigPatch { rosetta: Some(false), ..Default::default() };
+    let net_scope = ConfigMutationScope::Patch(super::super::patch_field_mask(&net_patch));
+    let rosetta_scope = ConfigMutationScope::Patch(super::super::patch_field_mask(&rosetta_patch));
+
+    // 1. Both Network and Rosetta fail behind the active daemon problem; neither overwrites the other.
+    w.sandbox.record_live_rpc_failure("network refused".into(), false, Some(net_scope.clone()));
+    w.sandbox.prepare_queued_effect(&SandboxEffect::PatchConfig(rosetta_patch.clone()));
+    w.on_sandbox(SandboxNotice::Failed("rosetta refused".into()));
+    assert_eq!(
+        w.sandbox.pending_scoped_refusals,
+        vec![
+            (net_scope.clone(), SandboxFeedback::Error("network refused".into())),
+            (rosetta_scope.clone(), SandboxFeedback::Error("rosetta refused".into())),
+        ]
+    );
+
+    // 2. Retrying Rosetta supersedes ONLY Rosetta while keeping Network intact.
+    w.sandbox.prepare_queued_effect(&SandboxEffect::PatchConfig(rosetta_patch));
+    assert_eq!(w.sandbox.pending_scoped_refusals, vec![(net_scope, SandboxFeedback::Error("network refused".into()))]);
+    w.on_sandbox(SandboxNotice::Failed("rosetta refused again".into()));
+
+    // 3. Clearing the problem surfaces Network first and leaves Rosetta queued until next settlement.
+    w.on_sandbox(SandboxNotice::State(Box::new(running_state(2, 2, "k2", vec![], vec![]))));
+    assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::Error("network refused".into())));
+    assert_eq!(
+        w.sandbox.pending_scoped_refusals,
+        vec![(rosetta_scope, SandboxFeedback::Error("rosetta refused again".into()))]
+    );
+    w.sandbox.prepare_queued_effect(&SandboxEffect::PatchConfig(net_patch));
+    w.on_sandbox(SandboxNotice::Settled(Some(Box::new(running_state(3, 2, "k2", vec![], vec![])))));
+    assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::Error("rosetta refused again".into())));
+    assert!(w.sandbox.pending_scoped_refusals.is_empty());
 }
 
 #[test]

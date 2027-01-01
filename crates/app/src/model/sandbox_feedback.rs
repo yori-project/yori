@@ -72,15 +72,13 @@ impl SandboxModel {
         true
     }
 
-    /// Update pending-RPC counters, preserving deferred clone notices on config edits.
+    /// Update pending-RPC counters, preserving independent deferred notices/refusals.
     pub fn prepare_queued_effect(&mut self, effect: &super::SandboxEffect) {
         let kind = PendingRpcKind::for_effect(effect);
         if matches!(kind, PendingRpcKind::Lifecycle) {
             self.deferred_operation_error = None;
         }
-        if !self.preserves_deferred_refusal(&kind) {
-            (self.pending_discarded_feedback, self.pending_discarded_scope) = (None, None);
-        }
+        self.prune_deferred_refusals(&kind);
         if !matches!(kind, PendingRpcKind::Config(_)) {
             (self.pending_clone_feedback, self.pending_clone_target) = (None, None);
         }
@@ -91,15 +89,18 @@ impl SandboxModel {
         (self.pending_rpcs, self.busy) = (self.pending_rpcs + 1, true);
     }
 
-    fn preserves_deferred_refusal(&self, kind: &PendingRpcKind) -> bool {
-        if !self.pending_discarded_feedback.as_ref().is_some_and(SandboxFeedback::is_error) {
-            return false;
-        }
+    fn prune_deferred_refusals(&mut self, kind: &PendingRpcKind) {
         match kind {
-            PendingRpcKind::Lifecycle => false,
-            PendingRpcKind::Clone => self.pending_discarded_scope.is_some(),
+            PendingRpcKind::Lifecycle => {
+                self.pending_scoped_refusals.clear();
+                self.pending_discarded_feedback = None;
+            }
+            PendingRpcKind::Clone => self.pending_discarded_feedback = None,
             PendingRpcKind::Config(scope) => {
-                !self.pending_discarded_scope.as_ref().is_some_and(|prev| prev.overlaps(scope))
+                self.pending_scoped_refusals.retain(|(prev, _)| !prev.overlaps(scope));
+                if !self.pending_discarded_feedback.as_ref().is_some_and(SandboxFeedback::is_error) {
+                    self.pending_discarded_feedback = None;
+                }
             }
         }
     }
@@ -167,7 +168,7 @@ impl SandboxModel {
         }
     }
 
-    /// Record an unrelated live RPC failure without clobbering deferred clones.
+    /// Record an unrelated live RPC failure without clobbering deferred clones or other scopes.
     pub fn record_live_rpc_failure(
         &mut self,
         err: String,
@@ -177,9 +178,18 @@ impl SandboxModel {
         let fb = Self::rpc_error_feedback(err);
         let active_diag = preserve_buffered_error || self.feedback_from_problem || self.feedback_op_id.is_some();
         if active_diag && self.feedback.as_ref().is_some_and(SandboxFeedback::is_error) {
-            (self.pending_discarded_feedback, self.pending_discarded_scope) = (Some(fb), scope);
+            self.store_deferred_rpc_failure(fb, scope);
         } else {
             self.set_feedback(Some(fb), None);
+        }
+    }
+
+    pub(super) fn store_deferred_rpc_failure(&mut self, fb: SandboxFeedback, scope: Option<ConfigMutationScope>) {
+        if let Some(scope) = scope {
+            self.pending_scoped_refusals.retain(|(prev, _)| !prev.overlaps(&scope));
+            self.pending_scoped_refusals.push((scope, fb));
+        } else {
+            self.pending_discarded_feedback = Some(fb);
         }
     }
 

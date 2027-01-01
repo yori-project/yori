@@ -67,8 +67,8 @@ pub struct SandboxModel {
     pub feedback_target: Option<(Option<u64>, Option<String>)>,
     /// Discarded-request feedback preserved across transient watch errors until recovery.
     pub pending_discarded_feedback: Option<SandboxFeedback>,
-    /// Originating config/mount scope for a deferred RPC refusal, if any.
-    pub pending_discarded_scope: Option<ConfigMutationScope>,
+    /// Deferred scoped config/mount RPC refusals preserved independently by mutation scope.
+    pub pending_scoped_refusals: Vec<(ConfigMutationScope, SandboxFeedback)>,
     /// Deferred clone outcome preserved separately from unrelated RPC refusals.
     pub pending_clone_feedback: Option<SandboxFeedback>,
     /// Originating `(generation, verified_key)` for deferred clone feedback.
@@ -127,7 +127,12 @@ pub struct SandboxModel {
 
 impl Default for SandboxModel {
     fn default() -> Self {
-        let supported = cfg!(all(target_os = "macos", target_arch = "aarch64"));
+        Self::for_host(cfg!(all(target_os = "macos", target_arch = "aarch64")))
+    }
+}
+
+impl SandboxModel {
+    fn for_host(supported: bool) -> Self {
         Self {
             recipe: if supported { SandboxRecipe::MacOsVirtualization } else { SandboxRecipe::Unsupported },
             supported,
@@ -151,7 +156,7 @@ impl Default for SandboxModel {
             deferred_operation_error: None,
             feedback_target: None,
             pending_discarded_feedback: None,
-            pending_discarded_scope: None,
+            pending_scoped_refusals: Vec::new(),
             pending_clone_feedback: None,
             pending_clone_target: None,
             last_problem: None,
@@ -181,25 +186,27 @@ impl Default for SandboxModel {
             restore_supported: false,
         }
     }
-}
 
-impl SandboxModel {
     /// Initialize sandbox UI state from `layout.json` (skipping legacy reads on unsupported hosts).
     pub fn load_initial(saved_visibility: Option<&OrUnknown<HostVisibility>>, saved_id: Option<&str>) -> Self {
-        Self::load_initial_from(saved_visibility, saved_id, &crate::paths::Paths::from_env(), Self::default().supported)
+        Self::load_initial_from(
+            saved_visibility,
+            saved_id,
+            &crate::paths::Paths::from_env(),
+            cfg!(all(target_os = "macos", target_arch = "aarch64")),
+        )
     }
 
     pub(crate) fn load_initial_from(
         saved_visibility: Option<&OrUnknown<HostVisibility>>,
         saved_id: Option<&str>,
         paths: &crate::paths::Paths,
-        allow_legacy_reads: bool,
+        supported: bool,
     ) -> Self {
-        let mut model = Self::default();
+        let mut model = Self::for_host(supported);
         (model.visibility, model.visibility_explicit) =
-            legacy::resolve_initial_visibility(saved_visibility, paths, allow_legacy_reads);
-        (model.verified_id, model.id_authoritative) =
-            legacy::resolve_initial_sandbox_id(saved_id, paths, allow_legacy_reads);
+            legacy::resolve_initial_visibility(saved_visibility, paths, supported);
+        (model.verified_id, model.id_authoritative) = legacy::resolve_initial_sandbox_id(saved_id, paths, supported);
         model.initial_loaded =
             crate::paths::remote_only_mode() || !(model.supported && model.visibility == HostVisibility::SandboxOnly);
         model

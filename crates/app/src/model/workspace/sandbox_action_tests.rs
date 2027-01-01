@@ -392,5 +392,11 @@ fn clearing_daemon_problem_does_not_erase_independently_failed_operation_with_sa
     w.on_sandbox(SandboxNotice::State(Box::new(repl_fail)));
     w.on_sandbox(SandboxNotice::Failed("mount target changed".into()));
     assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::Error("replacement boot failed".into())));
-    assert_eq!(w.sandbox.pending_discarded_feedback, Some(SandboxFeedback::Error("mount target changed".into())));
+    assert_eq!(
+        w.sandbox.pending_scoped_refusals,
+        vec![(
+            crate::model::sandbox::ConfigMutationScope::AddMount("/tmp/proj".into()),
+            SandboxFeedback::Error("mount target changed".into())
+        )]
+    );
 }

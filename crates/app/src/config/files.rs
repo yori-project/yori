@@ -114,7 +114,7 @@ fn read_raw(path: &Path, limit: u64) -> Result<Option<Vec<u8>>, ReadError> {
 /// Whether `path`, or a folder on the way to it, is a link to something
 /// that isn't there: a file that is missing only for now (a drive not
 /// mounted), not one never written.
-pub(super) fn links_to_nothing(path: &Path) -> bool {
+pub(crate) fn links_to_nothing(path: &Path) -> bool {
     path.ancestors().any(|at| at.is_symlink() && !at.exists())
 }
 
