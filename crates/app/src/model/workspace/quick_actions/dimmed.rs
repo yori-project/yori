@@ -81,10 +81,7 @@ impl Workspace {
     }
 
     fn pane_split_check(&self, pane: PaneId, axis: Axis) -> Option<String> {
-        if self.layout.stored_focus() == Some(pane) {
-            return self.split_check(axis).err().map(|why| self.languages.show(&why).text().to_owned());
-        }
-        None
+        self.split_check_pane(pane, axis).err().map(|why| self.languages.show(&why).text().to_owned())
     }
 
     fn new_terminal_refused(&self, spot: &Spot) -> Option<String> {

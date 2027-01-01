@@ -347,3 +347,57 @@ fn regression_a_quick_action_cannot_run_on_a_different_machine_to_its_menu() {
     assert!(w.run_quick_action(&action, &at).is_err());
     assert!(!w.take_effects().iter().any(|e| matches!(e, Effect::Start { .. })));
 }
+
+#[test]
+fn split_down_is_dimmed_when_a_terminal_block_is_focused() {
+    use crate::model::machines::Place;
+    use crate::model::quick_actions::Builtin;
+    use crate::model::workspace::{
+        layouts::tests::show,
+        quick_actions::NewTabRowKind,
+        tests::{connected, local, structured},
+    };
+    use yori_client::{SessionId, TerminalId};
+
+    let toml = "\
+[surfaces]
+new_tab_menu = [\"builtin:split-down\"]
+pane_bar = [\"builtin:split-down\"]
+";
+    let mut w = connected(None, vec![structured("pair", &["a", "b"], &[&["a"]])]);
+    let loaded = parse(toml, &Surfaces::default()).unwrap();
+    w.quick_actions.file = QuickActions { actions: loaded.actions, surfaces: loaded.surfaces };
+    let tab = w.keyboard_pane().unwrap();
+    let both = r#"{"format":1,"root":{"type":"row","children":[{"type":"panes"},{"type":"terminal","id":"pin","shows":"chosen"}]}}"#;
+    show(&mut w, both);
+    w.choose(&"pin".into(), (Place::new(local(), SessionId::new("pair")), TerminalId::new("b"))).unwrap();
+    let block = w.panes_in_blocks(w.win())[0].1;
+    w.focus(block);
+    assert!(w.chose_a_block());
+
+    let menu = w.new_tab_rows(&local());
+    let split_row = menu
+        .iter()
+        .find(
+            |row| matches!(&row.kind, NewTabRowKind::QuickAction(b) if b.placed == Placed::Builtin(Builtin::SplitDown)),
+        )
+        .expect("Split down row in + menu");
+    assert!(split_row.dimmed.is_some(), "Split down in + menu must dim for focused terminal block: {split_row:?}");
+    assert!(split_row.key.is_empty(), "Dimmed Split down must not get a shortcut key: {split_row:?}");
+    assert!(w.run_quick_action(&Placed::Builtin(Builtin::SplitDown), &PressedAt::NewTabMenu(local())).is_err());
+
+    let bar = w.quick_buttons(Surface::PaneBar, &PressedAt::PaneBar(block));
+    let bar_split = bar.iter().find(|b| b.placed == Placed::Builtin(Builtin::SplitDown)).unwrap();
+    assert!(bar_split.dimmed.is_some(), "Split down in terminal block pane bar must dim: {bar_split:?}");
+
+    w.focus(tab);
+    let menu = w.new_tab_rows(&local());
+    let split_row = menu
+        .iter()
+        .find(
+            |row| matches!(&row.kind, NewTabRowKind::QuickAction(b) if b.placed == Placed::Builtin(Builtin::SplitDown)),
+        )
+        .expect("Split down row in + menu");
+    assert_eq!(split_row.dimmed, None, "Split down should re-enable once a tab pane is focused: {split_row:?}");
+    assert_eq!(split_row.key, "1");
+}

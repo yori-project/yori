@@ -229,7 +229,13 @@ impl Workspace {
     /// with nothing changed (the pane menu dims a split by it).
     pub(in super::super) fn split_check(&self, axis: Axis) -> Result<(Place, SPaneId), Said> {
         let focused = self.chosen_pane().ok_or_else(refusals::no_pane)?;
-        let (place, sp) = self.split_target(focused)?;
+        self.split_check_pane(focused, axis)
+    }
+
+    /// Whether `pane` may be split along `axis`, and where it is in its
+    /// session's structure.
+    pub(in super::super) fn split_check_pane(&self, pane: PaneId, axis: Axis) -> Result<(Place, SPaneId), Said> {
+        let (place, sp) = self.split_target(pane)?;
         if self.machines.local_launch_blocked() && &place.machine == self.machines.local_id() {
             return Err(if self.machines.local_hidden() {
                 refusals::cant_split().into()
@@ -241,12 +247,11 @@ impl Workspace {
         // Its new terminal starts on its machine, solo session or not.
         self.reachable(&place.machine)?;
         self.room_for_a_terminal(&place.machine)?;
-        if let Some(mut root) = self.layout.active().map(|t| t.root.clone()) {
-            // A pane for the trial only: an id no pane has.
-            root.split(focused, axis, PaneId(u64::MAX));
-            if !self.fits(&root) {
-                return Err(refusals::no_room_for_a_pane(Theirs::number(MIN_COLS), Theirs::number(MIN_ROWS)).into());
-            }
+        if let Some(mut root) = self.layout.active().map(|t| t.root.clone())
+            && root.split(pane, axis, PaneId(u64::MAX))
+            && !self.fits(&root)
+        {
+            return Err(refusals::no_room_for_a_pane(Theirs::number(MIN_COLS), Theirs::number(MIN_ROWS)).into());
         }
         Ok((place, sp))
     }
