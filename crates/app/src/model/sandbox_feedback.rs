@@ -136,11 +136,11 @@ impl SandboxModel {
         if matches!(kind, PendingRpcKind::Lifecycle) {
             self.deferred_operation_error = None;
         }
+        self.stash_displayed_outcome_unknown();
         if matches!(kind, PendingRpcKind::Config(_)) {
             self.stash_active_operation_error();
             self.stash_displayed_rpc_failure();
             self.stash_displayed_clone_feedback();
-            self.stash_displayed_outcome_unknown();
         } else if self.feedback_rpc_scope.as_ref().is_some_and(Option::is_some) {
             self.stash_displayed_rpc_failure();
         }

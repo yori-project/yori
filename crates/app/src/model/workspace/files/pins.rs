@@ -337,22 +337,25 @@ impl Workspace {
 
     /// A new tab in `folder` of `machine`, in the session
     /// [`Workspace::new_terminal_in`] picks, running `run` (a pin's agent).
+    /// Resolve the existing session that `new_tab_running_in` would reuse for `folder` on `machine`.
+    pub(in super::super) fn folder_session(&self, machine: &MachineId, folder: &Path) -> Option<SessionId> {
+        let name = f::pin_name(folder);
+        let named: Vec<SessionId> =
+            self.sessions_of(machine).iter().filter(|s| s.name == name).map(|s| s.id.clone()).collect();
+        self.recent_places
+            .iter()
+            .find(|p| &p.machine == machine && named.contains(&p.session))
+            .map(|p| p.session.clone())
+            .or_else(|| named.first().cloned())
+    }
+
     pub(in super::super) fn new_tab_running_in(
         &mut self,
         machine: &MachineId,
         folder: &Path,
         run: Run,
     ) -> Result<(), Said> {
-        let name = f::pin_name(folder);
-        let named: Vec<SessionId> =
-            self.sessions_of(machine).iter().filter(|s| s.name == name).map(|s| s.id.clone()).collect();
-        let used = self
-            .recent_places
-            .iter()
-            .find(|p| &p.machine == machine && named.contains(&p.session))
-            .map(|p| p.session.clone())
-            .or_else(|| named.first().cloned());
-        match used {
+        match self.folder_session(machine, folder) {
             Some(session) => {
                 self.new_tab_in(Place::new(machine.clone(), session), Some(folder.to_path_buf()), run).map(drop)
             }

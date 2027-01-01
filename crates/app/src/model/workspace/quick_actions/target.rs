@@ -97,7 +97,8 @@ impl Workspace {
             let folder = (row.surface != crate::model::quick_actions::Surface::Machine)
                 .then(|| row.folder.clone().ok())
                 .flatten();
-            return QuickTarget::Launch { machine, pane: None, session: None, folder };
+            let session = folder.as_deref().and_then(|dir| self.folder_session(&machine, dir));
+            return QuickTarget::Launch { machine, pane: None, session, folder };
         }
         if machine == spot.machine {
             let pane = self.resolved_action_pane(spot);

@@ -2011,4 +2011,27 @@ fn clone_outcome_unknown_survives_lifecycle_failure_until_dismissed() {
     assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::Error("stop failed".into())));
     w.sandbox.dismiss_feedback();
     assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::CloneOutcomeUnknown));
+
+    // Queuing an unrelated clone must preserve displayed RequestOutcomeUnknown, and
+    // dismissing an unstored MountTargetChanged notice must not clear a deferred error.
+    w.sandbox.set_feedback(Some(SandboxFeedback::RequestOutcomeUnknown), None);
+    w.sandbox.prepare_queued_effect(&SandboxEffect::CloneProject {
+        host_path: std::path::PathBuf::from("/tmp/repo3"),
+        expected_generation: Some(1),
+        expected_verified_key: Some("k1".into()),
+    });
+    w.on_sandbox(SandboxNotice::Cloned(
+        Ok(yori_client::SandboxCloned { guest_path: "/home/yori/projects/repo3".into(), method: "git".into() }),
+        Some(1),
+        Some("k1".into()),
+    ));
+    w.sandbox.dismiss_feedback();
+    assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::RequestOutcomeUnknown));
+
+    w.sandbox.dismiss_feedback();
+    assert!(w.sandbox.store_deferred_notice(SandboxFeedback::Error("restart refused".into())));
+    w.sandbox.snapshot_received = false;
+    w.sandbox.record_discarded_feedback(SandboxFeedback::MountTargetChanged, false);
+    w.sandbox.dismiss_feedback();
+    assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::Error("restart refused".into())));
 }

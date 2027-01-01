@@ -14,16 +14,9 @@ impl SandboxModel {
             self.store_deferred_notice(feedback);
             return;
         }
-        let origin = if !self.snapshot_received || feedback == SandboxFeedback::CloneOutcomeUnknown {
-            self.store_deferred_notice(feedback.clone());
-            if is_clone_feedback(&feedback) {
-                super::super::FeedbackOrigin::MirrorsClone
-            } else {
-                super::super::FeedbackOrigin::MirrorsDiscarded
-            }
-        } else {
-            super::super::FeedbackOrigin::Direct
-        };
+        let mirrored = (!self.snapshot_received || feedback == SandboxFeedback::CloneOutcomeUnknown)
+            && self.store_deferred_notice(feedback.clone());
+        let origin = mirrored_feedback_origin(&feedback, mirrored);
         self.set_feedback(Some(feedback), None);
         self.feedback_origin = origin;
     }
@@ -75,21 +68,25 @@ impl SandboxModel {
 
     /// Route a deferred notice to the clone, outcome-unknown, or general slot without
     /// erasing a concrete deferred RPC refusal or dispatched clone outcome.
-    pub fn store_deferred_notice(&mut self, feedback: SandboxFeedback) {
+    /// Returns `true` when `feedback` was retained in the deferred slot.
+    pub fn store_deferred_notice(&mut self, feedback: SandboxFeedback) -> bool {
         if is_clone_feedback(&feedback) {
             if self.can_store_deferred_clone(&feedback) {
                 (self.pending_clone_feedback, self.pending_clone_target) = (Some(feedback), None);
+                return true;
             }
-            return;
+            return false;
         }
         if matches!(feedback, SandboxFeedback::RequestOutcomeUnknown) {
             self.pending_outcome_unknown = true;
-            return;
+            return false;
         }
         let existing_error = self.pending_discarded_feedback.as_ref().is_some_and(SandboxFeedback::is_error);
         if feedback.is_error() || (!existing_error && self.pending_scoped_refusals.is_empty()) {
             self.pending_discarded_feedback = Some(feedback);
+            return true;
         }
+        false
     }
 
     fn can_store_deferred_clone(&self, incoming: &SandboxFeedback) -> bool {
@@ -375,6 +372,14 @@ fn is_clone_feedback(fb: &SandboxFeedback) -> bool {
         fb,
         SandboxFeedback::CloneOutcomeUnknown | SandboxFeedback::Cloned { .. } | SandboxFeedback::CloneTargetChanged
     )
+}
+
+fn mirrored_feedback_origin(fb: &SandboxFeedback, mirrored: bool) -> super::super::FeedbackOrigin {
+    match (mirrored, is_clone_feedback(fb)) {
+        (false, _) => super::super::FeedbackOrigin::Direct,
+        (true, true) => super::super::FeedbackOrigin::MirrorsClone,
+        (true, false) => super::super::FeedbackOrigin::MirrorsDiscarded,
+    }
 }
 
 type CloneVmTarget = (Option<u64>, Option<String>);
