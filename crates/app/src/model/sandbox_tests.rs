@@ -378,19 +378,22 @@ fn mount_display_distinguishes_active_removed_pending_and_unknown_mounts() {
     let m_live = SandboxMount { host_path: "/tmp/live".into(), guest_name: "live".into() };
     let m_new = SandboxMount { host_path: "/tmp/new".into(), guest_name: "new".into() };
     let mut state = running_test_state(1);
-    state.config.mounts = vec![m_new.clone()];
-    state.effective_mounts = Some(vec![m_live.clone()]);
+    (state.config.mounts, state.effective_mounts) = (vec![m_new.clone()], Some(vec![m_live.clone()]));
     w.on_sandbox(SandboxNotice::State(Box::new(state.clone())));
     let d = w.sandbox.mount_display();
-    assert_eq!(d.configured, vec![(m_new, true)]);
-    assert_eq!(d.removed_still_active, vec![m_live]);
-    assert!(!d.unknown_live && w.sandbox.mount_list_row_count() == 2);
+    assert_eq!((d.configured, d.removed_still_active, d.unknown_live), (vec![(m_new, true)], vec![m_live], false));
+    assert_eq!(w.sandbox.mount_list_row_count(), 2);
 
-    state.state_rev = 2;
+    (state.state_rev, state.effective_mounts) = (2, None);
     state.config.mounts.clear();
-    state.effective_mounts = None;
+    w.on_sandbox(SandboxNotice::State(Box::new(state.clone())));
+    assert!(w.sandbox.mount_display().unknown_live && w.sandbox.mount_list_row_count() == 1);
+
+    (state.state_rev, state.phase) = (3, SandboxPhase::Unknown);
+    state.effective_mounts = Some(vec![SandboxMount { host_path: "/tmp/keep".into(), guest_name: "keep".into() }]);
+    w.on_sandbox(SandboxNotice::State(Box::new(state.clone())));
+    assert_eq!(w.sandbox.mount_display().removed_still_active.len(), 1);
+    (state.state_rev, state.effective_mounts) = (4, None);
     w.on_sandbox(SandboxNotice::State(Box::new(state)));
-    let unknown = w.sandbox.mount_display();
-    assert!(unknown.unknown_live && unknown.configured.is_empty() && unknown.removed_still_active.is_empty());
-    assert_eq!(w.sandbox.mount_list_row_count(), 1);
+    assert!(w.sandbox.mount_display().unknown_live);
 }

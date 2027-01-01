@@ -335,7 +335,11 @@ impl Workspace {
         }
         (self.machines.sandbox_hides_local, self.machines.sandbox_blocks_local_launch) = (hide, block_launch);
         self.machines.set_sandbox_id(id);
-        self.windows.values_mut().for_each(|w| w.new_tab_menu = None);
+        self.windows.values_mut().for_each(|w| {
+            w.new_tab_menu = None;
+            w.quick_more = None;
+            w.quick_group = None;
+        });
         self.refresh_jump();
         self.keep_machines();
         self.enforce_sandbox_clipboard_guard();

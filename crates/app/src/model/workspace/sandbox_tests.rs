@@ -367,9 +367,24 @@ fn sandbox_restart_keeps_manual_launches_off_host_and_revalidates_stale_clicks()
     w.on_sandbox(SandboxNotice::State(Box::new(running_state("3333333333333333"))));
     w.win_mut().new_tab_menu =
         Some(crate::model::workspace::agents::NewTabMenu { machine: sb, selected: None, flyout: None });
+    let anchor = crate::model::layout::Rect::new(0.0, 0.0, 10.0, 10.0);
+    w.win_mut().quick_group = Some(crate::model::workspace::quick_actions::GroupMenu {
+        id: "g".into(),
+        at: crate::model::workspace::quick_actions::PressedAt::TopBar,
+        anchor,
+        pinned: true,
+        selected: None,
+    });
+    w.win_mut().quick_more = Some(crate::model::workspace::quick_actions::MoreMenu {
+        from: crate::model::workspace::quick_actions::MoreAnchor::TopBar,
+        anchor,
+        selected: None,
+        flyout: None,
+    });
     w.press_sandbox(SandboxHit::Stop);
     assert!(w.machines.starred_now().is_err(), "optimistic Stop must keep host launches blocked until settled");
     assert!(w.win().new_tab_menu.is_none(), "routing change must close stale new-tab menu");
+    assert!(w.win().quick_group.is_none() && w.win().quick_more.is_none(), "routing change must close quick menus");
 
     // Settling Stop to Off rejects stale mount removal, and a clone RPC started while
     // running that fails without a watch snapshot restores routing on completion.

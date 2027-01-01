@@ -77,22 +77,21 @@ fn draw_mount_list(ctx: &mut CardCtx, mut y: f32) -> f32 {
             host_path: mount.host_path.clone(),
         }));
         let rm = draw_action_button(ctx, (ctx.right, y + 1.0), rm_label, rm_target, false);
-        let line = if *pending {
-            format!("/workspace/{}  ←  {} ({})", mount.guest_name, mount.host_path, pending_tag.text())
-        } else {
-            format!("/workspace/{}  ←  {}", mount.guest_name, mount.host_path)
+        let badge = pending.then_some(pending_tag.text());
+        let style = MountRowStyle {
+            y,
+            avail_w: (rm.x - ctx.left - 8.0).max(0.0),
+            path_colour: text_colour,
+            badge_colour: accent,
         };
-        let fit = ctx.ink.fonts.fit(Face::Mono, ctx.small, &line, (rm.x - ctx.left - 8.0).max(0.0));
-        let shown = ctx.ink.look.show(Theirs::path(fit));
-        text(ctx.ink.s, ctx.ink.fonts, Face::Mono, ctx.small, ctx.left, y, ROW, text_colour, shown);
+        draw_mount_path_row(ctx, mount, badge, style);
         y += ROW;
     }
     let active_tag = ctx.ink.look.show(msg::mount_active_until_restart());
     for mount in &display.removed_still_active {
-        let line = format!("/workspace/{}  ←  {} ({})", mount.guest_name, mount.host_path, active_tag.text());
-        let fit = ctx.ink.fonts.fit(Face::Mono, ctx.small, &line, (ctx.right - ctx.left).max(0.0));
-        let shown = ctx.ink.look.show(Theirs::path(fit));
-        text(ctx.ink.s, ctx.ink.fonts, Face::Mono, ctx.small, ctx.left, y, ROW, accent, shown);
+        let style =
+            MountRowStyle { y, avail_w: (ctx.right - ctx.left).max(0.0), path_colour: accent, badge_colour: accent };
+        draw_mount_path_row(ctx, mount, Some(active_tag.text()), style);
         y += ROW;
     }
     if display.unknown_live {
@@ -103,6 +102,38 @@ fn draw_mount_list(ctx: &mut CardCtx, mut y: f32) -> f32 {
         y += ROW;
     }
     y
+}
+
+struct MountRowStyle {
+    y: f32,
+    avail_w: f32,
+    path_colour: crate::model::theme::Rgba,
+    badge_colour: crate::model::theme::Rgba,
+}
+
+fn draw_mount_path_row(
+    ctx: &mut CardCtx,
+    mount: &crate::model::sandbox::SandboxMount,
+    badge: Option<&str>,
+    style: MountRowStyle,
+) {
+    let base = format!("/workspace/{}  ←  {}", mount.guest_name, mount.host_path);
+    let Some(tag) = badge else {
+        let fit = ctx.ink.fonts.fit(Face::Mono, ctx.small, &base, style.avail_w);
+        let shown = ctx.ink.look.show(Theirs::path(fit));
+        text(ctx.ink.s, ctx.ink.fonts, Face::Mono, ctx.small, ctx.left, style.y, ROW, style.path_colour, shown);
+        return;
+    };
+    let status = format!("({tag})");
+    let status_w = ctx.ink.fonts.measure(Face::Ui, ctx.small, &status);
+    let path_budget = (style.avail_w - status_w - 6.0).max(0.0);
+    let fit = ctx.ink.fonts.fit(Face::Mono, ctx.small, &base, path_budget);
+    let path_w = ctx.ink.fonts.measure(Face::Mono, ctx.small, &fit);
+    let shown_path = ctx.ink.look.show(Theirs::path(fit));
+    text(ctx.ink.s, ctx.ink.fonts, Face::Mono, ctx.small, ctx.left, style.y, ROW, style.path_colour, shown_path);
+    let badge_x = (ctx.left + path_w + 6.0).min((ctx.left + style.avail_w - status_w).max(ctx.left));
+    let shown_badge = ctx.ink.look.show(Theirs::typed(status));
+    text(ctx.ink.s, ctx.ink.fonts, Face::Ui, ctx.small, badge_x, style.y, ROW, style.badge_colour, shown_badge);
 }
 
 pub(super) fn draw_effective_network_note(ctx: &mut CardCtx, note_y: f32, next_y: f32) -> f32 {

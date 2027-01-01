@@ -245,7 +245,10 @@ impl SandboxModel {
             Some(eff) if eff != NetworkMode::Unknown => eff != self.config.network,
             _ => matches!(
                 self.phase,
-                SandboxPhase::Running | SandboxPhase::SupervisorUnreachable | SandboxPhase::IdentityMismatch
+                SandboxPhase::Running
+                    | SandboxPhase::SupervisorUnreachable
+                    | SandboxPhase::IdentityMismatch
+                    | SandboxPhase::Unknown
             ),
         }
     }
@@ -262,6 +265,7 @@ impl SandboxModel {
                     | SandboxPhase::IdentityMismatch
                     | SandboxPhase::RecoveryRequired
                     | SandboxPhase::Error
+                    | SandboxPhase::Unknown
             )
     }
 
@@ -269,7 +273,8 @@ impl SandboxModel {
     pub fn mount_display(&self) -> MountDisplay {
         let potentially_live = self.is_potentially_live();
         let unknown_live = potentially_live && self.effective_mounts.is_none();
-        let live = if potentially_live { self.effective_mounts.as_deref() } else { None };
+        let live =
+            if potentially_live || self.effective_mounts.is_some() { self.effective_mounts.as_deref() } else { None };
         let configured = self
             .config
             .mounts
