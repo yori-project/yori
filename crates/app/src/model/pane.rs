@@ -335,6 +335,11 @@ impl Pane {
         }
     }
 
+    #[cfg(test)]
+    pub(crate) fn clipboard_writes_enabled(&self) -> bool {
+        self.setup.clipboard_writes
+    }
+
     /// Scroll the pane's own view of its screen by `rows` (up is
     /// negative); output then doesn't move it until it's back at the
     /// bottom (each client's own scroll).

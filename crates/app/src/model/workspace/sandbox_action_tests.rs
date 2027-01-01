@@ -292,6 +292,60 @@ fn cached_sandbox_id_guards_clipboard_without_reclassifying_ordinary_machine() {
         "stale cached sandbox_id must NOT reclassify an ordinary MachineList entry as a sandbox"
     );
     assert!(w.machines.sandbox_id.is_none());
+
+    // Open a pane on `ordinary` while cached `verified_id` restricts clipboard, then clear cache
+    // via an authoritative Off snapshot with no generation; existing pane clipboard must unlock.
+    w.setup.clipboard_writes = true;
+    {
+        let m = w.machines.get_mut(&ordinary).unwrap();
+        (m.reach, m.listed) = (crate::model::machines::Reach::Local, true);
+    }
+    w.machines.set_star(&ordinary);
+    w.new_session(crate::model::run::Run::Shell).unwrap();
+    let pid = *w.panes.keys().next().expect("pane opened on ordinary machine");
+    assert!(!w.panes.get(&pid).unwrap().clipboard_writes_enabled());
+    let mut off = super::super::sandbox::tests::running_state("");
+    off.phase = SandboxPhase::Off;
+    off.generation = None;
+    off.state_rev = 1;
+    w.on_sandbox(SandboxNotice::State(Box::new(off)));
+    assert!(w.sandbox.verified_id.is_none());
+    assert!(
+        w.panes.get(&pid).unwrap().clipboard_writes_enabled(),
+        "existing pane clipboard writes must re-enable once stale cached verified_id clears"
+    );
+}
+
+#[test]
+fn discarded_mount_before_reconnect_snapshot_survives_cleared_operation_baseline() {
+    let mut w = super::super::sandbox::tests::test_workspace();
+    let running = |fp: &str| super::super::sandbox::tests::running_state(fp);
+    w.on_sandbox(SandboxNotice::Connected(1, 1));
+    let mut gen1 = running("1111111111111111");
+    gen1.generation = Some(1);
+    gen1.state_rev = 1;
+    gen1.last_operation =
+        Some(crate::model::sandbox::OperationOutcome { id: 1, kind: SandboxOperation::Start, ok: true, error: None });
+    w.on_sandbox(SandboxNotice::State(Box::new(gen1.clone())));
+
+    let target = w.sandbox_mount_target().unwrap();
+    w.submit_sandbox_mount_for("/tmp/proj".into(), target);
+    w.on_sandbox(SandboxNotice::Disconnected);
+    // Discarded arrives BEFORE the replacement daemon's first snapshot (which has last_operation: None).
+    w.on_sandbox(SandboxNotice::Discarded(SandboxFeedback::MountTargetChanged));
+    assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::MountTargetChanged));
+
+    w.on_sandbox(SandboxNotice::Connected(2, 2));
+    let mut fresh = running("1111111111111111");
+    fresh.generation = Some(1);
+    fresh.state_rev = 1;
+    fresh.last_operation = None;
+    w.on_sandbox(SandboxNotice::State(Box::new(fresh)));
+    assert_eq!(
+        w.sandbox.feedback,
+        Some(SandboxFeedback::MountTargetChanged),
+        "discarded mount feedback must survive a reconnect snapshot with last_operation: None"
+    );
 }
 
 #[test]

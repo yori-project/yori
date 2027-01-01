@@ -111,13 +111,11 @@ impl Workspace {
     fn apply_unavailable_feedback(&mut self, why: Option<String>, terminal: bool) {
         match why.filter(|s| !s.is_empty()) {
             Some(msg) => {
-                self.sandbox.detail = msg.clone();
-                self.sandbox.feedback = Some(SandboxFeedback::Error(msg.clone()));
-                self.sandbox.last_problem = Some(msg);
+                (self.sandbox.detail, self.sandbox.feedback, self.sandbox.last_problem) =
+                    (msg.clone(), Some(SandboxFeedback::Error(msg.clone())), Some(msg));
             }
             None => {
-                self.sandbox.detail.clear();
-                self.sandbox.last_problem = None;
+                (self.sandbox.detail, self.sandbox.last_problem) = (String::new(), None);
                 self.sandbox.feedback =
                     Some(if terminal { SandboxFeedback::WatchStopped } else { SandboxFeedback::Reconnecting });
             }
@@ -171,9 +169,7 @@ impl Workspace {
             (None, None, None);
         self.reset_sandbox_connection_state();
         (self.sandbox.phase, self.sandbox.detail) = (SandboxPhase::Unsupported, why);
-        self.sync_sandbox_machine_state();
-        self.restore_if_ready();
-        self.try_open_deferred_default_shell();
+        (self.sync_sandbox_machine_state(), self.restore_if_ready(), self.try_open_deferred_default_shell());
     }
 
     fn on_sandbox_failed(&mut self, err: String) {
@@ -234,7 +230,6 @@ impl Workspace {
         self.sandbox.pending_rpcs = self.sandbox.pending_rpcs.saturating_sub(1);
         true
     }
-
     pub(super) fn restore_authoritative_sandbox_state(&mut self) {
         if let Some(auth) = self.sandbox.last_authoritative.clone() {
             self.apply_sandbox_snapshot_fields(&auth);
@@ -299,12 +294,12 @@ impl Workspace {
             self.sandbox.feedback = None;
         }
         match (&state.last_operation, &self.sandbox.last_seen_operation) {
-            (Some(incoming), Some(prev)) if incoming == prev => {
-                self.sandbox.seen_operation_id = incoming.id;
-            }
+            (Some(incoming), Some(prev)) if incoming == prev => self.sandbox.seen_operation_id = incoming.id,
             (None, Some(_)) => {
                 self.sandbox.last_seen_operation = None;
-                self.sandbox.feedback = None;
+                if self.sandbox.feedback.as_ref().is_some_and(is_operation_feedback) {
+                    self.sandbox.feedback = None;
+                }
             }
             _ => {}
         }
@@ -351,8 +346,11 @@ impl Workspace {
                 self.sandbox.id_authoritative = true;
             }
         }
-        if prev_id != self.sandbox.verified_id || prev_auth != self.sandbox.id_authoritative {
+        if prev_id != self.sandbox.verified_id {
             self.layout_changed = true;
+            self.enforce_sandbox_clipboard_guard();
+        } else {
+            self.layout_changed |= prev_auth != self.sandbox.id_authoritative;
         }
     }
 
@@ -369,8 +367,8 @@ impl Workspace {
                 || showing_prev
                 || !matches!(self.sandbox.feedback, Some(SandboxFeedback::Error(_)))
             {
-                self.sandbox.feedback = Some(SandboxFeedback::Error(first.clone()));
-                self.sandbox.last_problem = Some(first);
+                (self.sandbox.feedback, self.sandbox.last_problem) =
+                    (Some(SandboxFeedback::Error(first.clone())), Some(first));
             }
             return;
         }
@@ -380,7 +378,15 @@ impl Workspace {
         self.sandbox.last_problem = None;
     }
 }
-
+fn is_operation_feedback(fb: &SandboxFeedback) -> bool {
+    matches!(
+        fb,
+        SandboxFeedback::Running
+            | SandboxFeedback::Stopped
+            | SandboxFeedback::DiskReset
+            | SandboxFeedback::ImageRepaired
+    )
+}
 fn state_acknowledges_operation(state: &SandboxState, op_id: u64) -> bool {
     state.active_operation.as_ref().is_some_and(|a| a.id >= op_id)
         || state.last_operation.as_ref().is_some_and(|o| o.id >= op_id)
