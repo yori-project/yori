@@ -135,6 +135,8 @@ pub enum SandboxFeedback {
     MountTargetChanged,
     /// A queued sandbox request was discarded before dispatch due to a connection change.
     RequestDiscarded,
+    /// Daemon connection dropped after a sandbox mutation was dispatched; outcome unknown.
+    RequestOutcomeUnknown,
     /// Selected host folder path could not be represented as UTF-8.
     InvalidFolderPath,
     /// Sandbox action attempted while not connected to this machine's daemon.

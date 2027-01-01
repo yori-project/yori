@@ -1738,3 +1738,55 @@ fn failed_lifecycle_op_keeps_existing_problem_primary_and_surfaces_op_as_seconda
     assert_eq!(w.sandbox.secondary_feedback(), None);
     assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::Error("missing mount /Volumes/ext".into())));
 }
+
+#[test]
+fn keyboard_split_menu_paths_disconnected_mutation_and_clone_warning_across_config_edit() {
+    use crate::model::quick_actions::{Builtin, Placed, Surface};
+    use crate::model::sandbox::{
+        HostVisibility, NetworkMode, SandboxConfigPatch, SandboxEffect, SandboxFeedback, SandboxNotice,
+    };
+    use crate::model::workspace::quick_actions::{PressedAt, QuickTarget};
+    let (mut w, pane) = crate::model::workspace::tests::connected_one();
+    w.panes.get_mut(&pane).unwrap().folder = Some("/tmp/host-proj".into());
+    let (sb_fp, sb_id) = ("2222222222222222", crate::model::machines::MachineId::new("2222222222222222"));
+    w.on_machines(vec![sandbox_machine(sb_fp)]);
+    w.sandbox.visibility = HostVisibility::SandboxOnly;
+    w.on_sandbox(SandboxNotice::Connected(1, 1));
+    let mut running = running_state(1, 2, "k2", vec![], vec![]);
+    (running.config.enabled, running.verified_fingerprint) = (true, sb_fp.into());
+    w.on_sandbox(SandboxNotice::State(Box::new(running)));
+    // Keyboard Command::SplitDown on focused host pane must also be blocked in SandboxOnly.
+    assert!(w.run(crate::model::commands::Command::SplitDown, &[]).is_err());
+
+    // Sandbox NewTabMenu path actions must reject host-pane folder.
+    w.quick_actions.file.surfaces = crate::model::quick_actions::parse(
+        &format!("[surfaces]\nnew_tab_menu = [\"{}\"]\n", Placed::Builtin(Builtin::OpenEditor).word()),
+        &crate::model::quick_actions::Surfaces::default(),
+    )
+    .unwrap()
+    .surfaces;
+    let ed = w
+        .quick_buttons(Surface::NewTabMenu, &PressedAt::NewTabMenu(sb_id))
+        .into_iter()
+        .find(|b| b.placed == Placed::Builtin(Builtin::OpenEditor))
+        .unwrap();
+    assert_eq!(ed.target, QuickTarget::Unresolved);
+    assert!(ed.dimmed.is_some());
+
+    // Displayed CloneOutcomeUnknown survives an unrelated Network config edit.
+    w.sandbox.set_feedback(Some(SandboxFeedback::CloneOutcomeUnknown), Some((Some(2), Some("k2".into()))));
+    w.sandbox.prepare_queued_effect(&SandboxEffect::PatchConfig(SandboxConfigPatch {
+        network: Some(NetworkMode::Offline),
+        ..Default::default()
+    }));
+    w.on_sandbox(SandboxNotice::Settled(Some(Box::new(running_state(2, 2, "k2", vec![], vec![])))));
+    assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::CloneOutcomeUnknown));
+
+    // Disconnected mutation notice survives reconnect until dismissed.
+    w.sandbox.set_feedback(None, None);
+    w.sandbox.record_disconnected_feedback(Some(SandboxFeedback::RequestOutcomeUnknown), true);
+    w.on_sandbox(SandboxNotice::Disconnected);
+    w.on_sandbox(SandboxNotice::Connected(2, 2));
+    w.on_sandbox(SandboxNotice::State(Box::new(running_state(3, 2, "k2", vec![], vec![]))));
+    assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::RequestOutcomeUnknown));
+}

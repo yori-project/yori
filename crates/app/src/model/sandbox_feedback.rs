@@ -60,17 +60,16 @@ impl SandboxModel {
         if self.pending_clone_feedback.is_some() {
             return;
         }
+        let Some(fb) = self.feedback.clone() else { return };
         let is_clone_outcome = matches!(
-            self.feedback,
-            Some(
-                SandboxFeedback::Cloned { .. }
-                    | SandboxFeedback::CloneOutcomeUnknown
-                    | SandboxFeedback::Error(_)
-                    | SandboxFeedback::OperationFailed
-            )
+            fb,
+            SandboxFeedback::Cloned { .. }
+                | SandboxFeedback::CloneOutcomeUnknown
+                | SandboxFeedback::Error(_)
+                | SandboxFeedback::OperationFailed
         );
-        if is_clone_outcome && let (Some(fb), Some(target)) = (self.feedback.clone(), self.feedback_target.clone()) {
-            (self.pending_clone_feedback, self.pending_clone_target) = (Some(fb), Some(target));
+        if is_clone_outcome && (self.feedback_target.is_some() || matches!(fb, SandboxFeedback::CloneOutcomeUnknown)) {
+            (self.pending_clone_feedback, self.pending_clone_target) = (Some(fb), self.feedback_target.clone());
         }
     }
 
@@ -129,6 +128,9 @@ impl SandboxModel {
         }
         if self.feedback_rpc_scope.as_ref().is_some_and(Option::is_some) {
             self.stash_displayed_rpc_failure();
+        }
+        if matches!(kind, PendingRpcKind::Config(_)) {
+            self.stash_displayed_clone_feedback();
         }
         self.prune_deferred_refusals(&kind);
         if !matches!(kind, PendingRpcKind::Config(_)) {

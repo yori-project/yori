@@ -273,6 +273,11 @@ impl Workspace {
 
     /// ⌘D and ⌘⇧D: a new terminal beside the focused pane, in its session.
     pub(in super::super) fn split(&mut self, axis: Axis) -> Result<(), Said> {
+        if self.machines.local_launch_blocked()
+            && self.focused_key().is_some_and(|(place, _, _)| &place.machine == self.machines.local_id())
+        {
+            return Err(crate::language::messages::sandbox::not_ready().into());
+        }
         self.split_running(axis, Run::Shell)
     }
 

@@ -339,6 +339,11 @@ impl Workspace {
         if let Some(pane) = spot.pane {
             return self.pane_folder(pane).ok_or_else(|| "this pane's folder isn't known yet".into());
         }
+        if spot.new_tab_menu {
+            let pane =
+                self.resolved_action_pane(spot).ok_or_else(|| format!("there's no focused terminal on {}", spot.on))?;
+            return self.pane_folder(pane).ok_or_else(|| "this pane's folder isn't known yet".into());
+        }
         let there = self.quick_focused_terminal().is_some() || spot.machine == *self.machines.local_id();
         there.then(|| self.focused_folder()).flatten().ok_or_else(|| "this pane's folder isn't known yet".into())
     }

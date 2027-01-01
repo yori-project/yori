@@ -172,6 +172,7 @@ pub(super) fn draw_feedback(ctx: &mut CardCtx, y: f32) -> f32 {
         | SandboxFeedback::CloneOutcomeUnknown
         | SandboxFeedback::MountTargetChanged
         | SandboxFeedback::RequestDiscarded
+        | SandboxFeedback::RequestOutcomeUnknown
         | SandboxFeedback::InvalidFolderPath
         | SandboxFeedback::NotConnected
         | SandboxFeedback::WatchStopped),
@@ -245,6 +246,7 @@ fn feedback_shown(fb: &SandboxFeedback, look: &Look) -> (crate::model::theme::Rg
         SandboxFeedback::CloneOutcomeUnknown => (ui.needs_you_text, look.show(msg::clone_outcome_unknown())),
         SandboxFeedback::MountTargetChanged => (ui.needs_you_text, look.show(msg::mount_target_changed())),
         SandboxFeedback::RequestDiscarded => (ui.needs_you_text, look.show(msg::request_discarded())),
+        SandboxFeedback::RequestOutcomeUnknown => (ui.needs_you_text, look.show(msg::request_outcome_unknown())),
         SandboxFeedback::InvalidFolderPath => (ui.needs_you_text, look.show(msg::invalid_folder_path())),
         SandboxFeedback::NotConnected => (ui.needs_you_text, look.show(msg::not_connected())),
         SandboxFeedback::OperationFailed => (ui.needs_you_text, look.show(msg::feedback_operation_failed())),
