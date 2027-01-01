@@ -269,3 +269,34 @@ fn clone_disconnect_preserves_unknown_outcome_and_pending_rpc_refreshes_effectiv
         "unknown clone outcome must survive disconnect and reconnect"
     );
 }
+
+#[test]
+fn supervisor_unreachable_keeps_sandbox_only_blocked_and_stale_clone_reply_preserves_outcome() {
+    let mut w = super::super::sandbox::tests::test_workspace();
+    w.sandbox.visibility = crate::model::sandbox::HostVisibility::SandboxOnly;
+    w.on_sandbox(SandboxNotice::Connected(1, 1));
+    let mut unreach = running_gen1();
+    unreach.phase = SandboxPhase::SupervisorUnreachable;
+    unreach.verified_fingerprint.clear();
+    w.on_sandbox(SandboxNotice::State(Box::new(unreach)));
+    assert!(w.machines.sandbox_blocks_local_launch, "SupervisorUnreachable must keep SandboxOnly off host");
+
+    let mut gen1 = running_gen1();
+    gen1.state_rev = 2;
+    w.on_sandbox(SandboxNotice::State(Box::new(gen1.clone())));
+    let target = w.sandbox_clone_target().unwrap();
+    w.submit_sandbox_clone_for("/tmp/repo".into(), target);
+    w.on_sandbox(SandboxNotice::Unavailable("watch hiccup".into()));
+    w.on_sandbox(SandboxNotice::Cloned(
+        Ok(crate::model::sandbox::SandboxCloned {
+            guest_path: "/home/yori/projects/repo".into(),
+            method: "git".into(),
+        }),
+        Some(1),
+        Some("yori-key-1".into()),
+    ));
+    w.on_sandbox(SandboxNotice::Connected(2, 2));
+    gen1.state_rev = 3;
+    w.on_sandbox(SandboxNotice::State(Box::new(gen1)));
+    assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::CloneOutcomeUnknown));
+}

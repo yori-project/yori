@@ -261,7 +261,7 @@ fn sandbox_phase_awaiting_routing(sb: &super::super::sandbox::SandboxModel) -> b
     match sb.phase {
         SandboxPhase::Starting | SandboxPhase::Authenticating => true,
         SandboxPhase::Stopping => sb.busy || sb.active_operation.is_some(),
-        SandboxPhase::Unknown => sb.config.enabled,
+        SandboxPhase::Unknown | SandboxPhase::SupervisorUnreachable => sb.config.enabled,
         SandboxPhase::Running => sb.config.enabled && sb.live_verified_id.is_none(),
         _ => false,
     }

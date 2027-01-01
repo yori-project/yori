@@ -266,6 +266,35 @@ impl SandboxModel {
         };
         true
     }
+    /// Preserve a clone outcome that settled after a watch interruption instead of dropping it.
+    pub fn record_stale_clone_outcome(
+        &mut self,
+        result: Result<SandboxCloned, String>,
+        target: (Option<u64>, Option<String>),
+        target_matches: bool,
+    ) {
+        if self.watch_stopped {
+            return;
+        }
+        let fb = match result {
+            Ok(out) if self.snapshot_received && target_matches => {
+                if !self.feedback.as_ref().is_some_and(SandboxFeedback::is_error) {
+                    (self.feedback, self.feedback_target) =
+                        (Some(SandboxFeedback::Cloned { guest_path: out.guest_path }), Some(target));
+                }
+                return;
+            }
+            Ok(_) => SandboxFeedback::CloneOutcomeUnknown,
+            Err(_) if self.snapshot_received && self.feedback.is_some() => return,
+            Err(err) => SandboxFeedback::Error(err),
+        };
+        if !self.snapshot_received || self.feedback.as_ref().is_some_and(SandboxFeedback::is_error) {
+            self.pending_discarded_feedback = Some(fb.clone());
+        }
+        if !self.feedback.as_ref().is_some_and(SandboxFeedback::is_error) {
+            (self.feedback, self.feedback_target) = (Some(fb), None);
+        }
+    }
     /// Build an indeterminate progress indicator for optimistic UI states.
     pub fn indeterminate(stage: ProgressStage, label: &str) -> SandboxProgress {
         SandboxProgress { stage, label: label.into(), downloaded_bytes: None, total_bytes: None }

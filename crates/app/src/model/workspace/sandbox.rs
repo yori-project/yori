@@ -200,7 +200,8 @@ impl Workspace {
         target: (Option<u64>, Option<String>),
     ) {
         if !self.finish_pending_rpc() {
-            return;
+            let matches = self.clone_target_matches(target.0, target.1.as_deref());
+            return self.sandbox.record_stale_clone_outcome(result, target, matches);
         }
         if self.sandbox.pending_rpcs == 0 {
             if let Some(ws) = self.sandbox.pending_watch_state.take() {
@@ -387,11 +388,9 @@ impl Workspace {
         }
     }
 }
-fn state_acknowledges_operation(state: &SandboxState, op_id: u64) -> bool {
-    state.active_operation.as_ref().is_some_and(|a| a.id >= op_id)
-        || state.last_operation.as_ref().is_some_and(|o| o.id >= op_id)
+fn state_acknowledges_operation(s: &SandboxState, id: u64) -> bool {
+    s.active_operation.as_ref().is_some_and(|a| a.id >= id) || s.last_operation.as_ref().is_some_and(|o| o.id >= id)
 }
-
 #[cfg(test)]
 #[path = "sandbox_startup_tests.rs"]
 mod startup_tests;
