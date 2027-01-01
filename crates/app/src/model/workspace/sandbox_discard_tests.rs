@@ -282,11 +282,15 @@ fn supervisor_unreachable_keeps_sandbox_only_blocked_and_stale_clone_reply_prese
     assert!(w.machines.sandbox_blocks_local_launch, "SupervisorUnreachable must keep SandboxOnly off host");
     unreach.phase = SandboxPhase::IdentityMismatch;
     unreach.state_rev = 2;
-    w.on_sandbox(SandboxNotice::State(Box::new(unreach)));
+    w.on_sandbox(SandboxNotice::State(Box::new(unreach.clone())));
     assert!(w.machines.sandbox_blocks_local_launch, "IdentityMismatch must keep SandboxOnly off host");
+    (unreach.phase, unreach.state_rev, unreach.effective_network) = (SandboxPhase::RecoveryRequired, 3, None);
+    w.on_sandbox(SandboxNotice::State(Box::new(unreach)));
+    assert!(w.machines.sandbox_blocks_local_launch, "RecoveryRequired must keep SandboxOnly off host");
+    assert!(w.sandbox.has_effective_network_note(), "RecoveryRequired with unknown network must warn");
 
     let mut gen1 = running_gen1();
-    gen1.state_rev = 3;
+    gen1.state_rev = 4;
     w.on_sandbox(SandboxNotice::State(Box::new(gen1.clone())));
     let target = w.sandbox_clone_target().unwrap();
     w.submit_sandbox_clone_for("/tmp/repo".into(), target);

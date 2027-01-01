@@ -243,13 +243,7 @@ impl SandboxModel {
         }
         match self.effective_network {
             Some(eff) if eff != NetworkMode::Unknown => eff != self.config.network,
-            _ => matches!(
-                self.phase,
-                SandboxPhase::Running
-                    | SandboxPhase::SupervisorUnreachable
-                    | SandboxPhase::IdentityMismatch
-                    | SandboxPhase::Unknown
-            ),
+            _ => self.is_potentially_live(),
         }
     }
     /// True when the VM may currently be running and live policy matters.
