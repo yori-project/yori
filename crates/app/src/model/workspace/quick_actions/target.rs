@@ -125,7 +125,7 @@ impl Workspace {
     /// pane to still exist in the layout and a `+` menu pane to belong to `spot.machine`.
     pub(super) fn resolved_action_pane(&self, spot: &Spot) -> Option<PaneId> {
         if let Some(pane) = spot.pane {
-            return self.layout.tab_of(pane).map(|_| pane);
+            return (self.layout.window_of_pane(pane) == Some(self.layout.current())).then_some(pane);
         }
         if spot.new_tab_menu {
             return self

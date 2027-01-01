@@ -237,13 +237,13 @@ impl Workspace {
         if let Some(row) = &spot.row {
             return self.refused_on(&spot.machine).map(said).or_else(|| row.folder.as_ref().err().cloned());
         }
-        if let Some(pane) = self.resolved_action_pane(spot) {
+        if let Some(pane) = spot.pane {
             return self
                 .refused_on(&spot.machine)
                 .map(said)
                 .or_else(|| self.pane_folder(pane).is_none().then(|| "this pane's folder isn't known yet".into()));
         }
-        if spot.new_tab_menu {
+        if spot.new_tab_menu && self.resolved_action_pane(spot).is_none() {
             return Some(format!("there's no focused terminal on {}", spot.on));
         }
         self.changes_refused().map(said)

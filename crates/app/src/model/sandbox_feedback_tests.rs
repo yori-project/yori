@@ -1711,3 +1711,30 @@ fn closed_pane_bar_and_changes_menu_reject_stale_targets_and_secondary_feedback_
     assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::Error("permission denied".into())));
     let _ = local_id;
 }
+
+#[test]
+fn failed_lifecycle_op_keeps_existing_problem_primary_and_surfaces_op_as_secondary() {
+    use crate::model::sandbox::{OperationOutcome, SandboxFeedback, SandboxHit, SandboxNotice, SandboxOperation};
+    let mut w = connected_local_workspace();
+    w.on_sandbox(SandboxNotice::Connected(1, 1));
+    let mut prob = running_state(1, 2, "k2", vec![], vec![]);
+    prob.problems = vec!["missing mount /Volumes/ext".into()];
+    w.on_sandbox(SandboxNotice::State(Box::new(prob.clone())));
+    assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::Error("missing mount /Volumes/ext".into())));
+
+    // Next snapshot repeats the same problem AND reports a newly failed Start operation.
+    prob.state_rev = 2;
+    prob.last_operation = Some(OperationOutcome {
+        id: 2,
+        kind: SandboxOperation::Start,
+        ok: false,
+        error: Some("start failed: disk full".into()),
+    });
+    w.on_sandbox(SandboxNotice::State(Box::new(prob)));
+    assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::Error("missing mount /Volumes/ext".into())));
+    assert!(w.sandbox.feedback_from_problem);
+    assert_eq!(w.sandbox.secondary_feedback(), Some(&SandboxFeedback::Error("start failed: disk full".into())));
+    w.press_sandbox(SandboxHit::DismissSecondaryFeedback);
+    assert_eq!(w.sandbox.secondary_feedback(), None);
+    assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::Error("missing mount /Volumes/ext".into())));
+}

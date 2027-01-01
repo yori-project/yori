@@ -369,6 +369,7 @@ impl Workspace {
         if let Some(first) = problems.into_iter().next() {
             if prev.as_deref() != Some(first.as_str())
                 || showing_prev
+                || applied_outcome
                 || !self.sandbox.feedback.as_ref().is_some_and(SandboxFeedback::is_error)
             {
                 self.sandbox.set_problem_feedback(first);
