@@ -27,6 +27,28 @@ impl Workspace {
         effective
     }
 
+    /// Force OSC 52 clipboard writes off immediately on any sandbox or
+    /// unclassified-remote pane, even while its window is still awaiting fonts.
+    pub(super) fn restrict_sandbox_clipboard_immediately(&mut self) {
+        let ids: Vec<_> = self
+            .panes
+            .iter()
+            .filter(|(_, p)| {
+                p.setup.clipboard_writes
+                    && (self.is_sandbox_machine(&p.machine)
+                        || (!self.machines.listed && &p.machine != self.machines.local_id()))
+            })
+            .map(|(id, _)| *id)
+            .collect();
+        for id in ids {
+            if let Some(p) = self.panes.get_mut(&id) {
+                let mut setup = p.setup.clone();
+                setup.clipboard_writes = false;
+                p.set_setup(&setup);
+            }
+        }
+    }
+
     /// The current window's defaults, including panes it opens later.
     #[cfg(test)]
     pub fn set_screen_setup(&mut self, setup: ScreenSetup) {

@@ -107,6 +107,9 @@ impl SandboxModel {
                 self.stash_displayed_rpc_failure();
             }
             self.stash_displayed_outcome_unknown();
+            if matches!(self.feedback, Some(SandboxFeedback::CloneOutcomeUnknown)) {
+                self.stash_displayed_clone_feedback();
+            }
             let fb = match outcome.error.filter(|e| !e.trim().is_empty()) {
                 Some(err) => SandboxFeedback::Error(err),
                 None => SandboxFeedback::OperationFailed,
@@ -115,7 +118,12 @@ impl SandboxModel {
             self.feedback_op_id = Some(outcome.id);
             return true;
         }
-        if has_scoped_refusal || self.feedback == Some(SandboxFeedback::RequestOutcomeUnknown) {
+        if has_scoped_refusal
+            || matches!(
+                self.feedback,
+                Some(SandboxFeedback::RequestOutcomeUnknown | SandboxFeedback::CloneOutcomeUnknown)
+            )
+        {
             return true;
         }
         self.set_feedback(operation_success_feedback(outcome.kind), None);

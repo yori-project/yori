@@ -18,12 +18,14 @@ pub enum QuickTarget {
     Machine(MachineId),
     /// Sends a snippet command directly into this specific terminal pane and terminal instance.
     SendTo(PaneId, Option<yori_client::TerminalId>),
-    /// Opens a new terminal/split on `machine`, bound to any inherited pane and folder.
+    /// Opens a new terminal/split on `machine`, bound to any inherited pane, session, and folder.
     Launch {
         /// Target machine where the new terminal or split starts.
         machine: MachineId,
         /// Inherited focused/split pane when opening beside or inside its session.
         pane: Option<PaneId>,
+        /// Inherited session of `pane` when launching in an existing session.
+        session: Option<yori_client::SessionId>,
         /// Inherited working folder when launch depends on a pane or sidebar row folder.
         folder: Option<PathBuf>,
     },
@@ -47,9 +49,10 @@ impl QuickTarget {
             QuickTarget::SendTo(p, t) => {
                 format!("send:{}:{}", p.0, t.as_ref().map_or(String::new(), ToString::to_string))
             }
-            QuickTarget::Launch { machine, pane, folder } => format!(
-                "launch:{machine}:{}:{}",
+            QuickTarget::Launch { machine, pane, session, folder } => format!(
+                "launch:{machine}:{}:{}:{}",
                 pane.map_or(0, |p| p.0),
+                session.as_ref().map_or(String::new(), ToString::to_string),
                 folder.as_ref().map(|p| p.to_string_lossy()).unwrap_or_default()
             ),
             QuickTarget::Pane(p) => format!("p:{}", p.0),
@@ -94,15 +97,16 @@ impl Workspace {
             let folder = (row.surface != crate::model::quick_actions::Surface::Machine)
                 .then(|| row.folder.clone().ok())
                 .flatten();
-            return QuickTarget::Launch { machine, pane: None, folder };
+            return QuickTarget::Launch { machine, pane: None, session: None, folder };
         }
         if machine == spot.machine {
             let pane = self.resolved_action_pane(spot);
+            let session = pane.and_then(|p| self.place_of_pane(p)).map(|place| place.session.clone());
             let folder =
                 pane.and_then(|p| self.panes.get(&p).and_then(|pane| pane.folder.as_deref().map(PathBuf::from)));
-            return QuickTarget::Launch { machine, pane, folder };
+            return QuickTarget::Launch { machine, pane, session, folder };
         }
-        QuickTarget::Launch { machine, pane: None, folder: None }
+        QuickTarget::Launch { machine, pane: None, session: None, folder: None }
     }
 
     fn builtin_quick_target(&self, builtin: Builtin, spot: &Spot) -> QuickTarget {
@@ -117,6 +121,7 @@ impl Workspace {
                 .map_or(QuickTarget::Unresolved, |pane| QuickTarget::Launch {
                     machine: spot.machine.clone(),
                     pane: Some(pane),
+                    session: self.place_of_pane(pane).map(|place| place.session.clone()),
                     folder: self.panes.get(&pane).and_then(|p| p.folder.as_deref().map(PathBuf::from)),
                 }),
             Builtin::KeepTerminal | Builtin::Find => {

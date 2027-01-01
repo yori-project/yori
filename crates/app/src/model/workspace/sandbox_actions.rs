@@ -378,6 +378,7 @@ impl Workspace {
 
     pub(super) fn enforce_sandbox_clipboard_guard(&mut self) {
         self.sync_screens(&self.sizing_owners());
+        self.restrict_sandbox_clipboard_immediately();
     }
 }
 #[cfg(test)]

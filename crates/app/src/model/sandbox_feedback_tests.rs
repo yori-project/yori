@@ -782,7 +782,12 @@ fn unscoped_lifecycle_refusal_survives_buffered_clear_and_inline_agent_button_bi
         .expect("favourite agent button on top bar");
     assert_eq!(
         btn.target,
-        crate::model::workspace::quick_actions::QuickTarget::Launch { machine: sb_id, pane: None, folder: None }
+        crate::model::workspace::quick_actions::QuickTarget::Launch {
+            machine: sb_id,
+            pane: None,
+            session: None,
+            folder: None,
+        }
     );
 
     let mut stopped = running_state(4, 2, "", vec![], vec![]);
@@ -1391,7 +1396,12 @@ fn pane_dependent_quick_actions_bind_rendered_pane_and_reject_focus_change() {
         .unwrap();
     assert_eq!(
         drawn.target,
-        QuickTarget::Launch { machine: w.machines.local_id().clone(), pane: Some(pane_a), folder: None }
+        QuickTarget::Launch {
+            machine: w.machines.local_id().clone(),
+            pane: Some(pane_a),
+            session: w.place_of_pane(pane_a).map(|p| p.session.clone()),
+            folder: None,
+        }
     );
 
     w.run(crate::model::commands::Command::NewSession, &[]).unwrap();
@@ -1436,7 +1446,12 @@ fn split_and_folder_quick_actions_bind_rendered_pane_and_path() {
         buttons.iter().find(|b| b.placed == Placed::Panel(crate::model::quick_actions::Panel::Worktrees)).unwrap();
     assert_eq!(
         split_btn.target,
-        QuickTarget::Launch { machine: local_id.clone(), pane: Some(pane_a), folder: Some("/tmp/proj-a".into()) }
+        QuickTarget::Launch {
+            machine: local_id.clone(),
+            pane: Some(pane_a),
+            session: w.place_of_pane(pane_a).map(|p| p.session.clone()),
+            folder: Some("/tmp/proj-a".into()),
+        }
     );
     assert_eq!(pin_btn.target, QuickTarget::Path(local_id.clone(), "/tmp/proj-a".into()));
     assert_eq!(wt_btn.target, QuickTarget::Machine(local_id));
@@ -1971,4 +1986,29 @@ fn request_outcome_unknown_survives_routine_watch_updates_until_dismissed() {
     // Dismissing RequestOutcomeUnknown then advances to the deferred Cloned confirmation.
     w.sandbox.dismiss_feedback();
     assert!(matches!(w.sandbox.feedback, Some(SandboxFeedback::Cloned { .. })));
+}
+
+#[test]
+fn clone_outcome_unknown_survives_lifecycle_failure_until_dismissed() {
+    use crate::model::sandbox::{OperationOutcome, SandboxEffect, SandboxFeedback, SandboxNotice, SandboxOperation};
+    let mut w = connected_local_workspace();
+    w.on_sandbox(SandboxNotice::Connected(1, 1));
+    w.on_sandbox(SandboxNotice::State(Box::new(running_state(1, 1, "k1", vec![], vec![]))));
+    w.sandbox.prepare_queued_effect(&SandboxEffect::CloneProject {
+        host_path: std::path::PathBuf::from("/tmp/repo2"),
+        expected_generation: Some(1),
+        expected_verified_key: Some("k1".into()),
+    });
+    w.on_sandbox(SandboxNotice::CloneDisconnected(Some(1), Some("k1".into())));
+    w.on_sandbox(SandboxNotice::Disconnected);
+    w.on_sandbox(SandboxNotice::Connected(2, 2));
+    w.on_sandbox(SandboxNotice::State(Box::new(running_state(2, 1, "k1", vec![], vec![]))));
+    assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::CloneOutcomeUnknown));
+    let mut op_err = running_state(3, 1, "k1", vec![], vec![]);
+    op_err.last_operation =
+        Some(OperationOutcome { id: 3, kind: SandboxOperation::Stop, ok: false, error: Some("stop failed".into()) });
+    w.on_sandbox(SandboxNotice::State(Box::new(op_err)));
+    assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::Error("stop failed".into())));
+    w.sandbox.dismiss_feedback();
+    assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::CloneOutcomeUnknown));
 }

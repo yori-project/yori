@@ -240,10 +240,11 @@ impl Workspace {
     /// Current Jump destination key for snippet `s`, matching what [`Self::snippet_items`] emits.
     pub(super) fn snippet_jump_key(&self, s: &Snippet) -> String {
         let focused_pane = self.chosen_pane();
+        let focused_session = focused_pane.and_then(|p| self.place_of_pane(p)).map(|place| &place.session);
         let focused_folder = self.focused_folder();
         self.snippet_plan(s).map_or_else(
             |_| self.snippet_machine(s).map_or_else(|_| "unresolved".into(), |m| format!("unresolved:{}", m.as_str())),
-            |p| p.jump_key(focused_pane, focused_folder.as_deref()),
+            |p| p.jump_key(focused_pane, focused_session, focused_folder.as_deref()),
         )
     }
 

@@ -44,12 +44,18 @@ pub enum Plan {
 
 impl Plan {
     /// Stable execution-destination key for Jump selection and click validation,
-    /// including the focused pane/folder when opening in an existing session.
-    pub fn jump_key(&self, focused_pane: Option<PaneId>, focused_folder: Option<&std::path::Path>) -> String {
+    /// including the focused pane, session, and folder when opening in an existing session.
+    pub fn jump_key(
+        &self,
+        focused_pane: Option<PaneId>,
+        focused_session: Option<&yori_client::SessionId>,
+        focused_folder: Option<&std::path::Path>,
+    ) -> String {
         let place_suffix = |place: NewTabPlace| match place {
             NewTabPlace::InFocusedSession => format!(
-                ":session:{}:{}",
+                ":session:{}:{}:{}",
                 focused_pane.map_or(0, |p| p.0),
+                focused_session.map_or(String::new(), ToString::to_string),
                 focused_folder.map(|p| p.to_string_lossy()).unwrap_or_default()
             ),
             NewTabPlace::NewSession => ":new".into(),
