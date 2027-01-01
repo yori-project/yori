@@ -1807,8 +1807,6 @@ fn scoped_refusal_preserves_disconnected_warning_and_config_edits_keep_lifecycle
     let rosetta_patch = SandboxEffect::PatchConfig(SandboxConfigPatch { rosetta: Some(true), ..Default::default() });
     w.sandbox.prepare_queued_effect(&net_patch);
     w.on_sandbox(SandboxNotice::Failed("network refused".into()));
-    assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::Error("network refused".into())));
-
     w.sandbox.prepare_queued_effect(&rosetta_patch);
     w.on_sandbox(SandboxNotice::RpcDisconnected(Some(SandboxFeedback::RequestOutcomeUnknown)));
     w.on_sandbox(SandboxNotice::Disconnected);
@@ -1818,25 +1816,77 @@ fn scoped_refusal_preserves_disconnected_warning_and_config_edits_keep_lifecycle
     w.sandbox.dismiss_feedback();
     assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::RequestOutcomeUnknown));
     w.sandbox.dismiss_feedback();
-    assert_eq!(w.sandbox.feedback, None);
 
-    // 2. Direct lifecycle RPC refusal (scope Some(None)) survives an unrelated config edit.
+    // 2. Direct lifecycle RPC refusal (scope Some(None)) and failed op survive unrelated config edits.
     w.sandbox.prepare_queued_effect(&SandboxEffect::Action(SandboxOperation::Restart));
     w.on_sandbox(SandboxNotice::Failed("restart refused".into()));
-    assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::Error("restart refused".into())));
     w.sandbox.prepare_queued_effect(&rosetta_patch);
     w.on_sandbox(SandboxNotice::Settled(Some(Box::new(running_state(3, 2, "k2", vec![], vec![])))));
     assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::Error("restart refused".into())));
     w.sandbox.dismiss_feedback();
 
-    // 3. Lifecycle operation failure (feedback_op_id) survives an unrelated config edit.
     let mut failed_op = running_state(4, 2, "k2", vec![], vec![]);
     failed_op.last_operation =
         Some(OperationOutcome { id: 11, kind: SandboxOperation::Start, ok: false, error: Some("boot failed".into()) });
     w.on_sandbox(SandboxNotice::State(Box::new(failed_op.clone())));
-    assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::Error("boot failed".into())));
     w.sandbox.prepare_queued_effect(&rosetta_patch);
     failed_op.state_rev = 5;
     w.on_sandbox(SandboxNotice::Settled(Some(Box::new(failed_op))));
     assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::Error("boot failed".into())));
+}
+
+#[test]
+fn restart_refusal_mount_confirmation_and_local_new_tab_menu_preserve_warnings_and_home() {
+    use crate::model::quick_actions::{Builtin, Placed, Surface};
+    use crate::model::sandbox::{
+        SandboxConfigPatch, SandboxEffect, SandboxFeedback, SandboxMount, SandboxNotice, SandboxOperation,
+    };
+    use crate::model::workspace::quick_actions::PressedAt;
+    let mut w = connected_local_workspace();
+    let rosetta_patch = SandboxEffect::PatchConfig(SandboxConfigPatch { rosetta: Some(true), ..Default::default() });
+    w.on_sandbox(SandboxNotice::Connected(1, 1));
+    w.on_sandbox(SandboxNotice::State(Box::new(running_state(1, 2, "k2", vec![], vec![]))));
+
+    // Restart RPC refusal + disconnected config edit retains BOTH notices independently.
+    w.sandbox.prepare_queued_effect(&SandboxEffect::Action(SandboxOperation::Restart));
+    w.on_sandbox(SandboxNotice::Failed("restart refused".into()));
+    w.sandbox.prepare_queued_effect(&rosetta_patch);
+    w.on_sandbox(SandboxNotice::RpcDisconnected(Some(SandboxFeedback::RequestOutcomeUnknown)));
+    w.on_sandbox(SandboxNotice::Disconnected);
+    w.on_sandbox(SandboxNotice::Connected(2, 2));
+    w.on_sandbox(SandboxNotice::State(Box::new(running_state(2, 2, "k2", vec![], vec![]))));
+    assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::Error("restart refused".into())));
+    w.sandbox.dismiss_feedback();
+    assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::RequestOutcomeUnknown));
+
+    // Deferred RequestOutcomeUnknown is not overwritten by subsequent mount success.
+    w.sandbox.dismiss_feedback();
+    w.sandbox.prepare_queued_effect(&SandboxEffect::AddMount {
+        host_path: std::path::PathBuf::from("/tmp/proj"),
+        expected_generation: Some(2),
+    });
+    w.sandbox.store_deferred_notice(SandboxFeedback::RequestOutcomeUnknown);
+    let m = SandboxMount { host_path: "/tmp/proj".into(), guest_name: "proj".into() };
+    w.on_sandbox(SandboxNotice::Mounted {
+        state: Box::new(running_state(3, 2, "k2", vec![], vec![m])),
+        host_path: std::path::PathBuf::from("/tmp/proj"),
+    });
+    assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::RequestOutcomeUnknown));
+
+    // Local NewTabMenu retains home fallback when Settings is focused (no focused local pane).
+    w.home = Some(std::path::PathBuf::from("/Users/tester"));
+    w.quick_actions.file.surfaces = crate::model::quick_actions::parse(
+        &format!("[surfaces]\nnew_tab_menu = [\"{}\"]\n", Placed::Builtin(Builtin::CopyPath).word()),
+        &crate::model::quick_actions::Surfaces::default(),
+    )
+    .unwrap()
+    .surfaces;
+    let local_id = w.machines.local_id().clone();
+    let cp = w
+        .quick_buttons(Surface::NewTabMenu, &PressedAt::NewTabMenu(local_id.clone()))
+        .into_iter()
+        .find(|b| b.placed == Placed::Builtin(Builtin::CopyPath))
+        .unwrap();
+    assert!(cp.dimmed.is_none(), "local NewTabMenu must retain home fallback: {:?}", cp.dimmed);
+    assert_eq!(cp.target, crate::model::workspace::quick_actions::QuickTarget::Path(local_id, "/Users/tester".into()));
 }

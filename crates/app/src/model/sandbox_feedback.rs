@@ -45,6 +45,9 @@ impl SandboxModel {
         self.stash_active_operation_error();
         self.stash_displayed_rpc_failure();
         self.stash_displayed_clone_feedback();
+        if matches!(self.feedback, Some(SandboxFeedback::RequestOutcomeUnknown)) {
+            self.pending_outcome_unknown = true;
+        }
         self.feedback = Some(SandboxFeedback::Error(problem.clone()));
         (
             self.feedback_target,
@@ -130,6 +133,9 @@ impl SandboxModel {
             self.stash_active_operation_error();
             self.stash_displayed_rpc_failure();
             self.stash_displayed_clone_feedback();
+            if matches!(self.feedback, Some(SandboxFeedback::RequestOutcomeUnknown)) {
+                self.pending_outcome_unknown = true;
+            }
         } else if self.feedback_rpc_scope.as_ref().is_some_and(Option::is_some) {
             self.stash_displayed_rpc_failure();
         }
@@ -201,6 +207,7 @@ impl SandboxModel {
             .map(|(_, fb)| fb)
             .or_else(|| self.pending_scoped_refusals.first().map(|(_, fb)| fb))
             .or(self.pending_discarded_feedback.as_ref())
+            .or_else(|| self.pending_outcome_unknown.then_some(&SandboxFeedback::RequestOutcomeUnknown))
             .or_else(|| self.verified_pending_clone_feedback())
     }
 
@@ -218,6 +225,10 @@ impl SandboxModel {
             return;
         }
         if self.pending_discarded_feedback.take().is_some() {
+            return;
+        }
+        if self.pending_outcome_unknown {
+            self.pending_outcome_unknown = false;
             return;
         }
         if self.verified_pending_clone_feedback().is_some() {

@@ -71,6 +71,8 @@ pub struct SandboxModel {
     pub feedback_target: Option<(Option<u64>, Option<String>)>,
     /// Discarded-request feedback preserved across transient watch errors until recovery.
     pub pending_discarded_feedback: Option<SandboxFeedback>,
+    /// True when a dispatched mutation lost its connection and its outcome is unknown.
+    pub pending_outcome_unknown: bool,
     /// Deferred scoped config/mount RPC refusals preserved independently by mutation scope.
     pub pending_scoped_refusals: Vec<(ConfigMutationScope, SandboxFeedback)>,
     /// Deferred clone outcome preserved separately from unrelated RPC refusals.
@@ -162,6 +164,7 @@ impl SandboxModel {
             deferred_operation_error: None,
             feedback_target: None,
             pending_discarded_feedback: None,
+            pending_outcome_unknown: false,
             pending_scoped_refusals: Vec::new(),
             pending_clone_feedback: None,
             pending_clone_target: None,
@@ -258,18 +261,7 @@ impl SandboxModel {
         self.snapshot_received && self.is_active_or_problem_phase()
     }
     fn is_active_or_problem_phase(&self) -> bool {
-        matches!(
-            self.phase,
-            SandboxPhase::Running
-                | SandboxPhase::Starting
-                | SandboxPhase::Authenticating
-                | SandboxPhase::Stopping
-                | SandboxPhase::SupervisorUnreachable
-                | SandboxPhase::IdentityMismatch
-                | SandboxPhase::RecoveryRequired
-                | SandboxPhase::Error
-                | SandboxPhase::Unknown
-        )
+        !matches!(self.phase, SandboxPhase::Off | SandboxPhase::ImageMissing | SandboxPhase::Unsupported)
     }
 
     /// Distinguish active VM mounts from saved config (and explicit unknown state).

@@ -64,9 +64,7 @@ impl Workspace {
         }
         if self.sandbox.pending_rpcs == 0
             && self.sandbox.generation == reply_gen
-            && !self.sandbox.feedback.as_ref().is_some_and(|fb| {
-                fb.is_error() || matches!(fb, SandboxFeedback::Cloned { .. } | SandboxFeedback::CloneOutcomeUnknown)
-            })
+            && !self.sandbox.feedback.as_ref().is_some_and(SandboxFeedback::blocks_mount_confirmation)
             && let Some(m) = self.sandbox.config.mounts.iter().find(|m| std::path::Path::new(&m.host_path) == host_path)
         {
             let guest_name = m.guest_name.clone();

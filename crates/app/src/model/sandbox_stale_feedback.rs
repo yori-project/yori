@@ -73,8 +73,8 @@ impl SandboxModel {
             || self.feedback.as_ref().is_some_and(SandboxFeedback::is_error)
     }
 
-    /// Route a deferred notice to the clone or general slot without erasing a
-    /// concrete deferred RPC refusal or dispatched clone outcome.
+    /// Route a deferred notice to the clone, outcome-unknown, or general slot without
+    /// erasing a concrete deferred RPC refusal or dispatched clone outcome.
     pub fn store_deferred_notice(&mut self, feedback: SandboxFeedback) {
         if is_clone_feedback(&feedback) {
             if self.can_store_deferred_clone(&feedback) {
@@ -82,9 +82,12 @@ impl SandboxModel {
             }
             return;
         }
+        if matches!(feedback, SandboxFeedback::RequestOutcomeUnknown) {
+            self.pending_outcome_unknown = true;
+            return;
+        }
         let existing_error = self.pending_discarded_feedback.as_ref().is_some_and(SandboxFeedback::is_error);
-        let outcome_unknown = matches!(feedback, SandboxFeedback::RequestOutcomeUnknown);
-        if feedback.is_error() || (!existing_error && (outcome_unknown || self.pending_scoped_refusals.is_empty())) {
+        if feedback.is_error() || (!existing_error && self.pending_scoped_refusals.is_empty()) {
             self.pending_discarded_feedback = Some(feedback);
         }
     }
@@ -187,11 +190,13 @@ impl SandboxModel {
         let next = if !self.pending_scoped_refusals.is_empty() {
             let (scope, fb) = self.pending_scoped_refusals.remove(0);
             Some((fb, Some(Some(scope))))
+        } else if let Some(fb) = self.pending_discarded_feedback.take() {
+            let rpc_scope = fb.is_error().then_some(None);
+            Some((fb, rpc_scope))
+        } else if std::mem::take(&mut self.pending_outcome_unknown) {
+            Some((SandboxFeedback::RequestOutcomeUnknown, None))
         } else {
-            self.pending_discarded_feedback.take().map(|fb| {
-                let rpc_scope = fb.is_error().then_some(None);
-                (fb, rpc_scope)
-            })
+            None
         };
         if let Some((fb, rpc_scope)) = next {
             self.set_feedback(Some(fb), None);
@@ -251,6 +256,7 @@ impl SandboxModel {
             clone: (self.pending_clone_feedback.take(), self.pending_clone_target.take()),
             scoped: std::mem::take(&mut self.pending_scoped_refusals),
             unscoped: self.pending_discarded_feedback.take(),
+            outcome_unknown: std::mem::take(&mut self.pending_outcome_unknown),
         }
     }
 
@@ -261,6 +267,7 @@ impl SandboxModel {
         if self.pending_discarded_feedback.is_none() {
             self.pending_discarded_feedback = held.unscoped;
         }
+        self.pending_outcome_unknown |= held.outcome_unknown;
     }
 
     fn restore_held_deferred_clone(&mut self, held: (Option<SandboxFeedback>, Option<(Option<u64>, Option<String>)>)) {
@@ -375,6 +382,7 @@ pub(crate) struct HeldDeferredFeedback {
     clone: (Option<SandboxFeedback>, Option<(Option<u64>, Option<String>)>),
     scoped: Vec<(ConfigMutationScope, SandboxFeedback)>,
     unscoped: Option<SandboxFeedback>,
+    outcome_unknown: bool,
 }
 
 struct StaleCloneAction {

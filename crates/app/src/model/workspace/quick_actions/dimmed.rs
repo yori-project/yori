@@ -340,12 +340,25 @@ impl Workspace {
             return self.pane_folder(pane).ok_or_else(|| "this pane's folder isn't known yet".into());
         }
         if spot.new_tab_menu {
-            let pane =
-                self.resolved_action_pane(spot).ok_or_else(|| format!("there's no focused terminal on {}", spot.on))?;
-            return self.pane_folder(pane).ok_or_else(|| "this pane's folder isn't known yet".into());
+            return self.new_tab_menu_folder(spot);
         }
         let there = self.quick_focused_terminal().is_some() || spot.machine == *self.machines.local_id();
         there.then(|| self.focused_folder()).flatten().ok_or_else(|| "this pane's folder isn't known yet".into())
+    }
+
+    fn new_tab_menu_folder(&self, spot: &Spot) -> Result<PathBuf, String> {
+        if let Some(pane) = self.resolved_action_pane(spot)
+            && let Some(folder) = self.pane_folder(pane).filter(|f| f.is_absolute())
+        {
+            return Ok(folder);
+        }
+        if spot.machine == *self.machines.local_id()
+            && !self.machines.local_launch_blocked()
+            && let Some(home) = self.home.clone()
+        {
+            return Ok(home);
+        }
+        Err("this pane's folder isn't known yet".into())
     }
 
     /// The focused pane, if it shows a terminal.

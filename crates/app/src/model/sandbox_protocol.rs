@@ -157,6 +157,12 @@ impl SandboxFeedback {
     pub fn is_error(&self) -> bool {
         matches!(self, Self::Error(_) | Self::OperationFailed)
     }
+
+    /// True when an active error, clone outcome, or disconnect warning should not
+    /// be overwritten by a routine `Mounted` confirmation.
+    pub fn blocks_mount_confirmation(&self) -> bool {
+        self.is_error() || matches!(self, Self::Cloned { .. } | Self::CloneOutcomeUnknown | Self::RequestOutcomeUnknown)
+    }
 }
 
 /// Bridge effects emitted by the workspace for daemon-owned sandbox RPCs.
