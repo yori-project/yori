@@ -45,8 +45,6 @@ impl Workspace {
         if !self.sandbox.snapshot_received || self.sandbox.busy {
             return;
         }
-        self.sandbox.deferred_operation_error = None;
-        self.sandbox.set_feedback(None, None);
         self.dispatch_sandbox_action(hit);
     }
 
@@ -121,7 +119,6 @@ impl Workspace {
             return;
         }
         self.sandbox.confirm_reset = false;
-        self.sandbox.set_feedback(None, None);
         self.queue_sandbox_effect(SandboxEffect::AddMount {
             host_path: path,
             expected_generation: Some(target.generation),
@@ -139,7 +136,6 @@ impl Workspace {
         }
         let expected_generation = Some(self.sandbox.generation.unwrap_or(0));
         self.sandbox.confirm_reset = false;
-        self.sandbox.set_feedback(None, None);
         self.queue_sandbox_effect(SandboxEffect::AddMount { host_path: path, expected_generation });
     }
 
@@ -232,7 +228,6 @@ impl Workspace {
         expected_verified_key: Option<String>,
     ) {
         self.sandbox.confirm_reset = false;
-        self.sandbox.set_feedback(None, None);
         self.sandbox.progress =
             Some(SandboxModel::indeterminate(ProgressStage::Cloning, "Cloning project into sandbox…"));
         self.queue_sandbox_effect(SandboxEffect::CloneProject {
@@ -314,6 +309,10 @@ impl Workspace {
     }
 
     fn queue_sandbox_effect(&mut self, effect: SandboxEffect) {
+        self.sandbox.deferred_operation_error = None;
+        if !self.sandbox.feedback_from_problem {
+            self.sandbox.set_feedback(None, None);
+        }
         self.sandbox.pending_rpc_lifecycle.push_back(effect.is_lifecycle());
         (self.sandbox.pending_rpcs, self.sandbox.busy, self.sandbox.pending_discarded_feedback) =
             (self.sandbox.pending_rpcs + 1, true, None);
