@@ -88,6 +88,7 @@ pub(super) fn draw_feedback(ctx: &mut CardCtx, y: f32) -> f32 {
     let ui = &ctx.ink.look.theme.ui;
     if let Some(
         fb @ (SandboxFeedback::Error(_)
+        | SandboxFeedback::OperationFailed
         | SandboxFeedback::CloneTargetChanged
         | SandboxFeedback::MountTargetChanged
         | SandboxFeedback::RequestDiscarded
@@ -127,6 +128,7 @@ fn feedback_shown(fb: &SandboxFeedback, look: &Look) -> (crate::model::theme::Rg
         SandboxFeedback::RequestDiscarded => (ui.needs_you_text, look.show(msg::request_discarded())),
         SandboxFeedback::InvalidFolderPath => (ui.needs_you_text, look.show(msg::invalid_folder_path())),
         SandboxFeedback::NotConnected => (ui.needs_you_text, look.show(msg::not_connected())),
+        SandboxFeedback::OperationFailed => (ui.needs_you_text, look.show(msg::feedback_operation_failed())),
         SandboxFeedback::Error(err) => (ui.needs_you_text, look.show(Theirs::typed(err))),
         _ => (ui.running, look.show(msg::feedback_running())),
     }

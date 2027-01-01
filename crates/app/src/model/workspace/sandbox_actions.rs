@@ -353,7 +353,7 @@ impl Workspace {
             self.restore_authoritative_sandbox_state();
         }
         if !self.sandbox.watch_stopped {
-            if matches!(self.sandbox.feedback, Some(SandboxFeedback::Error(_))) {
+            if self.sandbox.feedback.as_ref().is_some_and(SandboxFeedback::is_error) {
                 self.sandbox.pending_discarded_feedback = Some(feedback);
             } else {
                 if !self.sandbox.snapshot_received {

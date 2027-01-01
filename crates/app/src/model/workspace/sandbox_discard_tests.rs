@@ -128,3 +128,40 @@ fn discarded_mount_does_not_overwrite_new_failed_lifecycle_operation_on_reconnec
     );
     assert_eq!(w.sandbox.pending_discarded_feedback, Some(SandboxFeedback::MountTargetChanged));
 }
+
+#[test]
+fn new_operation_failure_matching_cleared_problem_text_is_preserved_and_blank_error_localizes() {
+    let mut w = super::super::sandbox::tests::test_workspace();
+    w.on_sandbox(SandboxNotice::Connected(1, 1));
+    let mut with_problem = running_gen1();
+    with_problem.problems = vec!["disk full".into()];
+    w.on_sandbox(SandboxNotice::State(Box::new(with_problem)));
+    assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::Error("disk full".into())));
+
+    w.on_sandbox(SandboxNotice::Discarded(SandboxFeedback::MountTargetChanged));
+    let mut same_text_fail = running_gen1();
+    same_text_fail.state_rev = 2;
+    same_text_fail.last_operation = Some(crate::model::sandbox::OperationOutcome {
+        id: 2,
+        kind: SandboxOperation::Start,
+        ok: false,
+        error: Some("disk full".into()),
+    });
+    w.on_sandbox(SandboxNotice::State(Box::new(same_text_fail)));
+    assert_eq!(
+        w.sandbox.feedback,
+        Some(SandboxFeedback::Error("disk full".into())),
+        "clearing previous problem must not erase a newly failed operation with identical text"
+    );
+
+    let mut no_text_fail = running_gen1();
+    no_text_fail.state_rev = 3;
+    no_text_fail.last_operation =
+        Some(crate::model::sandbox::OperationOutcome { id: 3, kind: SandboxOperation::Stop, ok: false, error: None });
+    w.on_sandbox(SandboxNotice::State(Box::new(no_text_fail)));
+    assert_eq!(
+        w.sandbox.feedback,
+        Some(SandboxFeedback::OperationFailed),
+        "failed operation without diagnostic text must use localized fallback variant"
+    );
+}

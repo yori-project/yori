@@ -227,15 +227,18 @@ impl SandboxModel {
             || matches!(self.phase, SandboxPhase::Starting | SandboxPhase::Authenticating | SandboxPhase::Stopping)
     }
     /// Record an unseen daemon operation outcome into structured feedback.
-    pub fn apply_operation_outcome(&mut self, outcome: OperationOutcome) {
+    /// Returns `true` when an unseen operation outcome was applied.
+    pub fn apply_operation_outcome(&mut self, outcome: OperationOutcome) -> bool {
         if outcome.id <= self.seen_operation_id {
-            return;
+            return false;
         }
         (self.seen_operation_id, self.last_seen_operation) = (outcome.id, Some(outcome.clone()));
         if !outcome.ok {
-            self.feedback =
-                Some(SandboxFeedback::Error(outcome.error.unwrap_or_else(|| "sandbox operation failed".into())));
-            return;
+            self.feedback = Some(match outcome.error.filter(|e| !e.trim().is_empty()) {
+                Some(err) => SandboxFeedback::Error(err),
+                None => SandboxFeedback::OperationFailed,
+            });
+            return true;
         }
         self.feedback = match outcome.kind {
             SandboxOperation::Start | SandboxOperation::Restart => Some(SandboxFeedback::Running),
@@ -244,6 +247,7 @@ impl SandboxModel {
             SandboxOperation::RepairImage => Some(SandboxFeedback::ImageRepaired),
             SandboxOperation::Unknown => None,
         };
+        true
     }
     /// Build an indeterminate progress indicator for optimistic UI states.
     pub fn indeterminate(stage: ProgressStage, label: &str) -> SandboxProgress {

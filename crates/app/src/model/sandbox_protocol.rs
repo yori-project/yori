@@ -98,6 +98,8 @@ pub enum SandboxFeedback {
     InvalidFolderPath,
     /// Sandbox action attempted while not connected to this machine's daemon.
     NotConnected,
+    /// Daemon lifecycle operation failed without a specific diagnostic string.
+    OperationFailed,
     /// Operation failed with an underlying daemon diagnostic message.
     Error(String),
 }
@@ -106,6 +108,11 @@ impl SandboxFeedback {
     /// True when this feedback was produced by a daemon lifecycle operation outcome.
     pub fn is_operation_result(&self) -> bool {
         matches!(self, Self::Running | Self::Stopped | Self::DiskReset | Self::ImageRepaired)
+    }
+
+    /// True when this feedback represents an error or daemon problem.
+    pub fn is_error(&self) -> bool {
+        matches!(self, Self::Error(_) | Self::OperationFailed)
     }
 }
 

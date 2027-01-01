@@ -61,7 +61,7 @@ impl Workspace {
         }
         if self.sandbox.pending_rpcs == 0
             && self.sandbox.generation == reply_gen
-            && !matches!(self.sandbox.feedback, Some(SandboxFeedback::Error(_)))
+            && !self.sandbox.feedback.as_ref().is_some_and(SandboxFeedback::is_error)
             && let Some(m) = self.sandbox.config.mounts.iter().find(|m| std::path::Path::new(&m.host_path) == host_path)
         {
             self.sandbox.feedback = Some(SandboxFeedback::Mounted { guest_name: m.guest_name.clone() });
@@ -208,7 +208,7 @@ impl Workspace {
         match result {
             Ok(out)
                 if self.sandbox.pending_rpcs == 0
-                    && !matches!(self.sandbox.feedback, Some(SandboxFeedback::Error(_)))
+                    && !self.sandbox.feedback.as_ref().is_some_and(SandboxFeedback::is_error)
                     && self.clone_target_matches(target.0, target.1.as_deref()) =>
             {
                 self.sandbox.feedback = Some(SandboxFeedback::Cloned { guest_path: out.guest_path });
@@ -356,17 +356,15 @@ impl Workspace {
     }
 
     fn apply_sandbox_feedback(&mut self, outcome: Option<OperationOutcome>, problems: Vec<String>) {
-        if let Some(outcome) = outcome {
-            self.sandbox.apply_operation_outcome(outcome);
-        }
+        let applied_outcome = outcome.is_some_and(|o| self.sandbox.apply_operation_outcome(o));
         self.clear_stale_phase_feedback();
         let prev = self.sandbox.last_problem.clone();
-        let showing_prev =
-            prev.as_ref().is_some_and(|p| self.sandbox.feedback == Some(SandboxFeedback::Error(p.clone())));
+        let showing_prev = !applied_outcome
+            && prev.as_ref().is_some_and(|p| self.sandbox.feedback == Some(SandboxFeedback::Error(p.clone())));
         if let Some(first) = problems.into_iter().next() {
             if prev.as_deref() != Some(first.as_str())
                 || showing_prev
-                || !matches!(self.sandbox.feedback, Some(SandboxFeedback::Error(_)))
+                || !self.sandbox.feedback.as_ref().is_some_and(SandboxFeedback::is_error)
             {
                 (self.sandbox.feedback, self.sandbox.last_problem) =
                     (Some(SandboxFeedback::Error(first.clone())), Some(first));
@@ -377,7 +375,7 @@ impl Workspace {
             self.sandbox.feedback = None;
         }
         self.sandbox.last_problem = None;
-        if !matches!(self.sandbox.feedback, Some(SandboxFeedback::Error(_)))
+        if !self.sandbox.feedback.as_ref().is_some_and(SandboxFeedback::is_error)
             && let Some(discarded) = self.sandbox.pending_discarded_feedback.take()
         {
             (self.sandbox.feedback, self.sandbox.feedback_target) = (Some(discarded), None);
