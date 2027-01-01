@@ -53,6 +53,7 @@ pub(in super::super) fn running_state(fp: &str) -> SandboxState {
         target_memory_mib: Some(2048),
         state_rev: 1,
         active_operation: None,
+        effective_mounts: Some(Vec::new()),
     }
 }
 
