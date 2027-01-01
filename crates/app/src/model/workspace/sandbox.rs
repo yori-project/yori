@@ -377,7 +377,9 @@ impl Workspace {
             self.sandbox.feedback = None;
         }
         self.sandbox.last_problem = None;
-        if let Some(discarded) = self.sandbox.pending_discarded_feedback.take() {
+        if !matches!(self.sandbox.feedback, Some(SandboxFeedback::Error(_)))
+            && let Some(discarded) = self.sandbox.pending_discarded_feedback.take()
+        {
             (self.sandbox.feedback, self.sandbox.feedback_target) = (Some(discarded), None);
         }
     }

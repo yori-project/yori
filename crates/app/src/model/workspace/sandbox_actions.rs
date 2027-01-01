@@ -380,5 +380,8 @@ impl Workspace {
     }
 }
 #[cfg(test)]
+#[path = "sandbox_discard_tests.rs"]
+mod discard_tests;
+#[cfg(test)]
 #[path = "sandbox_action_tests.rs"]
 mod tests;

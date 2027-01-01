@@ -1,0 +1,130 @@
+//! Unit tests for preserving discarded sandbox RPC feedback across reconnects
+//! and active daemon/connection diagnostics.
+
+use super::*;
+use crate::model::sandbox::SandboxNotice;
+
+fn running_gen1() -> crate::model::sandbox::SandboxState {
+    let mut s = super::super::sandbox::tests::running_state("1111111111111111");
+    s.generation = Some(1);
+    s.state_rev = 1;
+    s
+}
+
+#[test]
+fn discarded_mount_before_reconnect_survives_cleared_operation_baseline() {
+    let mut w = super::super::sandbox::tests::test_workspace();
+    w.on_sandbox(SandboxNotice::Connected(1, 1));
+    let mut gen1 = running_gen1();
+    gen1.last_operation =
+        Some(crate::model::sandbox::OperationOutcome { id: 1, kind: SandboxOperation::Start, ok: true, error: None });
+    w.on_sandbox(SandboxNotice::State(Box::new(gen1)));
+
+    let target = w.sandbox_mount_target().unwrap();
+    w.submit_sandbox_mount_for("/tmp/proj".into(), target);
+    w.on_sandbox(SandboxNotice::Disconnected);
+    w.on_sandbox(SandboxNotice::Discarded(SandboxFeedback::MountTargetChanged));
+    assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::MountTargetChanged));
+
+    w.on_sandbox(SandboxNotice::Connected(2, 2));
+    let mut fresh = running_gen1();
+    fresh.last_operation = None;
+    w.on_sandbox(SandboxNotice::State(Box::new(fresh)));
+    assert_eq!(
+        w.sandbox.feedback,
+        Some(SandboxFeedback::MountTargetChanged),
+        "discarded mount feedback must survive a reconnect snapshot with last_operation: None"
+    );
+}
+
+#[test]
+fn discarded_mount_surfaces_after_transient_unavailable_and_daemon_problems_clear() {
+    let mut w = super::super::sandbox::tests::test_workspace();
+    w.on_sandbox(SandboxNotice::Connected(1, 1));
+    w.on_sandbox(SandboxNotice::State(Box::new(running_gen1())));
+
+    // Transient watch Unavailable error while canonicalizing must not swallow Discarded feedback.
+    let target = w.sandbox_mount_target().unwrap();
+    w.submit_sandbox_mount_for("/tmp/proj2".into(), target);
+    w.on_sandbox(SandboxNotice::Unavailable("daemon restarting".into()));
+    assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::Error("daemon restarting".into())));
+    w.on_sandbox(SandboxNotice::Discarded(SandboxFeedback::MountTargetChanged));
+    w.on_sandbox(SandboxNotice::Connected(2, 2));
+    let mut recovered = running_gen1();
+    recovered.state_rev = 2;
+    w.on_sandbox(SandboxNotice::State(Box::new(recovered)));
+    assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::MountTargetChanged));
+
+    // Discarded arriving AFTER reconnect while a daemon problem is shown surfaces once it clears.
+    let target2 = w.sandbox_mount_target().unwrap();
+    w.submit_sandbox_mount_for("/tmp/proj3".into(), target2);
+    w.on_sandbox(SandboxNotice::Disconnected);
+    w.on_sandbox(SandboxNotice::Connected(3, 3));
+    let mut with_problem = running_gen1();
+    with_problem.state_rev = 3;
+    with_problem.problems = vec!["mount check failed".into()];
+    w.on_sandbox(SandboxNotice::State(Box::new(with_problem)));
+    assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::Error("mount check failed".into())));
+    w.on_sandbox(SandboxNotice::Discarded(SandboxFeedback::MountTargetChanged));
+    let mut cleared = running_gen1();
+    cleared.state_rev = 4;
+    w.on_sandbox(SandboxNotice::State(Box::new(cleared)));
+    assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::MountTargetChanged));
+}
+
+#[test]
+fn discarded_mount_after_reconnect_surfaces_target_changed_feedback() {
+    let mut w = super::super::sandbox::tests::test_workspace();
+    w.on_sandbox(SandboxNotice::Connected(1, 1));
+    let gen1 = running_gen1();
+    w.on_sandbox(SandboxNotice::State(Box::new(gen1.clone())));
+
+    let target = w.sandbox_mount_target().unwrap();
+    w.submit_sandbox_mount_for("/tmp/proj".into(), target);
+    assert_eq!(w.sandbox.pending_rpcs, 1);
+
+    w.on_sandbox(SandboxNotice::Disconnected);
+    assert_eq!(w.sandbox.stale_pending_rpcs, 1);
+    w.on_sandbox(SandboxNotice::Connected(2, 2));
+    let mut gen1_after = gen1;
+    gen1_after.state_rev = 2;
+    w.on_sandbox(SandboxNotice::State(Box::new(gen1_after)));
+    assert_eq!(w.sandbox.feedback, None);
+
+    w.on_sandbox(SandboxNotice::Discarded(SandboxFeedback::MountTargetChanged));
+    assert_eq!(w.sandbox.stale_pending_rpcs, 0);
+    assert_eq!(
+        w.sandbox.feedback,
+        Some(SandboxFeedback::MountTargetChanged),
+        "user must be told to retry when mount request was discarded before dispatch"
+    );
+}
+
+#[test]
+fn discarded_mount_does_not_overwrite_new_failed_lifecycle_operation_on_reconnect() {
+    let mut w = super::super::sandbox::tests::test_workspace();
+    w.on_sandbox(SandboxNotice::Connected(1, 1));
+    w.on_sandbox(SandboxNotice::State(Box::new(running_gen1())));
+
+    let target = w.sandbox_mount_target().unwrap();
+    w.submit_sandbox_mount_for("/tmp/proj".into(), target);
+    w.on_sandbox(SandboxNotice::Disconnected);
+    w.on_sandbox(SandboxNotice::Discarded(SandboxFeedback::MountTargetChanged));
+
+    w.on_sandbox(SandboxNotice::Connected(2, 2));
+    let mut failed_op = running_gen1();
+    failed_op.state_rev = 2;
+    failed_op.last_operation = Some(crate::model::sandbox::OperationOutcome {
+        id: 2,
+        kind: SandboxOperation::Start,
+        ok: false,
+        error: Some("base image verification failed".into()),
+    });
+    w.on_sandbox(SandboxNotice::State(Box::new(failed_op)));
+    assert_eq!(
+        w.sandbox.feedback,
+        Some(SandboxFeedback::Error("base image verification failed".into())),
+        "pending discarded feedback must NOT overwrite a newly failed lifecycle operation"
+    );
+    assert_eq!(w.sandbox.pending_discarded_feedback, Some(SandboxFeedback::MountTargetChanged));
+}
