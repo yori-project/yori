@@ -168,6 +168,7 @@ pub(super) fn draw_feedback(ctx: &mut CardCtx, y: f32) -> f32 {
     let next_y = if let Some(
         fb @ (SandboxFeedback::Error(_)
         | SandboxFeedback::OperationFailed
+        | SandboxFeedback::Cloned { .. }
         | SandboxFeedback::CloneTargetChanged
         | SandboxFeedback::CloneOutcomeUnknown
         | SandboxFeedback::MountTargetChanged

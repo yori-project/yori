@@ -2182,3 +2182,33 @@ fn routine_watch_preserves_cloned_and_identical_secondary_dismiss_uses_revision(
     w.press_sandbox(sec_hit);
     assert_eq!(w.sandbox.secondary_feedback(), Some(&SandboxFeedback::Error("denied".into())));
 }
+
+#[test]
+fn late_disconnected_warnings_survive_watch_stopped_until_reconnect() {
+    use crate::model::sandbox::{SandboxEffect, SandboxFeedback, SandboxNotice};
+    let mut w = connected_local_workspace();
+    w.on_sandbox(SandboxNotice::Connected(1, 1));
+    w.on_sandbox(SandboxNotice::State(Box::new(running_state(1, 1, "k1", vec![], vec![]))));
+    w.sandbox.prepare_queued_effect(&SandboxEffect::PatchConfig(crate::model::sandbox::SandboxConfigPatch {
+        rosetta: Some(false),
+        ..Default::default()
+    }));
+    w.sandbox.prepare_queued_effect(&SandboxEffect::CloneProject {
+        host_path: std::path::PathBuf::from("/tmp/repo"),
+        expected_generation: Some(1),
+        expected_verified_key: Some("k1".into()),
+    });
+    // WatchStopped arrives BEFORE the mutation worker reports RpcDisconnected / CloneDisconnected.
+    w.on_sandbox(SandboxNotice::WatchStopped(Some("watch refused".into())));
+    w.on_sandbox(SandboxNotice::RpcDisconnected(Some(SandboxFeedback::RequestOutcomeUnknown)));
+    w.on_sandbox(SandboxNotice::CloneDisconnected(Some(1), Some("k1".into())));
+    assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::Error("watch refused".into())));
+    assert_eq!(w.sandbox.secondary_feedback(), Some(&SandboxFeedback::RequestOutcomeUnknown));
+
+    // Reconnecting to the same VM surfaces RequestOutcomeUnknown and then CloneOutcomeUnknown.
+    w.on_sandbox(SandboxNotice::Connected(2, 2));
+    w.on_sandbox(SandboxNotice::State(Box::new(running_state(2, 1, "k1", vec![], vec![]))));
+    assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::RequestOutcomeUnknown));
+    w.sandbox.dismiss_feedback();
+    assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::CloneOutcomeUnknown));
+}

@@ -23,13 +23,14 @@ impl SandboxModel {
 
     /// Preserve outcome-unknown feedback from a disconnected RPC until reconnect.
     pub fn record_disconnected_feedback(&mut self, feedback: Option<SandboxFeedback>, was_current: bool) {
-        let Some(fb) = feedback.filter(|_| !self.watch_stopped) else {
+        let Some(fb) = feedback.filter(|_| self.supported) else {
             return;
         };
         if !was_current && is_clone_feedback(&fb) && self.has_pending_clone_superseding_rpc() {
             return;
         }
         if was_current
+            || self.watch_stopped
             || !self.snapshot_received
             || self.pending_rpcs > 0
             || self.feedback.as_ref().is_some_and(SandboxFeedback::is_warning_or_error)
@@ -42,7 +43,7 @@ impl SandboxModel {
 
     /// Preserve a target-bound `CloneOutcomeUnknown` warning from a disconnected clone.
     pub fn record_disconnected_clone(&mut self, target: (Option<u64>, Option<String>), was_current: bool) {
-        if self.watch_stopped || (!was_current && self.has_pending_clone_superseding_rpc()) {
+        if !self.supported || (!was_current && self.has_pending_clone_superseding_rpc()) {
             return;
         }
         let target_status = self.check_clone_target_state(target.0, target.1.as_deref());
@@ -60,6 +61,7 @@ impl SandboxModel {
 
     fn should_defer_clone_notice(&self, was_current: bool, target_status: CloneTargetState) -> bool {
         was_current
+            || self.watch_stopped
             || !self.snapshot_received
             || self.pending_rpcs > 0
             || target_status == CloneTargetState::Unverified
@@ -134,16 +136,7 @@ impl SandboxModel {
     }
 
     fn has_lifecycle_outcome_feedback(&self) -> bool {
-        self.snapshot_received
-            && matches!(
-                self.feedback,
-                Some(
-                    SandboxFeedback::Running
-                        | SandboxFeedback::Stopped
-                        | SandboxFeedback::DiskReset
-                        | SandboxFeedback::ImageRepaired
-                )
-            )
+        self.snapshot_received && self.feedback.as_ref().is_some_and(SandboxFeedback::is_operation_result)
     }
 
     /// Preserve a clone outcome settled after a watch interruption until target identity is verified.
@@ -178,9 +171,10 @@ impl SandboxModel {
     }
 
     fn must_defer_stale_clone(&self, status: CloneTargetState, has_target: bool) -> bool {
-        let has_warning_or_error = self.feedback.as_ref().is_some_and(SandboxFeedback::is_warning_or_error);
-        let unverified = !self.snapshot_received || status == CloneTargetState::Unverified;
-        has_warning_or_error || self.pending_rpcs > 0 || (unverified && has_target)
+        let has_warn = self.feedback.as_ref().is_some_and(SandboxFeedback::is_warning_or_error);
+        has_warn
+            || self.pending_rpcs > 0
+            || ((!self.snapshot_received || status == CloneTargetState::Unverified) && has_target)
     }
 
     /// Pop deferred feedback once targeted clone outcomes match the live VM.
