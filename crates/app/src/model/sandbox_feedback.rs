@@ -126,11 +126,12 @@ impl SandboxModel {
         if matches!(kind, PendingRpcKind::Lifecycle) {
             self.deferred_operation_error = None;
         }
-        if self.feedback_rpc_scope.as_ref().is_some_and(Option::is_some) {
-            self.stash_displayed_rpc_failure();
-        }
         if matches!(kind, PendingRpcKind::Config(_)) {
+            self.stash_active_operation_error();
+            self.stash_displayed_rpc_failure();
             self.stash_displayed_clone_feedback();
+        } else if self.feedback_rpc_scope.as_ref().is_some_and(Option::is_some) {
+            self.stash_displayed_rpc_failure();
         }
         self.prune_deferred_refusals(&kind);
         if !matches!(kind, PendingRpcKind::Config(_)) {
@@ -148,7 +149,11 @@ impl SandboxModel {
             PendingRpcKind::Lifecycle | PendingRpcKind::Clone => self.pending_discarded_feedback = None,
             PendingRpcKind::Config(scope) => {
                 self.pending_scoped_refusals.retain(|(prev, _)| !prev.overlaps(scope));
-                if !self.pending_discarded_feedback.as_ref().is_some_and(SandboxFeedback::is_error) {
+                if !self
+                    .pending_discarded_feedback
+                    .as_ref()
+                    .is_some_and(|fb| fb.is_error() || matches!(fb, SandboxFeedback::RequestOutcomeUnknown))
+                {
                     self.pending_discarded_feedback = None;
                 }
             }
@@ -180,7 +185,9 @@ impl SandboxModel {
             }
         }
         self.set_feedback(None, None);
-        self.apply_deferred_feedback();
+        if !self.restore_deferred_operation_error() {
+            self.apply_deferred_feedback();
+        }
     }
 
     /// Next queued action refusal or verified clone outcome waiting behind an

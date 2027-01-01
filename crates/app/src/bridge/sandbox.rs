@@ -322,7 +322,9 @@ async fn execute(effect: SandboxEffect, session: &SandboxSession) -> Option<Sand
             };
             Some(match session.add_mount_for_generation(path, expected_generation).await {
                 Ok(state) => SandboxNotice::Mounted { state: Box::new(state), host_path },
-                Err(Error::Disconnected) => SandboxNotice::RpcDisconnected(None),
+                Err(Error::Disconnected) => {
+                    SandboxNotice::RpcDisconnected(Some(SandboxFeedback::RequestOutcomeUnknown))
+                }
                 Err(err) => SandboxNotice::Failed(err.to_string()),
             })
         }

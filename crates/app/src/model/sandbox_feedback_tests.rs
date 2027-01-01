@@ -1790,3 +1790,53 @@ fn keyboard_split_menu_paths_disconnected_mutation_and_clone_warning_across_conf
     w.on_sandbox(SandboxNotice::State(Box::new(running_state(3, 2, "k2", vec![], vec![]))));
     assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::RequestOutcomeUnknown));
 }
+
+#[test]
+fn scoped_refusal_preserves_disconnected_warning_and_config_edits_keep_lifecycle_failures() {
+    use crate::model::sandbox::{
+        NetworkMode, OperationOutcome, SandboxConfigPatch, SandboxEffect, SandboxFeedback, SandboxNotice,
+        SandboxOperation,
+    };
+    let mut w = connected_local_workspace();
+    w.on_sandbox(SandboxNotice::Connected(1, 1));
+    w.on_sandbox(SandboxNotice::State(Box::new(running_state(1, 2, "k2", vec![], vec![]))));
+
+    // 1. Failed Network edit + disconnected Rosetta edit retains BOTH refusal and outcome-unknown warning.
+    let net_patch =
+        SandboxEffect::PatchConfig(SandboxConfigPatch { network: Some(NetworkMode::Offline), ..Default::default() });
+    let rosetta_patch = SandboxEffect::PatchConfig(SandboxConfigPatch { rosetta: Some(true), ..Default::default() });
+    w.sandbox.prepare_queued_effect(&net_patch);
+    w.on_sandbox(SandboxNotice::Failed("network refused".into()));
+    assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::Error("network refused".into())));
+
+    w.sandbox.prepare_queued_effect(&rosetta_patch);
+    w.on_sandbox(SandboxNotice::RpcDisconnected(Some(SandboxFeedback::RequestOutcomeUnknown)));
+    w.on_sandbox(SandboxNotice::Disconnected);
+    w.on_sandbox(SandboxNotice::Connected(2, 2));
+    w.on_sandbox(SandboxNotice::State(Box::new(running_state(2, 2, "k2", vec![], vec![]))));
+    assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::Error("network refused".into())));
+    w.sandbox.dismiss_feedback();
+    assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::RequestOutcomeUnknown));
+    w.sandbox.dismiss_feedback();
+    assert_eq!(w.sandbox.feedback, None);
+
+    // 2. Direct lifecycle RPC refusal (scope Some(None)) survives an unrelated config edit.
+    w.sandbox.prepare_queued_effect(&SandboxEffect::Action(SandboxOperation::Restart));
+    w.on_sandbox(SandboxNotice::Failed("restart refused".into()));
+    assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::Error("restart refused".into())));
+    w.sandbox.prepare_queued_effect(&rosetta_patch);
+    w.on_sandbox(SandboxNotice::Settled(Some(Box::new(running_state(3, 2, "k2", vec![], vec![])))));
+    assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::Error("restart refused".into())));
+    w.sandbox.dismiss_feedback();
+
+    // 3. Lifecycle operation failure (feedback_op_id) survives an unrelated config edit.
+    let mut failed_op = running_state(4, 2, "k2", vec![], vec![]);
+    failed_op.last_operation =
+        Some(OperationOutcome { id: 11, kind: SandboxOperation::Start, ok: false, error: Some("boot failed".into()) });
+    w.on_sandbox(SandboxNotice::State(Box::new(failed_op.clone())));
+    assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::Error("boot failed".into())));
+    w.sandbox.prepare_queued_effect(&rosetta_patch);
+    failed_op.state_rev = 5;
+    w.on_sandbox(SandboxNotice::Settled(Some(Box::new(failed_op))));
+    assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::Error("boot failed".into())));
+}

@@ -80,10 +80,11 @@ impl SandboxModel {
             if self.can_store_deferred_clone(&feedback) {
                 (self.pending_clone_feedback, self.pending_clone_target) = (Some(feedback), None);
             }
-        } else if feedback.is_error()
-            || (self.pending_scoped_refusals.is_empty()
-                && !self.pending_discarded_feedback.as_ref().is_some_and(SandboxFeedback::is_error))
-        {
+            return;
+        }
+        let existing_error = self.pending_discarded_feedback.as_ref().is_some_and(SandboxFeedback::is_error);
+        let outcome_unknown = matches!(feedback, SandboxFeedback::RequestOutcomeUnknown);
+        if feedback.is_error() || (!existing_error && (outcome_unknown || self.pending_scoped_refusals.is_empty())) {
             self.pending_discarded_feedback = Some(feedback);
         }
     }
