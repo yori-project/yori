@@ -780,7 +780,10 @@ fn unscoped_lifecycle_refusal_survives_buffered_clear_and_inline_agent_button_bi
         .into_iter()
         .find(|b| b.placed == Placed::FavouriteAgent)
         .expect("favourite agent button on top bar");
-    assert_eq!(btn.target, crate::model::workspace::quick_actions::QuickTarget::Machine(sb_id));
+    assert_eq!(
+        btn.target,
+        crate::model::workspace::quick_actions::QuickTarget::Launch { machine: sb_id, pane: None, folder: None }
+    );
 
     let mut stopped = running_state(4, 2, "", vec![], vec![]);
     (stopped.phase, stopped.config.enabled, stopped.verified_fingerprint) = (SandboxPhase::Off, false, String::new());
@@ -1388,7 +1391,10 @@ fn pane_dependent_quick_actions_bind_rendered_pane_and_reject_focus_change() {
         .into_iter()
         .find(|b| b.placed == Placed::Builtin(Builtin::SplitDown))
         .unwrap();
-    assert_eq!(drawn.target, QuickTarget::Pane(pane_a));
+    assert_eq!(
+        drawn.target,
+        QuickTarget::Launch { machine: w.machines.local_id().clone(), pane: Some(pane_a), folder: None }
+    );
 
     w.run(crate::model::commands::Command::NewSession, &[]).unwrap();
     let pane_b = w.layout.focused().unwrap();
@@ -1430,13 +1436,15 @@ fn split_and_folder_quick_actions_bind_rendered_pane_and_path() {
     let pin_btn = buttons.iter().find(|b| b.placed == Placed::Builtin(Builtin::PinToggle)).unwrap();
     let wt_btn =
         buttons.iter().find(|b| b.placed == Placed::Panel(crate::model::quick_actions::Panel::Worktrees)).unwrap();
-    assert_eq!(split_btn.target, QuickTarget::Pane(pane_a));
+    assert_eq!(
+        split_btn.target,
+        QuickTarget::Launch { machine: local_id.clone(), pane: Some(pane_a), folder: Some("/tmp/proj-a".into()) }
+    );
     assert_eq!(pin_btn.target, QuickTarget::Path(local_id.clone(), "/tmp/proj-a".into()));
     assert_eq!(wt_btn.target, QuickTarget::Machine(local_id));
 
-    w.run(crate::model::commands::Command::NewSession, &[]).unwrap();
-    let pane_b = w.layout.focused().unwrap();
-    w.panes.get_mut(&pane_b).unwrap().folder = Some("/tmp/proj-b".into());
+    // Changing only the pane's working folder (same PaneId) must still invalidate launch target!
+    w.panes.get_mut(&pane_a).unwrap().folder = Some("/tmp/proj-b".into());
     assert!(w.run_quick_action_for(&split_btn.placed, &PressedAt::TopBar, Some(&split_btn.target)).is_err());
     assert!(w.run_quick_action_for(&pin_btn.placed, &PressedAt::TopBar, Some(&pin_btn.target)).is_err());
 }
@@ -1555,4 +1563,52 @@ fn confirmed_clone_ok_survives_reconnect_and_dismiss_advances_deferred_clone() {
     assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::Error("network denied".into())));
     w.press_sandbox(SandboxHit::DismissFeedback);
     assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::Cloned { guest_path: "/home/yori/projects/next".into() }));
+
+    // Disconnected clone notice displayed immediately is not duplicated in deferred slot.
+    w.press_sandbox(SandboxHit::DismissFeedback);
+    assert_eq!(w.sandbox.feedback, None);
+    w.sandbox.record_disconnected_clone((Some(2), Some("k2".into())), false);
+    assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::CloneOutcomeUnknown));
+    assert_eq!(w.sandbox.pending_clone_feedback, None);
+    w.press_sandbox(SandboxHit::DismissFeedback);
+    assert_eq!(w.sandbox.feedback, None);
+}
+
+#[test]
+fn top_bar_snippet_distinguishes_send_from_launch_target() {
+    use crate::model::quick_actions::{Placed, Surface};
+    use crate::model::workspace::quick_actions::{PressedAt, QuickTarget};
+    let (mut w, pane) = crate::model::workspace::tests::connected_one();
+    let local_id = w.machines.local_id().clone();
+    w.installs.reached(&local_id);
+    w.installs.take_asks();
+    w.on_looked(
+        &local_id,
+        Ok(crate::model::catalog::Installed { shell: Some("/bin/zsh".into()), paths: Default::default() }),
+    );
+    w.snippets.list = vec![crate::model::snippets::Snippet {
+        handle: "ls".into(),
+        name: "List".into(),
+        command: "ls".into(),
+        targeting: crate::model::snippets::Targeting::new(None, crate::model::snippets::SnippetTarget::Shell, false),
+    }];
+    let toml = "[[action]]\nid = \"run-ls\"\nlabel = \"List\"\nkind = \"snippet\"\nsnippet = \"ls\"\n\n[surfaces]\ntop_bar = [\"run-ls\"]\n";
+    let parsed = crate::model::quick_actions::parse(toml, &crate::model::quick_actions::Surfaces::default()).unwrap();
+    w.quick_actions.file =
+        crate::model::quick_actions::QuickActions { actions: parsed.actions, surfaces: parsed.surfaces };
+    w.panes.get_mut(&pane).unwrap().program = Some(yori_client::Program { name: "vim".into(), script: None });
+    let launch_btn = w
+        .quick_buttons(Surface::TopBar, &PressedAt::TopBar)
+        .into_iter()
+        .find(|b| b.placed == Placed::Action("run-ls".into()))
+        .unwrap();
+    assert!(matches!(launch_btn.target, QuickTarget::Launch { pane: Some(p), .. } if p == pane));
+    w.panes.get_mut(&pane).unwrap().program = Some(yori_client::Program { name: "zsh".into(), script: None });
+    let send_btn = w
+        .quick_buttons(Surface::TopBar, &PressedAt::TopBar)
+        .into_iter()
+        .find(|b| b.placed == Placed::Action("run-ls".into()))
+        .unwrap();
+    assert_eq!(send_btn.target, QuickTarget::SendTo(pane));
+    assert!(w.run_quick_action_for(&launch_btn.placed, &PressedAt::TopBar, Some(&launch_btn.target)).is_err());
 }

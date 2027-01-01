@@ -106,7 +106,7 @@ impl App {
         if !self.workspace.sandbox.supported {
             return;
         }
-        if matches!(hit, SandboxHit::CancelReset | SandboxHit::Visibility(_)) {
+        if matches!(hit, SandboxHit::CancelReset | SandboxHit::DismissFeedback | SandboxHit::Visibility(_)) {
             self.workspace.press_sandbox(hit);
             return;
         }

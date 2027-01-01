@@ -50,8 +50,9 @@ impl SandboxModel {
         }
         let bound = target.0.is_some().then_some(target);
         let fb = SandboxFeedback::CloneOutcomeUnknown;
-        (self.pending_clone_feedback, self.pending_clone_target) = (Some(fb.clone()), bound.clone());
-        if !self.should_defer_clone_notice(was_current, target_status) {
+        if self.should_defer_clone_notice(was_current, target_status) {
+            (self.pending_clone_feedback, self.pending_clone_target) = (Some(fb), bound);
+        } else {
             self.set_feedback(Some(fb), bound);
         }
     }
