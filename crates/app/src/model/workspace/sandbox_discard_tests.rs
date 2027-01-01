@@ -300,3 +300,39 @@ fn supervisor_unreachable_keeps_sandbox_only_blocked_and_stale_clone_reply_prese
     w.on_sandbox(SandboxNotice::State(Box::new(gen1)));
     assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::CloneOutcomeUnknown));
 }
+
+#[test]
+fn deferred_stale_clone_success_retains_target_and_is_suppressed_on_replacement_vm() {
+    let mut w = super::super::sandbox::tests::test_workspace();
+    w.on_sandbox(SandboxNotice::Connected(1, 1));
+    let mut gen1 = running_gen1();
+    w.on_sandbox(SandboxNotice::State(Box::new(gen1.clone())));
+    let target = w.sandbox_clone_target().unwrap();
+    let want_key = target.verified_key.clone();
+    w.submit_sandbox_clone_for("/tmp/repo".into(), target);
+    w.on_sandbox(SandboxNotice::Disconnected);
+
+    // Reconnect on same VM with an active problem before the stale clone Ok arrives.
+    w.on_sandbox(SandboxNotice::Connected(2, 2));
+    gen1.state_rev = 2;
+    gen1.problems = vec!["temporary disk warning".into()];
+    w.on_sandbox(SandboxNotice::State(Box::new(gen1)));
+    w.on_sandbox(SandboxNotice::Cloned(
+        Ok(crate::model::sandbox::SandboxCloned {
+            guest_path: "/home/yori/projects/repo".into(),
+            method: "git".into(),
+        }),
+        Some(1),
+        Some(want_key.clone()),
+    ));
+    assert_eq!(w.sandbox.pending_discarded_target, Some((Some(1), Some(want_key))));
+
+    // When the problem clears on a replacement VM (gen 2), deferred gen-1 Cloned must NOT appear.
+    let mut gen2 = running_gen1();
+    gen2.state_rev = 3;
+    gen2.generation = Some(2);
+    gen2.verified_public_key = "yori-key-2".into();
+    gen2.verified_fingerprint = "2222222222222222".into();
+    w.on_sandbox(SandboxNotice::State(Box::new(gen2)));
+    assert_eq!(w.sandbox.feedback, None, "deferred Cloned from gen 1 must not display on replacement gen 2");
+}

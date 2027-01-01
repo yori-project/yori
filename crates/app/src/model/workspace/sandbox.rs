@@ -171,7 +171,9 @@ impl Workspace {
         self.sandbox.effective_network = None;
         self.reset_sandbox_connection_state();
         (self.sandbox.phase, self.sandbox.detail) = (SandboxPhase::Unsupported, why);
-        (self.sync_sandbox_machine_state(), self.restore_if_ready(), self.try_open_deferred_default_shell());
+        self.sync_sandbox_machine_state();
+        self.restore_if_ready();
+        self.try_open_deferred_default_shell();
     }
 
     fn on_sandbox_failed(&mut self, err: String) {
@@ -381,10 +383,8 @@ impl Workspace {
             self.sandbox.feedback = None;
         }
         self.sandbox.last_problem = None;
-        if !self.sandbox.feedback.as_ref().is_some_and(SandboxFeedback::is_error)
-            && let Some(discarded) = self.sandbox.pending_discarded_feedback.take()
-        {
-            (self.sandbox.feedback, self.sandbox.feedback_target) = (Some(discarded), None);
+        if !self.sandbox.feedback.as_ref().is_some_and(SandboxFeedback::is_error) {
+            self.sandbox.apply_deferred_feedback();
         }
     }
 }

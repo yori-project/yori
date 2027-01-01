@@ -222,14 +222,7 @@ impl Workspace {
         expected_generation: Option<u64>,
         expected_verified_key: Option<&str>,
     ) -> bool {
-        let (Some(want_gen), Some(want_key)) = (expected_generation, expected_verified_key) else {
-            return false;
-        };
-        let live_key =
-            self.sandbox.last_authoritative.as_ref().map(|s| s.verified_public_key.as_str()).filter(|k| !k.is_empty());
-        self.sandbox.phase == SandboxPhase::Running
-            && self.sandbox.generation == Some(want_gen)
-            && live_key == Some(want_key)
+        self.sandbox.clone_target_matches(expected_generation, expected_verified_key)
     }
 
     fn queue_sandbox_clone(
@@ -357,16 +350,19 @@ impl Workspace {
         }
         if !self.sandbox.watch_stopped {
             if self.sandbox.feedback.as_ref().is_some_and(SandboxFeedback::is_error) {
-                self.sandbox.pending_discarded_feedback = Some(feedback);
+                (self.sandbox.pending_discarded_feedback, self.sandbox.pending_discarded_target) =
+                    (Some(feedback), None);
             } else {
                 if !self.sandbox.snapshot_received || feedback == SandboxFeedback::CloneOutcomeUnknown {
-                    self.sandbox.pending_discarded_feedback = Some(feedback.clone());
+                    (self.sandbox.pending_discarded_feedback, self.sandbox.pending_discarded_target) =
+                        (Some(feedback.clone()), None);
                 }
                 (self.sandbox.feedback, self.sandbox.feedback_target) = (Some(feedback), None);
             }
         }
         if was_current {
-            (self.sync_sandbox_machine_state(), self.try_open_deferred_default_shell());
+            self.sync_sandbox_machine_state();
+            self.try_open_deferred_default_shell();
         }
     }
 

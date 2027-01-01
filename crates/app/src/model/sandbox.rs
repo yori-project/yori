@@ -68,6 +68,8 @@ pub struct SandboxModel {
     pub feedback_target: Option<(Option<u64>, Option<String>)>,
     /// Discarded-request feedback preserved across transient watch errors until recovery.
     pub pending_discarded_feedback: Option<SandboxFeedback>,
+    /// Originating `(generation, verified_key)` for deferred `Cloned` feedback.
+    pub pending_discarded_target: Option<(Option<u64>, Option<String>)>,
     /// Last daemon-reported `problems[0]` copied into `feedback`.
     pub last_problem: Option<String>,
     /// Live progress while starting, downloading, verifying, stopping, or resetting.
@@ -137,6 +139,7 @@ impl Default for SandboxModel {
             feedback: None,
             feedback_target: None,
             pending_discarded_feedback: None,
+            pending_discarded_target: None,
             last_problem: None,
             progress: None,
             seen_operation_id: 0,
@@ -277,15 +280,40 @@ impl SandboxModel {
             return;
         }
         let has_error = self.feedback.as_ref().is_some_and(SandboxFeedback::is_error);
-        let Some((fb, fb_target, defer)) = self.classify_stale_clone(result, target, target_matches) else {
+        let Some(action) = self.classify_stale_clone(result, target, target_matches) else {
             return;
         };
-        if defer || !self.snapshot_received || has_error {
-            self.pending_discarded_feedback = Some(fb.clone());
+        if action.defer || !self.snapshot_received || has_error {
+            self.pending_discarded_feedback = Some(action.feedback.clone());
+            self.pending_discarded_target = action.target.clone();
         }
         if !has_error {
-            (self.feedback, self.feedback_target) = (Some(fb), fb_target);
+            (self.feedback, self.feedback_target) = (Some(action.feedback), action.target);
         }
+    }
+
+    /// True when the sandbox is running with the same generation and verified guest key.
+    pub fn clone_target_matches(&self, expected_generation: Option<u64>, expected_verified_key: Option<&str>) -> bool {
+        let (Some(want_gen), Some(want_key)) = (expected_generation, expected_verified_key) else {
+            return false;
+        };
+        let live_key =
+            self.last_authoritative.as_ref().map(|s| s.verified_public_key.as_str()).filter(|k| !k.is_empty());
+        self.phase == SandboxPhase::Running && self.generation == Some(want_gen) && live_key == Some(want_key)
+    }
+
+    /// Pop deferred discarded/clone feedback, verifying `Cloned` still matches the live sandbox.
+    pub fn apply_deferred_feedback(&mut self) {
+        let Some(fb) = self.pending_discarded_feedback.take() else {
+            return;
+        };
+        let target = self.pending_discarded_target.take();
+        if matches!(fb, SandboxFeedback::Cloned { .. })
+            && !target.as_ref().is_some_and(|(g, k)| self.clone_target_matches(*g, k.as_deref()))
+        {
+            return;
+        }
+        (self.feedback, self.feedback_target) = (Some(fb), target);
     }
 
     fn classify_stale_clone(
@@ -293,14 +321,18 @@ impl SandboxModel {
         result: Result<SandboxCloned, String>,
         target: (Option<u64>, Option<String>),
         target_matches: bool,
-    ) -> Option<(SandboxFeedback, Option<(Option<u64>, Option<String>)>, bool)> {
+    ) -> Option<StaleCloneAction> {
         match result {
-            Ok(out) if self.snapshot_received && target_matches => {
-                Some((SandboxFeedback::Cloned { guest_path: out.guest_path }, Some(target), false))
+            Ok(out) if self.snapshot_received && target_matches => Some(StaleCloneAction {
+                feedback: SandboxFeedback::Cloned { guest_path: out.guest_path },
+                target: Some(target),
+                defer: false,
+            }),
+            Ok(_) => {
+                Some(StaleCloneAction { feedback: SandboxFeedback::CloneOutcomeUnknown, target: None, defer: true })
             }
-            Ok(_) => Some((SandboxFeedback::CloneOutcomeUnknown, None, true)),
             Err(_) if self.snapshot_received && self.feedback.is_some() => None,
-            Err(err) => Some((SandboxFeedback::Error(err), None, false)),
+            Err(err) => Some(StaleCloneAction { feedback: SandboxFeedback::Error(err), target: None, defer: false }),
         }
     }
     /// Build an indeterminate progress indicator for optimistic UI states.
@@ -312,6 +344,12 @@ impl SandboxModel {
 pub fn progress_fraction(progress: &SandboxProgress) -> Option<f32> {
     let (done, total) = (progress.downloaded_bytes?, progress.total_bytes.filter(|&t| t > 0)?);
     Some((done as f64 / total as f64).clamp(0.0, 1.0) as f32)
+}
+
+struct StaleCloneAction {
+    feedback: SandboxFeedback,
+    target: Option<(Option<u64>, Option<String>)>,
+    defer: bool,
 }
 #[cfg(test)]
 #[path = "sandbox_tests.rs"]
