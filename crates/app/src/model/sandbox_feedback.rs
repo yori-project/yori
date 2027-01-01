@@ -16,11 +16,9 @@ impl SandboxModel {
             (feedback, target, false, super::FeedbackOrigin::Direct);
         (self.feedback_op_id, self.feedback_rpc_scope) = (None, None);
     }
-
     pub(super) fn bump_secondary_rev(&mut self) {
         self.secondary_feedback_rev = self.secondary_feedback_rev.wrapping_add(1);
     }
-
     /// Stash a failed operation error behind a temporary problem or disconnect.
     pub fn stash_active_operation_error(&mut self) {
         if let (Some(op_id), Some(prev)) = (self.feedback_op_id, self.feedback.clone())
@@ -45,13 +43,15 @@ impl SandboxModel {
             self.bump_secondary_rev();
         }
     }
-    /// Display a daemon problem or watch error while preserving any failed operation,
-    /// displayed RPC refusal, or displayed target-bound clone outcome.
+    /// Display a daemon problem while preserving any failed op, refusal, client notice, or clone outcome.
     pub fn set_problem_feedback(&mut self, problem: String) {
         self.stash_active_operation_error();
         self.stash_displayed_rpc_failure();
         self.stash_displayed_clone_feedback();
         self.stash_displayed_outcome_unknown();
+        if let Some(fb) = self.feedback.clone().filter(SandboxFeedback::is_client_notice) {
+            self.store_deferred_notice(fb);
+        }
         self.feedback_rev = self.feedback_rev.wrapping_add(1);
         self.feedback = Some(SandboxFeedback::Error(problem.clone()));
         (self.feedback_target, self.last_problem, self.feedback_from_problem) = (None, Some(problem), true);
@@ -188,14 +188,12 @@ impl SandboxModel {
             !self.feedback_from_problem && !matches!(fb, SandboxFeedback::Reconnecting | SandboxFeedback::WatchStopped)
         })
     }
-
     /// Dismiss displayed non-problem feedback only if its revision and content match.
     pub fn dismiss_feedback_if(&mut self, rev: u64, expected: &SandboxFeedback) {
         if self.feedback_rev == rev && self.feedback.as_ref() == Some(expected) {
             self.dismiss_feedback();
         }
     }
-
     /// Dismiss displayed non-problem feedback and surface the next queued refusal or clone result.
     pub fn dismiss_feedback(&mut self) {
         if !self.can_dismiss_feedback() {

@@ -87,32 +87,63 @@ enum Fit {
     NeedsATab,
 }
 
+/// Precomputed focused-pane context reused across all snippets when building Jump items.
+pub(super) struct SnippetContext<'a> {
+    pub(super) chosen_pane: Option<PaneId>,
+    pub(super) focused_session: Option<&'a yori_client::SessionId>,
+    pub(super) focused_folder: Option<std::path::PathBuf>,
+    pub(super) focused_terminal: Option<SeenPane<'a>>,
+}
+
 impl Workspace {
+    /// Capture the focused pane, session, folder, and visible terminal once for reuse across snippets.
+    pub(super) fn snippet_context(&self) -> SnippetContext<'_> {
+        let chosen_pane = self.chosen_pane();
+        let focused_session = chosen_pane.and_then(|p| self.place_of_pane(p)).map(|place| &place.session);
+        let focused_folder = self.focused_folder();
+        let focused_terminal = self.focused_terminal();
+        SnippetContext { chosen_pane, focused_session, focused_folder, focused_terminal }
+    }
+
     /// What running `snippet` does now, or why it can't be run.
     pub fn snippet_plan(&self, snippet: &Snippet) -> Result<Plan, Said> {
+        let focused = self.focused_terminal();
+        self.snippet_plan_with(snippet, focused.as_ref())
+    }
+
+    /// Like [`Self::snippet_plan`], reusing a precomputed `focused` terminal to avoid repeated layout placement.
+    pub(super) fn snippet_plan_with(&self, snippet: &Snippet, focused: Option<&SeenPane<'_>>) -> Result<Plan, Said> {
         if snippet.targeting.is_default() {
-            let pane = self.focused_terminal().ok_or_else(refusals::no_terminal)?;
-            return self.plan_here(&pane, &snippet.command);
+            let pane = focused.ok_or_else(refusals::no_terminal)?;
+            return self.plan_here(pane, &snippet.command);
         }
-        let machine = self.snippet_machine(snippet)?;
-        let focused = self.focused_terminal().filter(|pane| pane.machine == machine);
-        if let Some(pane) = focused.filter(|_| !snippet.targeting.new_tab())
-            && let Fit::Matches = self.fit(&pane, snippet.targeting.target())?
+        let machine = self.snippet_machine_with(snippet, focused)?;
+        let matching = focused.filter(|pane| pane.machine == machine);
+        if let Some(pane) = matching.filter(|_| !snippet.targeting.new_tab())
+            && let Fit::Matches = self.fit(pane, snippet.targeting.target())?
         {
-            return self.plan_here(&pane, &snippet.command);
+            return self.plan_here(pane, &snippet.command);
         }
-        self.plan_new_tab(machine, snippet.targeting.target())
+        self.plan_new_tab(machine, snippet.targeting.target(), focused)
     }
 
     /// The machine `snippet` runs on: the one it names, else the focused
     /// terminal's (skipping a hidden local host in `SandboxOnly` mode), else
     /// the starred one.
     pub(super) fn snippet_machine(&self, snippet: &Snippet) -> Result<MachineId, Said> {
+        self.snippet_machine_with(snippet, self.focused_terminal().as_ref())
+    }
+
+    pub(super) fn snippet_machine_with(
+        &self,
+        snippet: &Snippet,
+        focused: Option<&SeenPane<'_>>,
+    ) -> Result<MachineId, Said> {
         if let Some(named) = snippet.targeting.machine() {
             return self.machines.pinned(named).map(|m| m.id.clone());
         }
         let block_local = self.machines.local_launch_blocked();
-        match self.focused_terminal().filter(|p| !(block_local && &p.machine == self.machines.local_id())) {
+        match focused.filter(|p| !(block_local && &p.machine == self.machines.local_id())) {
             Some(pane) => Ok(pane.machine.clone()),
             None => self.machines.starred_now().map(|m| m.id.clone()),
         }
@@ -189,14 +220,19 @@ impl Workspace {
     }
 
     /// `target` in a new tab on `machine`, if one can be started there now.
-    fn plan_new_tab(&self, machine: MachineId, target: &SnippetTarget) -> Result<Plan, Said> {
+    fn plan_new_tab(
+        &self,
+        machine: MachineId,
+        target: &SnippetTarget,
+        focused: Option<&SeenPane<'_>>,
+    ) -> Result<Plan, Said> {
         let agent = match target {
             SnippetTarget::Focused | SnippetTarget::Shell => None,
             SnippetTarget::Agent(id) => Some(self.catalog_agent(id)?),
         };
         self.takes_a_terminal(&machine)?;
         let installed = self.found_on(&machine)?;
-        let place = self.new_tab_place(&machine);
+        let place = self.new_tab_place(&machine, focused);
         let Some(agent) = agent else { return Ok(Plan::NewShell { machine, place }) };
         if !installed.has(agent) {
             return Err(refusals::agent_not_installed(Theirs::name(&agent.name), self.name_of(&machine)).into());
@@ -231,9 +267,9 @@ impl Workspace {
     }
 
     /// Beside the tab shown, if its session is on `machine` and takes one.
-    fn new_tab_place(&self, machine: &MachineId) -> NewTabPlace {
-        let focused = self.focused_terminal().filter(|pane| pane.machine == *machine);
-        match focused.and_then(|pane| self.place_of_pane(pane.id)) {
+    fn new_tab_place(&self, machine: &MachineId, focused: Option<&SeenPane<'_>>) -> NewTabPlace {
+        let matching = focused.filter(|pane| pane.machine == *machine);
+        match matching.and_then(|pane| self.place_of_pane(pane.id)) {
             Some(place) if self.editable(place).is_ok() => NewTabPlace::InFocusedSession,
             _ => NewTabPlace::NewSession,
         }

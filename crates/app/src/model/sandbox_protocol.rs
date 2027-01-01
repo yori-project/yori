@@ -183,19 +183,23 @@ impl SandboxFeedback {
         self.is_warning_or_error() || matches!(self, Self::Cloned { .. })
     }
 
+    /// True when this feedback is a client-side picker, discard, or connection refusal notice.
+    pub fn is_client_notice(&self) -> bool {
+        matches!(
+            self,
+            Self::CloneTargetChanged
+                | Self::MountTargetChanged
+                | Self::RequestDiscarded
+                | Self::InvalidFolderPath
+                | Self::NotConnected
+        )
+    }
+
     /// True when this feedback is an actionable notice (error, disconnect warning,
     /// clone confirmation, or picker/discard refusal) that routine watch updates
     /// must not replace until dismissed.
     pub fn is_persistent_notice(&self) -> bool {
-        self.blocks_mount_confirmation()
-            || matches!(
-                self,
-                Self::CloneTargetChanged
-                    | Self::MountTargetChanged
-                    | Self::RequestDiscarded
-                    | Self::InvalidFolderPath
-                    | Self::NotConnected
-            )
+        self.blocks_mount_confirmation() || self.is_client_notice()
     }
 }
 

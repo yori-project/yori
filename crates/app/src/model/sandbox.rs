@@ -308,6 +308,11 @@ impl SandboxModel {
         self.pending_rpc_kinds.iter().any(|k| matches!(k, PendingRpcKind::Lifecycle))
     }
 
+    /// True when any queued current-connection RPC is a clone retry.
+    pub fn has_pending_clone_rpc(&self) -> bool {
+        self.pending_rpc_kinds.iter().any(|k| matches!(k, PendingRpcKind::Clone))
+    }
+
     /// True when any queued current-connection RPC supersedes an older clone (lifecycle or newer clone).
     pub fn has_pending_clone_superseding_rpc(&self) -> bool {
         self.pending_rpc_kinds.iter().any(|k| !matches!(k, PendingRpcKind::Config(_)))

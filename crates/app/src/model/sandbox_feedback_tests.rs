@@ -2097,6 +2097,49 @@ fn refused_or_discarded_lifecycle_preserves_clone_outcome_unknown_until_dismisse
 }
 
 #[test]
+fn late_clone_disconnect_during_pending_stop_and_picker_notices_behind_problem_are_preserved() {
+    use crate::model::sandbox::{SandboxEffect, SandboxFeedback, SandboxNotice, SandboxOperation};
+    let mut w = connected_local_workspace();
+    w.on_sandbox(SandboxNotice::Connected(1, 1));
+    w.on_sandbox(SandboxNotice::State(Box::new(running_state(1, 1, "k1", vec![], vec![]))));
+    w.sandbox.prepare_queued_effect(&SandboxEffect::CloneProject {
+        host_path: std::path::PathBuf::from("/tmp/repo"),
+        expected_generation: Some(1),
+        expected_verified_key: Some("k1".into()),
+    });
+    // Watch reconnects BEFORE old clone worker reports CloneDisconnected, and user queues Stop in between.
+    w.on_sandbox(SandboxNotice::Disconnected);
+    w.on_sandbox(SandboxNotice::Connected(2, 2));
+    w.on_sandbox(SandboxNotice::State(Box::new(running_state(2, 1, "k1", vec![], vec![]))));
+    w.sandbox.prepare_queued_effect(&SandboxEffect::Action(SandboxOperation::Stop));
+    w.on_sandbox(SandboxNotice::CloneDisconnected(Some(1), Some("k1".into())));
+    w.on_sandbox(SandboxNotice::Failed("stop refused".into()));
+    assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::Error("stop refused".into())));
+    w.sandbox.dismiss_feedback();
+    assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::CloneOutcomeUnknown));
+    w.sandbox.dismiss_feedback();
+
+    // Displayed MountTargetChanged and CloneTargetChanged notices survive a transient daemon problem.
+    w.sandbox.prepare_queued_effect(&SandboxEffect::CloneProject {
+        host_path: std::path::PathBuf::from("/tmp/repo2"),
+        expected_generation: Some(1),
+        expected_verified_key: Some("k1".into()),
+    });
+    w.on_sandbox(SandboxNotice::Cloned(
+        Ok(yori_client::SandboxCloned { guest_path: "/home/yori/projects/repo2".into(), method: "git".into() }),
+        Some(1),
+        Some("k1".into()),
+    ));
+    w.sandbox.record_client_notice(SandboxFeedback::CloneTargetChanged);
+    w.on_sandbox(SandboxNotice::State(Box::new(running_state(3, 1, "k1", vec!["disk warning".into()], vec![]))));
+    assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::Error("disk warning".into())));
+    w.on_sandbox(SandboxNotice::State(Box::new(running_state(4, 1, "k1", vec![], vec![]))));
+    assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::CloneTargetChanged));
+    w.sandbox.dismiss_feedback();
+    assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::Cloned { guest_path: "/home/yori/projects/repo2".into() }));
+}
+
+#[test]
 fn clone_outcome_unknown_survives_lifecycle_failure_until_dismissed() {
     use crate::model::sandbox::{OperationOutcome, SandboxEffect, SandboxFeedback, SandboxNotice, SandboxOperation};
     let mut w = connected_local_workspace();

@@ -6,14 +6,12 @@ impl SandboxModel {
     fn is_sandbox_applicable(&self) -> bool {
         self.supported || self.restore_supported
     }
-
     fn is_blocked_for_notice(&self) -> bool {
         self.watch_stopped
             || !self.supported
             || self.pending_rpcs > 0
             || self.feedback.as_ref().is_some_and(SandboxFeedback::is_warning_or_error)
     }
-
     /// Record feedback for a discarded RPC, suppressing superseded clone warnings.
     pub fn record_discarded_feedback(&mut self, feedback: SandboxFeedback, was_current: bool) {
         if !self.is_sandbox_applicable()
@@ -37,10 +35,13 @@ impl SandboxModel {
 
     /// Preserve outcome-unknown feedback from a disconnected RPC until reconnect.
     pub fn record_disconnected_feedback(&mut self, feedback: Option<SandboxFeedback>, was_current: bool) {
-        let Some(fb) = feedback.filter(|_| self.is_sandbox_applicable()) else {
-            return;
+        let Some(fb) = feedback.filter(|_| self.is_sandbox_applicable()) else { return };
+        let superseded = if matches!(fb, SandboxFeedback::CloneOutcomeUnknown) {
+            self.has_pending_clone_rpc()
+        } else {
+            is_clone_feedback(&fb) && self.has_pending_clone_superseding_rpc()
         };
-        if !was_current && is_clone_feedback(&fb) && self.has_pending_clone_superseding_rpc() {
+        if !was_current && superseded {
             return;
         }
         if self.should_defer_disconnected_notice(was_current) {
@@ -52,10 +53,9 @@ impl SandboxModel {
             self.set_feedback(Some(fb), None);
         }
     }
-
     /// Preserve a target-bound `CloneOutcomeUnknown` warning from a disconnected clone.
     pub fn record_disconnected_clone(&mut self, target: (Option<u64>, Option<String>), was_current: bool) {
-        if !self.is_sandbox_applicable() || (!was_current && self.has_pending_clone_superseding_rpc()) {
+        if !self.is_sandbox_applicable() || (!was_current && self.has_pending_clone_rpc()) {
             return;
         }
         let target_status = self.check_clone_target_state(target.0, target.1.as_deref());
@@ -84,7 +84,9 @@ impl SandboxModel {
                 self.set_pending_clone(Some(feedback), None);
                 return true;
             }
-            return false;
+            if !matches!(feedback, SandboxFeedback::CloneTargetChanged) {
+                return false;
+            }
         }
         if matches!(feedback, SandboxFeedback::RequestOutcomeUnknown) {
             self.pending_outcome_unknown = true;
@@ -137,12 +139,10 @@ impl SandboxModel {
             || self.has_pending_overlapping_config_rpc(scope)
             || (scope.is_none() && (self.has_pending_lifecycle_rpc() || self.has_lifecycle_outcome_feedback()))
     }
-
     fn has_pending_overlapping_config_rpc(&self, scope: Option<&ConfigMutationScope>) -> bool {
         scope
             .is_some_and(|inc| self.pending_rpc_kinds.iter().any(|k| k.config_scope().is_some_and(|p| p.overlaps(inc))))
     }
-
     fn has_lifecycle_outcome_feedback(&self) -> bool {
         self.snapshot_received && self.feedback.as_ref().is_some_and(SandboxFeedback::is_operation_result)
     }
@@ -374,7 +374,6 @@ fn is_clone_feedback(fb: &SandboxFeedback) -> bool {
         SandboxFeedback::CloneOutcomeUnknown | SandboxFeedback::Cloned { .. } | SandboxFeedback::CloneTargetChanged
     )
 }
-
 fn mirrored_feedback_origin(fb: &SandboxFeedback, mirrored: bool) -> super::super::FeedbackOrigin {
     match (mirrored, is_clone_feedback(fb)) {
         (false, _) => super::super::FeedbackOrigin::Direct,
@@ -382,7 +381,6 @@ fn mirrored_feedback_origin(fb: &SandboxFeedback, mirrored: bool) -> super::supe
         (true, false) => super::super::FeedbackOrigin::MirrorsDiscarded,
     }
 }
-
 type CloneVmTarget = (Option<u64>, Option<String>);
 
 /// Deferred feedback held across a buffered watch snapshot during `on_sandbox_failed`.

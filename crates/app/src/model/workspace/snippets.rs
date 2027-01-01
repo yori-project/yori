@@ -239,12 +239,17 @@ impl Workspace {
 
     /// Current Jump destination key for snippet `s`, matching what [`Self::snippet_items`] emits.
     pub(super) fn snippet_jump_key(&self, s: &Snippet) -> String {
-        let focused_pane = self.chosen_pane();
-        let focused_session = focused_pane.and_then(|p| self.place_of_pane(p)).map(|place| &place.session);
-        let focused_folder = self.focused_folder();
-        self.snippet_plan(s).map_or_else(
-            |_| self.snippet_machine(s).map_or_else(|_| "unresolved".into(), |m| format!("unresolved:{}", m.as_str())),
-            |p| p.jump_key(focused_pane, focused_session, focused_folder.as_deref()),
+        self.snippet_jump_key_with(s, &self.snippet_context())
+    }
+
+    fn snippet_jump_key_with(&self, s: &Snippet, ctx: &plan::SnippetContext<'_>) -> String {
+        let focused = ctx.focused_terminal.as_ref();
+        self.snippet_plan_with(s, focused).map_or_else(
+            |_| {
+                self.snippet_machine_with(s, focused)
+                    .map_or_else(|_| "unresolved".into(), |m| format!("unresolved:{}", m.as_str()))
+            },
+            |p| p.jump_key(ctx.chosen_pane, ctx.focused_session, ctx.focused_folder.as_deref()),
         )
     }
 
@@ -261,8 +266,12 @@ impl Workspace {
     /// Each snippet for Jump anywhere: found by its name, its whole command
     /// and where it runs with it, so one that changes is seen to.
     pub(super) fn snippet_items(&self) -> Vec<Item> {
+        if self.snippets.list.is_empty() {
+            return Vec::new();
+        }
+        let ctx = self.snippet_context();
         let item = |s: &Snippet| Item {
-            target: Target::Snippet { id: s.handle.clone(), target_key: self.snippet_jump_key(s) },
+            target: Target::Snippet { id: s.handle.clone(), target_key: self.snippet_jump_key_with(s, &ctx) },
             title: Theirs::name(&s.name).into(),
             detail: Some(Theirs::typed(&s.command).into()),
             key: None,
