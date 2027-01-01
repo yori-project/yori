@@ -74,6 +74,11 @@ impl Item {
     }
 }
 
+/// Whether a Jump target's rendered content must match byte-for-byte across reloads.
+fn is_guarded(target: &Target) -> bool {
+    matches!(target, Target::Snippet { .. } | Target::QuickAction { .. })
+}
+
 /// An [`Item`] in the words of the language shown.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Listed {
@@ -242,7 +247,7 @@ impl Jump {
 
     fn restore_selection(&mut self, kept: Listed) {
         let at = self.results.iter().position(|f| self.candidates[f.item].item.target == kept.target);
-        let guarded = matches!(kept.target, Target::Snippet { .. } | Target::QuickAction { .. });
+        let guarded = is_guarded(&kept.target);
         self.selected = match (at, guarded) {
             (Some(at), true) => Some(at).filter(|at| self.result(*at) == Some(&kept)),
             (None, _) if matches!(kept.target, Target::Layout(_)) => None,
@@ -250,6 +255,19 @@ impl Jump {
             (at, false) => at.or(self.selected),
         };
         self.clear_offscreen_selection();
+    }
+
+    /// Select result `i` only when its live item still matches what was drawn.
+    /// Guarded items (snippets and quick actions) require the full rendered item
+    /// to match so an edited command never runs from a stale click.
+    pub fn select_matching(&mut self, i: usize, expected: &Listed) -> bool {
+        let matched = self.result(i).is_some_and(|listed| {
+            if is_guarded(&expected.target) { listed == expected } else { listed.target == expected.target }
+        });
+        if matched {
+            self.selected = Some(i);
+        }
+        matched
     }
 
     /// The item at `i` of the results.

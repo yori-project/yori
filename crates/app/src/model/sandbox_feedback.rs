@@ -58,17 +58,14 @@ impl SandboxModel {
         self.stash_displayed_clone_feedback();
         self.stash_displayed_outcome_unknown();
         self.stash_displayed_client_notice();
-        self.feedback_rev = self.feedback_rev.wrapping_add(1);
-        self.feedback = Some(SandboxFeedback::Error(problem.clone()));
+        (self.feedback_rev, self.feedback) =
+            (self.feedback_rev.wrapping_add(1), Some(SandboxFeedback::Error(problem.clone())));
         (self.feedback_target, self.last_problem, self.feedback_from_problem) = (None, Some(problem), true);
         (self.feedback_op_id, self.feedback_rpc_scope) = (None, None);
     }
     /// Stash a displayed target-bound clone outcome behind a temporary problem or disconnect.
     pub fn stash_displayed_clone_feedback(&mut self) {
-        if self.pending_clone_feedback.is_some() {
-            return;
-        }
-        let Some(fb) = self.feedback.clone() else { return };
+        let (true, Some(fb)) = (self.pending_clone_feedback.is_none(), self.feedback.clone()) else { return };
         let is_clone = matches!(
             fb,
             SandboxFeedback::Cloned { .. }
@@ -118,6 +115,7 @@ impl SandboxModel {
             if has_scoped_refusal {
                 self.stash_displayed_rpc_failure();
             }
+            self.stash_displayed_client_notice();
             self.stash_displayed_uncertain_outcomes();
             let fb = outcome
                 .error
@@ -130,15 +128,17 @@ impl SandboxModel {
         if outcome.kind == SandboxOperation::ResetDisk {
             self.set_pending_clone(None, None);
         }
-        let keep_clone_unknown = outcome.kind != SandboxOperation::ResetDisk
-            && matches!(self.feedback, Some(SandboxFeedback::CloneOutcomeUnknown));
-        let keep_visible = has_scoped_refusal
-            || keep_clone_unknown
-            || matches!(self.feedback, Some(SandboxFeedback::RequestOutcomeUnknown));
-        if !keep_visible {
+        if !self.keep_visible_on_operation_success(outcome.kind, has_scoped_refusal) {
             self.set_feedback(operation_success_feedback(outcome.kind), None);
         }
         true
+    }
+    fn keep_visible_on_operation_success(&self, kind: SandboxOperation, has_scoped_refusal: bool) -> bool {
+        has_scoped_refusal
+            || (kind != SandboxOperation::ResetDisk
+                && matches!(self.feedback, Some(SandboxFeedback::CloneOutcomeUnknown)))
+            || self.feedback.as_ref().is_some_and(SandboxFeedback::is_client_notice)
+            || matches!(self.feedback, Some(SandboxFeedback::RequestOutcomeUnknown))
     }
 
     /// Update pending-RPC counters, preserving independent deferred notices/refusals.

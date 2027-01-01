@@ -184,7 +184,7 @@ fn result(s: &mut Scene, look: &Look, fonts: &mut Fonts, jump: &Jump, at: Result
     let ui = &look.theme.ui;
     let base = look.ui_size;
     let selected = jump.selected == Some(i);
-    let hit = Target::JumpItem(i, item.target.clone());
+    let hit = Target::JumpItem(i, Box::new(item.clone()));
     let hovered = look.hover.as_ref() == Some(&hit);
     if selected {
         s.rect(row, ui.accent, 12.0);

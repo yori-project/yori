@@ -190,7 +190,7 @@ impl App {
         self.redraw();
         match target {
             Target::JumpItem(i, expected) if button == yori_vt::MouseButton::Left => {
-                if self.workspace.win_mut().jump.as_mut().is_some_and(|jump| select_jump_item(jump, *i, expected)) {
+                if self.workspace.win_mut().jump.as_mut().is_some_and(|jump| jump.select_matching(*i, expected)) {
                     self.jump_pick();
                 }
             }
@@ -318,20 +318,6 @@ impl App {
             Target::SwitcherOutside => self.workspace.win_mut().switcher = None,
             _ => {}
         }
-    }
-}
-
-/// Select Jump result `i` only when its live target still matches the hit drawn for it.
-pub(super) fn select_jump_item(
-    jump: &mut crate::model::jump::Jump,
-    i: usize,
-    expected: &crate::model::jump::Target,
-) -> bool {
-    if jump.result(i).is_some_and(|listed| &listed.target == expected) {
-        jump.selected = Some(i);
-        true
-    } else {
-        false
     }
 }
 

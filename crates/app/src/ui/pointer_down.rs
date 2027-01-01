@@ -224,7 +224,6 @@ fn same_click_target(a: &Target, b: &Target) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::open_cards::select_jump_item;
     use super::{Target, same_click_target};
     use crate::language::{Languages, Said};
     use crate::model::jump::{Item, Jump, Target as JumpTarget};
@@ -251,18 +250,31 @@ mod tests {
             JumpTarget::QuickAction { id: "fav".into(), snippet: false, target_key: "machine:local".into() };
         let new_target =
             JumpTarget::QuickAction { id: "fav".into(), snippet: false, target_key: "machine:sb-1".into() };
-        let item = |target: JumpTarget| Item {
+        let item = |target: JumpTarget, detail: Option<&str>| Item {
             target,
             title: Said::AsSent("Fav".into()),
-            detail: None,
+            detail: detail.map(|s| Said::AsSent(s.into())),
             key: None,
             runs: None,
         };
-        let mut jump = Jump::new(vec![item(old_target.clone())], &[], &lang);
-        jump.set_items(vec![item(new_target.clone())], &[], &lang);
-        assert!(!select_jump_item(&mut jump, 0, &old_target));
-        assert!(select_jump_item(&mut jump, 0, &new_target));
+        let mut jump = Jump::new(vec![item(old_target.clone(), None)], &[], &lang);
+        let old_drawn = jump.result(0).unwrap().clone();
+        jump.set_items(vec![item(new_target.clone(), None)], &[], &lang);
+        let new_drawn = jump.result(0).unwrap().clone();
+        assert!(!jump.select_matching(0, &old_drawn));
+        assert!(jump.select_matching(0, &new_drawn));
         assert_eq!(jump.selected, Some(0));
+
+        // Same snippet handle, target key, and row index, but edited command must be rejected.
+        let snip_target = JumpTarget::Snippet { id: "deploy".into(), target_key: "machine:local".into() };
+        let mut snip_jump = Jump::new(vec![item(snip_target.clone(), Some("echo safe"))], &[], &lang);
+        let old_snip = snip_jump.result(0).unwrap().clone();
+        snip_jump.set_items(vec![item(snip_target, Some("rm -rf /tmp/oops"))], &[], &lang);
+        let new_snip = snip_jump.result(0).unwrap().clone();
+        assert_eq!(snip_jump.selected, None);
+        assert!(!snip_jump.select_matching(0, &old_snip));
+        assert!(snip_jump.select_matching(0, &new_snip));
+        assert_eq!(snip_jump.selected, Some(0));
     }
 
     #[test]

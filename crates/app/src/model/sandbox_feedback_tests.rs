@@ -2475,3 +2475,67 @@ fn unsupported_reconnect_retains_late_disconnect_warnings_until_supported_daemon
     w.sandbox.dismiss_feedback();
     assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::CloneOutcomeUnknown));
 }
+
+#[test]
+fn jump_select_matching_rejects_edited_snippet_command_at_same_row() {
+    use crate::model::jump::{Jump, Listed, Target};
+    use crate::model::snippets::{Snippet, SnippetTarget, Targeting};
+    let mut w = connected_local_workspace();
+    w.snippets.list.push(Snippet {
+        handle: "deploy".into(),
+        name: "Deploy".into(),
+        command: "echo safe".into(),
+        targeting: Targeting::new(None, SnippetTarget::Shell, true),
+    });
+    let mut jump = Jump::new(w.jump_items(), &w.recent, &w.languages);
+    jump.type_text("Deploy", &w.recent);
+    w.win_mut().jump = Some(jump);
+    let idx = {
+        let jump = w.win().jump.as_ref().unwrap();
+        (0..jump.results.len())
+            .find(|&i| matches!(jump.result(i), Some(Listed { target: Target::Snippet { id, .. }, .. }) if id == "deploy"))
+            .expect("deploy snippet in Jump")
+    };
+    let drawn = w.win().jump.as_ref().unwrap().result(idx).unwrap().clone();
+    // Same handle, same target key, same row index, but edited command on reload.
+    w.snippets.list[0].command = "rm -rf /tmp/oops".into();
+    w.refresh_jump();
+    let jump = w.win_mut().jump.as_mut().unwrap();
+    assert_eq!(jump.selected, None, "restore_selection must clear edited snippet");
+    assert!(!jump.select_matching(idx, &drawn), "stale click on edited snippet command at same row must be rejected");
+    assert_eq!(jump.selected, None);
+    let updated = jump.result(idx).unwrap().clone();
+    assert!(jump.select_matching(idx, &updated), "freshly drawn snippet must match");
+    assert_eq!(jump.selected, Some(idx));
+}
+
+#[test]
+fn operation_outcomes_preserve_picker_target_changed_notices() {
+    use crate::model::sandbox::{OperationOutcome, SandboxFeedback, SandboxNotice, SandboxOperation};
+    let mut w = connected_local_workspace();
+    w.on_sandbox(SandboxNotice::Connected(1, 1));
+    w.on_sandbox(SandboxNotice::State(Box::new(running_state(1, 1, "k1", vec![], vec![]))));
+
+    // Successful unrelated external restart must not overwrite MountTargetChanged with Running.
+    w.sandbox.record_client_notice(SandboxFeedback::MountTargetChanged);
+    let mut ok_restart = running_state(2, 2, "k2", vec![], vec![]);
+    ok_restart.last_operation =
+        Some(OperationOutcome { id: 10, kind: SandboxOperation::Restart, ok: true, error: None });
+    w.on_sandbox(SandboxNotice::State(Box::new(ok_restart)));
+    assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::MountTargetChanged));
+
+    // Failed external restart must stash CloneTargetChanged as secondary and restore it on dismiss.
+    w.sandbox.dismiss_feedback();
+    w.sandbox.record_client_notice(SandboxFeedback::CloneTargetChanged);
+    let mut failed_restart = running_state(3, 2, "k2", vec![], vec![]);
+    failed_restart.last_operation = Some(OperationOutcome {
+        id: 11,
+        kind: SandboxOperation::Restart,
+        ok: false,
+        error: Some("restart timed out".into()),
+    });
+    w.on_sandbox(SandboxNotice::State(Box::new(failed_restart)));
+    assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::Error("restart timed out".into())));
+    w.sandbox.dismiss_feedback();
+    assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::CloneTargetChanged));
+}
