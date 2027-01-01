@@ -165,3 +165,38 @@ fn new_operation_failure_matching_cleared_problem_text_is_preserved_and_blank_er
         "failed operation without diagnostic text must use localized fallback variant"
     );
 }
+
+#[test]
+fn failed_rpc_reconciles_buffered_operation_outcome_and_tracks_effective_network_diff() {
+    use crate::model::sandbox::NetworkMode;
+    let mut w = super::super::sandbox::tests::test_workspace();
+    w.on_sandbox(SandboxNotice::Connected(1, 1));
+    let mut initial = running_gen1();
+    initial.effective_network = Some(NetworkMode::Full);
+    initial.config.network = NetworkMode::Offline;
+    w.on_sandbox(SandboxNotice::State(Box::new(initial.clone())));
+    assert_eq!(w.sandbox.effective_network, Some(NetworkMode::Full));
+    assert!(w.sandbox.has_effective_network_note(), "effective_network != config.network must show note");
+
+    let target = w.sandbox_mount_target().unwrap();
+    w.submit_sandbox_mount_for("/tmp/proj".into(), target);
+    let mut buffered = initial;
+    buffered.state_rev = 2;
+    buffered.effective_network = Some(NetworkMode::Offline);
+    buffered.last_operation =
+        Some(crate::model::sandbox::OperationOutcome { id: 2, kind: SandboxOperation::Start, ok: true, error: None });
+    w.on_sandbox(SandboxNotice::State(Box::new(buffered.clone())));
+    w.on_sandbox(SandboxNotice::Failed("mount refused".into()));
+    assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::Error("mount refused".into())));
+    assert_eq!(w.sandbox.seen_operation_id, 2);
+    assert!(!w.sandbox.has_effective_network_note(), "matching effective_network must hide note");
+
+    let mut repeat = buffered;
+    repeat.state_rev = 3;
+    w.on_sandbox(SandboxNotice::State(Box::new(repeat)));
+    assert_eq!(
+        w.sandbox.feedback,
+        Some(SandboxFeedback::Error("mount refused".into())),
+        "subsequent watch repeating buffered operation must not overwrite newer RPC error"
+    );
+}

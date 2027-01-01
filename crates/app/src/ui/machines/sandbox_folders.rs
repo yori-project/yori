@@ -5,7 +5,7 @@ use super::sandbox::CardCtx;
 use super::{BUTTON, LINE, ROW, button, text};
 use crate::language::messages::sandbox as msg;
 use crate::language::{Shown, Theirs};
-use crate::model::sandbox::{SandboxFeedback, SandboxHit};
+use crate::model::sandbox::{NetworkMode, SandboxFeedback, SandboxHit};
 use crate::ui::scene::{Look, Target};
 use crate::ui::text::Face;
 
@@ -82,6 +82,33 @@ fn draw_mount_list(ctx: &mut CardCtx, mut y: f32) -> f32 {
         y += ROW;
     }
     y
+}
+
+pub(super) fn draw_effective_network_note(ctx: &mut CardCtx, note_y: f32, next_y: f32) -> f32 {
+    if !ctx.ink.w.sandbox.has_effective_network_note() {
+        return next_y;
+    }
+    let note = match ctx.ink.w.sandbox.effective_network.and_then(network_mode_label) {
+        Some(eff_msg) => {
+            let eff_label = ctx.ink.look.show(eff_msg);
+            ctx.ink.look.show(msg::network_active_differs(Theirs::typed(eff_label.text())))
+        }
+        None => ctx.ink.look.show(msg::network_active_unknown()),
+    };
+    let fit = ctx.ink.fonts.fit(Face::Ui, ctx.small, note.text(), (ctx.right - ctx.value_x).max(40.0));
+    let shown = ctx.ink.look.show(Theirs::typed(fit));
+    let colour = ctx.ink.look.theme.ui.accent;
+    text(ctx.ink.s, ctx.ink.fonts, Face::Ui, ctx.small, ctx.value_x, note_y, LINE, colour, shown);
+    next_y + LINE
+}
+
+fn network_mode_label(mode: NetworkMode) -> Option<crate::language::Message> {
+    Some(match mode {
+        NetworkMode::Internet => msg::network_internet(),
+        NetworkMode::Offline => msg::network_offline(),
+        NetworkMode::Full => msg::network_full(),
+        NetworkMode::Unknown => return None,
+    })
 }
 
 pub(super) fn draw_feedback(ctx: &mut CardCtx, y: f32) -> f32 {

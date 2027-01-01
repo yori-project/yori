@@ -168,6 +168,7 @@ impl Workspace {
         (self.sandbox.supported, self.sandbox.watch_stopped, self.sandbox.initial_loaded) = (false, true, true);
         (self.sandbox.last_authoritative, self.sandbox.active_operation, self.sandbox.live_verified_id) =
             (None, None, None);
+        self.sandbox.effective_network = None;
         self.reset_sandbox_connection_state();
         (self.sandbox.phase, self.sandbox.detail) = (SandboxPhase::Unsupported, why);
         (self.sync_sandbox_machine_state(), self.restore_if_ready(), self.try_open_deferred_default_shell());
@@ -182,8 +183,11 @@ impl Workspace {
             return;
         }
         if self.sandbox.pending_rpcs == 0 {
-            self.sandbox.pending_watch_state = None;
-            self.restore_authoritative_sandbox_state();
+            if let Some(ws) = self.sandbox.pending_watch_state.take() {
+                self.apply_daemon_sandbox_state(ws);
+            } else {
+                self.restore_authoritative_sandbox_state();
+            }
         }
         self.sandbox.feedback = Some(SandboxFeedback::Error(err));
         self.sync_sandbox_machine_state();
@@ -330,8 +334,8 @@ impl Workspace {
             (state.recipe, state.supported, state.config.clone(), state.phase);
         sb.detail = if state.detail.is_empty() { state.unsupported_reason.clone() } else { state.detail.clone() };
         (sb.restart_needed, sb.busy, sb.progress) = (state.restart_needed, state.busy, state.progress.clone());
-        (sb.effective_cpus, sb.effective_memory_mib, sb.target_memory_mib) =
-            (state.effective_cpus, state.effective_memory_mib, state.target_memory_mib);
+        (sb.effective_cpus, sb.effective_memory_mib, sb.target_memory_mib, sb.effective_network) =
+            (state.effective_cpus, state.effective_memory_mib, state.target_memory_mib, state.effective_network);
 
         let prev_id = self.sandbox.verified_id.clone();
         let prev_auth = self.sandbox.id_authoritative;

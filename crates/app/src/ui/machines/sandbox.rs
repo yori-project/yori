@@ -54,20 +54,24 @@ pub(super) fn sandbox_section_height(w: &Workspace, look: &Look, fonts: &mut Fon
     if !w.sandbox.is_expanded() {
         return header_h + 8.0;
     }
-    let narrow = inner < WIDE;
-    let extra_label = if narrow { LINE } else { 0.0 };
+    expanded_section_height(w, header_h, inner)
+}
+
+fn expanded_section_height(w: &Workspace, header_h: f32, inner: f32) -> f32 {
+    let extra_label = if inner < WIDE { LINE } else { 0.0 };
+    let feedback_h = if w.sandbox.feedback.is_some() || w.sandbox.restart_needed { LINE + 4.0 } else { 0.0 };
+    if !w.sandbox.snapshot_received {
+        return header_h + 44.0 + (ROW + extra_label + 6.0) + feedback_h + 8.0;
+    }
     let mounts_rows = w.sandbox.config.mounts.len().max(1) as f32 * ROW;
     let footer_h = if w.sandbox.confirm_reset { 2.0 * LINE + ROW + 12.0 } else { BUTTON + 10.0 };
-    let has_note = w.sandbox.feedback.is_some() || w.sandbox.restart_needed;
-    let feedback_h = if has_note { LINE + 4.0 } else { 0.0 };
-    let progress_h = if w.sandbox.snapshot_received && w.sandbox.is_working() { 14.0 } else { 0.0 };
-    if !w.sandbox.snapshot_received {
-        return header_h + 10.0 + 26.0 + progress_h + 8.0 + (ROW + extra_label + 6.0) + feedback_h + 8.0;
-    }
+    let progress_h = if w.sandbox.is_working() { 14.0 } else { 0.0 };
+    let net_note_h = if w.sandbox.has_effective_network_note() { LINE } else { 0.0 };
     header_h
         + 44.0
         + progress_h
         + (ROW + extra_label + 6.0) * 3.0
+        + net_note_h
         + (BUTTON + 10.0 + mounts_rows + 8.0)
         + (BUTTON + 2.0 + LINE + 6.0)
         + feedback_h
@@ -340,7 +344,8 @@ fn draw_network_row(ctx: &mut CardCtx, y: f32) -> f32 {
         let target = editable.then_some(Target::Sandbox(SandboxHit::Network(mode)));
         cx = draw_pill(ctx, (cx, row_y + 1.0), shown, active, target);
     }
-    row_y + ROW + 6.0
+    let next_y = row_y + ROW + 6.0;
+    super::sandbox_folders::draw_effective_network_note(ctx, row_y + ROW + 2.0, next_y)
 }
 
 fn draw_rosetta_row(ctx: &mut CardCtx, y: f32) -> f32 {

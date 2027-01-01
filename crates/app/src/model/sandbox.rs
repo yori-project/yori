@@ -102,6 +102,8 @@ pub struct SandboxModel {
     pub effective_memory_mib: u64,
     /// Current dynamic memory balloon target in MiB, when active.
     pub target_memory_mib: Option<u64>,
+    /// Live network policy currently enforced by the running VM supervisor, when known.
+    pub effective_network: Option<NetworkMode>,
     /// True once initial startup no longer waits on a daemon sandbox snapshot.
     pub initial_loaded: bool,
     /// True when startup deferred opening a fallback host shell in `SandboxOnly`.
@@ -152,6 +154,7 @@ impl Default for SandboxModel {
             effective_cpus: 0,
             effective_memory_mib: 0,
             target_memory_mib: None,
+            effective_network: None,
             initial_loaded: true,
             deferred_default_shell: false,
             watch_stopped: false,
@@ -220,6 +223,20 @@ impl SandboxModel {
     /// True when a supervisor VM is running or starting and can be stopped.
     pub fn is_stoppable(&self) -> bool {
         matches!(self.phase, SandboxPhase::Running | SandboxPhase::Starting | SandboxPhase::Authenticating)
+    }
+    /// True when the VM's active network policy differs from saved config
+    /// (or is unknown while running/unreachable).
+    pub fn has_effective_network_note(&self) -> bool {
+        if !self.snapshot_received {
+            return false;
+        }
+        match self.effective_network {
+            Some(eff) if eff != NetworkMode::Unknown => eff != self.config.network,
+            _ => matches!(
+                self.phase,
+                SandboxPhase::Running | SandboxPhase::SupervisorUnreachable | SandboxPhase::IdentityMismatch
+            ),
+        }
     }
     /// True while a lifecycle operation or download is actively in progress.
     pub fn is_working(&self) -> bool {
