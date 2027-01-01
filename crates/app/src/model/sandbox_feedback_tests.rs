@@ -4,9 +4,7 @@ use super::*;
 
 #[test]
 fn stale_clone_failure_preserves_replacement_vm_diagnostics_and_superseded_ok_never_resurfaces() {
-    let mut sb = SandboxModel::default();
-    sb.snapshot_received = true;
-    sb.generation = Some(2);
+    let mut sb = SandboxModel { snapshot_received: true, generation: Some(2), ..Default::default() };
     let repl_err = SandboxFeedback::Error("replacement VM boot failed".into());
     sb.set_feedback(Some(repl_err.clone()), None);
     // Live clone refusal from replaced gen 1 must not erase gen 2's diagnostic.
@@ -54,9 +52,7 @@ fn stale_clone_failure_preserves_replacement_vm_diagnostics_and_superseded_ok_ne
 
 #[test]
 fn stale_clone_failure_while_reconnecting_waits_for_snapshot_and_drops_on_replacement_vm() {
-    let mut sb = SandboxModel::default();
-    sb.supported = true;
-    sb.snapshot_received = false;
+    let mut sb = SandboxModel { supported: true, snapshot_received: false, ..Default::default() };
     sb.set_feedback(Some(SandboxFeedback::Reconnecting), None);
     // Targeted clone error arrives after Disconnected, before the replacement VM's first snapshot.
     sb.record_stale_clone_outcome(Err("old vm clone failed".into()), (Some(1), Some("k1".into())), false);
@@ -90,16 +86,18 @@ fn stale_clone_failure_while_reconnecting_waits_for_snapshot_and_drops_on_replac
 
 #[test]
 fn unrelated_rpc_failure_behind_problem_preserves_deferred_clone_outcome() {
-    let mut sb = SandboxModel::default();
-    sb.snapshot_received = true;
-    sb.phase = super::super::SandboxPhase::Running;
-    sb.generation = Some(2);
-    sb.last_authoritative = Some(super::super::SandboxState {
-        generation: Some(2),
-        verified_public_key: "k2".into(),
+    let mut sb = SandboxModel {
+        snapshot_received: true,
         phase: super::super::SandboxPhase::Running,
+        generation: Some(2),
+        last_authoritative: Some(super::super::SandboxState {
+            generation: Some(2),
+            verified_public_key: "k2".into(),
+            phase: super::super::SandboxPhase::Running,
+            ..Default::default()
+        }),
         ..Default::default()
-    });
+    };
     sb.set_problem_feedback("mount path invalid".into());
     // Clone succeeds while mount problem is active -> deferred in clone slot.
     sb.record_live_clone_success("/home/yori/projects/app".into(), (Some(2), Some("k2".into())));
@@ -149,17 +147,19 @@ fn unrelated_rpc_failure_behind_problem_preserves_deferred_clone_outcome() {
 
 #[test]
 fn rpc_refusal_preserves_active_problem_stale_clone_survives_config_edit_and_replaced_vm_hides_old_clone_err() {
-    let mut sb = SandboxModel::default();
-    sb.supported = true;
-    sb.snapshot_received = true;
-    sb.phase = super::super::SandboxPhase::Running;
-    sb.generation = Some(2);
-    sb.last_authoritative = Some(super::super::SandboxState {
-        generation: Some(2),
-        verified_public_key: "k2".into(),
+    let mut sb = SandboxModel {
+        supported: true,
+        snapshot_received: true,
         phase: super::super::SandboxPhase::Running,
+        generation: Some(2),
+        last_authoritative: Some(super::super::SandboxState {
+            generation: Some(2),
+            verified_public_key: "k2".into(),
+            phase: super::super::SandboxPhase::Running,
+            ..Default::default()
+        }),
         ..Default::default()
-    });
+    };
     // 1. Active daemon problem is preserved when an RPC is refused without an intervening watch snapshot.
     sb.set_problem_feedback("mount missing".into());
     sb.record_live_rpc_failure("remove refused".into(), false, Some(ConfigMutationScope::RemoveMount("x".into())));
@@ -2046,9 +2046,18 @@ fn late_disconnected_and_discarded_notices_after_reconnect_preserve_cloned_confi
     w.sandbox.dismiss_feedback();
     assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::Cloned { guest_path: "/home/yori/projects/repo".into() }));
 
-    // A stale folder-picker client notice must also stash Cloned until dismissed.
+    // Stale mount and clone picker notices must stay visible across routine watch updates and restore Cloned on dismiss.
     w.sandbox.record_client_notice(SandboxFeedback::MountTargetChanged);
     assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::MountTargetChanged));
+    w.on_sandbox(SandboxNotice::State(Box::new(running_state(3, 1, "k1", vec![], vec![]))));
+    assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::MountTargetChanged));
+    w.sandbox.dismiss_feedback();
+    assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::Cloned { guest_path: "/home/yori/projects/repo".into() }));
+
+    w.sandbox.record_client_notice(SandboxFeedback::CloneTargetChanged);
+    assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::CloneTargetChanged));
+    w.on_sandbox(SandboxNotice::State(Box::new(running_state(4, 1, "k1", vec![], vec![]))));
+    assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::CloneTargetChanged));
     w.sandbox.dismiss_feedback();
     assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::Cloned { guest_path: "/home/yori/projects/repo".into() }));
 }

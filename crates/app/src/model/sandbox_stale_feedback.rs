@@ -28,7 +28,7 @@ impl SandboxModel {
         let mirrored = (!self.snapshot_received || feedback == SandboxFeedback::CloneOutcomeUnknown)
             && self.store_deferred_notice(feedback.clone());
         let origin = mirrored_feedback_origin(&feedback, mirrored);
-        if !is_clone_feedback(&feedback) {
+        if !mirrored && !matches!(feedback, SandboxFeedback::CloneOutcomeUnknown | SandboxFeedback::Cloned { .. }) {
             self.stash_displayed_clone_feedback();
         }
         self.set_feedback(Some(feedback), None);
@@ -368,7 +368,7 @@ impl SandboxModel {
     }
 }
 
-pub(super) fn is_clone_feedback(fb: &SandboxFeedback) -> bool {
+fn is_clone_feedback(fb: &SandboxFeedback) -> bool {
     matches!(
         fb,
         SandboxFeedback::CloneOutcomeUnknown | SandboxFeedback::Cloned { .. } | SandboxFeedback::CloneTargetChanged

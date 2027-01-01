@@ -182,6 +182,21 @@ impl SandboxFeedback {
     pub fn blocks_mount_confirmation(&self) -> bool {
         self.is_warning_or_error() || matches!(self, Self::Cloned { .. })
     }
+
+    /// True when this feedback is an actionable notice (error, disconnect warning,
+    /// clone confirmation, or picker/discard refusal) that routine watch updates
+    /// must not replace until dismissed.
+    pub fn is_persistent_notice(&self) -> bool {
+        self.blocks_mount_confirmation()
+            || matches!(
+                self,
+                Self::CloneTargetChanged
+                    | Self::MountTargetChanged
+                    | Self::RequestDiscarded
+                    | Self::InvalidFolderPath
+                    | Self::NotConnected
+            )
+    }
 }
 
 /// Bridge effects emitted by the workspace for daemon-owned sandbox RPCs.

@@ -377,7 +377,7 @@ impl SandboxModel {
             return;
         }
         self.stash_displayed_uncertain_outcomes();
-        if !stale::is_clone_feedback(&feedback) {
+        if !matches!(feedback, SandboxFeedback::CloneOutcomeUnknown | SandboxFeedback::Cloned { .. }) {
             self.stash_displayed_clone_feedback();
         }
         self.set_feedback(Some(feedback), None);

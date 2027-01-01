@@ -446,7 +446,7 @@ fn indexed_folder_session_resolves_recent_duplicate_and_invalidates_stale_row_ta
     let folder = std::path::PathBuf::from("/tmp/app");
     let pin_id = PinId::fresh();
     w.machines.local_mut().pins = Some(Pins {
-        pinned: vec![Pinned::Pin(Pin { id: pin_id.clone(), folder: folder.clone() })],
+        pinned: vec![Pinned::Pin(Pin { id: pin_id, folder: folder.clone() })],
         read_only: None,
         kept_unseen: 0,
     });

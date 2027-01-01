@@ -366,11 +366,11 @@ impl SandboxModel {
         (prev_id != self.verified_id, prev_auth != self.id_authoritative)
     }
 
-    /// Surface deferred operation errors or notices when no error, warning, or clone confirmation is shown.
+    /// Surface deferred operation errors or notices when no error, warning, or actionable notice is shown.
     pub(crate) fn advance_deferred_when_clear(&mut self) {
         if !self.feedback.as_ref().is_some_and(SandboxFeedback::is_error)
             && !self.restore_deferred_operation_error()
-            && !self.feedback.as_ref().is_some_and(SandboxFeedback::blocks_mount_confirmation)
+            && !self.feedback.as_ref().is_some_and(SandboxFeedback::is_persistent_notice)
         {
             self.apply_deferred_feedback();
         }
