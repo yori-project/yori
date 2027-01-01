@@ -201,5 +201,5 @@ pub(super) fn running_status_label(w: &crate::model::workspace::Workspace, look:
 }
 
 fn format_gib(mib: u64) -> String {
-    if mib.is_multiple_of(1024) { format!("{} GB", mib / 1024) } else { format!("{:.1} GB", mib as f64 / 1024.0) }
+    if mib.is_multiple_of(1024) { format!("{}", mib / 1024) } else { format!("{:.1}", mib as f64 / 1024.0) }
 }

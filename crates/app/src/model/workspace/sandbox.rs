@@ -15,8 +15,7 @@ impl Workspace {
             SandboxNotice::Accepted(op_id) => self.on_sandbox_accepted(op_id),
             SandboxNotice::Mounted { state, host_path } => self.on_sandbox_mounted(*state, host_path),
             SandboxNotice::Discarded(feedback) => self.on_sandbox_discarded(feedback),
-            SandboxNotice::RpcDisconnected if self.finish_pending_rpc() => self.on_sandbox_unavailable(None, false),
-            SandboxNotice::RpcDisconnected => {}
+            SandboxNotice::RpcDisconnected(feedback) => self.on_sandbox_rpc_disconnected(feedback),
             SandboxNotice::Failed(err) => self.on_sandbox_failed(err),
             SandboxNotice::Cloned(result, gen_id, key) => self.on_sandbox_cloned(result, (gen_id, key)),
             other => self.on_sandbox_connection_notice(other),
@@ -73,7 +72,7 @@ impl Workspace {
         }
     }
 
-    fn on_sandbox_unavailable(&mut self, why: Option<String>, terminal: bool) {
+    pub(super) fn on_sandbox_unavailable(&mut self, why: Option<String>, terminal: bool) {
         let was_loaded = self.sandbox.initial_loaded;
         self.reset_sandbox_connection_state();
         if !terminal && self.sandbox.last_authoritative.is_some() {

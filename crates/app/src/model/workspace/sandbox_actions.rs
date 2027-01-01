@@ -367,6 +367,14 @@ impl Workspace {
         }
     }
 
+    pub(super) fn on_sandbox_rpc_disconnected(&mut self, feedback: Option<SandboxFeedback>) {
+        let was_current = self.finish_pending_rpc();
+        if was_current {
+            self.on_sandbox_unavailable(None, false);
+        }
+        self.sandbox.record_disconnected_feedback(feedback, was_current);
+    }
+
     pub(super) fn enforce_sandbox_clipboard_guard(&mut self) {
         let mut setups = std::collections::BTreeMap::new();
         for pane in self.panes.values() {

@@ -322,7 +322,7 @@ async fn execute(effect: SandboxEffect, session: &SandboxSession) -> Option<Sand
             };
             Some(match session.add_mount_for_generation(path, expected_generation).await {
                 Ok(state) => SandboxNotice::Mounted { state: Box::new(state), host_path },
-                Err(Error::Disconnected) => SandboxNotice::RpcDisconnected,
+                Err(Error::Disconnected) => SandboxNotice::RpcDisconnected(None),
                 Err(err) => SandboxNotice::Failed(err.to_string()),
             })
         }
@@ -340,7 +340,9 @@ async fn execute(effect: SandboxEffect, session: &SandboxSession) -> Option<Sand
                     .await
                 {
                     Ok(cloned) => SandboxNotice::Cloned(Ok(cloned), expected_generation, expected_verified_key),
-                    Err(Error::Disconnected) => SandboxNotice::Discarded(SandboxFeedback::CloneOutcomeUnknown),
+                    Err(Error::Disconnected) => {
+                        SandboxNotice::RpcDisconnected(Some(SandboxFeedback::CloneOutcomeUnknown))
+                    }
                     Err(err) => SandboxNotice::Cloned(Err(err.to_string()), expected_generation, expected_verified_key),
                 },
             )
@@ -362,7 +364,7 @@ fn conn_nth(connection: Connection) -> u64 {
 fn settled_state(res: Result<SandboxState, Error>) -> Option<SandboxNotice> {
     Some(match res {
         Ok(state) => SandboxNotice::Settled(Some(Box::new(state))),
-        Err(Error::Disconnected) => SandboxNotice::RpcDisconnected,
+        Err(Error::Disconnected) => SandboxNotice::RpcDisconnected(None),
         Err(err) => SandboxNotice::Failed(err.to_string()),
     })
 }
@@ -370,7 +372,7 @@ fn settled_state(res: Result<SandboxState, Error>) -> Option<SandboxNotice> {
 fn settled_action(res: Result<u64, Error>) -> Option<SandboxNotice> {
     Some(match res {
         Ok(op_id) => SandboxNotice::Accepted(op_id),
-        Err(Error::Disconnected) => SandboxNotice::RpcDisconnected,
+        Err(Error::Disconnected) => SandboxNotice::RpcDisconnected(None),
         Err(err) => SandboxNotice::Failed(err.to_string()),
     })
 }

@@ -105,13 +105,40 @@ fn blank_rpc_failure_keeps_connection_healthy_and_disconnect_preserves_lifecycle
 
     // Explicit RpcDisconnected DOES transition to reconnecting.
     w.press_sandbox(SandboxHit::Network(NetworkMode::Offline));
-    w.on_sandbox(SandboxNotice::RpcDisconnected);
+    w.on_sandbox(SandboxNotice::RpcDisconnected(None));
     assert_eq!(w.sandbox.connection_epoch, 0);
     assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::Reconnecting));
 
-    // Reconnect with a failed lifecycle operation, then suffer a transient Disconnected and recover.
+    // Disconnected CloneProject invalidates current readiness AND preserves CloneOutcomeUnknown across reconnect,
+    // while a stale CloneProject disconnect arriving after reconnect does NOT invalidate the newer epoch.
     w.on_sandbox(SandboxNotice::Connected(8, 2));
     st.state_rev = 2;
+    w.on_sandbox(SandboxNotice::State(Box::new(st.clone())));
+    let target = w.sandbox_clone_target().unwrap();
+    w.submit_sandbox_clone_for("/tmp/repo".into(), target);
+    w.on_sandbox(SandboxNotice::RpcDisconnected(Some(SandboxFeedback::CloneOutcomeUnknown)));
+    assert_eq!(w.sandbox.connection_epoch, 0, "clone disconnect must immediately invalidate dead connection");
+    assert!(!w.sandbox.snapshot_received && w.sandbox.live_verified_id.is_none());
+    assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::Reconnecting));
+    w.on_sandbox(SandboxNotice::Connected(9, 3));
+    st.state_rev = 3;
+    w.on_sandbox(SandboxNotice::State(Box::new(st.clone())));
+    assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::CloneOutcomeUnknown));
+
+    // Queue another clone, drop the watch, reconnect to epoch 10, then deliver stale clone disconnect.
+    let target2 = w.sandbox_clone_target().unwrap();
+    w.submit_sandbox_clone_for("/tmp/repo2".into(), target2);
+    w.on_sandbox(SandboxNotice::Disconnected);
+    w.on_sandbox(SandboxNotice::Connected(10, 4));
+    st.state_rev = 4;
+    w.on_sandbox(SandboxNotice::State(Box::new(st.clone())));
+    w.on_sandbox(SandboxNotice::RpcDisconnected(Some(SandboxFeedback::CloneOutcomeUnknown)));
+    assert_eq!(w.sandbox.connection_epoch, 10, "stale clone disconnect must NOT invalidate newer epoch");
+    assert!(w.sandbox.snapshot_received);
+    assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::CloneOutcomeUnknown));
+
+    // Reconnect with a failed lifecycle operation, then suffer a transient Disconnected and recover.
+    st.state_rev = 5;
     st.last_operation = Some(OperationOutcome {
         id: 5,
         kind: SandboxOperation::Start,
@@ -123,8 +150,8 @@ fn blank_rpc_failure_keeps_connection_healthy_and_disconnect_preserves_lifecycle
 
     w.on_sandbox(SandboxNotice::Disconnected);
     assert_eq!(w.sandbox.feedback, Some(SandboxFeedback::Reconnecting));
-    w.on_sandbox(SandboxNotice::Connected(9, 3));
-    st.state_rev = 3;
+    w.on_sandbox(SandboxNotice::Connected(11, 5));
+    st.state_rev = 6;
     w.on_sandbox(SandboxNotice::State(Box::new(st)));
     assert_eq!(
         w.sandbox.feedback,

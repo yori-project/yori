@@ -84,6 +84,19 @@ impl SandboxModel {
         if err.trim().is_empty() { SandboxFeedback::OperationFailed } else { SandboxFeedback::Error(err) }
     }
 
+    /// Preserve optional outcome-unknown feedback from a disconnected RPC without
+    /// overwriting active errors or dropping it before reconnect completes.
+    pub fn record_disconnected_feedback(&mut self, feedback: Option<SandboxFeedback>, was_current: bool) {
+        let Some(fb) = feedback.filter(|_| !self.watch_stopped) else {
+            return;
+        };
+        if was_current || !self.snapshot_received || self.feedback.as_ref().is_some_and(SandboxFeedback::is_error) {
+            (self.pending_discarded_feedback, self.pending_discarded_target) = (Some(fb), None);
+        } else {
+            self.set_feedback(Some(fb), None);
+        }
+    }
+
     /// Retain a concrete refusal from a pre-interruption RPC without applying stale state.
     pub fn record_stale_rpc_failure(&mut self, err: String) {
         if self.watch_stopped || self.pending_rpcs > 0 || self.should_drop_stale_error() {

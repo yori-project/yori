@@ -208,8 +208,9 @@ pub enum SandboxNotice {
     WatchStopped(Option<String>),
     /// A request was discarded before dispatch because the watch connection changed.
     Discarded(SandboxFeedback),
-    /// A mutating RPC failed specifically because the daemon connection dropped mid-call.
-    RpcDisconnected,
+    /// A mutating RPC failed specifically because the daemon connection dropped mid-call,
+    /// optionally carrying outcome-unknown feedback to preserve across reconnect.
+    RpcDisconnected(Option<SandboxFeedback>),
     /// A non-operation RPC (`PatchConfig`, `AddMount`, `RemoveMount`, `Action`) failed.
     Failed(String),
     /// Result of cloning a host project folder, paired with its originating `(generation, verified_key)`.
